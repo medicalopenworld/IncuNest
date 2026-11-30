@@ -1408,3 +1408,64 @@ regulation came back and the whole thing started again.
     cut lifts the heater comes back on the ramp (`max_pwm` 13 -> 130 in 15 s,
     supply 13.6 -> 12.3 V) with the fan at 3914-4087 rpm. `bench_tests.py`
     against the motherBoard: 12 OK, 0 failed, 5 skipped (display tests).
+
+## 32. A deliberate restart (`restart` RPC, WiFi upload, low heap) leaves the unit without 2G until a power cycle — FIXED (motherBoard 18.68.3, not yet benched)
+
+Field, unit 353 (V18, ThingsBoard device `IncuNest-353_1`): on 2026-11-27 it
+downloaded 18.68.2 over 2G and was sent the `restart` RPC to apply it. It
+rebooted into 18.68.2 and did not come back online for three days. After a
+manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
+`gprs_kill_count` 53, one more than the 52 it had before the restart.
+
+*   **Cause**: since 2845601e (2025-04, "Fixed reset behaviour") `initGPRS()`
+    deleted its own task (`vTaskDelete(NULL)`) and bumped the NVS counter
+    `diag/gprs_kill` whenever `esp_reset_reason()` was `ESP_RST_SW`,
+    `ESP_RST_PANIC` or one of the three watchdogs. The intent was probably to
+    stop a crash loop caused by the GPRS task itself. But `ESP_RST_SW` is not
+    a crash: every deliberate `ESP.restart()`/`esp_restart()` produces it:
+    *   the ThingsBoard `restart` RPC (`rpc_restart_cb`, `GPRS.cpp`), which is
+        how a ThingsBoard OTA is applied, because the image only takes effect
+        on the next boot (see #14);
+    *   the restart after a local WiFi upload (`Wifi_OTA.cpp`);
+    *   the low-heap restart in `DriveUpload.cpp`.
+    So a `restart` sent over 2G cut the unit's only link. WiFi was not
+    affected, which is why it went unnoticed on bench units.
+*   **Side effect**: the same check ran again when `GPRSMonitorTask` recreated a
+    hung GPRS task, because `esp_reset_reason()` still reports the boot's
+    reason. After any deliberate restart, the `mon_kill` recovery therefore
+    deleted the new task straight away instead of recovering 2G.
+*   **Fix**: the decision moved to `modules/comm/gprs_boot_policy.*` (host
+    tests in `test/test_gprs_boot_policy`). Only `PANIC`, `INT_WDT`,
+    `TASK_WDT` and `WDT` disable 2G for the session (unchanged); `SW` no
+    longer does. `GPRS.cpp` checks with `static_assert` that the module's copy
+    of the reset-reason values still matches `esp_reset_reason_t`.
+    `gprs_kill_count` now counts only crash boots.
+*   **What the modem looks like after a soft reset** (code review, not
+    benched):
+    *   **V18**: `GPRS_PWRKEY` is `FAKE_PIN` and nothing switches the modem's
+        supply, so the SIM800 stays powered, and possibly attached with an
+        open MQTT socket, across `ESP.restart()`. The UART runs at a fixed
+        115200, which the modem's autobaud has already latched. `GPRSPowerUp()`
+        polls `AT+CPIN?` every second, so a modem that is still up answers
+        `+CPIN: READY` at once. `modem.gprsConnect()` (TinyGSM SIM800) starts
+        with `gprsDisconnect()` (`AT+CIPSHUT`, `AT+CGATT=0`) and re-attaches
+        from a clean state, and ThingsBoard drops the stale session on its own.
+        If the modem does not answer, `GPRSStatusHandler()` calls
+        `GPRSForceReset()` after `GPRS_TIMEOUT` (30 s). That is `AT+CPOWD=1`,
+        the same V18 path used today after a lost attach or a timeout; this
+        change does not alter it.
+    *   **V19**: `GSM_PWR_EN` (IO39) has a pull-down. While the ESP32 resets,
+        the pin floats, the buck turns off and the modem loses VBAT until
+        `setup()` calls `gsmPowerSet(true)`. A soft reset is therefore a short
+        modem power cycle (like the 5 V rail, see `hw19.md`), and the SIM800C
+        boots fresh. That off time is shorter than the ≥ 2 s
+        `MODEM_PC_OFF_MIN_MS`. If the modem comes back confused, the normal
+        path recovers it: timeout, `AT+CFUN=1,1`, and after 3 failed soft
+        resets a real VBAT cut (`modem_power_cycle`).
+*   **Not verified on hardware yet**: send `restart` over 2G (no WiFi in range)
+    to the 353 and check that it reconnects to ThingsBoard and that
+    `gprs_kill_count` does not increase. Do the same on a V19.
+*   **Still open**: a single crash (for example a one-off `PANIC` in another
+    task) still leaves the unit without 2G until a power cycle. Narrowing the
+    kill to *repeated* crashes needs a persisted crash streak and a rule for
+    when to clear it. That was left out of this fix.

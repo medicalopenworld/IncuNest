@@ -49,6 +49,7 @@
 #include "modules/config/runtime_config_tb.h"
 #include "tasks/CrashReporter.h"
 #include "system/power_rails.h"
+#include "modules/comm/gprs_boot_policy.h"
 #include "modules/control/modem_power_cycle.h"
 
 // Initialize GSM modem
@@ -312,12 +313,26 @@ int checkSerial(const char *success, const char *error) {
   return false;
 }
 
+// La politica vive en modules/comm/gprs_boot_policy.* con su propia copia de
+// esp_reset_reason_t; si el IDF reordenase el enum, esto no compila.
+static_assert(GPRS_BOOT_RST_SW == (int)ESP_RST_SW, "esp_reset_reason_t");
+static_assert(GPRS_BOOT_RST_PANIC == (int)ESP_RST_PANIC, "esp_reset_reason_t");
+static_assert(GPRS_BOOT_RST_INT_WDT == (int)ESP_RST_INT_WDT,
+              "esp_reset_reason_t");
+static_assert(GPRS_BOOT_RST_TASK_WDT == (int)ESP_RST_TASK_WDT,
+              "esp_reset_reason_t");
+static_assert(GPRS_BOOT_RST_WDT == (int)ESP_RST_WDT, "esp_reset_reason_t");
+static_assert(GPRS_BOOT_RST_BROWNOUT == (int)ESP_RST_BROWNOUT,
+              "esp_reset_reason_t");
+
 void initGPRS() {
+  // Solo las caidas (PANIC, watchdogs) dejan la sesion sin 2G. Un reinicio
+  // deliberado (ESP_RST_SW: RPC `restart`, subida por WiFi, heap critico) ya no:
+  // cortaba el unico enlace de una unidad que solo tiene 2G. Ver
+  // gprs_boot_policy.h.
   esp_reset_reason_t reason = esp_reset_reason();
-  if (reason == ESP_RST_SW || reason == ESP_RST_WDT ||
-      reason == ESP_RST_TASK_WDT || reason == ESP_RST_INT_WDT ||
-      reason == ESP_RST_PANIC) {
-    logModemData("[GPRS] -> Abnormal reset detected (" + String(reason) +
+  if (gprs_boot_policy_disable_gprs((int)reason)) {
+    logModemData("[GPRS] -> Crash reset detected (" + String(reason) +
                  "), deleting GPRS task this session");
     {
       Preferences p;
