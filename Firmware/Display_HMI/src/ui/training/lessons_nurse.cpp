@@ -2,8 +2,8 @@
 // usuario: E0 intro, E1 alta y seguimiento del bebe, E2 temperatura por aire,
 // E3 piel y sonda (solo si el modo piel esta habilitado en Ajustes), E4
 // humedad (solo si el control de humedad esta habilitado), E5 fototerapia, E6
-// atender una alarma, E7 salida del bebe, E8 bloqueo, E9 tendencia, E10 hora,
-// E11 soporte.
+// atender una alarma, E7 salida del bebe, E8 bloqueo, E10 hora, E11 soporte
+// (E9 tendencia se retiro, ver NURSE_LESSONS).
 //
 // Todas las lecciones salvo la intro son LESSON_INTERACTIVE: aunque bloquear
 // la pantalla o abrir la ayuda no cambie nada en la placa, el sandbox activo
@@ -125,6 +125,13 @@ bool goalExitDone() {
   if (BabyExitDialog_IsOpen()) s_exitSeen = true;
   return s_exitSeen && !BabyExitDialog_IsOpen() && !snap().switchTemp;
 }
+// El dialogo de salida solo se abre si el control llevaba encendido 5 s
+// (BabyExitDialog, kMinActiveForExitMs). Tras APLICAR se espera con la
+// pantalla sombreada, sin poder tocar el boton, para que un apagado rapido no
+// deje la leccion sin dialogo y sin salida.
+uint32_t s_settleTick = 0;
+void enterSettle() { s_settleTick = lv_tick_get(); }
+bool goalSettled() { return lv_tick_elaps(s_settleTick) >= 6000; }
 
 // Bloqueo. Por pantalla activa, nunca por la global `locked`: esa vale true en
 // la principal casi siempre (unlock_timeout_cb la rearma 5 s despues de
@@ -249,30 +256,29 @@ constexpr Step BABY_STEPS[] = {
          "equipamento calcula quanto calor precisa o bebe. CONTINUAR."),
     FREE(&ui_ScreenMain, goalNewBabyRegistered,
          "4/4 Peso al ingreso en gramos y REGISTRAR; si aun no lo has pesado, "
-         "SIN PESO. Solo REGISTRAR crea el registro: hasta aqui la X no deja "
+         "SIN PESO. Los dos crean el registro: hasta aqui la X no deja "
          "rastro. El bebe aparece en Activos.",
          "4/4 Admission weight in grams and REGISTER; if not weighed yet, NO "
-         "WEIGHT. Only REGISTER creates the record: until here the X leaves "
-         "no trace. The baby appears under Active.",
+         "WEIGHT. Both create the record: until here the X leaves no trace. "
+         "The baby appears under Active.",
          "4/4 Poids a l'admission en grammes et ENREGISTRER ; pas encore "
-         "pese : SANS POIDS. Seul ENREGISTRER cree le dossier ; jusqu'ici la "
-         "X ne laisse aucune trace. Le bebe apparait dans Actifs.",
+         "pese : SANS POIDS. Les deux creent le dossier ; jusqu'ici la X ne "
+         "laisse aucune trace. Le bebe apparait dans Actifs.",
          "4/4 Peso na admissao em gramas e REGISTAR; se ainda nao o pesaste, "
-         "SEM PESO. So REGISTAR cria o registo: ate aqui o X nao deixa "
-         "rasto. O bebe aparece em Ativos."),
+         "SEM PESO. Os dois criam o registo: ate aqui o X nao deixa rasto. O "
+         "bebe aparece em Ativos."),
     FREE(&ui_ScreenMain, goalBabyHistoryClosed,
          "Ahi esta el registro nuevo, con ALTA para cuando salga. Toca su "
-         "tarjeta para ver la curva de peso (aun vacia) y ATRAS. Cierra con "
-         "la X para continuar.",
+         "tarjeta para ver la curva de peso y ATRAS. Cierra con la X para "
+         "continuar.",
          "There is the new record, with DISCHARGE for when the baby leaves. "
-         "Touch its card to see the weight curve (still empty) and BACK. "
-         "Close with the X to continue.",
+         "Touch its card to see the weight curve and BACK. Close with the X "
+         "to continue.",
          "Voici le nouveau dossier, avec SORTIE pour le depart. Touchez sa "
-         "carte pour voir la courbe de poids (encore vide) et RETOUR. Fermez "
-         "avec la X pour continuer.",
+         "carte pour voir la courbe de poids et RETOUR. Fermez avec la X pour "
+         "continuer.",
          "Ai esta o registo novo, com ALTA para quando sair. Toca no cartao "
-         "para ver a curva de peso (ainda vazia) e VOLTAR. Fecha com o X "
-         "para continuar."),
+         "para ver a curva de peso e VOLTAR. Fecha com o X para continuar."),
     DO(&ui_TempToggleBtn, &ui_ScreenMain, goalWizardOpen,
        "Al encender una terapia el equipo pregunta que bebe esta en la "
        "incubadora. Enciende el control de temperatura para abrir el "
@@ -342,18 +348,16 @@ const Quiz QUIZ_AIR = {
         "La temperature du bebe",
         "A temperatura do bebe")},
     0,
-    T4("La cifra grande es siempre la MEDIDA actual. La consigna es la cifra "
-       "pequena junto a las flechas; la del bebe solo se ve en PIEL con la "
-       "sonda puesta.",
-       "The big figure is always the current READING. The setpoint is the "
-       "small figure next to the arrows; the baby's temperature is only "
-       "shown in SKIN mode with the probe on.",
-       "Le grand chiffre est toujours la MESURE actuelle. La consigne est le "
-       "petit chiffre pres des fleches ; celle du bebe ne se voit qu'en PEAU "
-       "avec la sonde.",
-       "O numero grande e sempre a MEDIDA atual. O valor definido e o "
-       "numero pequeno junto as setas; o do bebe so se ve em PELE com a "
-       "sonda colocada."),
+    T4("La cifra de la izquierda es siempre la MEDIDA actual. La consigna es "
+       "la de la derecha; la del bebe solo se ve en PIEL con la sonda "
+       "puesta.",
+       "The left figure is always the current READING. The setpoint is the "
+       "right one; the baby's temperature is only shown in SKIN mode with "
+       "the probe on.",
+       "Le chiffre de gauche est toujours la MESURE actuelle. La consigne est "
+       "celui de droite ; celle du bebe ne se voit qu'en PEAU avec la sonde.",
+       "O numero da esquerda e sempre a MEDIDA atual. O valor definido e o "
+       "da direita; o do bebe so se ve em PELE com a sonda colocada."),
 };
 
 constexpr Step AIR_STEPS[] = {
@@ -451,28 +455,28 @@ constexpr Step AIR_STEPS[] = {
              "Se o medico indicar outro valor, ajusta-se com as setas. Sobe-o "
              "dois passos (0,2 graus por toque)."),
     EXPLAIN(&ui_AirPanel, &ui_ScreenMain,
-            "La cifra grande es la temperatura medida ahora; la pequena junto "
-            "a las flechas es tu consigna. La incubadora calienta hasta "
-            "igualarlas: fijate en la barra de potencia del calefactor.",
-            "The big figure is the temperature measured now; the small one "
-            "next to the arrows is your setpoint. The incubator heats until "
-            "they match: watch the heater power bar.",
-            "Le grand chiffre est la temperature mesuree ; le petit pres des "
-            "fleches est votre consigne. L'incubateur chauffe jusqu'a les "
-            "egaler : observez la barre de puissance du chauffage.",
-            "O numero grande e a temperatura medida agora; o pequeno junto as "
-            "setas e o teu valor definido. A incubadora aquece ate iguala-los: "
-            "repara na barra de potencia do aquecedor."),
+            "La cifra de la izquierda es la temperatura medida ahora; la de la "
+            "derecha es tu consigna. La incubadora calienta hasta igualarlas: "
+            "fijate en la barra de potencia del calefactor.",
+            "The left figure is the temperature measured now; the right one "
+            "is your setpoint. The incubator heats until they match: watch "
+            "the heater power bar.",
+            "Le chiffre de gauche est la temperature mesuree ; celui de droite "
+            "est votre consigne. L'incubateur chauffe jusqu'a les egaler : "
+            "observez la barre de puissance du chauffage.",
+            "O numero da esquerda e a temperatura medida agora; o da direita e "
+            "o teu valor definido. A incubadora aquece ate iguala-los: repara "
+            "na barra de potencia do aquecedor."),
     DO(&ui_TempToggleBtn, &ui_ScreenMain, goalTempOff,
        "Apaga el control de temperatura con el mismo boton.",
        "Turn temperature control off with the same button.",
        "Eteignez le controle de temperature avec le meme bouton.",
        "Desliga o controlo de temperatura com o mesmo botao."),
     QUIZ(&ui_ScreenMain, &QUIZ_AIR,
-         "Pregunta: en el panel AIRE, la cifra grande es...",
-         "Question: in the AIR panel, the big figure is...",
-         "Question : dans le panneau AIR, le grand chiffre est...",
-         "Pergunta: no painel AR, o numero grande e..."),
+         "Pregunta: en el panel AIRE, la cifra de la izquierda es...",
+         "Question: in the AIR panel, the left figure is...",
+         "Question : dans le panneau AIR, le chiffre de gauche est...",
+         "Pergunta: no painel AR, o numero da esquerda e..."),
 };
 LESSON_TABLE_IS_ASCII(AIR_STEPS);
 
@@ -512,7 +516,7 @@ constexpr Step SKIN_STEPS[] = {
             "probe stuck to the skin. It is enabled in Settings > Modes; the "
             "probe must be connected.",
             "Le mode PEAU regule sur la temperature du bebe, mesuree par la "
-            "sonde collee a la peau. Il est active dans Reglages > Modes ; la "
+            "sonde collee a la peau. Il est active dans Parametres > Modes ; la "
             "sonde doit etre branchee.",
             "O modo PELE regula pela temperatura do bebe, medida com a sonda "
             "colada a sua pele. Ativa-se em Definicoes > Modos; e precisa a "
@@ -537,18 +541,18 @@ constexpr Step SKIN_STEPS[] = {
        "Toca em PELE para regular pela temperatura do bebe. Sem sonda "
        "ligada este passo salta-se."),
     EXPLAIN(&ui_SkinPanel, &ui_ScreenMain,
-            "En PIEL la consigna es fija: 36,5 grados sobre la piel del bebe, "
-            "sin flechas. Coloca la sonda en el abdomen, lejos del higado, y "
-            "fijala con el adhesivo.",
-            "In SKIN the setpoint is fixed: 36.5 degrees on the baby's skin, "
-            "no arrows. Place the probe on the abdomen, away from the liver, "
-            "and fix it with the adhesive.",
-            "En PEAU la consigne est fixe : 36,5 degres sur la peau du bebe, "
-            "sans fleches. Placez la sonde sur l'abdomen, loin du foie, et "
-            "fixez-la avec l'adhesif.",
-            "Em PELE o valor e fixo: 36,5 graus sobre a pele do bebe, sem "
-            "setas. Coloca a sonda no abdomen, longe do figado, e fixa-a com o "
-            "adesivo."),
+            "En PIEL la consigna es fija: 36,5 grados sobre la piel del bebe; "
+            "las flechas no la cambian. Coloca la sonda en el abdomen, lejos "
+            "del higado, y fijala con el adhesivo.",
+            "In SKIN the setpoint is fixed: 36.5 degrees on the baby's skin; "
+            "the arrows do not change it. Place the probe on the abdomen, away "
+            "from the liver, and fix it with the adhesive.",
+            "En PEAU la consigne est fixe : 36,5 degres sur la peau du bebe ; "
+            "les fleches ne la changent pas. Placez la sonde sur l'abdomen, "
+            "loin du foie, et fixez-la avec l'adhesif.",
+            "Em PELE o valor e fixo: 36,5 graus sobre a pele do bebe; as setas "
+            "nao o mudam. Coloca a sonda no abdomen, longe do figado, e fixa-a "
+            "com o adesivo."),
     EXPLAIN(nullptr, &ui_ScreenMain,
             "Si la sonda se despega, el equipo avisa y pasa a proteger al "
             "bebe: revisa la sonda antes que nada. La temperatura de la "
@@ -605,14 +609,14 @@ const Quiz QUIZ_HUM = {
 
 constexpr Step HUM_STEPS[] = {
     EXPLAIN(&ui_HumCont, &ui_ScreenMain,
-            "Control de humedad. La cifra grande es la humedad medida en la "
-            "cabina; la pequena, tu consigna.",
-            "Humidity control. The big figure is the humidity measured in the "
-            "cabin; the small one, your setpoint.",
-            "Controle d'humidite. Le grand chiffre est l'humidite mesuree ; "
-            "le petit, votre consigne.",
-            "Controlo de humidade. O numero grande e a humidade medida na "
-            "cabina; o pequeno, o teu valor definido."),
+            "Control de humedad. La cifra de la izquierda es la humedad medida "
+            "en la cabina; la de la derecha, tu consigna.",
+            "Humidity control. The left figure is the humidity measured in the "
+            "cabin; the right one, your setpoint.",
+            "Controle d'humidite. Le chiffre de gauche est l'humidite "
+            "mesuree ; celui de droite, votre consigne.",
+            "Controlo de humidade. O numero da esquerda e a humidade medida na "
+            "cabina; o da direita, o teu valor definido."),
     DO(&ui_HumToggleBtn, &ui_ScreenMain, goalHumOnOrWizard,
        "Toca el boton de encendido de la humedad. Se abrira el asistente "
        "para identificar al bebe.",
@@ -628,7 +632,10 @@ constexpr Step HUM_STEPS[] = {
          "Select ZOE in the list. When done, humidity is on.",
          "Selectionnez ZOE dans la liste. A la fin, l'humidite est allumee.",
          "Seleciona a ZOE na lista. Ao terminar, a humidade fica ligada."),
-    DO_ENTER(&ui_ArrowUpHum, &ui_ScreenMain, goalHumUp, enterHumBase,
+    // La imagen y no su fondo: el callback vive en ui_ImgArrowUpHum (igual
+    // que ui_ImgArrowUpTemp en E2), y el hueco del fondo con su area extendida
+    // dejaba pasar toques que no hacian nada.
+    DO_ENTER(&ui_ImgArrowUpHum, &ui_ScreenMain, goalHumUp, enterHumBase,
              "Sube la consigna de humedad un paso con la flecha (5 % cada "
              "toque).",
              "Raise the humidity setpoint one step with the arrow (5% per "
@@ -706,30 +713,35 @@ constexpr Step PHOTO_STEPS[] = {
        "Touchez le bouton de mise en marche de la phototherapie.",
        "Toca no botao de ligar da fototerapia."),
     FREE(&ui_ScreenMain, goalPhotoOn,
-         "Selecciona a ZOE en la lista. Despues, en el aviso de proteccion "
-         "ocular, confirma que los ojos estan cubiertos: la lampara se "
-         "encendera de verdad.",
-         "Select ZOE in the list. Then, in the eye protection notice, confirm "
-         "the eyes are covered: the lamp will really switch on.",
+         "Selecciona a ZOE en la lista. Despues, en el aviso PROTECCION "
+         "OCULAR OBLIGATORIA, pulsa ACTIVAR solo con los ojos cubiertos: la "
+         "lampara se encendera de verdad.",
+         "Select ZOE in the list. Then, in the EYE PROTECTION REQUIRED "
+         "notice, press TURN ON only with the eyes covered: the lamp will "
+         "really switch on.",
          "Selectionnez ZOE dans la liste. Puis, dans l'avis de protection "
-         "oculaire, confirmez que les yeux sont couverts : la lampe "
-         "s'allumera vraiment.",
+         "oculaire, appuyez sur ACTIVER seulement les yeux couverts : la "
+         "lampe s'allumera vraiment.",
          "Seleciona a ZOE na lista. Depois, no aviso de protecao ocular, "
-         "confirma que os olhos estao cobertos: a lampada vai acender a "
+         "toca em LIGAR so com os olhos cobertos: a lampada vai acender a "
          "serio."),
     EXPLAIN(&ui_PhotoTimerCont, &ui_ScreenMain,
             "La lampara esta encendida. Si quieres, programa un temporizador: "
-            "minutos con + y -, INICIAR, y la lampara se apaga sola al "
-            "terminar. Sin temporizador sigue encendida hasta que la apagues.",
-            "The lamp is on. If you want, set a timer: minutes with + and -, "
-            "START, and the lamp switches off by itself at the end. Without a "
-            "timer it stays on until you switch it off.",
-            "La lampe est allumee. Si vous voulez, programmez un minuteur : "
-            "minutes avec + et -, DEMARRER, et la lampe s'eteint seule a la "
-            "fin. Sans minuteur elle reste allumee jusqu'a l'arret.",
-            "A lampada esta acesa. Se quiseres, programa um temporizador: "
-            "minutos com + e -, INICIAR, e a lampada apaga-se sozinha ao "
-            "terminar. Sem temporizador fica acesa ate a desligares."),
+            "la duracion con + y - (20 minutos cada toque), EMPEZAR, y la "
+            "lampara se apaga sola al terminar. Sin temporizador sigue "
+            "encendida hasta que la apagues.",
+            "The lamp is on. If you want, set a timer: the duration with + "
+            "and - (20 minutes per touch), START, and the lamp switches off by "
+            "itself at the end. Without a timer it stays on until you switch "
+            "it off.",
+            "La lampe est allumee. Si vous voulez, programmez un minuteur : la "
+            "duree avec + et - (20 minutes par appui), DEMARRER, et la lampe "
+            "s'eteint seule a la fin. Sans minuteur elle reste allumee "
+            "jusqu'a l'arret.",
+            "A lampada esta acesa. Se quiseres, programa um temporizador: a "
+            "duracao com + e - (20 minutos por toque), INICIAR, e a lampada "
+            "apaga-se sozinha ao terminar. Sem temporizador fica acesa ate a "
+            "desligares."),
     DO(&ui_PhotoToggleBtn, &ui_ScreenMain, goalPhotoOff,
        "Apaga la fototerapia con el boton de encendido.",
        "Turn phototherapy off with the power button.",
@@ -764,15 +776,15 @@ const Quiz QUIZ_ALARM = {
         "Corrige la cause de l'alarme",
         "Resolve a causa da alarme")},
     1,
-    T4("La pausa de audio solo calla el sonido durante un tiempo limitado. "
-       "La condicion sigue activa y el sonido vuelve solo si no se ha "
+    T4("SILENCIAR solo calla el sonido de esa alarma 10 minutos. La "
+       "condicion sigue activa y el sonido vuelve solo si no se ha "
        "resuelto.",
-       "Audio pause only mutes the sound for a limited time. The condition "
+       "SILENCE only mutes that alarm's sound for 10 minutes. The condition "
        "stays active and the sound comes back by itself if not resolved.",
-       "La pause audio ne coupe le son que pour un temps limite. La condition "
+       "SILENCE ne coupe le son de cette alarme que 10 minutes. La condition "
        "reste active et le son revient seul si elle n'est pas resolue.",
-       "A pausa de audio so cala o som durante um tempo limitado. A "
-       "condicao continua ativa e o som volta sozinho se nao se resolveu."),
+       "SILENCIAR so cala o som dessa alarme 10 minutos. A condicao continua "
+       "ativa e o som volta sozinho se nao se resolveu."),
 };
 
 constexpr Step ALARM_STEPS[] = {
@@ -786,18 +798,18 @@ constexpr Step ALARM_STEPS[] = {
             "Quando toca uma alarme, o primeiro e ler O QUE se passa e O QUE "
             "fazer. Esta tudo no centro de alarmes."),
     DO(&ui_AlarmButton, &ui_ScreenMain, goalAlarmCenterOpen,
-       "Toca el icono de alarmas. Dentro, cada alarma muestra su titulo y la "
-       "accion recomendada; el boton de pausa silencia el sonido un tiempo. "
-       "Cuando lo hayas visto, cierra con la X.",
-       "Touch the alarm icon. Inside, each alarm shows its title and the "
-       "recommended action; the pause button mutes the sound for a while. "
-       "When done, close with the X.",
-       "Touchez l'icone d'alarmes. Chaque alarme y montre son titre et "
-       "l'action recommandee ; le bouton pause coupe le son un moment. "
+       "Toca la campana. Dentro, cada alarma activa muestra su titulo, la "
+       "accion recomendada y su boton SILENCIAR, que calla el sonido 10 "
+       "minutos. Cuando lo hayas visto, cierra con la X.",
+       "Touch the bell. Inside, each active alarm shows its title, the "
+       "recommended action and its SILENCE button, which mutes the sound for "
+       "10 minutes. When done, close with the X.",
+       "Touchez la cloche. Chaque alarme active y montre son titre, l'action "
+       "recommandee et son bouton SILENCE, qui coupe le son 10 minutes. "
        "Ensuite, fermez avec la X.",
-       "Toca no icone de alarmes. La dentro, cada alarme mostra o seu "
-       "titulo e a acao recomendada; o botao de pausa silencia o som um "
-       "tempo. Quando o tiveres visto, fecha com o X."),
+       "Toca no sino. La dentro, cada alarme ativa mostra o seu titulo, a "
+       "acao recomendada e o seu botao SILENCIAR, que cala o som 10 minutos. "
+       "Quando o tiveres visto, fecha com o X."),
     FREE(&ui_ScreenMain, goalAlarmCenterClosed,
          "Lee la lista de alarmas y la accion recomendada. Cierra el centro "
          "de alarmas con la X para continuar.",
@@ -808,40 +820,45 @@ constexpr Step ALARM_STEPS[] = {
          "Le a lista de alarmes e a acao recomendada. Fecha o centro de "
          "alarmes com o X para continuar."),
     EXPLAIN(nullptr, &ui_ScreenMain,
-            "La pausa de audio silencia el sonido durante un tiempo limitado; "
-            "la alarma sigue activa hasta que se resuelve su causa, y el "
-            "sonido vuelve solo al acabar la pausa.",
-            "Audio pause mutes the sound for a limited time; the alarm stays "
+            "SILENCIAR calla el sonido de esa alarma 10 minutos; la alarma "
+            "sigue activa hasta que se resuelve su causa, y el sonido vuelve "
+            "solo al acabar ese tiempo.",
+            "SILENCE mutes that alarm's sound for 10 minutes; the alarm stays "
             "active until its cause is resolved, and the sound comes back by "
-            "itself when the pause ends.",
-            "La pause audio coupe le son pour un temps limite ; l'alarme reste "
+            "itself when the time is up.",
+            "SILENCE coupe le son de cette alarme 10 minutes ; l'alarme reste "
             "active jusqu'a la resolution de sa cause, et le son revient seul "
-            "a la fin de la pause.",
-            "A pausa de audio silencia o som durante um tempo limitado; a "
-            "alarme continua ativa ate se resolver a sua causa, e o som volta "
-            "sozinho ao acabar a pausa."),
+            "a la fin de ce delai.",
+            "SILENCIAR cala o som dessa alarme 10 minutos; a alarme continua "
+            "ativa ate se resolver a sua causa, e o som volta sozinho ao "
+            "acabar esse tempo."),
     DO(&ui_CheckImgMain, &ui_ScreenMain, goalAlarmCenterOpen,
-       "Sin alarmas, el check verde ocupa su sitio. Tocalo: tambien abre el "
-       "registro de las alarmas pasadas. Luego cierra con la X.",
-       "With no alarms, the green check takes their place. Touch it: it also "
-       "opens the log of past alarms. Then close with the X.",
-       "Sans alarme, la coche verte prend leur place. Touchez-la : elle ouvre "
-       "aussi le journal des alarmes passees. Puis fermez avec la X.",
-       "Sem alarmes, o visto verde ocupa o seu lugar. Toca-lhe: tambem "
-       "abre o registo das alarmes passadas. Depois fecha com o X."),
+       "Sin alarmas activas, la campana lleva un check verde. Tocalo: abre "
+       "el mismo centro de alarmas, con el registro de las pasadas abajo. "
+       "Luego cierra con la X.",
+       "With no active alarms, the bell shows a green check. Touch it: it "
+       "opens the same alarm center, with the log of past alarms at the "
+       "bottom. Then close with the X.",
+       "Sans alarme active, la cloche porte une coche verte. Touchez-la : "
+       "elle ouvre le meme centre d'alarmes, avec le journal des alarmes "
+       "passees en bas. Puis fermez avec la X.",
+       "Sem alarmes ativas, o sino tem um visto verde. Toca-lhe: abre o "
+       "mesmo centro de alarmes, com o registo das passadas em baixo. "
+       "Depois fecha com o X."),
     FREE(&ui_ScreenMain, goalAlarmCenterClosed,
-         "Este es el registro de alarmas pasadas. Cierra con la X para "
+         "Abajo esta el registro de alarmas pasadas. Cierra con la X para "
          "continuar.",
-         "This is the log of past alarms. Close with the X to continue.",
-         "Voici le journal des alarmes passees. Fermez avec la X pour "
+         "The log of past alarms is at the bottom. Close with the X to "
+         "continue.",
+         "Le journal des alarmes passees est en bas. Fermez avec la X pour "
          "continuer.",
-         "Este e o registo de alarmes passadas. Fecha com o X para "
+         "Em baixo esta o registo de alarmes passadas. Fecha com o X para "
          "continuar."),
     QUIZ(&ui_ScreenMain, &QUIZ_ALARM,
-         "Pregunta: que hace el boton de pausa de audio?",
-         "Question: what does the audio pause button do?",
-         "Question : que fait le bouton de pause audio ?",
-         "Pergunta: o que faz o botao de pausa de audio?"),
+         "Pregunta: que hace el boton SILENCIAR de una alarma?",
+         "Question: what does an alarm's SILENCE button do?",
+         "Question : que fait le bouton SILENCE d'une alarme ?",
+         "Pergunta: o que faz o botao SILENCIAR de uma alarme?"),
 };
 LESSON_TABLE_IS_ASCII(ALARM_STEPS);
 
@@ -902,6 +919,19 @@ constexpr Step EXIT_STEPS[] = {
          "Select ZOE, enter weight and days of life and press APPLY.",
          "Selectionnez ZOE, saisissez poids et jours de vie et APPLIQUER.",
          "Seleciona a ZOE, introduz peso e dias de vida e toca em APLICAR."),
+    DO_ENTER(nullptr, &ui_ScreenMain, goalSettled, enterSettle,
+             "ZOE ya esta en la incubadora con el control encendido. Espera "
+             "unos segundos: el equipo solo pregunta por la salida si el "
+             "control llevaba un rato encendido.",
+             "ZOE is now in the incubator with the control on. Wait a few "
+             "seconds: the device only asks about the exit if the control had "
+             "been on for a while.",
+             "ZOE est dans l'incubateur avec le controle allume. Attendez "
+             "quelques secondes : l'appareil ne demande la sortie que si le "
+             "controle etait allume depuis un moment.",
+             "A ZOE ja esta na incubadora com o controlo ligado. Espera uns "
+             "segundos: o equipamento so pergunta pela saida se o controlo "
+             "estava ligado ha algum tempo."),
     // Paso libre y no "hacer" sobre el toggle: el dialogo de salida cuelga de
     // ui_ScreenMain, por debajo del overlay, y con sombras no se podria tocar.
     FREE_ENTER(&ui_ScreenMain, goalExitDone, enterExitStep,
@@ -986,14 +1016,14 @@ constexpr Step LOCK_STEPS[] = {
        "Touchez le cadenas pour verrouiller.",
        "Toca no fecho para bloquear."),
     EXPLAIN(nullptr, &ui_ScreenLock,
-            "Pantalla bloqueada: siguen visibles temperaturas, humedad, "
-            "alarmas y tendencia. Los toques no cambian nada.",
-            "Locked screen: temperatures, humidity, alarms and trend stay "
-            "visible. Touches change nothing.",
-            "Ecran verrouille : temperatures, humidite, alarmes et tendance "
-            "restent visibles. Les touches ne changent rien.",
-            "Ecra bloqueado: continuam visiveis temperaturas, humidade, "
-            "alarmes e tendencia. Os toques nao mudam nada."),
+            "Pantalla bloqueada: siguen visibles temperaturas, humedad y "
+            "alarmas. Los toques no cambian nada.",
+            "Locked screen: temperatures, humidity and alarms stay visible. "
+            "Touches change nothing.",
+            "Ecran verrouille : temperatures, humidite et alarmes restent "
+            "visibles. Les touches ne changent rien.",
+            "Ecra bloqueado: continuam visiveis temperaturas, humidade e "
+            "alarmes. Os toques nao mudam nada."),
     DO(&ui_ScreenLock, &ui_ScreenLock, goalUnlockPopup,
        "Toca en cualquier punto de la pantalla: aparece el boton de "
        "desbloqueo.",
@@ -1001,14 +1031,18 @@ constexpr Step LOCK_STEPS[] = {
        "Touchez n'importe ou sur l'ecran : le bouton de deverrouillage "
        "apparait.",
        "Toca em qualquer ponto do ecra: aparece o botao de desbloqueio."),
-    DO(&ui_UnlockCont, &ui_ScreenLock, goalUnlocked,
-       "Manten pulsado el boton de desbloqueo hasta que se complete el "
-       "circulo (1,5 segundos).",
-       "Hold the unlock button until the circle completes (1.5 seconds).",
-       "Maintenez le bouton de deverrouillage jusqu'a ce que le cercle se "
-       "complete (1,5 seconde).",
-       "Mantem premido o botao de desbloqueio ate o circulo se completar "
-       "(1,5 segundos)."),
+    // El candado y no el recuadro entero: el recuadro mide 420x300 y el motor
+    // le ponia el bocadillo lateral encima, tapando el candado y tragandose
+    // los toques de su mitad izquierda. Cualquier hijo del recuadro desbloquea
+    // (add_unlock_press_cb_recursive), asi que basta con el candado.
+    DO(&ui_LockButton2, &ui_ScreenLock, goalUnlocked,
+       "Manten pulsado el candado hasta que el borde del recuadro se rellene "
+       "del todo.",
+       "Hold the padlock until the border of the box fills up completely.",
+       "Maintenez le cadenas jusqu'a ce que le bord du cadre soit "
+       "entierement rempli.",
+       "Mantem premido o cadeado ate o contorno do quadro ficar todo "
+       "preenchido."),
     QUIZ(&ui_ScreenMain, &QUIZ_LOCK,
          "Pregunta: que hace la incubadora mientras la pantalla esta "
          "bloqueada?",
@@ -1058,17 +1092,17 @@ constexpr Step TIME_STEPS[] = {
        "Toca em DATA E HORA para acertar a hora."),
     FREE(&ui_ScreenMain, goalTimeClosed,
          "Teclea dia, mes, ano, hora y minutos (10 cifras) y pulsa APLICAR. "
-         "En formacion la placa no cambia la hora. Cierra el dialogo para "
-         "continuar.",
+         "En formacion la placa no cambia la hora: el dialogo se cierra solo "
+         "con el aviso Hora ajustada.",
          "Type day, month, year, hour and minutes (10 digits) and press "
-         "APPLY. In training the board does not change the time. Close the "
-         "dialog to continue.",
+         "APPLY. In training the board does not change the time: the dialog "
+         "closes by itself with the notice Time set.",
          "Saisissez jour, mois, annee, heure et minutes (10 chiffres) et "
-         "APPLIQUER. En formation la carte ne change pas l'heure. Fermez la "
-         "boite pour continuer.",
+         "APPLIQUER. En formation la carte ne change pas l'heure : la boite "
+         "se ferme seule avec l'avis Heure ajustee.",
          "Escreve dia, mes, ano, hora e minutos (10 algarismos) e toca em "
-         "APLICAR. Em formacao a placa nao muda a hora. Fecha o dialogo "
-         "para continuar."),
+         "APLICAR. Em formacao a placa nao muda a hora: o dialogo fecha-se "
+         "sozinho com o aviso Hora acertada."),
     EXPLAIN(&ui_ClockCont, &ui_ScreenMain,
             "Si el equipo tiene red, la hora se sincroniza sola. Sin red, "
             "revisala al encender: de ella dependen las fechas del historial.",
@@ -1111,14 +1145,14 @@ constexpr Step SUPPORT_STEPS[] = {
          "serie e o estado do equipamento ja preenchidos: so escreves a tua "
          "questao. Fecha com o X para continuar."),
     EXPLAIN(&ui_MenuButton, &ui_ScreenMain,
-            "En el mismo menu tienes el video tutorial (QR a la web) y estos "
-            "cursos. Fin del curso de enfermeria.",
-            "The same menu has the video tutorial (QR to the website) and "
-            "these courses. End of the nursing course.",
-            "Le meme menu propose le tutoriel video (QR vers le site) et ces "
-            "cours. Fin du cours de soins infirmiers.",
-            "No mesmo menu tens o video tutorial (QR para o site) e estes "
-            "cursos. Fim do curso de enfermagem."),
+            "En MENU > AYUDA tienes tambien el VIDEO TUTORIAL (QR a la web) y "
+            "estos cursos en TUTORIAL GUIADO. Fin del curso de enfermeria.",
+            "MENU > HELP also has the VIDEO TUTORIAL (QR to the website) and "
+            "these courses under GUIDED TUTORIAL. End of the nursing course.",
+            "MENU > AIDE propose aussi le TUTORIEL VIDEO (QR vers le site) et "
+            "ces cours dans TUTORIEL GUIDE. Fin du cours de soins infirmiers.",
+            "Em MENU > AJUDA tens tambem o VIDEO TUTORIAL (QR para o site) e "
+            "estes cursos em TUTORIAL GUIADO. Fim do curso de enfermagem."),
 };
 LESSON_TABLE_IS_ASCII(SUPPORT_STEPS);
 
@@ -1158,6 +1192,9 @@ const Lesson NURSE_LESSONS[] = {
     // de bloqueo (tanda de fabricacion 2026-09-17): sin ese boton no habia
     // forma de completarla. Se deja el hueco en la numeracion a proposito, en
     // vez de renumerar, para no cambiar el nombre de las dos siguientes.
+    // OJO: el progreso en NVS va por posicion en este array, no por id, asi
+    // que el hueco NO conserva el progreso: lo guardado como "Tendencia" se
+    // lee ahora como "Ajustar la hora" (y "Hora" como "Soporte").
     LESSON(10, "Ajustar la hora", "Setting the time", "Regler l'heure",
                                                       "Acertar a hora",
            TIME_STEPS),

@@ -33,16 +33,17 @@ static constexpr Step INTRO_STEPS[] = {
     EXPLAIN(&ui_ConnCont, &ui_ScreenMain,
             "Indicador de conectividad: WIFI o 2G y las barras de cobertura con "
             "el servidor de monitorizacion. Si se pierde el enlace con la placa "
-            "de control, aparece tachado.",
+            "de control, sale una X gris y parpadea SIN ENLACE.",
             "Connectivity indicator: WIFI or 2G and the signal bars to the "
-            "monitoring server. If the link with the control board is lost, "
-            "it shows crossed out.",
+            "monitoring server. If the link with the control board is lost, a "
+            "grey X shows and LINK LOST blinks.",
             "Indicateur de connectivite : WIFI ou 2G et les barres de "
             "couverture vers le serveur de suivi. Si la liaison avec la carte "
-            "de controle est perdue, il apparait barre.",
+            "de controle est perdue, une X grise s'affiche et HORS LIGNE "
+            "clignote.",
             "Indicador de conectividade: WIFI ou 2G e as barras de cobertura "
             "com o servidor de monitorizacao. Se o elo com a placa de controlo "
-            "se perder, aparece riscado."),
+            "se perder, aparece um X cinzento e pisca SEM LIGACAO."),
     EXPLAIN(&ui_ImgButton1, &ui_ScreenMain,
             "Candado. Un toque bloquea la pantalla para evitar toques "
             "accidentales. Tras 20 segundos sin tocar se bloquea sola; el "
@@ -84,26 +85,31 @@ static constexpr Step INTRO_STEPS[] = {
             "botoes que se podem tocar."),
     EXPLAIN(&ui_CheckImgMain, &ui_ScreenMain,
             "Este check verde significa que no hay ninguna alarma activa. "
-            "Tocarlo tambien abre el registro de alarmas.",
+            "Tocarlo abre el mismo centro de alarmas, con el registro de las "
+            "pasadas abajo.",
             "This green check mark means there is no active alarm. Tapping it "
-            "also opens the alarm log.",
+            "opens the same alarm center, with the log of past ones at the "
+            "bottom.",
             "Cette coche verte signifie qu'aucune alarme n'est active. La "
-            "toucher ouvre aussi le journal des alarmes.",
+            "toucher ouvre le meme centre d'alarmes, avec le journal des "
+            "precedentes en bas.",
             "Este visto verde significa que nao ha nenhuma alarme ativa. "
-            "Toca-lo tambem abre o registo de alarmes."),
+            "Toca-lo abre o mesmo centro de alarmes, com o registo das "
+            "passadas em baixo."),
     EXPLAIN(&ui_TempCont, &ui_ScreenMain,
             "Control de temperatura. Elige AIRE (cabina) o PIEL (sonda en el "
-            "bebe). Las flechas ajustan la consigna; las cifras grandes son la "
-            "medida actual.",
+            "bebe). Las flechas ajustan la consigna; la cifra de la izquierda "
+            "es la medida actual y la de la derecha, la consigna.",
             "Temperature control. Choose AIR (cabin) or SKIN (probe on the "
-            "baby). The arrows adjust the setpoint; the big figures are the "
-            "current reading.",
+            "baby). The arrows adjust the setpoint; the left figure is the "
+            "current reading and the right one, the setpoint.",
             "Controle de temperature. Choisissez AIR (habitacle) ou PEAU "
-            "(sonde sur le bebe). Les fleches reglent la consigne ; les grands "
-            "chiffres sont la mesure actuelle.",
+            "(sonde sur le bebe). Les fleches reglent la consigne ; le chiffre "
+            "de gauche est la mesure actuelle et celui de droite, la "
+            "consigne.",
             "Controlo de temperatura. Escolhe AR (cabina) ou PELE (sonda no "
-            "bebe). As setas ajustam o valor definido; os numeros grandes sao "
-            "a medida atual."),
+            "bebe). As setas ajustam o valor definido; o numero da esquerda e "
+            "a medida atual e o da direita, o valor definido."),
     EXPLAIN(&ui_TempToggleBtn, &ui_ScreenMain,
             "Con este boton activas o desactivas el control de temperatura. Al "
             "activarlo se te pediran los datos del bebe si aun no estan.",
@@ -120,50 +126,49 @@ static constexpr Step INTRO_STEPS[] = {
             "Humidity control: setpoint with the arrows and the lower button "
             "to turn it on. It can be hidden from Settings > Modes.",
             "Controle d'humidite : la consigne avec les fleches et le bouton "
-            "du bas pour l'activer. Il peut etre masque depuis Reglages > "
+            "du bas pour l'activer. Il peut etre masque depuis Parametres > "
             "Modes.",
             "Controlo de humidade: o valor definido com as setas e o botao "
             "inferior para o ativar. Pode ser escondido em Definicoes > Modos."),
     EXPLAIN(&ui_PhotoCont, &ui_ScreenMain,
-            "Fototerapia: fija los minutos con + y - e INICIAR arranca la "
-            "cuenta atras. Cubre siempre los ojos del bebe antes de encender "
-            "la luz.",
-            "Phototherapy: set the minutes with + and -, START begins the "
-            "countdown. Always cover the baby's eyes before switching the "
-            "light on.",
-            "Phototherapie : reglez les minutes avec + et -, DEMARRER lance le "
-            "compte a rebours. Couvrez toujours les yeux du bebe avant "
-            "d'allumer.",
-            "Fototerapia: define os minutos com + e - e INICIAR arranca a "
-            "contagem decrescente. Cobre sempre os olhos do bebe antes de "
-            "acender a luz."),
+            "Fototerapia: fija la duracion con + y - (20 minutos cada toque) y "
+            "EMPEZAR arranca la cuenta atras. Cubre siempre los ojos del bebe "
+            "antes de encender la luz.",
+            "Phototherapy: set the duration with + and - (20 minutes per "
+            "touch), START begins the countdown. Always cover the baby's eyes "
+            "before switching the light on.",
+            "Phototherapie : reglez la duree avec + et - (20 minutes par "
+            "appui), DEMARRER lance le compte a rebours. Couvrez toujours les "
+            "yeux du bebe avant d'allumer.",
+            "Fototerapia: define a duracao com + e - (20 minutos por toque) e "
+            "INICIAR arranca a contagem decrescente. Cobre sempre os olhos do "
+            "bebe antes de acender a luz."),
     EXPLAIN(&ui_MenuButton, &ui_ScreenMain,
             "Menu: FECHA Y HORA; BEBES REGISTRADOS (BEBE NUEVO, altas, "
-            "historial y curva de peso); AYUDA (estos cursos, video tutorial "
-            "y soporte); y AJUSTES (informacion del equipo, WiFi, idioma y "
-            "modos). Vamos a ver los ajustes.",
+            "historial y curva de peso); AJUSTES (INFO del equipo, WiFi, "
+            "idioma y modos); y AYUDA (estos cursos, video tutorial y "
+            "soporte). Vamos a ver los ajustes.",
             "Menu: DATE AND TIME; REGISTERED BABIES (NEW BABY, discharges, "
-            "history and weight curve); HELP (these courses, video tutorial "
-            "and support); and SETTINGS (device information, WiFi, language "
-            "and modes). Let's look at the settings.",
+            "history and weight curve); SETTINGS (device INFO, WiFi, language "
+            "and modes); and HELP (these courses, video tutorial and "
+            "support). Let's look at the settings.",
             "Menu : DATE ET HEURE ; BEBES ENREGISTRES (NOUVEAU BEBE, sorties, "
-            "historique et courbe de poids) ; AIDE (ces cours, tutoriel video "
-            "et support) ; et PARAMETRES (informations, WiFi, langue et "
-            "modes). Allons voir les parametres.",
+            "historique et courbe de poids) ; PARAMETRES (INFO, WiFi, langue "
+            "et modes) ; et AIDE (ces cours, tutoriel video et support). "
+            "Allons voir les parametres.",
             "Menu: DATA E HORA; BEBES REGISTADOS (BEBE NOVO, altas, historico "
-            "e curva de peso); AJUDA (estes cursos, video tutorial e "
-            "suporte); e DEFINICOES (informacao, WiFi, idioma e modos). Vamos "
-            "ver as definicoes."),
+            "e curva de peso); DEFINICOES (INFO, WiFi, idioma e modos); e "
+            "AJUDA (estes cursos, video tutorial e suporte). Vamos ver as "
+            "definicoes."),
     EXPLAIN(&ui_InfoCont, &ui_ScreenSettings,
-            "Informacion: numero de serie y versiones de firmware de la "
-            "pantalla y de la placa. Tenlo a mano al contactar con soporte.",
-            "Information: serial number and firmware versions of the display "
-            "and the board. Keep it handy when contacting support.",
-            "Informations : numero de serie et versions du firmware de l'ecran "
-            "et de la carte. Gardez-les a portee de main pour contacter le "
-            "support.",
-            "Informacao: numero de serie e versoes de firmware do ecra e da "
-            "placa. Tem-no a mao ao contactar o suporte."),
+            "INFO: numero de serie y versiones de firmware de la pantalla y de "
+            "la placa. Tenlo a mano al contactar con soporte.",
+            "INFO: serial number and firmware versions of the display and the "
+            "board. Keep it handy when contacting support.",
+            "INFO : numero de serie et versions du firmware de l'ecran et de "
+            "la carte. Gardez-les a portee de main pour contacter le support.",
+            "INFO: numero de serie e versoes de firmware do ecra e da placa. "
+            "Tem-no a mao ao contactar o suporte."),
     EXPLAIN(&ui_WifiCont, &ui_ScreenSettings,
             "WiFi: red y contrasena para conectar el equipo al servidor de "
             "monitorizacion y recibir actualizaciones de firmware.",
@@ -174,12 +179,12 @@ static constexpr Step INTRO_STEPS[] = {
             "WiFi: rede e palavra-passe para ligar o equipamento ao servidor "
             "de monitorizacao e receber atualizacoes de firmware."),
     EXPLAIN(&ui_LanguagesCont, &ui_ScreenSettings,
-            "Idioma: espanol, ingles o frances. Se aplica al instante a toda la "
-            "pantalla y a la placa de control.",
-            "Language: Spanish, English or French. It applies at once to the "
-            "whole screen and to the control board.",
-            "Langue : espagnol, anglais ou francais. Elle s'applique aussitot a "
-            "tout l'ecran et a la carte de controle.",
+            "Idioma: espanol, ingles, frances o portugues. Se aplica al "
+            "instante a toda la pantalla y a la placa de control.",
+            "Language: Spanish, English, French or Portuguese. It applies at "
+            "once to the whole screen and to the control board.",
+            "Langue : espagnol, anglais, francais ou portugais. Elle "
+            "s'applique aussitot a tout l'ecran et a la carte de controle.",
             "Idioma: espanhol, ingles, frances ou portugues. Aplica-se de "
             "imediato a todo o ecra e a placa de controlo."),
     EXPLAIN(&ui_ModesCont, &ui_ScreenSettings,

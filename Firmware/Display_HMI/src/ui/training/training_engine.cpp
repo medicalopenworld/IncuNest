@@ -449,7 +449,9 @@ void render(const Step &st, StepKind kind, lv_obj_t *target) {
     setRootClickable(false);
     show(s_prevBtn, false);
     show(s_nextBtn, false);
-    show(s_hint, true);
+    // Sin control resaltado es un paso de espera (avanza solo cuando goal()
+    // se cumple): no hay nada que tocar, asi que tampoco "tu turno".
+    show(s_hint, target != nullptr);
     lv_label_set_text(s_hint,
                       TR(STR_TRAIN_YOUR_TURN));
   } else {
@@ -504,6 +506,12 @@ void enterStep(int idx, int dir) {
         continue;
       }
     }
+    // onEnter solo si el paso se va a HACER: en demostracion (degradado a
+    // explicar) no debe armar nada (p. ej. el permiso del dialogo de salida).
+    // Va ANTES de mirar el objetivo: muchos onEnter apuntan el valor de
+    // partida que goal() compara ("sube dos pasos", "cambia el modo oscuro"), y
+    // sin el se comparaba contra el valor por defecto y el paso se saltaba.
+    if (st.onEnter && kind == st.kind) st.onEnter();
     // Objetivo ya cumplido al entrar: no se pide algo que ya esta hecho.
     if (kind == STEP_DO && st.goal && dir > 0 && st.goal()) {
       idx += dir;
@@ -515,9 +523,6 @@ void enterStep(int idx, int dir) {
   s_idx = idx;
   s_quizSolved = false;
   const Step &st = curStep();
-  // onEnter solo si el paso se va a HACER: en demostracion (degradado a
-  // explicar) no debe armar nada (p. ej. el permiso del dialogo de salida).
-  if (st.onEnter && kind == st.kind) st.onEnter();
   render(st, kind, target);
 }
 
