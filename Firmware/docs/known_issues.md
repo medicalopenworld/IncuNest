@@ -1409,7 +1409,7 @@ regulation came back and the whole thing started again.
     supply 13.6 -> 12.3 V) with the fan at 3914-4087 rpm. `bench_tests.py`
     against the motherBoard: 12 OK, 0 failed, 5 skipped (display tests).
 
-## 32. A deliberate restart (`restart` RPC, WiFi upload, low heap) leaves the unit without 2G until a power cycle — FIXED (motherBoard 18.68.3, shipped in 18.70.0; not yet benched)
+## 32. A deliberate restart (`restart` RPC, WiFi upload, low heap) leaves the unit without 2G until a power cycle — FIXED (motherBoard 18.68.3, shipped in 18.70.0; benched on 353, V18)
 
 Field, unit 353 (V18, ThingsBoard device `IncuNest-353_1`): on 2026-11-27 it
 downloaded 18.68.2 over 2G and was sent the `restart` RPC to apply it. It
@@ -1462,15 +1462,21 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
         `MODEM_PC_OFF_MIN_MS`. If the modem comes back confused, the normal
         path recovers it: timeout, `AT+CFUN=1,1`, and after 3 failed soft
         resets a real VBAT cut (`modem_power_cycle`).
-*   **Not verified on hardware yet**: send `restart` over 2G (no WiFi in range)
-    to the 353 and check that it reconnects to ThingsBoard and that
-    `gprs_kill_count` does not increase. Do the same on a V19.
+*   **Benched on the 353 (V18), 2026-11-30, 18.70.0**:
+    *   with the PC hotspot off (no WiFi), `restart` was sent over 2G at
+        15:13:17 UTC. The reply arrived in 2.2 s and the board reported
+        `boot_count` 274 and `RST_reason` 3 over 2G at 15:14:05, 48 s later.
+        `gprs_kill_count` stayed at 53. That is the field case that used to
+        leave the unit offline;
+    *   the software restarts after the OTA (boot 272) and after a `restart`
+        over WiFi (boot 273) did not raise `gprs_kill_count` either.
+    *   **Not checked on a V19 yet.**
 *   **Still open**: a single crash (for example a one-off `PANIC` in another
     task) still leaves the unit without 2G until a power cycle. Narrowing the
     kill to *repeated* crashes needs a persisted crash streak and a rule for
     when to clear it. That was left out of this fix.
 
-## 33. The `restart` RPC never answered, existed only over 2G, rebooted only the motherBoard and ignored running treatment — FIXED (motherBoard 18.70.0, Display_HMI 4.15.0, not yet benched)
+## 33. The `restart` RPC never answered, existed only over 2G, rebooted only the motherBoard and ignored running treatment — FIXED (motherBoard 18.70.0, Display_HMI 4.15.0, benched on 353, V18)
 
 *   **No reply, ever**: `rpc_restart_cb` wrote `{"status":"restarting"}` and
     called `ESP.restart()` inside the callback. The ThingsBoard SDK publishes
@@ -1515,9 +1521,15 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
 *   **On V19**, the board's own restart also drops the 5 V rail briefly
     (`hw19.md`), so a display that has just rebooted may reboot a second time.
     That is harmless.
-*   **Not verified on hardware**:
-    *   on the 353 (V18), over WiFi and over 2G: the reply arrives, both boards
-        reboot, the unit comes back with nothing active, and the RPC is
-        refused while a treatment is running;
-    *   on a V19 with an old display firmware (no ACK), check the rail-cut
-        fallback.
+*   **Benched on the 353 (V18), 2026-11-30**:
+    *   **over WiFi**, the reply `{"status":"restarting"}` arrived in 239 ms.
+        Both boards rebooted together and came back with nothing active;
+    *   **over 2G with no WiFi**, the reply arrived in 2.2 s. Both boards
+        booted about 6 s after the RPC (the 3 s grace, then the display's
+        ACK), and the board came back on ThingsBoard over 2G;
+    *   **with temperature control on**, the reply was
+        `{"status":"refused","reason":"temperature_control_active"}`, and with
+        phototherapy on it was `phototherapy_active`. Neither board
+        rebooted. Treatment was switched on with `/debug/inject`.
+*   **Not verified on hardware**: on a V19 with an old display firmware (no
+    ACK), the `PWR_5V_EN` rail-cut fallback.
