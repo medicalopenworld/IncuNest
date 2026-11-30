@@ -75,14 +75,12 @@ static constexpr Step INTRO_STEPS[] = {
             "log of past ones. The red number in its corner shows how many "
             "are active. The blue squares in the heading are the buttons you "
             "can touch.",
-            "Alarmes : liste des alarmes actives avec l'action recommandee, et "
-            "journal des precedentes. Le chiffre rouge dans son coin indique "
-            "combien sont actives. Les carres bleus de l'en-tete sont les "
-            "boutons que l'on peut toucher.",
-            "Alarmes: lista das alarmes ativas com a acao recomendada, e "
-            "registo das passadas. O numero vermelho no seu canto indica "
-            "quantas estao ativas. Os quadrados azuis do cabecalho sao os "
-            "botoes que se podem tocar."),
+            "Alarmes : alarmes actives avec l'action recommandee, et journal "
+            "des precedentes. Le chiffre rouge dans son coin indique combien "
+            "sont actives. Les carres bleus de l'en-tete sont des boutons.",
+            "Alarmes: alarmes ativas com a acao recomendada, e registo das "
+            "passadas. O numero vermelho no seu canto indica quantas estao "
+            "ativas. Os quadrados azuis do cabecalho sao botoes."),
     EXPLAIN(&ui_CheckImgMain, &ui_ScreenMain,
             "Este check verde significa que no hay ninguna alarma activa. "
             "Tocarlo abre el mismo centro de alarmas, con el registro de las "
@@ -149,13 +147,12 @@ static constexpr Step INTRO_STEPS[] = {
             "idioma y modos); y AYUDA (estos cursos, video tutorial y "
             "soporte). Vamos a ver los ajustes.",
             "Menu: DATE AND TIME; REGISTERED BABIES (NEW BABY, discharges, "
-            "history and weight curve); SETTINGS (device INFO, WiFi, language "
-            "and modes); and HELP (these courses, video tutorial and "
-            "support). Let's look at the settings.",
+            "history, weight curve); SETTINGS (INFO, WiFi, language, modes); "
+            "HELP (courses, video tutorial, support). Let's see the settings.",
             "Menu : DATE ET HEURE ; BEBES ENREGISTRES (NOUVEAU BEBE, sorties, "
-            "historique et courbe de poids) ; PARAMETRES (INFO, WiFi, langue "
-            "et modes) ; et AIDE (ces cours, tutoriel video et support). "
-            "Allons voir les parametres.",
+            "historique, courbe de poids) ; PARAMETRES (INFO, WiFi, langue, "
+            "modes) ; AIDE (cours, tutoriel video, support). Voyons les "
+            "parametres.",
             "Menu: DATA E HORA; BEBES REGISTADOS (BEBE NOVO, altas, historico "
             "e curva de peso); DEFINICOES (INFO, WiFi, idioma e modos); e "
             "AJUDA (estes cursos, video tutorial e suporte). Vamos ver as "

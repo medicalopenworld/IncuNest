@@ -532,9 +532,9 @@ constexpr Step T6_STEPS[] = {
             "not on screen, it is in the report of the QR in HELP > CONTACT "
             "SUPPORT.",
             "Mettre a jour le firmware de l'ecran : 1) connectez l'appareil au "
-            "WiFi de l'hopital (Parametres > WiFi) et cherchez son adresse IP : "
-            "elle n'est pas a l'ecran, elle est dans le rapport du QR de AIDE "
-            "> CONTACTER LE SUPPORT.",
+            "WiFi de l'hopital (Parametres > WiFi) et notez son adresse IP : "
+            "elle n'est pas a l'ecran mais dans le rapport QR de AIDE > "
+            "CONTACTER LE SUPPORT.",
             "Atualizar o firmware do ecra: 1) liga o equipamento a WiFi do "
             "hospital (Definicoes > WiFi) e procura o seu endereco IP: nao "
             "aparece no ecra, vai no relatorio do QR de AJUDA > CONTACTAR O "

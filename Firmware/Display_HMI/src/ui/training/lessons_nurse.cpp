@@ -185,23 +185,21 @@ const Quiz QUIZ_BABY = {
 constexpr Step BABY_STEPS[] = {
     EXPLAIN(&ui_MenuButton, &ui_ScreenMain,
             "Cada bebe tiene su registro: nombre, semanas, pesos, horas de "
-            "terapia y salidas. Se crea al ingresar, desde MENU > BEBES "
-            "REGISTRADOS con BEBE NUEVO; si no se hizo, el asistente lo pide "
-            "al encender la primera terapia. En formacion nada se guarda de "
-            "verdad.",
+            "terapia y salidas. Se crea en MENU > BEBES REGISTRADOS > BEBE "
+            "NUEVO o, si no, lo pide el asistente con la primera terapia. En "
+            "formacion no se guarda nada.",
             "Each baby has a record: name, weeks, weights, therapy hours and "
-            "exits. It is created on admission, from MENU > REGISTERED BABIES "
-            "with NEW BABY; if not, the assistant asks for it when the first "
-            "therapy is switched on. In training nothing is really saved.",
+            "exits. It is created in MENU > REGISTERED BABIES > NEW BABY or, "
+            "if not, the assistant asks for it at the first therapy. Nothing "
+            "is saved in training.",
             "Chaque bebe a son dossier : nom, semaines, poids, heures de "
-            "therapie et sorties. Il se cree a l'admission, depuis MENU > "
-            "BEBES ENREGISTRES avec NOUVEAU BEBE ; sinon l'assistant le "
-            "demande a la premiere therapie. En formation rien n'est vraiment "
-            "enregistre.",
+            "therapie, sorties. Il se cree dans MENU > BEBES ENREGISTRES > "
+            "NOUVEAU BEBE, sinon a la premiere therapie. En formation rien "
+            "n'est enregistre.",
             "Cada bebe tem o seu registo: nome, semanas, pesos, horas de "
-            "terapia e saidas. Cria-se na admissao, em MENU > BEBES "
-            "REGISTADOS com BEBE NOVO; se nao, o assistente pede-o ao ligar a "
-            "primeira terapia. Em formacao nada fica guardado a serio."),
+            "terapia e saidas. Cria-se em MENU > BEBES REGISTADOS > BEBE "
+            "NOVO; se nao, pede-o o assistente na primeira terapia. Em "
+            "formacao nada e guardado."),
     DO(&ui_MenuButton, &ui_ScreenMain, goalMenuOpen,
        "Toca el boton MENU (las tres rayas, arriba a la derecha).",
        "Touch the MENU button (the three lines, top right).",
