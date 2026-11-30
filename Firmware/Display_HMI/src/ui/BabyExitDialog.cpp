@@ -15,7 +15,8 @@ namespace {
 enum class ExitStep : uint8_t { Closed, AskReason, AskOutcome, AskCause };
 
 ExitStep s_step = ExitStep::Closed;
-bool s_wasActive = false;   // control state on the previous tick
+bool s_wasActive = false; // control state on the previous tick, while allowed
+bool s_rawActive = false; // control state on the previous tick, always
 // Desde cuando lleva el control activo sin interrupcion. Al apagar, la placa
 // puede devolver un CTRL,STATE antiguo con el control aun encendido: eso es un
 // idle -> active -> idle de ~1 s que abria el dialogo dos veces (banco,
@@ -266,16 +267,30 @@ void BabyExitDialog_Cancel(void) {
   if (s_step != ExitStep::Closed) closeDialog();
 }
 
-void BabyExitDialog_Tick(bool anyControlActive) {
+void BabyExitDialog_Tick(bool anyControlActive, bool allowOpen) {
   // Edge detection only: active -> idle. Staying idle must not re-open the
   // dialog every tick, and idle -> active is not interesting.
-  bool wasActive = s_wasActive;
-  s_wasActive = anyControlActive;
+  //
+  // Dos seguimientos distintos:
+  //  - El tiempo encendido (s_activeSinceMs) sale del estado REAL, abra o no
+  //    abra: en la leccion de salida el permiso llega justo despues de APLICAR
+  //    y, contado desde el permiso, un apagado rapido no abria el dialogo y la
+  //    leccion se quedaba sin salida.
+  //  - El flanco de apagado sale del estado "permitido" (real y allowOpen):
+  //    con el permiso cerrado nunca hay flanco, asi que ni cerrar el permiso
+  //    con el control encendido ni el apagado que hace la restauracion al
+  //    salir de una leccion cuentan como salida del bebe.
   const uint32_t now = millis();
-  if (anyControlActive && !wasActive) s_activeSinceMs = now;
+  if (anyControlActive && !s_rawActive) s_activeSinceMs = now;
+  s_rawActive = anyControlActive;
 
+  const bool gated = allowOpen && anyControlActive;
+  const bool wasActive = s_wasActive;
+  s_wasActive = gated;
+
+  if (!allowOpen) return;
   if (s_step != ExitStep::Closed) return;
-  if (!(wasActive && !anyControlActive)) return;
+  if (!(wasActive && !gated)) return;
   if (now - s_activeSinceMs < kMinActiveForExitMs) return;
 
   // Nothing to attribute the exit to (wizard skipped, or already discharged).

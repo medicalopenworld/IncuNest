@@ -5585,9 +5585,8 @@ void UI_Task(void *pvParameters) {
     // En formacion no hay bebe real que dar de alta: apagar el control en una
     // leccion no abre el dialogo de salida (seq de formacion 0xFFFF), salvo
     // que la leccion sea justo la de salida del bebe y lo pida.
-    BabyExitDialog_Tick((Training_IsActive() && !Training_ExitDialogAllowed())
-                            ? false
-                            : UI_AnyControlActive());
+    BabyExitDialog_Tick(UI_AnyControlActive(),
+                        !Training_IsActive() || Training_ExitDialogAllowed());
 
     // En modo formacion no se persiste nada (ADR-0002): el commit se POSPONE,
     // no se descarta, para que un cambio real hecho justo antes de la leccion
