@@ -1409,7 +1409,7 @@ regulation came back and the whole thing started again.
     supply 13.6 -> 12.3 V) with the fan at 3914-4087 rpm. `bench_tests.py`
     against the motherBoard: 12 OK, 0 failed, 5 skipped (display tests).
 
-## 32. A deliberate restart (`restart` RPC, WiFi upload, low heap) leaves the unit without 2G until a power cycle — FIXED (motherBoard 18.68.3, not yet benched)
+## 32. A deliberate restart (`restart` RPC, WiFi upload, low heap) leaves the unit without 2G until a power cycle — FIXED (motherBoard 18.68.3, shipped in 18.70.0; not yet benched)
 
 Field, unit 353 (V18, ThingsBoard device `IncuNest-353_1`): on 2026-11-27 it
 downloaded 18.68.2 over 2G and was sent the `restart` RPC to apply it. It
@@ -1469,3 +1469,55 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
     task) still leaves the unit without 2G until a power cycle. Narrowing the
     kill to *repeated* crashes needs a persisted crash streak and a rule for
     when to clear it. That was left out of this fix.
+
+## 33. The `restart` RPC never answered, existed only over 2G, rebooted only the motherBoard and ignored running treatment — FIXED (motherBoard 18.70.0, Display_HMI 4.15.0, not yet benched)
+
+*   **No reply, ever**: `rpc_restart_cb` wrote `{"status":"restarting"}` and
+    called `ESP.restart()` inside the callback. The ThingsBoard SDK publishes
+    the reply only after the callback returns (`ThingsBoard.h`, call at line
+    1602, `Send_Json` at 1618), so the reply never left. The 200 ms
+    `vTaskDelay` before the restart did not help, and the dashboard reported
+    the RPC as timed out even when the unit did restart.
+*   **2G only**: the WiFi ThingsBoard client never subscribed to it
+    (`transport_matrix.md` §4).
+*   **Motherboard only**: there was no command to reboot the display.
+*   **No guard**: it restarted the board with heating, humidity or
+    phototherapy running.
+*   **Now** (requested 2026-11-30; design approved by the user):
+    *   `restart` is subscribed on both transports.
+    *   The decision is in `modules/control/remote_restart_policy.*` (host
+        tests in `test/test_remote_restart_policy`). It refuses when
+        temperature control, humidity control, phototherapy or a factory test
+        is active, or a restart is already under way. The reply then names the
+        reason, e.g. `{"status":"refused","reason":"temperature_control_active"}`.
+        Otherwise the reply is `{"status":"restarting"}`.
+    *   The callback returns at once and `system/remote_restart.cpp` runs the
+        sequence in its own task:
+        1.  waits 3 s for the reply to go out, then checks again;
+        2.  sends `CTRL,RESTART` to the display and waits up to 3 s for
+            `HMI,RESTART_ACK`;
+        3.  on V19, if the display did not answer, cuts `PWR_5V_EN` for 2 s.
+            The guard has already made sure the humidifier on that rail is
+            off;
+        4.  checks a last time, writes "nothing active" to NVS and runs
+            `ESP.restart()`.
+    *   The display is restarted first because once the board is gone nobody
+        is left to tell it.
+*   **What the next boot restores**: a remote restart is `ESP_RST_SW`, so both
+    boards boot with `restoreState` = true.
+    *   The motherBoard skips the actuator self-test and restores
+        `KEY_ACTUATION` / `KEY_PHOTO_ACTIVE` from NVS. The guard checked that
+        nothing was active, and the sequence writes 0 to both keys just
+        before restarting, so nothing resumes.
+    *   The display skips the splash and opens on the lock screen.
+    *   A cold boot would run the actuator self-test (heater, fan, lamp)
+        unattended. That is why a remote restart keeps the restore path.
+*   **On V19**, the board's own restart also drops the 5 V rail briefly
+    (`hw19.md`), so a display that has just rebooted may reboot a second time.
+    That is harmless.
+*   **Not verified on hardware**:
+    *   on the 353 (V18), over WiFi and over 2G: the reply arrives, both boards
+        reboot, the unit comes back with nothing active, and the RPC is
+        refused while a treatment is running;
+    *   on a V19 with an old display firmware (no ACK), check the rail-cut
+        fallback.

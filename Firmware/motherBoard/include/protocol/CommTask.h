@@ -60,6 +60,11 @@ double getRemainingPhotoTime();
 bool   photoExpiryTakePersistOff(void);
 void   sendWifiToHMI(const char *ssid, const char *pass);
 
+// Reinicio remoto: el display contesta HMI,RESTART_ACK a CTRL,RESTART. Clear
+// antes de mandar la orden; Acked se consulta desde la tarea del reinicio.
+void CommunicationHost_HmiRestartAckClear(void);
+bool CommunicationHost_HmiRestartAcked(void);
+
 // Cola de lineas hacia el HMI para tareas que no son Communication_Task
 // (design.md D3, shared-factory-test): solo Communication_Task escribe en
 // hmiSerial, para no entrelazar bytes con CTRL,PPG/CTRL,TEL a 25/1 Hz. Copia

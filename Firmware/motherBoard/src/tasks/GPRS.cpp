@@ -49,6 +49,7 @@
 #include "modules/config/runtime_config_tb.h"
 #include "tasks/CrashReporter.h"
 #include "system/power_rails.h"
+#include "system/remote_restart.h"
 #include "modules/comm/gprs_boot_policy.h"
 #include "modules/control/modem_power_cycle.h"
 
@@ -126,12 +127,20 @@ extern double RawTemperatureLow[SENSOR_TEMP_QTY],
 void GPRSCheckOTA();  // defined below; forced by the checkOta RPC
 
 // ── RPC handlers ─────────────────────────────────────────────────────────────
+// Reinicio remoto de motherBoard + display, solo sin tratamiento activo (ver
+// system/remote_restart.h). Antes era un ESP.restart() incondicional DENTRO del
+// callback: el SDK publica la respuesta despues de volver de aqui, asi que el
+// "restarting" no salia nunca y ThingsBoard daba el RPC por caducado.
 static void rpc_restart_cb(JsonVariantConst const & /*data*/,
                            JsonDocument & response) {
-  response["status"] = "restarting";
   logModemData("[RPC] restart command received");
-  vTaskDelay(pdMS_TO_TICKS(200)); // let TB ACK the response before reset
-  ESP.restart();
+  const RemoteRestartVerdict v = remoteRestartRequest("2G");
+  if (v == REMOTE_RESTART_OK) {
+    response["status"] = "restarting";
+  } else {
+    response["status"] = "refused";
+    response["reason"] = remote_restart_reason(v);
+  }
 }
 
 static void rpc_diag_cb(JsonVariantConst const & /*data*/,
@@ -218,12 +227,12 @@ static void rpc_capture_ppg_gprs_cb(JsonVariantConst const & /*data*/,
 // cuenta. Claves y literales son const char* (cero copia), asi que
 // JSON_OBJECT_SIZE(n) basta.
 static RPC_Callback rpc_callbacks[] = {
-  RPC_Callback("restart",  rpc_restart_cb,  JSON_OBJECT_SIZE(1)),
-  RPC_Callback("getDiag",  rpc_diag_cb,     JSON_OBJECT_SIZE(10)),
-  RPC_Callback("setWifi",  rpc_setwifi_cb,  JSON_OBJECT_SIZE(1)),
-  RPC_Callback("checkOta",   rpc_check_ota_cb,   JSON_OBJECT_SIZE(1)),
+    RPC_Callback("restart", rpc_restart_cb, JSON_OBJECT_SIZE(2)),
+    RPC_Callback("getDiag", rpc_diag_cb, JSON_OBJECT_SIZE(10)),
+    RPC_Callback("setWifi", rpc_setwifi_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("checkOta", rpc_check_ota_cb, JSON_OBJECT_SIZE(1)),
 #if TX_FEATURE_PPG_SNAPSHOT_GPRS
-  RPC_Callback("capturePPG", rpc_capture_ppg_gprs_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("capturePPG", rpc_capture_ppg_gprs_cb, JSON_OBJECT_SIZE(1)),
 #endif
 };
 static constexpr size_t RPC_CB_COUNT = sizeof(rpc_callbacks) / sizeof(rpc_callbacks[0]);

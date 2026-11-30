@@ -702,6 +702,12 @@ static void sendServiceToHMI() {
   CommunicationHost_Send(msg);
 }
 
+// HMI,RESTART_ACK recibido desde el ultimo CommunicationHost_HmiRestartAckClear().
+static volatile bool s_hmiRestartAcked = false;
+
+void CommunicationHost_HmiRestartAckClear(void) { s_hmiRestartAcked = false; }
+bool CommunicationHost_HmiRestartAcked(void) { return s_hmiRestartAcked; }
+
 void parse_line(const char *line) {
   // HMI panic output arrives as plain ROM/ESP_LOG text, so intercept it
   // before the protocol-prefix filter discards everything without "HMI,".
@@ -718,6 +724,13 @@ void parse_line(const char *line) {
   // vigila es que el display siga HABLANDO, no lo que diga.
   g_lastHmiLineMs = millis();
   g_hmiEverSeen = true;
+
+  // Respuesta del display a CTRL,RESTART (reinicio remoto, ver
+  // modules/control/remote_restart_policy.h): lo espera la tarea del reinicio.
+  if (strcmp(line, "HMI,RESTART_ACK") == 0) {
+    s_hmiRestartAcked = true;
+    return;
+  }
 
   if (strncmp(line, "HMI,BOOT,", 9) == 0) {
     int rst = 0, cnt = 0;

@@ -167,7 +167,7 @@ espera y muestra *"el equipo no respondió"* aunque el equipo aparezca conectado
 
 | RPC | GPRS | WiFi |
 |---|:--:|:--:|
-| `restart` | ✅ | ❌ |
+| `restart` | ✅ | ✅ |
 | `getDiag` | ✅ | ❌ |
 | `setWifi` | ✅ | ✅ |
 | `checkOta` | ✅ | ✅ |
@@ -176,10 +176,13 @@ espera y muestra *"el equipo no respondió"* aunque el equipo aparezca conectado
 `checkOta` estaba solo en GPRS y por eso el botón del dashboard fallaba en
 equipos por WiFi. Ya está en los dos.
 
-**Quedan dos huecos.** `restart` y `getDiag` no responden por WiFi. Significa
-que **un RPC probado en el banco por WiFi puede no responder en campo por
-GPRS**, y al revés — justo el escenario en el que uno querría reiniciar un
-equipo en remoto.
+`restart` está en los dos desde motherBoard 18.70.0, con la misma guarda (se
+niega con tratamiento activo) y la misma secuencia (display primero, luego la
+placa): ver `known_issues.md` #33 y `PROTOCOL.md`, `CTRL,RESTART`.
+
+**Queda un hueco.** `getDiag` no responde por WiFi. Significa que **un RPC
+probado en el banco por WiFi puede no responder en campo por GPRS**, y al
+revés.
 
 **`wipeBabies` ya no existe por ningún transporte.** Estaba solo en GPRS y se
 retiró a propósito: borraba el historial clínico entero de una unidad, y el
