@@ -37,18 +37,18 @@ Clean and disinfect the incubator as described in this chapter. Regular cleaning
 
 1. Switch the incubator off, disconnect it from the power supply and move all cables away from the cleaning area.
 2. Remove the mattress. Wipe it with a dry, lint-free cloth, then disinfect it with 70 % alcohol where suitable.
-3. Remove the mattress tray from the chamber.
+3. Remove the mattress tray from the chamber: slide it outwards along its guide.
 4. Clean all interior and exterior surfaces with a soft cloth lightly moistened with a mild neutral detergent.
 5. Clean the exterior panels with a low-foaming detergent solution.
 6. Disinfect the mattress tray with 70 % alcohol before you put it back in the chamber.
 7. Wipe the skin temperature probe with a pre-moistened 70 % alcohol wipe.
 8. Clean the pulse oximetry probe as described in its own instructions for use. [PENDING: which probe is supplied and its cleaning instructions.]
-9. Empty and clean the humidifier water tank. [PENDING: cleaning procedure and agents for the water tank.]
+9. Empty and clean the humidifier water tank. To take it out, see 4.6. [PENDING: cleaning procedure and agents for the water tank.]
 10. Wipe the touchscreen with a soft cloth lightly moistened with disinfectant.
 11. Reassemble in reverse order: mattress tray, mattress, then the probe and power cables.
 12. Make sure everything is completely dry before you switch the incubator on again.
 
-The incubator's help screen and cleaning reminder show a QR code that links to video tutorials. The videos are optional: this manual contains all the instructions you need. [PENDING: whether the video tutorials are kept and updated for each version.]
+The incubator's help screen and cleaning reminder show a QR code that links to video tutorials. The videos are optional: this manual contains all the instructions you need.
 
 ## 7.4 How often to clean
 
@@ -61,5 +61,3 @@ The incubator reminds you when cleaning is due. The reminder appears when you un
 | **Terminal** | When the infant leaves the incubator, or every 7 days during a long stay | The full procedure in 7.3. |
 
 After cleaning, press **DONE** for that level in the cleaning reminder, so that the incubator counts the next period from now.
-
-[PENDING: the previous manual said "daily and between patients, with deep cleaning every 3 months". The table above follows the reminders on the touchscreen. Decide which schedule applies, so that the manual and the screen match.]

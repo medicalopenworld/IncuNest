@@ -120,7 +120,7 @@ The message on the screen has two parts: the alarm name and a short instruction.
 | **SKIN TEMP LOW** | In skin mode, the skin is more than 1 °C below 36.5 °C. | Check the infant and measure the core temperature. Check that the probe is correctly attached to the skin. Close the cover and the access ports. |
 | **HEATER FAULT** | The start-up test found a fault in the heater. The incubator does not heat. Temperature control cannot be switched on. This alarm stays until the incubator is switched off. | Check the infant and move the infant to another warm environment. Phototherapy can still be used. Contact technical support. |
 | **HEATER SENSOR FAULT** | The incubator cannot measure the heater current. Heater cut. | Check the infant. Contact technical support. |
-| **MAINS INTERRUPTION** | The incubator has lost mains power. | Check the power cable and the socket. [PENDING: what happens on the V19 during a power cut, given that the battery is not included.] |
+| **MAINS INTERRUPTION** | The incubator has lost mains power. It needs the battery, which this version does not include: without it, a power cut switches the incubator off with no alarm (see 1.3). | Check the infant. Check the power cable and the socket. When the power returns, switch the functions on again. |
 | **SUPPLY UNDERVOLTAGE** | The supply voltage is too low. The fan stops and temperature control is blocked. | Check the infant. Check the power supply and its cable. Contact technical support if it continues. |
 | **DISPLAY LINK LOST** | The control board has lost contact with the screen. The values shown may not be reliable. | Check the infant. Switch the incubator off and on. |
 | **SENSORBOARD LINK LOST** | The control board has lost contact with the sensor board. There is no air temperature reading. | Check the infant. Contact technical support. |
@@ -136,7 +136,7 @@ The screen can also show **BOARD LINK LOST**: the screen has lost contact with t
 |---|---|---|
 | **SKIN PROBE UNUSABLE** | In air mode, the skin probe was working and has stopped giving readings. Air control continues normally. | Check that the probe is attached and connected. |
 | **HUMIDITY DEVIATION** | The humidity is more than 10 % away from the set value. | Check the water level in the humidifier tank. |
-| **HIGH NOISE** | The noise level has been 65 dBA or higher for 10 seconds. | Reduce the noise near the incubator: voices, equipment, alarms of other devices. |
+| **HIGH NOISE** | The noise level has been 65 dBA or higher for 10 seconds. Only with a noise sensor, which this version of the V19 does not have. | Reduce the noise near the incubator: voices, equipment, alarms of other devices. |
 
 ## 6.6 Heater or fan fault on the main screen
 

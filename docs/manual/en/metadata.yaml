@@ -11,7 +11,7 @@ hardware: "V19"
 # cover_image: "<file in tools/assets>"   # optional picture beside the logo on the cover (not used: it looked crowded)
 firmware: "Display firmware 4.11 · Motherboard firmware 18.65"   # checked on the V19 bench, 2026-11-26; PENDING: release version (question 37)
 
-doc_ref: "IFU-INC-001"                            # PENDING: numbering scheme (decision 7)
+doc_ref: "IFU-INC-001"                            # agreed with Pablo (question 18)
 revision: "DRAFT"
 draft: true                                       # prints "DRAFT — not for clinical use"
 
@@ -20,9 +20,9 @@ manufacturer:
   address:
     - "C/ Estella 1, 1.º Izqda."
     - "31002 Pamplona, Navarra (Spain)"           # PENDING: postal code (v6 had 31001 and 31002)
-  email: "support@medicalopenworld.org"           # PENDING: support@ or contact@
+  email: "support@medicalopenworld.org"           # agreed with Pablo (question 8)
   website: "medicalopenworld.org"
-tutorials_url: "https://www.medicalopenworld.org/tutoriales/"   # QR on the back cover; PENDING: keep the videos? (question 17)
+tutorials_url: "https://www.medicalopenworld.org/tutoriales/"   # QR on the back cover; videos kept as optional (question 17)
 assembled_by: "Salesianos Pamplona"
 
 copyright: "© {year} Medical Open World Association. All rights reserved."

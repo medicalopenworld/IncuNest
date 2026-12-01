@@ -39,12 +39,12 @@ Use **BACK** to correct an earlier step.
 If the screen shows "No response from board" or "Operation refused, try again", wait a few seconds and try again. If it keeps happening, see chapter 8.
 
 ::: warning
-**WARNING** When the clock is set, the incubator counts the baby's age from the day the baby was **registered on this incubator**, not from the day of birth. For a baby registered some days after birth, the proposed air temperature may be too high. Check the proposal against the baby's real age. [PENDING: Pablo — confirm this behaviour and whether the wizard should ask for the date of birth.]
+**WARNING** When the clock is set, the incubator counts the baby's age from the day the baby was **registered on this incubator**, not from the day of birth. For a baby registered some days after birth, the proposed air temperature may be too high. Check the proposal against the baby's real age.
 :::
 
 ## 5.2 Placing the infant
 
-1. Tilt the mattress tray to the angle you need and make sure it is locked in position. [PENDING: how the tilt mechanism of the V19 works.]
+1. Set the mattress tray flat or tilted: slide it along its guide to one of its two positions. It locks by itself; check that it does not move.
 2. Open the cover and place the infant gently on the mattress.
 3. If you are going to use skin temperature control, attach the skin temperature probe to the infant's abdomen with an adhesive patch (see 5.4).
 4. Close the cover and all access ports.
@@ -163,8 +163,7 @@ If the probe is not applied correctly, or there is too much light on it, the val
 **WARNING** Always use an oxygen analyser when you give oxygen to the infant. Oxygen increases the risk of fire: keep flammable substances and equipment that can produce sparks away.
 :::
 
-- Give supplementary oxygen only through the plastic inlet on the front panel.
-- Giving oxygen can increase the noise level inside the incubator.
+The V19 has no oxygen inlet. [PENDING: clinical — how supplementary oxygen is given with the V19, for example by nasal cannula through an access port.]
 
 ## 5.9 Following the baby
 
@@ -214,5 +213,7 @@ After a discharge, clean the incubator completely (terminal cleaning, chapter 7)
 
 1. Switch off all functions on the main screen (**TURN OFF**).
 2. Remove the infant from the incubator.
-3. Press and hold the power button. A ring on the screen fills up; when it is complete, the incubator switches off. [PENDING: position and operation of the V19 power button and main switch — check on the bench.]
-4. If the incubator will not be used or will be stored for a long time, disconnect the power supply cable.
+3. Switch off the main switch on the power supply, on the side of the incubator (see 2.3).
+4. If the incubator will not be used or will be stored for a long time, also unplug the power supply from the mains.
+
+The green button on the front panel is for operation on battery, which this version does not include. It has no function.

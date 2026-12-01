@@ -58,14 +58,17 @@ The warnings below are grouped by topic. The most important ones are repeated in
 - Do not immerse cables or connectors in water.
 - Make sure that any other equipment connected to the infant is electrically safe.
 
+::: warning
+**WARNING — Power cut.** This version of the incubator has no battery. If the mains power fails, the incubator switches off at once, with no alarm. When the power returns, it starts again by itself, but **temperature control, humidity control and phototherapy stay off**. After any power cut, check the infant and switch the functions on again (see 4.3).
+:::
+
 ### Oxygen
 
 ::: warning
 **WARNING** Always use an oxygen analyser when you give oxygen to the infant.
 :::
 
-- Give supplementary oxygen only through the plastic inlet on the front panel.
-- Giving oxygen can increase the noise level inside the incubator.
+- The V19 has no oxygen inlet. [PENDING: clinical — how supplementary oxygen is given with the V19, for example by nasal cannula through an access port.]
 
 ### Temperature and environment
 
@@ -102,7 +105,7 @@ The warnings below are grouped by topic. The most important ones are repeated in
 ### Pulse oximetry
 
 ::: warning
-**WARNING** IncuNest is not a patient monitor. It displays oxygen saturation (SpO2), pulse rate (PR) and perfusion index (PI) on the lock screen, but it does not raise any alarm for them. If the infant needs SpO2 or pulse rate monitoring, use a separate monitor with alarms. [PENDING: Pablo to confirm that this is the intended design.]
+**WARNING** IncuNest is not a patient monitor. It displays oxygen saturation (SpO2), pulse rate (PR) and perfusion index (PI) on the lock screen, but it does not raise any alarm for them. If the infant needs SpO2 or pulse rate monitoring, use a separate monitor with alarms.
 :::
 
 - The values and the waveform are shown only while the probe is correctly applied. If the probe comes off, they disappear from the screen without any message.
@@ -129,6 +132,6 @@ The warnings below are grouped by topic. The most important ones are repeated in
 
 ## 1.4 Regulatory status
 
-IncuNest has been designed with reference to the basic safety and essential performance requirements of IEC 60601-1 and IEC 60601-2-19 (particular requirements for infant incubators). IncuNest has not been certified against these standards. [PENDING: MOW to confirm the exact wording of the regulatory status.]
+IncuNest has been designed with reference to the basic safety and essential performance requirements of IEC 60601-1 and IEC 60601-2-19 (particular requirements for infant incubators). IncuNest has not been certified against these standards.
 
 Installation and servicing must be carried out only by authorised and suitably qualified technical personnel. See chapter 10, "For technical personnel".

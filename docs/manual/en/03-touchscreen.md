@@ -100,16 +100,16 @@ While the help, training or reminder windows are open, the screen does not lock.
 | **BABY TEMPERATURE** | Measured skin temperature. |
 | **HUMIDITY** | Measured humidity (only when humidity control is enabled). |
 | **TARGET TEMP** / **TARGET HUMIDITY** | The set values, when the corresponding control is on. |
-| **STATUS** | The alarm status: how many alarms are active. Touch it to open the alarm centre. |
+| **STATUS** | The alarm status: how many alarms are active. When an alarm is active, touch it to open the alarm centre. With no active alarm, touching it only shows the unlock message. |
 | **PHOTOTHERAPY** | Time left on the phototherapy timer. |
 | Vital signs | Pulse oximetry: see below. |
 | Alarm banner | A band at the top with the most important active alarm (see chapter 6). |
 
-The header repeats the clock, the connectivity and the baby identity, and adds a **noise** indicator: an icon with three levels of measured noise, below 65 dBA, from 65 to 74 dBA, and 75 dBA or more. [PENDING: where the noise is measured (inside the chamber or in the room).]
+The header repeats the clock, the connectivity and the baby identity.
 
-[PENDING: confirm that every V19 unit has the noise sensor.]
-
-![Lock screen with the noise indicator](img/lock_screen_noise_en.png)
+::: note
+**NOTE** The firmware also has a noise indicator and a HIGH NOISE alarm, but this version of the V19 has no noise sensor, so neither appears.
+:::
 
 ### Vital signs (pulse oximetry)
 

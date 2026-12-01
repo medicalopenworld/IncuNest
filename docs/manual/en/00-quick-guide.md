@@ -13,7 +13,9 @@ This guide summarises daily use. It does not replace the Instructions for Use: e
 
 **Damage.** Do not use the incubator if it is damaged or smells of burning: disconnect it from the power supply and contact technical support.
 
-**Oxygen and fire.** Always use an oxygen analyser. Give oxygen only through the inlet on the front panel. Keep flammable substances and anything that can produce sparks away from the incubator.
+**Power cut.** No battery: it switches off with no alarm and restarts with all functions off.
+
+**Fire.** Use an oxygen analyser with any oxygen. Keep flammable substances and sparks away.
 
 **Flammable disinfectants.** After cleaning with alcohol, ventilate the chamber and let it evaporate completely before you switch the heater on or connect oxygen.
 
@@ -25,7 +27,7 @@ This guide summarises daily use. It does not replace the Instructions for Use: e
 ## Before each use
 
 1. Check that the incubator, the power cable and the probes are clean and undamaged (see chapter 7).
-2. Switch the incubator on and wait for the main screen.
+2. Switch on at the power supply and wait for the main screen.
 3. Keep the room between 22 °C and 26 °C, away from windows and direct sunlight.
 4. Preheat the incubator before placing the infant inside (see chapter 4).
 
@@ -57,7 +59,7 @@ The screen locks after 20 seconds. It shows the temperatures, the humidity (if h
 ## If an alarm sounds
 
 1. **Check the infant first.**
-2. Touch the bell (or **STATUS** on the lock screen) to open the alarm centre. Touch the alarm to see what to do (see chapter 6).
+2. Touch the bell, or **STATUS** on the lock screen, to open the alarm centre. Touch the alarm to see what to do (see chapter 6).
 3. **SILENCE** pauses the sound for 10 minutes. It does not solve the cause.
 4. If the TEMPERATURE block has disappeared, the heater or the fan has failed: move the infant to another warm environment and contact technical support.
 5. If the values disappear and **LINK LOST** flashes in the header, check the infant and switch the incubator off and on (see section 6.5).
@@ -70,7 +72,7 @@ The screen locks after 20 seconds. It shows the temperatures, the humidity (if h
 
 ## When the infant leaves
 
-Switch all functions off. The incubator asks whether the baby is **WITH THE MOTHER** or has been **DISCHARGED**. After a discharge, clean the incubator completely (see chapter 7). To switch the incubator off, press and hold the power button until the ring on the screen is complete (see section 5.11).
+Switch all functions off. The incubator asks whether the baby is **WITH THE MOTHER** or has been **DISCHARGED**. After a discharge, clean the incubator completely (see chapter 7). To switch off, use the switch on the power supply (see 5.11).
 
 ## Cleaning
 

@@ -47,7 +47,7 @@ Open **Menu > HELP**. The help window has three options:
 
 The help window closes by itself after 3 minutes without use.
 
-[PENDING: whether the video tutorials are kept and updated for each version (decision 9).]
+The video tutorials are optional: this manual contains all the instructions you need.
 
 ## 8.3 Training mode
 
@@ -118,7 +118,7 @@ To contact technical support:
     - By default, the email also contains the incubator's technical status. Type your question above it and send it.
     - If you press **NO REPORT** before scanning, the email has only the recipient and the subject. Describe the problem in the email.
     - Press **BACK** to return to the help window.
-- Or write directly to technical support. [PENDING: the touchscreen uses support@medicalopenworld.org, the previous manual gave contact@medicalopenworld.org. Confirm the address.]
+- Or write directly to technical support at **support@medicalopenworld.org**.
 
 ![Contact support](img/help_contact_qr_en.png)
 
