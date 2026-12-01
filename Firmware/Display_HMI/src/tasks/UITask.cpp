@@ -1749,11 +1749,11 @@ void InfoButton_cb(lv_event_t *e) {
   // verdad surge en el banco: "¿lo que hay flasheado es lo que acabo de
   // compilar?". __DATE__/__TIME__ los pone el compilador en cada build y no
   // se pueden olvidar.
-  {
-    char verBuf[48];
-    snprintf(verBuf, sizeof(verBuf), "%s (%s %s)", FWversion, __DATE__,
-             __TIME__);
-    lv_label_set_text(ui_HMIVerValue, verBuf);
+  lv_label_set_text(ui_HMIVerValue, FWversion);
+  if (ui_HMIBuildValue) {
+    char buildBuf[32];
+    snprintf(buildBuf, sizeof(buildBuf), "%s %s", __DATE__, __TIME__);
+    lv_label_set_text(ui_HMIBuildValue, buildBuf);
   }
   lv_label_set_text(ui_MBVerValue, ctrl_state_msg.fwVer);
   char snBuf[16];
