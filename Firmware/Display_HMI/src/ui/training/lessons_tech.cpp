@@ -84,12 +84,10 @@ constexpr Step T1_STEPS[] = {
        "Touch the MENU button (the three lines, top right).",
        "Touchez le bouton MENU (les trois traits, en haut a droite).",
        "Toca no botao MENU (as tres riscas, em cima a direita)."),
-    DO(&ui_MenuSettingsBtn, &ui_ScreenMain, goalSettingsScreen,
-       "Toca AJUSTES.", "Touch SETTINGS.", "Touchez PARAMETRES.",
-                                           "Toca em DEFINICOES."),
+    DO(&ui_MenuSettingsBtn, &ui_ScreenMain, goalSettingsScreen, "Toca AJUSTES.",
+       "Touch SETTINGS.", "Touchez PARAMETRES.", "Toca em DEFINICOES."),
     DO(&ui_InfoButton, &ui_ScreenSettings, goalInfoVisible,
-       "Toca la fila INFO.", "Touch the INFO row.",
-       "Touchez la ligne INFO.",
+       "Toca la fila INFO.", "Touch the INFO row.", "Touchez la ligne INFO.",
        "Toca na linha INFO."),
     EXPLAIN(&ui_SNValue, &ui_ScreenSettings,
             "Numero de serie del equipo: identifica esta incubadora en el "
@@ -102,30 +100,34 @@ constexpr Step T1_STEPS[] = {
             "Numero de serie do equipamento: identifica esta incubadora no "
             "inventario e no servidor. E a primeira coisa que o suporte pede."),
     EXPLAIN(&ui_HMIVerValue, &ui_ScreenSettings,
-            "Version del firmware de la pantalla, con fecha de compilacion. Se "
+            "Version del firmware de la pantalla; debajo, en gris, la fecha de "
+            "compilacion. Se "
             "actualiza por el servidor web local (leccion 6) o por el "
             "servidor de monitorizacion.",
-            "Display firmware version, with build date. It is updated through "
+            "Display firmware version; the build date is below it, in grey. It "
+            "is updated through "
             "the local web server (lesson 6) or the monitoring server.",
-            "Version du firmware de l'ecran, avec date de compilation. Mise a "
+            "Version du firmware de l'ecran ; en dessous, en gris, la date de "
+            "compilation. Mise a "
             "jour via le serveur web local (lecon 6) ou le serveur de suivi.",
-            "Versao do firmware do ecra, com data de compilacao. Atualiza-se "
+            "Versao do firmware do ecra; por baixo, a cinzento, a data de "
+            "compilacao. Atualiza-se "
             "pelo servidor web local (licao 6) ou pelo servidor de "
             "monitorizacao."),
-    EXPLAIN(&ui_MBVerValue, &ui_ScreenSettings,
-            "Version del firmware de la placa de control. Pantalla y placa "
-            "son dos equipos distintos con dos firmwares: da los dos a "
-            "soporte.",
-            "Control board firmware version. Display and board are two "
-            "devices with two firmwares: give both to support.",
-            "Version du firmware de la carte de controle. Ecran et carte sont "
-            "deux appareils avec deux firmwares : donnez les deux au support.",
-            "Versao do firmware da placa de controlo. Ecra e placa sao dois "
-            "equipamentos distintos com dois firmwares: da os dois ao suporte."),
+    EXPLAIN(
+        &ui_MBVerValue, &ui_ScreenSettings,
+        "Version del firmware de la placa de control. Pantalla y placa "
+        "son dos equipos distintos con dos firmwares: da los dos a "
+        "soporte.",
+        "Control board firmware version. Display and board are two "
+        "devices with two firmwares: give both to support.",
+        "Version du firmware de la carte de controle. Ecran et carte sont "
+        "deux appareils avec deux firmwares : donnez les deux au support.",
+        "Versao do firmware da placa de controlo. Ecra e placa sao dois "
+        "equipamentos distintos com dois firmwares: da os dois ao suporte."),
     DO(&ui_ImgButton2, &ui_ScreenSettings, goalMainScreen,
        "Vuelve a la pantalla principal.", "Go back to the main screen.",
-       "Revenez a l'ecran principal.",
-       "Volta ao ecra principal."),
+       "Revenez a l'ecran principal.", "Volta ao ecra principal."),
     QUIZ(&ui_ScreenMain, &QUIZ_T1,
          "Pregunta: que dato identifica el equipo ante soporte?",
          "Question: which piece of data identifies the device to support?",

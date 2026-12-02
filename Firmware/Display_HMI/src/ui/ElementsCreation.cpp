@@ -203,6 +203,7 @@ lv_obj_t *ui_InfoDetailsCont = NULL;
 lv_obj_t *ui_InfoDetailsPanel = NULL;
 lv_obj_t *ui_HMIVerTitle = NULL;
 lv_obj_t *ui_HMIVerValue = NULL;
+lv_obj_t *ui_HMIBuildValue = NULL;
 lv_obj_t *ui_MBVerTitle = NULL;
 lv_obj_t *ui_MBVerValue = NULL;
 lv_obj_t *ui_SNTitle = NULL;
@@ -3520,9 +3521,9 @@ void ui_ScreenSettings_screen_init(void) {
   ui_HMIVerTitle = lv_label_create(ui_InfoDetailsCont);
   lv_obj_set_width(ui_HMIVerTitle, LV_SIZE_CONTENT);
   lv_obj_set_height(ui_HMIVerTitle, LV_SIZE_CONTENT);
-  lv_obj_set_x(ui_HMIVerTitle, -100);
+  lv_obj_set_x(ui_HMIVerTitle, 16);
   lv_obj_set_y(ui_HMIVerTitle, -60);
-  lv_obj_set_align(ui_HMIVerTitle, LV_ALIGN_CENTER);
+  lv_obj_set_align(ui_HMIVerTitle, LV_ALIGN_LEFT_MID);
   lv_label_set_text(ui_HMIVerTitle, "DISPLAY VER:");
   lv_obj_set_style_text_font(ui_HMIVerTitle, &lv_font_montserrat_14,
                              LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -3530,21 +3531,35 @@ void ui_ScreenSettings_screen_init(void) {
   ui_HMIVerValue = lv_label_create(ui_InfoDetailsCont);
   lv_obj_set_width(ui_HMIVerValue, LV_SIZE_CONTENT);
   lv_obj_set_height(ui_HMIVerValue, LV_SIZE_CONTENT);
-  lv_obj_set_x(ui_HMIVerValue, 50);
+  lv_obj_set_x(ui_HMIVerValue, -16);
   lv_obj_set_y(ui_HMIVerValue, -60);
-  lv_obj_set_align(ui_HMIVerValue, LV_ALIGN_CENTER);
+  lv_obj_set_align(ui_HMIVerValue, LV_ALIGN_RIGHT_MID);
   lv_label_set_text(ui_HMIVerValue, "1.0.0");
   lv_obj_set_style_text_color(ui_HMIVerValue, lv_color_hex(0x2196F3),
                               LV_PART_MAIN | LV_STATE_DEFAULT);
   lv_obj_set_style_text_font(ui_HMIVerValue, &lv_font_montserrat_18,
                              LV_PART_MAIN | LV_STATE_DEFAULT);
 
+  // Build stamp on its own small line under the version: next to it, the
+  // value grew to ~275 px and ran into the title.
+  ui_HMIBuildValue = lv_label_create(ui_InfoDetailsCont);
+  lv_obj_set_width(ui_HMIBuildValue, LV_SIZE_CONTENT);
+  lv_obj_set_height(ui_HMIBuildValue, LV_SIZE_CONTENT);
+  lv_obj_set_x(ui_HMIBuildValue, -16);
+  lv_obj_set_y(ui_HMIBuildValue, -41);
+  lv_obj_set_align(ui_HMIBuildValue, LV_ALIGN_RIGHT_MID);
+  lv_label_set_text(ui_HMIBuildValue, "");
+  lv_obj_set_style_text_color(ui_HMIBuildValue, lv_color_hex(0x808080),
+                              LV_PART_MAIN | LV_STATE_DEFAULT);
+  lv_obj_set_style_text_font(ui_HMIBuildValue, &lv_font_montserrat_12,
+                             LV_PART_MAIN | LV_STATE_DEFAULT);
+
   ui_MBVerTitle = lv_label_create(ui_InfoDetailsCont);
   lv_obj_set_width(ui_MBVerTitle, LV_SIZE_CONTENT);
   lv_obj_set_height(ui_MBVerTitle, LV_SIZE_CONTENT);
-  lv_obj_set_x(ui_MBVerTitle, -100);
+  lv_obj_set_x(ui_MBVerTitle, 16);
   lv_obj_set_y(ui_MBVerTitle, -20);
-  lv_obj_set_align(ui_MBVerTitle, LV_ALIGN_CENTER);
+  lv_obj_set_align(ui_MBVerTitle, LV_ALIGN_LEFT_MID);
   lv_label_set_text(ui_MBVerTitle, "MOTHERBOARD VER:");
   lv_obj_set_style_text_font(ui_MBVerTitle, &lv_font_montserrat_14,
                              LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -3552,9 +3567,9 @@ void ui_ScreenSettings_screen_init(void) {
   ui_MBVerValue = lv_label_create(ui_InfoDetailsCont);
   lv_obj_set_width(ui_MBVerValue, LV_SIZE_CONTENT);
   lv_obj_set_height(ui_MBVerValue, LV_SIZE_CONTENT);
-  lv_obj_set_x(ui_MBVerValue, 50);
+  lv_obj_set_x(ui_MBVerValue, -16);
   lv_obj_set_y(ui_MBVerValue, -20);
-  lv_obj_set_align(ui_MBVerValue, LV_ALIGN_CENTER);
+  lv_obj_set_align(ui_MBVerValue, LV_ALIGN_RIGHT_MID);
   lv_label_set_text(ui_MBVerValue, "0.0.0");
   lv_obj_set_style_text_color(ui_MBVerValue, lv_color_hex(0x2196F3),
                               LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -3564,9 +3579,9 @@ void ui_ScreenSettings_screen_init(void) {
   ui_SNTitle = lv_label_create(ui_InfoDetailsCont);
   lv_obj_set_width(ui_SNTitle, LV_SIZE_CONTENT);
   lv_obj_set_height(ui_SNTitle, LV_SIZE_CONTENT);
-  lv_obj_set_x(ui_SNTitle, -100);
+  lv_obj_set_x(ui_SNTitle, 16);
   lv_obj_set_y(ui_SNTitle, 20);
-  lv_obj_set_align(ui_SNTitle, LV_ALIGN_CENTER);
+  lv_obj_set_align(ui_SNTitle, LV_ALIGN_LEFT_MID);
   lv_label_set_text(ui_SNTitle, "S/N:");
   lv_obj_set_style_text_font(ui_SNTitle, &lv_font_montserrat_14,
                              LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -3574,9 +3589,9 @@ void ui_ScreenSettings_screen_init(void) {
   ui_SNValue = lv_label_create(ui_InfoDetailsCont);
   lv_obj_set_width(ui_SNValue, LV_SIZE_CONTENT);
   lv_obj_set_height(ui_SNValue, LV_SIZE_CONTENT);
-  lv_obj_set_x(ui_SNValue, 50);
+  lv_obj_set_x(ui_SNValue, -16);
   lv_obj_set_y(ui_SNValue, 20);
-  lv_obj_set_align(ui_SNValue, LV_ALIGN_CENTER);
+  lv_obj_set_align(ui_SNValue, LV_ALIGN_RIGHT_MID);
   lv_label_set_text(ui_SNValue, "0000");
   lv_obj_set_style_text_color(ui_SNValue, lv_color_hex(0x2196F3),
                               LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -3586,9 +3601,9 @@ void ui_ScreenSettings_screen_init(void) {
   ui_ConnTitle = lv_label_create(ui_InfoDetailsCont);
   lv_obj_set_width(ui_ConnTitle, LV_SIZE_CONTENT);
   lv_obj_set_height(ui_ConnTitle, LV_SIZE_CONTENT);
-  lv_obj_set_x(ui_ConnTitle, -100);
+  lv_obj_set_x(ui_ConnTitle, 16);
   lv_obj_set_y(ui_ConnTitle, 60);
-  lv_obj_set_align(ui_ConnTitle, LV_ALIGN_CENTER);
+  lv_obj_set_align(ui_ConnTitle, LV_ALIGN_LEFT_MID);
   lv_label_set_text(ui_ConnTitle, "CONNECTIVITY:");
   lv_obj_set_style_text_font(ui_ConnTitle, &lv_font_montserrat_14,
                              LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -3596,9 +3611,9 @@ void ui_ScreenSettings_screen_init(void) {
   ui_ConnValue = lv_label_create(ui_InfoDetailsCont);
   lv_obj_set_width(ui_ConnValue, LV_SIZE_CONTENT);
   lv_obj_set_height(ui_ConnValue, LV_SIZE_CONTENT);
-  lv_obj_set_x(ui_ConnValue, 50);
+  lv_obj_set_x(ui_ConnValue, -16);
   lv_obj_set_y(ui_ConnValue, 60);
-  lv_obj_set_align(ui_ConnValue, LV_ALIGN_CENTER);
+  lv_obj_set_align(ui_ConnValue, LV_ALIGN_RIGHT_MID);
   lv_label_set_text(ui_ConnValue, "-");
   lv_obj_set_style_text_color(ui_ConnValue, lv_color_hex(0x2196F3),
                               LV_PART_MAIN | LV_STATE_DEFAULT);
