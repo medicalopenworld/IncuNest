@@ -84,12 +84,10 @@ constexpr Step T1_STEPS[] = {
        "Touch the MENU button (the three lines, top right).",
        "Touchez le bouton MENU (les trois traits, en haut a droite).",
        "Toca no botao MENU (as tres riscas, em cima a direita)."),
-    DO(&ui_MenuSettingsBtn, &ui_ScreenMain, goalSettingsScreen,
-       "Toca AJUSTES.", "Touch SETTINGS.", "Touchez PARAMETRES.",
-                                           "Toca em DEFINICOES."),
+    DO(&ui_MenuSettingsBtn, &ui_ScreenMain, goalSettingsScreen, "Toca AJUSTES.",
+       "Touch SETTINGS.", "Touchez PARAMETRES.", "Toca em DEFINICOES."),
     DO(&ui_InfoButton, &ui_ScreenSettings, goalInfoVisible,
-       "Toca la fila INFO.", "Touch the INFO row.",
-       "Touchez la ligne INFO.",
+       "Toca la fila INFO.", "Touch the INFO row.", "Touchez la ligne INFO.",
        "Toca na linha INFO."),
     EXPLAIN(&ui_SNValue, &ui_ScreenSettings,
             "Numero de serie del equipo: identifica esta incubadora en el "
@@ -116,20 +114,20 @@ constexpr Step T1_STEPS[] = {
             "compilacao. Atualiza-se "
             "pelo servidor web local (licao 6) ou pelo servidor de "
             "monitorizacao."),
-    EXPLAIN(&ui_MBVerValue, &ui_ScreenSettings,
-            "Version del firmware de la placa de control. Pantalla y placa "
-            "son dos equipos distintos con dos firmwares: da los dos a "
-            "soporte.",
-            "Control board firmware version. Display and board are two "
-            "devices with two firmwares: give both to support.",
-            "Version du firmware de la carte de controle. Ecran et carte sont "
-            "deux appareils avec deux firmwares : donnez les deux au support.",
-            "Versao do firmware da placa de controlo. Ecra e placa sao dois "
-            "equipamentos distintos com dois firmwares: da os dois ao suporte."),
+    EXPLAIN(
+        &ui_MBVerValue, &ui_ScreenSettings,
+        "Version del firmware de la placa de control. Pantalla y placa "
+        "son dos equipos distintos con dos firmwares: da los dos a "
+        "soporte.",
+        "Control board firmware version. Display and board are two "
+        "devices with two firmwares: give both to support.",
+        "Version du firmware de la carte de controle. Ecran et carte sont "
+        "deux appareils avec deux firmwares : donnez les deux au support.",
+        "Versao do firmware da placa de controlo. Ecra e placa sao dois "
+        "equipamentos distintos com dois firmwares: da os dois ao suporte."),
     DO(&ui_ImgButton2, &ui_ScreenSettings, goalMainScreen,
        "Vuelve a la pantalla principal.", "Go back to the main screen.",
-       "Revenez a l'ecran principal.",
-       "Volta ao ecra principal."),
+       "Revenez a l'ecran principal.", "Volta ao ecra principal."),
     QUIZ(&ui_ScreenMain, &QUIZ_T1,
          "Pregunta: que dato identifica el equipo ante soporte?",
          "Question: which piece of data identifies the device to support?",
