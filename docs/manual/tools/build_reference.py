@@ -8,7 +8,8 @@ maps the Markdown callouts to:
     ::: warning / ::: caution / ::: note   ->  "Warning Box" / "Caution Box" / "Note Box"
     [PENDING: ...]                          ->  "Pending" (character style)
 
-Run it again after changing the look; commit the resulting reference.docx.
+Run it again after changing the look. export.py builds its own copy in build/,
+so tools/reference.docx is only a local preview and is not committed.
 Requires pandoc on PATH (or in %LOCALAPPDATA%\\Pandoc) and python-docx.
 """
 

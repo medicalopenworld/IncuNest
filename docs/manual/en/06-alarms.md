@@ -64,9 +64,9 @@ Each card in the alarm centre has one of these buttons, depending on the alarm a
 
 | Button | What it does |
 |---|---|
-| **SILENCE** | Pauses the sound of that alarm for 10 minutes. The alarm stays on the screen with the message "AUDIO PAUSED". A countdown in the header shows the time left. |
+| **SILENCE** | Pauses the sound of that alarm for 10 minutes. The alarm stays on the screen with the message "AUDIO PAUSED". A countdown at the bottom right of the screen, next to the AUDIO PAUSED icon, shows the time left. |
 | **RESUME** | Restores the sound of a silenced alarm before the 10 minutes are over. |
-| **ACKNOWLEDGE** | Only for **HEATER FAULT** (see 6.5). |
+| **ACKNOWLEDGE** | Reserved for alarms that stay latched after their cause is gone. No alarm uses it in this version: **HEATER FAULT** shows **SILENCE** (see 6.5). |
 
 After 10 minutes, if the cause is still present, the alarm sounds again.
 
@@ -126,7 +126,7 @@ The message on the screen has two parts: the alarm name and a short instruction.
 | **SENSORBOARD LINK LOST** | The control board has lost contact with the sensor board. There is no air temperature reading. | Check the infant. Contact technical support. |
 | **PHOTOTHERAPY LAMP FAULT** | The lamp should be on but does not draw current. The treatment is not being delivered. | Switch phototherapy off. Contact technical support. |
 
-The screen can also show **BOARD LINK LOST**: the screen has lost contact with the control board for more than 5 seconds. The measured values disappear and **LINK LOST** flashes in the header. Check the infant, then switch the incubator off and on. You can silence this alarm from the alarm centre.
+The screen can also show **BOARD LINK LOST**: the screen has lost contact with the control board for more than 5 seconds. The measured values disappear and **LINK LOST** flashes in the header. Check the infant, then switch the incubator off and on. [PENDING: how to silence this alarm. The alarm centre cannot reach the control board while the link is down; check on the bench.]
 
 ![Link lost](img/main_link_lost_chip_en.png)
 

@@ -20,17 +20,19 @@ You can press **SKIP** at any step. The incubator then starts the function witho
 
     ![Baby name](img/wizard_name_en.png)
 
-3. **Gestational age (weeks).** Type the gestational age at birth, from 20 to 40 weeks.
+3. **Baby's sex.** Choose **BOY**, **GIRL** or **NOT RECORDED**.
+
+4. **Gestational age (weeks).** Type the gestational age at birth, from 20 to 40 weeks.
 
     ![Gestational age](img/wizard_gest_age_en.png)
 
-4. **Current weight (grams).** Weigh the baby and type the weight, from 400 to 5000 g. The field is always empty, so that you type today's weight and not an old one. If you cannot weigh the baby now, press **NO WEIGHT**; the incubator will not be able to propose a temperature.
+5. **Current weight (grams).** Weigh the baby and type the weight, from 400 to 5000 g. The field is always empty, so that you type today's weight and not an old one. If you cannot weigh the baby now, press **NO WEIGHT**; the incubator will not be able to propose a temperature.
 
     ![Current weight](img/wizard_weight_en.png)
 
-5. **Age in days.** This step appears only when the incubator's clock is not set. Type the baby's age in days, from 0 to 365.
+6. **Age in days.** This step appears only when the incubator's clock is not set. Type the baby's age in days, from 0 to 365.
 
-6. **Summary.** Check the proposal and press **APPLY**. **SKIP** starts the function without the proposed temperature; **CANCEL** does not start it.
+7. **Summary.** Check the proposal and press **APPLY**. **SKIP** starts the function without the proposed temperature; **CANCEL** does not start it.
 
     ![Summary with proposed air temperature](img/wizard_summary_range_en.png)
 
@@ -194,7 +196,7 @@ Open Menu > **REGISTERED BABIES** to see:
 
 ![Weight evolution](img/babies_weight_curve_en.png)
 
-To register a baby without switching any function on, press **NEW BABY**, enter the name, gestational age and admission weight, and press **REGISTER**. If 3 babies are already active, discharge one first.
+To register a baby without switching any function on, press **NEW BABY**, enter the name, sex, gestational age and admission weight, and press **REGISTER**. If 3 babies are already active, discharge one first.
 
 ## 5.10 When the baby leaves the incubator
 

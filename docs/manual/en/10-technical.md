@@ -17,7 +17,7 @@ This chapter is for authorised technical personnel only. It covers the touchscre
 | **DISPLAY VERSION** | Firmware version of the touchscreen, with its build mark. |
 | **MOTHERBOARD VERSION** | Firmware version of the control board. |
 | **S/N** | Serial number of the incubator. |
-| **CONNECTIVITY** | **WIFI + SERVER**, **WIFI (NO SERVER)**, **2G + SERVER**, **2G (NO SERVER)**, or **-** when there is no connection. |
+| **CONNECTIVITY** | **WIFI + SERVER**, **WIFI (NO SERVER)**, **2G + SERVER**, **2G (NO SERVER)**, or **DISCONNECTED** when there is no connection. |
 
 This manual applies to the firmware versions given on the cover. If the versions on the screen are different, check that you have the right manual.
 
@@ -122,7 +122,7 @@ For reference, the conditions that raise each alarm in the current firmware. Cha
 | SKIN THERMAL FAULT | Skin temperature above the maximum (default 37.5 °C), in any mode | Skin drops 0.2 °C below the maximum |
 | AIR SENSOR FAULT | No valid air reading for more than 5 s | A valid reading returns |
 | SKIN PROBE FAULT | Skin mode with control on, and no skin reading for more than 5 s | A valid reading returns |
-| FAN FAILURE | Fan speed below 3000 rpm after 6 s of starting; or, at the start-up test, fan current below 0.03 A or above 0.8 A | Fan speed of 3300 rpm or more |
+| FAN FAILURE | Fan speed below 3000 rpm for 5 s, counted after the first 6 s of starting; or, at the start-up test, fan current below 0.03 A or above 0.8 A | Fan speed of 3300 rpm or more |
 | AIR OUTLET BLOCKED | Fan drive above 220 for 5 s | Fan drive 200 or less |
 | MAINS INTERRUPTION | Two consecutive readings without mains (about 0.4 s) | About 2 s with mains |
 | AIR TEMP HIGH / LOW | Air mode: air more than 1.0 °C above / below the set temperature (LOW only after the first 30 min) | Difference under 0.95 °C |

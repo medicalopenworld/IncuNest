@@ -35,7 +35,7 @@ This guide summarises daily use. It does not replace the Instructions for Use: e
 
 1. Touch **AIR** (air mode) or, with the skin probe attached, **SKIN** (skin mode).
 2. Press **TURN ON** in the TEMPERATURE block.
-3. Enter the baby's data: name, gestational age, weight.
+3. Enter the baby's data: name, sex, gestational age, weight.
 4. Check the proposed temperature and press **APPLY** (see section 5.1).
 5. Place the infant on the mattress and close the cover and the access ports.
 
