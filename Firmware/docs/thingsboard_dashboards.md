@@ -278,8 +278,8 @@ cada una llama a la comprobación de su propio transporte (`GPRSCheckOTA()` /
 > GPRS: **504 en los dos**. Corregido dimensionando cada callback con el
 > número de campos que escribe.
 
-> Las dos listas siguen **asimétricas** por lo demás: `restart` y `getDiag`
-> solo existen por GPRS, y `capturePPG` solo por WiFi. Es anterior
+> Las dos listas siguen **asimétricas** por lo demás: `getDiag` solo existe
+> por GPRS (`restart` está en los dos desde 18.70.0, ver `known_issues.md` #33). Es anterior
 > a este cambio, pero conviene tenerlo presente: un RPC probado en el banco por
 > WiFi puede no responder en campo por GPRS, y al revés.
 > `wipeBabies` estaba también en esa lista y se retiró: borrar el historial

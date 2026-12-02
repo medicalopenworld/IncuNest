@@ -84,13 +84,11 @@ constexpr Step T1_STEPS[] = {
        "Touch the MENU button (the three lines, top right).",
        "Touchez le bouton MENU (les trois traits, en haut a droite).",
        "Toca no botao MENU (as tres riscas, em cima a direita)."),
-    DO(&ui_MenuSettingsBtn, &ui_ScreenMain, goalSettingsScreen,
-       "Toca AJUSTES.", "Touch SETTINGS.", "Touchez PARAMETRES.",
-                                           "Toca em DEFINICOES."),
+    DO(&ui_MenuSettingsBtn, &ui_ScreenMain, goalSettingsScreen, "Toca AJUSTES.",
+       "Touch SETTINGS.", "Touchez PARAMETRES.", "Toca em DEFINICOES."),
     DO(&ui_InfoButton, &ui_ScreenSettings, goalInfoVisible,
-       "Toca la fila Informacion.", "Touch the Information row.",
-       "Touchez la ligne Informations.",
-       "Toca na linha Informacao."),
+       "Toca la fila INFO.", "Touch the INFO row.", "Touchez la ligne INFO.",
+       "Toca na linha INFO."),
     EXPLAIN(&ui_SNValue, &ui_ScreenSettings,
             "Numero de serie del equipo: identifica esta incubadora en el "
             "inventario y en el servidor. Es lo primero que pide soporte.",
@@ -102,30 +100,34 @@ constexpr Step T1_STEPS[] = {
             "Numero de serie do equipamento: identifica esta incubadora no "
             "inventario e no servidor. E a primeira coisa que o suporte pede."),
     EXPLAIN(&ui_HMIVerValue, &ui_ScreenSettings,
-            "Version del firmware de la pantalla, con fecha de compilacion. Se "
+            "Version del firmware de la pantalla; debajo, en gris, la fecha de "
+            "compilacion. Se "
             "actualiza por el servidor web local (leccion 6) o por el "
             "servidor de monitorizacion.",
-            "Display firmware version, with build date. It is updated through "
+            "Display firmware version; the build date is below it, in grey. It "
+            "is updated through "
             "the local web server (lesson 6) or the monitoring server.",
-            "Version du firmware de l'ecran, avec date de compilation. Mise a "
+            "Version du firmware de l'ecran ; en dessous, en gris, la date de "
+            "compilation. Mise a "
             "jour via le serveur web local (lecon 6) ou le serveur de suivi.",
-            "Versao do firmware do ecra, com data de compilacao. Atualiza-se "
+            "Versao do firmware do ecra; por baixo, a cinzento, a data de "
+            "compilacao. Atualiza-se "
             "pelo servidor web local (licao 6) ou pelo servidor de "
             "monitorizacao."),
-    EXPLAIN(&ui_MBVerValue, &ui_ScreenSettings,
-            "Version del firmware de la placa de control. Pantalla y placa "
-            "son dos equipos distintos con dos firmwares: da los dos a "
-            "soporte.",
-            "Control board firmware version. Display and board are two "
-            "devices with two firmwares: give both to support.",
-            "Version du firmware de la carte de controle. Ecran et carte sont "
-            "deux appareils avec deux firmwares : donnez les deux au support.",
-            "Versao do firmware da placa de controlo. Ecra e placa sao dois "
-            "equipamentos distintos com dois firmwares: da os dois ao suporte."),
+    EXPLAIN(
+        &ui_MBVerValue, &ui_ScreenSettings,
+        "Version del firmware de la placa de control. Pantalla y placa "
+        "son dos equipos distintos con dos firmwares: da los dos a "
+        "soporte.",
+        "Control board firmware version. Display and board are two "
+        "devices with two firmwares: give both to support.",
+        "Version du firmware de la carte de controle. Ecran et carte sont "
+        "deux appareils avec deux firmwares : donnez les deux au support.",
+        "Versao do firmware da placa de controlo. Ecra e placa sao dois "
+        "equipamentos distintos com dois firmwares: da os dois ao suporte."),
     DO(&ui_ImgButton2, &ui_ScreenSettings, goalMainScreen,
        "Vuelve a la pantalla principal.", "Go back to the main screen.",
-       "Revenez a l'ecran principal.",
-       "Volta ao ecra principal."),
+       "Revenez a l'ecran principal.", "Volta ao ecra principal."),
     QUIZ(&ui_ScreenMain, &QUIZ_T1,
          "Pregunta: que dato identifica el equipo ante soporte?",
          "Question: which piece of data identifies the device to support?",
@@ -178,18 +180,26 @@ constexpr Step T2_STEPS[] = {
                                                     "Toca na linha WiFi."),
     EXPLAIN(nullptr, &ui_ScreenSettings,
             "Aqui se escriben la red y la contrasena y se pulsa CONECTAR. Si ya "
-            "hay conexion, se ve la red actual y DESCONECTAR. En formacion "
-            "estos botones estan desactivados.",
+            "hay conexion, se ve la red actual y el boton Disconnect. En "
+            "formacion no hacen nada: avisan No disponible en modo formacion.",
             "Here you type the network and password and press CONNECT. If "
-            "already connected, you see the current network and DISCONNECT. "
-            "In training these buttons are disabled.",
-            "Ici vous saisissez le reseau et le mot de passe et CONNECTER. Si "
-            "deja connecte, vous voyez le reseau actuel et DECONNECTER. En "
-            "formation ces boutons sont desactives.",
+            "already connected, you see the current network and the "
+            "Disconnect button. In training they do nothing: they show Not "
+            "available in training mode.",
+            "Ici vous saisissez le reseau et le mot de passe et CONNEXION. Si "
+            "deja connecte, vous voyez le reseau actuel et le bouton "
+            "Disconnect. En formation ils ne font rien : ils affichent "
+            "Indisponible en mode formation.",
             "Aqui escrevem-se a rede e a palavra-passe e toca-se em LIGAR. Se "
-            "ja houver ligacao, ve-se a rede atual e DESLIGAR. Em formacao "
-            "estes botoes estao desativados."),
-    EXPLAIN(&ui_ConnCont, &ui_ScreenSettings,
+            "ja houver ligacao, ve-se a rede atual e o botao Disconnect. Em "
+            "formacao nao fazem nada: avisam Indisponivel em modo formacao."),
+    DO(&ui_ImgButton2, &ui_ScreenSettings, goalMainScreen,
+       "Vuelve a la pantalla principal.", "Go back to the main screen.",
+       "Revenez a l'ecran principal.",
+       "Volta ao ecra principal."),
+    // Despues de volver: el indicador vive en el heading de ui_ScreenMain y
+    // con la pantalla de Ajustes el motor lo daba por oculto y saltaba el paso.
+    EXPLAIN(&ui_ConnCont, &ui_ScreenMain,
             "El indicador del heading muestra WIFI o 2G y las barras de "
             "cobertura con el servidor de monitorizacion. La placa tiene "
             "ademas modem 2G propio como respaldo.",
@@ -202,10 +212,6 @@ constexpr Step T2_STEPS[] = {
             "O indicador do cabecalho mostra WIFI ou 2G e as barras de "
             "cobertura com o servidor de monitorizacao. A placa tem ainda "
             "modem 2G proprio como reserva."),
-    DO(&ui_ImgButton2, &ui_ScreenSettings, goalMainScreen,
-       "Vuelve a la pantalla principal.", "Go back to the main screen.",
-       "Revenez a l'ecran principal.",
-       "Volta ao ecra principal."),
     QUIZ(&ui_ScreenMain, &QUIZ_T2,
          "Pregunta: que pasa si la incubadora no tiene WiFi?",
          "Question: what happens if the incubator has no WiFi?",
@@ -339,30 +345,30 @@ constexpr Step T4_STEPS[] = {
        "Toca em DATA E HORA."),
     FREE(&ui_ScreenMain, goalTimeClosed,
          "Teclea dia, mes, ano, hora y minutos (10 cifras) y pulsa APLICAR. "
-         "En formacion la placa no cambia la hora. Cierra el dialogo para "
-         "continuar.",
+         "En formacion la placa no cambia la hora: el dialogo se cierra solo "
+         "con el aviso Hora ajustada.",
          "Type day, month, year, hour and minutes (10 digits) and press "
-         "APPLY. In training the board does not change the time. Close the "
-         "dialog to continue.",
+         "APPLY. In training the board does not change the time: the dialog "
+         "closes by itself with the notice Time set.",
          "Saisissez jour, mois, annee, heure et minutes (10 chiffres) et "
-         "APPLIQUER. En formation la carte ne change pas l'heure. Fermez la "
-         "boite pour continuer.",
+         "APPLIQUER. En formation la carte ne change pas l'heure : la boite "
+         "se ferme seule avec l'avis Heure ajustee.",
          "Escreve dia, mes, ano, hora e minutos (10 algarismos) e toca em "
-         "APLICAR. Em formacao a placa nao muda a hora. Fecha o dialogo "
-         "para continuar."),
+         "APLICAR. Em formacao a placa nao muda a hora: o dialogo fecha-se "
+         "sozinho com o aviso Hora acertada."),
     EXPLAIN(&ui_ClockCont, &ui_ScreenMain,
-            "La fecha del heading se pone gris si la hora no esta sincronizada. "
+            "Si el equipo no tiene hora valida, el heading muestra Sin hora. "
             "Con red movil o internet la placa la corrige sola, zona horaria "
             "incluida.",
-            "The heading date turns grey when time is not synced. With mobile "
-            "network or internet the board fixes it by itself, time zone "
-            "included.",
-            "La date de l'en-tete devient grise si l'heure n'est pas "
-            "synchronisee. Avec reseau mobile ou internet la carte la corrige "
-            "seule, fuseau compris.",
-            "A data do cabecalho fica cinzenta se a hora nao estiver "
-            "sincronizada. Com rede movel ou internet a placa corrige-a "
-            "sozinha, fuso horario incluido."),
+            "If the device has no valid time, the heading shows No time. With "
+            "mobile network or internet the board fixes it by itself, time "
+            "zone included.",
+            "Si l'appareil n'a pas d'heure valide, l'en-tete affiche Sans "
+            "heure. Avec reseau mobile ou internet la carte la corrige seule, "
+            "fuseau compris.",
+            "Se o equipamento nao tiver hora valida, o cabecalho mostra Sem "
+            "hora. Com rede movel ou internet a placa corrige-a sozinha, fuso "
+            "horario incluido."),
     QUIZ(&ui_ScreenMain, &QUIZ_T4,
          "Pregunta: quien lleva el reloj del equipo?",
          "Question: who keeps the device clock?",
@@ -466,16 +472,17 @@ constexpr Step T5_STEPS[] = {
             "com bateria."),
     EXPLAIN(&ui_ConnCont, &ui_ScreenMain,
             "SIN ENLACE CON LA PLACA: la pantalla no recibe datos de la placa "
-            "de control y lo indica aqui tachado. Revisa cable y conectores "
-            "entre las dos.",
+            "de control; aqui sale una X gris y parpadea SIN ENLACE. Revisa "
+            "cable y conectores entre las dos.",
             "NO LINK WITH THE BOARD: the display receives no data from the "
-            "control board and shows it crossed out here. Check cable and "
-            "connectors between the two.",
+            "control board; a grey X shows here and LINK LOST blinks. Check "
+            "cable and connectors between the two.",
             "PAS DE LIAISON AVEC LA CARTE : l'ecran ne recoit rien de la carte "
-            "de controle et l'indique ici barre. Verifiez cable et connecteurs "
-            "entre les deux.",
-            "SEM LIGACAO A PLACA: o ecra nao recebe dados da placa de controlo "
-            "e indica-o aqui riscado. Verifica cabo e conectores entre as duas."),
+            "de controle ; ici une X grise s'affiche et HORS LIGNE clignote. "
+            "Verifiez cable et connecteurs entre les deux.",
+            "SEM LIGACAO A PLACA: o ecra nao recebe dados da placa de "
+            "controlo; aqui aparece um X cinzento e pisca SEM LIGACAO. "
+            "Verifica cabo e conectores entre as duas."),
     QUIZ(&ui_ScreenMain, &QUIZ_T5,
          "Pregunta: que hay que revisar ante SIN ENLACE CON LA PLACA?",
          "Question: what should you check on NO LINK WITH THE BOARD?",
@@ -519,17 +526,21 @@ const Quiz QUIZ_T6 = {
 constexpr Step T6_STEPS[] = {
     EXPLAIN(&ui_MenuButton, &ui_ScreenMain,
             "Actualizar el firmware de la pantalla: 1) conecta el equipo a la "
-            "WiFi del hospital (Ajustes > WiFi) y anota su direccion IP, que "
-            "aparece en el informe de soporte.",
+            "WiFi del hospital (Ajustes > WiFi) y busca su direccion IP: no "
+            "sale en pantalla, va en el informe del QR de AYUDA > CONTACTAR "
+            "SOPORTE.",
             "Updating the display firmware: 1) connect the device to the "
-            "hospital WiFi (Settings > WiFi) and note its IP address, shown in "
-            "the support report.",
+            "hospital WiFi (Settings > WiFi) and find its IP address: it is "
+            "not on screen, it is in the report of the QR in HELP > CONTACT "
+            "SUPPORT.",
             "Mettre a jour le firmware de l'ecran : 1) connectez l'appareil au "
-            "WiFi de l'hopital (Reglages > WiFi) et notez son adresse IP, "
-            "visible dans le rapport de support.",
+            "WiFi de l'hopital (Parametres > WiFi) et notez son adresse IP : "
+            "elle n'est pas a l'ecran mais dans le rapport QR de AIDE > "
+            "CONTACTER LE SUPPORT.",
             "Atualizar o firmware do ecra: 1) liga o equipamento a WiFi do "
-            "hospital (Definicoes > WiFi) e anota o seu endereco IP, que "
-            "aparece no relatorio de suporte."),
+            "hospital (Definicoes > WiFi) e procura o seu endereco IP: nao "
+            "aparece no ecra, vai no relatorio do QR de AJUDA > CONTACTAR O "
+            "SUPORTE."),
     EXPLAIN(nullptr, &ui_ScreenMain,
             "2) Desde un ordenador en la misma red, abre http://<ip>/ en el "
             "navegador e introduce el usuario y la contrasena del equipo.",
@@ -542,31 +553,31 @@ constexpr Step T6_STEPS[] = {
             "navegador e introduz o utilizador e a palavra-passe do "
             "equipamento."),
     EXPLAIN(nullptr, &ui_ScreenMain,
-            "3) Elige el fichero firmware.bin de la pantalla y pulsa "
-            "Actualizar. Espera a que la barra llegue al 100 %: la pantalla se "
+            "3) Elige el fichero firmware.bin de la pantalla y pulsa Update. "
+            "Espera a que el texto progress llegue al 100 %: la pantalla se "
             "reinicia sola. No apagues el equipo mientras.",
             "3) Choose the display firmware.bin file and press Update. Wait for "
-            "the bar to reach 100%: the display restarts by itself. Do not "
-            "power off meanwhile.",
-            "3) Choisissez le fichier firmware.bin de l'ecran et Mettre a jour. "
-            "Attendez que la barre atteigne 100 % : l'ecran redemarre seul. "
-            "N'eteignez pas l'appareil pendant ce temps.",
-            "3) Escolhe o ficheiro firmware.bin do ecra e toca em Atualizar. "
-            "Espera que a barra chegue a 100 %: o ecra reinicia-se sozinho. "
-            "Nao desligues o equipamento entretanto."),
+            "the progress text to reach 100%: the display restarts by itself. "
+            "Do not power off meanwhile.",
+            "3) Choisissez le fichier firmware.bin de l'ecran et Update. "
+            "Attendez que le texte progress atteigne 100 % : l'ecran redemarre "
+            "seul. N'eteignez pas l'appareil pendant ce temps.",
+            "3) Escolhe o ficheiro firmware.bin do ecra e toca em Update. "
+            "Espera que o texto progress chegue a 100 %: o ecra reinicia-se "
+            "sozinho. Nao desligues o equipamento entretanto."),
     EXPLAIN(nullptr, &ui_ScreenMain,
             "Si el equipo esta conectado al servidor de monitorizacion, las "
             "actualizaciones tambien pueden llegar solas desde alli. "
-            "Comprueba la version en Ajustes > Informacion.",
+            "Comprueba la version en Ajustes > INFO.",
             "If the device is connected to the monitoring server, updates can "
             "also arrive from there on their own. Check the version in "
-            "Settings > Information.",
+            "Settings > INFO.",
             "Si l'appareil est connecte au serveur de suivi, les mises a jour "
             "peuvent aussi arriver d'elles-memes. Verifiez la version dans "
-            "Reglages > Informations.",
+            "Parametres > INFO.",
             "Se o equipamento estiver ligado ao servidor de monitorizacao, as "
             "atualizacoes tambem podem chegar sozinhas de la. Verifica a "
-            "versao em Definicoes > Informacao."),
+            "versao em Definicoes > INFO."),
     QUIZ(&ui_ScreenMain, &QUIZ_T6,
          "Pregunta: como se actualiza el firmware de la pantalla?",
          "Question: how is the display firmware updated?",

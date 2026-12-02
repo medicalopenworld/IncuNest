@@ -1408,3 +1408,128 @@ regulation came back and the whole thing started again.
     cut lifts the heater comes back on the ramp (`max_pwm` 13 -> 130 in 15 s,
     supply 13.6 -> 12.3 V) with the fan at 3914-4087 rpm. `bench_tests.py`
     against the motherBoard: 12 OK, 0 failed, 5 skipped (display tests).
+
+## 32. A deliberate restart (`restart` RPC, WiFi upload, low heap) leaves the unit without 2G until a power cycle — FIXED (motherBoard 18.68.3, shipped in 18.70.0; benched on 353, V18)
+
+Field, unit 353 (V18, ThingsBoard device `IncuNest-353_1`): on 2026-11-27 it
+downloaded 18.68.2 over 2G and was sent the `restart` RPC to apply it. It
+rebooted into 18.68.2 and did not come back online for three days. After a
+manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
+`gprs_kill_count` 53, one more than the 52 it had before the restart.
+
+*   **Cause**: since 2845601e (2025-04, "Fixed reset behaviour") `initGPRS()`
+    deleted its own task (`vTaskDelete(NULL)`) and bumped the NVS counter
+    `diag/gprs_kill` whenever `esp_reset_reason()` was `ESP_RST_SW`,
+    `ESP_RST_PANIC` or one of the three watchdogs. The intent was probably to
+    stop a crash loop caused by the GPRS task itself. But `ESP_RST_SW` is not
+    a crash: every deliberate `ESP.restart()`/`esp_restart()` produces it:
+    *   the ThingsBoard `restart` RPC (`rpc_restart_cb`, `GPRS.cpp`), which is
+        how a ThingsBoard OTA is applied, because the image only takes effect
+        on the next boot (see #14);
+    *   the restart after a local WiFi upload (`Wifi_OTA.cpp`);
+    *   the low-heap restart in `DriveUpload.cpp`.
+    So a `restart` sent over 2G cut the unit's only link. WiFi was not
+    affected, which is why it went unnoticed on bench units.
+*   **Side effect**: the same check ran again when `GPRSMonitorTask` recreated a
+    hung GPRS task, because `esp_reset_reason()` still reports the boot's
+    reason. After any deliberate restart, the `mon_kill` recovery therefore
+    deleted the new task straight away instead of recovering 2G.
+*   **Fix**: the decision moved to `modules/comm/gprs_boot_policy.*` (host
+    tests in `test/test_gprs_boot_policy`). Only `PANIC`, `INT_WDT`,
+    `TASK_WDT` and `WDT` disable 2G for the session (unchanged); `SW` no
+    longer does. `GPRS.cpp` checks with `static_assert` that the module's copy
+    of the reset-reason values still matches `esp_reset_reason_t`.
+    `gprs_kill_count` now counts only crash boots.
+*   **What the modem looks like after a soft reset** (code review, not
+    benched):
+    *   **V18**: `GPRS_PWRKEY` is `FAKE_PIN` and nothing switches the modem's
+        supply, so the SIM800 stays powered, and possibly attached with an
+        open MQTT socket, across `ESP.restart()`. The UART runs at a fixed
+        115200, which the modem's autobaud has already latched. `GPRSPowerUp()`
+        polls `AT+CPIN?` every second, so a modem that is still up answers
+        `+CPIN: READY` at once. `modem.gprsConnect()` (TinyGSM SIM800) starts
+        with `gprsDisconnect()` (`AT+CIPSHUT`, `AT+CGATT=0`) and re-attaches
+        from a clean state, and ThingsBoard drops the stale session on its own.
+        If the modem does not answer, `GPRSStatusHandler()` calls
+        `GPRSForceReset()` after `GPRS_TIMEOUT` (30 s). That is `AT+CPOWD=1`,
+        the same V18 path used today after a lost attach or a timeout; this
+        change does not alter it.
+    *   **V19**: `GSM_PWR_EN` (IO39) has a pull-down. While the ESP32 resets,
+        the pin floats, the buck turns off and the modem loses VBAT until
+        `setup()` calls `gsmPowerSet(true)`. A soft reset is therefore a short
+        modem power cycle (like the 5 V rail, see `hw19.md`), and the SIM800C
+        boots fresh. That off time is shorter than the ≥ 2 s
+        `MODEM_PC_OFF_MIN_MS`. If the modem comes back confused, the normal
+        path recovers it: timeout, `AT+CFUN=1,1`, and after 3 failed soft
+        resets a real VBAT cut (`modem_power_cycle`).
+*   **Benched on the 353 (V18), 2026-11-30, 18.70.0**:
+    *   with the PC hotspot off (no WiFi), `restart` was sent over 2G at
+        15:13:17 UTC. The reply arrived in 2.2 s and the board reported
+        `boot_count` 274 and `RST_reason` 3 over 2G at 15:14:05, 48 s later.
+        `gprs_kill_count` stayed at 53. That is the field case that used to
+        leave the unit offline;
+    *   the software restarts after the OTA (boot 272) and after a `restart`
+        over WiFi (boot 273) did not raise `gprs_kill_count` either.
+    *   **Not checked on a V19 yet.**
+*   **Still open**: a single crash (for example a one-off `PANIC` in another
+    task) still leaves the unit without 2G until a power cycle. Narrowing the
+    kill to *repeated* crashes needs a persisted crash streak and a rule for
+    when to clear it. That was left out of this fix.
+
+## 33. The `restart` RPC never answered, existed only over 2G, rebooted only the motherBoard and ignored running treatment — FIXED (motherBoard 18.70.0, Display_HMI 4.15.0, benched on 353, V18)
+
+*   **No reply, ever**: `rpc_restart_cb` wrote `{"status":"restarting"}` and
+    called `ESP.restart()` inside the callback. The ThingsBoard SDK publishes
+    the reply only after the callback returns (`ThingsBoard.h`, call at line
+    1602, `Send_Json` at 1618), so the reply never left. The 200 ms
+    `vTaskDelay` before the restart did not help, and the dashboard reported
+    the RPC as timed out even when the unit did restart.
+*   **2G only**: the WiFi ThingsBoard client never subscribed to it
+    (`transport_matrix.md` §4).
+*   **Motherboard only**: there was no command to reboot the display.
+*   **No guard**: it restarted the board with heating, humidity or
+    phototherapy running.
+*   **Now** (requested 2026-11-30; design approved by the user):
+    *   `restart` is subscribed on both transports.
+    *   The decision is in `modules/control/remote_restart_policy.*` (host
+        tests in `test/test_remote_restart_policy`). It refuses when
+        temperature control, humidity control, phototherapy or a factory test
+        is active, or a restart is already under way. The reply then names the
+        reason, e.g. `{"status":"refused","reason":"temperature_control_active"}`.
+        Otherwise the reply is `{"status":"restarting"}`.
+    *   The callback returns at once and `system/remote_restart.cpp` runs the
+        sequence in its own task:
+        1.  waits 3 s for the reply to go out, then checks again;
+        2.  sends `CTRL,RESTART` to the display and waits up to 3 s for
+            `HMI,RESTART_ACK`;
+        3.  on V19, if the display did not answer, cuts `PWR_5V_EN` for 2 s.
+            The guard has already made sure the humidifier on that rail is
+            off;
+        4.  checks a last time, writes "nothing active" to NVS and runs
+            `ESP.restart()`.
+    *   The display is restarted first because once the board is gone nobody
+        is left to tell it.
+*   **What the next boot restores**: a remote restart is `ESP_RST_SW`, so both
+    boards boot with `restoreState` = true.
+    *   The motherBoard skips the actuator self-test and restores
+        `KEY_ACTUATION` / `KEY_PHOTO_ACTIVE` from NVS. The guard checked that
+        nothing was active, and the sequence writes 0 to both keys just
+        before restarting, so nothing resumes.
+    *   The display skips the splash and opens on the lock screen.
+    *   A cold boot would run the actuator self-test (heater, fan, lamp)
+        unattended. That is why a remote restart keeps the restore path.
+*   **On V19**, the board's own restart also drops the 5 V rail briefly
+    (`hw19.md`), so a display that has just rebooted may reboot a second time.
+    That is harmless.
+*   **Benched on the 353 (V18), 2026-11-30**:
+    *   **over WiFi**, the reply `{"status":"restarting"}` arrived in 239 ms.
+        Both boards rebooted together and came back with nothing active;
+    *   **over 2G with no WiFi**, the reply arrived in 2.2 s. Both boards
+        booted about 6 s after the RPC (the 3 s grace, then the display's
+        ACK), and the board came back on ThingsBoard over 2G;
+    *   **with temperature control on**, the reply was
+        `{"status":"refused","reason":"temperature_control_active"}`, and with
+        phototherapy on it was `phototherapy_active`. Neither board
+        rebooted. Treatment was switched on with `/debug/inject`.
+*   **Not verified on hardware**: on a V19 with an old display firmware (no
+    ACK), the `PWR_5V_EN` rail-cut fallback.

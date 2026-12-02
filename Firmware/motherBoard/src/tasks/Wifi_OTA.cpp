@@ -40,6 +40,7 @@
 #include "modules/family/family_tb.h"
 #include "tasks/CrashReporter.h"
 #include "system/power_rails.h"
+#include "system/remote_restart.h"
 #include "modules/debug/debug_mode.h"
 #include "modules/service/service_hours.h"
 #include "modules/util/time_source.h"
@@ -1790,6 +1791,20 @@ static void rpc_capture_ppg_cb(JsonVariantConst const & /*data*/,
   }
 }
 
+// Gemelo de rpc_restart_cb (GPRS.cpp) para el cliente ThingsBoard de WiFi:
+// cada transporte se suscribe por su cuenta, y sin este el RPC solo existia por
+// 2G. La guarda y la secuencia son las mismas (system/remote_restart.h).
+static void rpc_restart_wifi_cb(JsonVariantConst const & /*data*/,
+                                JsonDocument &response) {
+  const RemoteRestartVerdict v = remoteRestartRequest("WiFi");
+  if (v == REMOTE_RESTART_OK) {
+    response["status"] = "restarting";
+  } else {
+    response["status"] = "refused";
+    response["reason"] = remote_restart_reason(v);
+  }
+}
+
 // Mismo nombre de RPC que en GPRS.cpp, pero cada transporte tiene que llamar a
 // SU comprobación: las dos hablan con su propio cliente ThingsBoard. Sin este
 // gemelo, el botón del dashboard solo respondía si el equipo estaba en GPRS, y
@@ -1806,9 +1821,10 @@ static void rpc_check_ota_wifi_cb(JsonVariantConst const & /*data*/,
 // cero, la respuesta se descarta al desbordar y el RPC expira con 504
 // aunque el handler haya corrido.
 static RPC_Callback wifi_rpc_callbacks[] = {
-  RPC_Callback("setWifi", rpc_setwifi_wifi_cb, JSON_OBJECT_SIZE(1)),
-  RPC_Callback("capturePPG", rpc_capture_ppg_cb, JSON_OBJECT_SIZE(1)),
-  RPC_Callback("checkOta", rpc_check_ota_wifi_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("setWifi", rpc_setwifi_wifi_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("capturePPG", rpc_capture_ppg_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("checkOta", rpc_check_ota_wifi_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("restart", rpc_restart_wifi_cb, JSON_OBJECT_SIZE(2)),
 };
 
 // El array de PPG_snapshot necesita un ts real por muestra (20 ms entre

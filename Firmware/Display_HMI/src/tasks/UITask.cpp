@@ -1750,11 +1750,11 @@ void InfoButton_cb(lv_event_t *e) {
   // verdad surge en el banco: "¿lo que hay flasheado es lo que acabo de
   // compilar?". __DATE__/__TIME__ los pone el compilador en cada build y no
   // se pueden olvidar.
-  {
-    char verBuf[48];
-    snprintf(verBuf, sizeof(verBuf), "%s (%s %s)", FWversion, __DATE__,
-             __TIME__);
-    lv_label_set_text(ui_HMIVerValue, verBuf);
+  lv_label_set_text(ui_HMIVerValue, FWversion);
+  if (ui_HMIBuildValue) {
+    char buildBuf[32];
+    snprintf(buildBuf, sizeof(buildBuf), "%s %s", __DATE__, __TIME__);
+    lv_label_set_text(ui_HMIBuildValue, buildBuf);
   }
   lv_label_set_text(ui_MBVerValue, ctrl_state_msg.fwVer);
   char snBuf[16];
@@ -5588,9 +5588,8 @@ void UI_Task(void *pvParameters) {
     // En formacion no hay bebe real que dar de alta: apagar el control en una
     // leccion no abre el dialogo de salida (seq de formacion 0xFFFF), salvo
     // que la leccion sea justo la de salida del bebe y lo pida.
-    BabyExitDialog_Tick((Training_IsActive() && !Training_ExitDialogAllowed())
-                            ? false
-                            : UI_AnyControlActive());
+    BabyExitDialog_Tick(UI_AnyControlActive(),
+                        !Training_IsActive() || Training_ExitDialogAllowed());
 
     // En modo formacion no se persiste nada (ADR-0002): el commit se POSPONE,
     // no se descarta, para que un cambio real hecho justo antes de la leccion

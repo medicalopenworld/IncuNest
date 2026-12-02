@@ -1,11 +1,18 @@
-# Protocolo de Comunicación IncuNest (v2.5.0)
+# Protocolo de Comunicación IncuNest (v2.6.0)
 
-> Nota (v2.5.0): nueva línea `CTRL,FAMILY,<0|1>,<url>` (aviso «Coge mi mano»
+> Nota (v2.6.0): nueva línea `CTRL,FAMILY,<0|1>,<url>` (aviso «Coge mi mano»
 > para las familias). **NO es breaking**: es un tipo de línea nuevo, así que
 > una pantalla antigua la descarta (solo un log) y una placa antigua nunca la
 > manda. Ver «CTRL,FAMILY» en los mensajes de la motherBoard. Tráfico nuevo
 > del display: al recuperar el enlace con la placa manda `HMI,REQ,STATE`
 > (hasta 3 veces, ver «HMI,REQ,STATE»).
+
+> Nota (v2.5.0): nuevos `CTRL,RESTART` (placa → display) y `HMI,RESTART_ACK`
+> (display → placa) para el reinicio remoto de las dos placas desde
+> ThingsBoard (RPC `restart`). **NO es breaking**: un display antiguo descarta
+> la línea desconocida y no contesta, y la placa sigue adelante tras su plazo
+> (en la V19 cortando el rail de 5 V del display); una placa antigua nunca lo
+> envía.
 
 > Nota (v2.4.0): nuevo mensaje `HMI,PROFILE_SEX,seq,sex` con el sexo al nacer
 > del bebé (ISO/IEC 5218: `0` no consta, `1` niño, `2` niña). El HMI lo envía
@@ -673,6 +680,22 @@ Aviso de servicio por horas de uso de cada actuador con vida útil acotada. Es
   telemetría `*_active_time`) NO se reinician al registrar un servicio y se
   siguen publicando tal cual a ThingsBoard.
 
+#### CTRL,RESTART (Reinicio remoto)
+**Formato**: `CTRL,RESTART` → `HMI,RESTART_ACK`
+- Lo envía la placa cuando ThingsBoard pide el RPC `restart` (por 2G o por
+  WiFi) y **no hay tratamiento activo**: ni control de temperatura, ni de
+  humedad, ni fototerapia, ni test de fábrica. La decisión es solo de la placa
+  (`modules/control/remote_restart_policy.*`); el display no la repite.
+- El display contesta `HMI,RESTART_ACK`, vacía su UART y hace `ESP.restart()`.
+  Es un `ESP_RST_SW`: arranca sin splash, directo a la pantalla de bloqueo
+  (`g_hmiRestoreState`).
+- La placa espera el ACK hasta 3 s (`REMOTE_RESTART_HMI_ACK_TIMEOUT_MS`).
+  Sin ACK, en la V19 corta `PWR_5V_EN` 2 s y lo restaura (el display cuelga de
+  ese rail); en la V18 no hay rail que cortar y se reinicia solo la placa.
+  Después se reinicia ella.
+- Primero el display y después la placa: al revés, la placa ya no estaría
+  para dar la orden.
+
 #### CTRL,FAMILY (Aviso «Coge mi mano» para la familia)
 Aviso a la familia de que puede coger la mano del bebé, con un QR opcional.
 Es **información, no una alarma**: no hay `AlarmId` ni suena el zumbador.
@@ -727,7 +750,7 @@ Enviado cuando el usuario cambia un parámetro.
 
 #### HMI,REQ,STATE
 Solicitud manual de sincronización completa.
-- Desde Display_HMI 4.14.0 el HMI también lo manda al **recuperar el enlace**
+- Desde Display_HMI 4.16.0 el HMI también lo manda al **recuperar el enlace**
   con la placa (hasta 3 veces, cada 3 s, hasta que llega un `CTRL,FAMILY`),
   para que la placa reenvíe su estado, `CTRL,FAMILY` incluido.
 
@@ -894,6 +917,10 @@ Lanza la prueba de funcionamiento de las señales de alarma
   patrón de una alarma real: el operador dejaría de poder identificar qué suena
   (6.3.2.2.2).
 - No toca actuadores ni declara condición alguna.
+
+#### HMI,RESTART_ACK
+Respuesta a `CTRL,RESTART`: el display confirma que se reinicia. Sin campos.
+Ver `CTRL,RESTART`.
 
 ### 2.bis Consola de depuración (NO es este protocolo)
 

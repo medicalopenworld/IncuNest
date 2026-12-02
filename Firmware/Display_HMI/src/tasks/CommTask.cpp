@@ -786,6 +786,20 @@ static void SendMessageToOtherESP() {
 
 static void parse_message(const char *line) {
 #if IS_HMI
+  // Reinicio remoto pedido por ThingsBoard (RPC `restart` a la motherBoard).
+  // La placa ya ha comprobado que no hay tratamiento activo: aqui no se decide
+  // nada, se confirma y se reinicia. Primero el ACK, para que la placa no
+  // tenga que esperar a su plazo, y flush para que salga entero antes del
+  // reset. Ver PROTOCOL.md, CTRL,RESTART.
+  if (strcmp(line, "CTRL,RESTART") == 0) {
+    COMM_SERIAL.print("HMI,RESTART_ACK\n");
+    COMM_SERIAL.flush();
+    ESP_LOGW("COMM",
+             "[COMM] CTRL,RESTART: reinicio remoto pedido por la placa");
+    vTaskDelay(pdMS_TO_TICKS(100));
+    ESP.restart();
+    return;
+  }
   if (strcmp(line, "CTRL,PWR_OFF_CANCEL") == 0) {
     g_pwrOffActive = false;
     g_pwrOffRemainingMs = 0;

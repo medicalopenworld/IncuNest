@@ -361,6 +361,7 @@ extern lv_obj_t * ui_InfoDetailsCont;
 extern lv_obj_t * ui_InfoDetailsPanel;
 extern lv_obj_t * ui_HMIVerTitle;
 extern lv_obj_t * ui_HMIVerValue;
+extern lv_obj_t *ui_HMIBuildValue;
 extern lv_obj_t * ui_MBVerTitle;
 extern lv_obj_t * ui_MBVerValue;
 extern lv_obj_t * ui_SNTitle;
