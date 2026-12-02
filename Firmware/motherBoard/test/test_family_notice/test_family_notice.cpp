@@ -63,7 +63,8 @@ void test_duplicate_until_ignored(void) {
 
 void test_newer_until_extends(void) {
   family_notice_on_hand_hold(&f, (E + 120) * 1000.0, false, E, true, 1000);
-  family_notice_on_hand_hold(&f, (E + 600) * 1000.0, false, E + 60, true, 1000 + 60000);
+  family_notice_on_hand_hold(&f, (E + 600) * 1000.0, false, E + 60, true,
+                             1000 + 60000);
   TEST_ASSERT_TRUE(take(&f, 1000 + 539000).notice);
   TEST_ASSERT_FALSE(take(&f, 1000 + 661000).notice);
 }
@@ -80,17 +81,22 @@ void test_bad_url_clears_qr(void) {
 
 void test_url_action_live_update(void) {
   // Cambio en vivo: solo trae lo que cambio; sin la clave, la URL no se toca.
-  TEST_ASSERT_EQUAL(FAMILY_URL_SET, family_notice_url_action(true, true, false));
-  TEST_ASSERT_EQUAL(FAMILY_URL_CLEAR, family_notice_url_action(true, false, false));
-  TEST_ASSERT_EQUAL(FAMILY_URL_KEEP, family_notice_url_action(false, false, false));
+  TEST_ASSERT_EQUAL(FAMILY_URL_SET,
+                    family_notice_url_action(true, true, false));
+  TEST_ASSERT_EQUAL(FAMILY_URL_CLEAR,
+                    family_notice_url_action(true, false, false));
+  TEST_ASSERT_EQUAL(FAMILY_URL_KEEP,
+                    family_notice_url_action(false, false, false));
 }
 
 void test_url_action_request_missing_key_clears(void) {
   // Respuesta a la peticion de reconexion: foto completa. Una clave borrada en
   // ThingsBoard no viene, y no puede dejar el QR de la familia anterior.
   TEST_ASSERT_EQUAL(FAMILY_URL_SET, family_notice_url_action(true, true, true));
-  TEST_ASSERT_EQUAL(FAMILY_URL_CLEAR, family_notice_url_action(true, false, true));
-  TEST_ASSERT_EQUAL(FAMILY_URL_CLEAR, family_notice_url_action(false, false, true));
+  TEST_ASSERT_EQUAL(FAMILY_URL_CLEAR,
+                    family_notice_url_action(true, false, true));
+  TEST_ASSERT_EQUAL(FAMILY_URL_CLEAR,
+                    family_notice_url_action(false, false, true));
 }
 
 void test_discharge_clears_all(void) {
@@ -151,7 +157,8 @@ void test_expired_flag_cleared_before_extend(void) {
   // vence sin que nadie llame a take_msg; un valor invalido/duplicado despues
   // de 2^31 ms no debe resucitarlo
   const uint32_t later = 1000 + 121000 + 0x80000000u + 1u;
-  family_notice_on_hand_hold(&f, (E + 120) * 1000.0, false, E, true, 1000 + 121000);
+  family_notice_on_hand_hold(&f, (E + 120) * 1000.0, false, E, true,
+                             1000 + 121000);
   TEST_ASSERT_FALSE(take(&f, later).notice);
 }
 

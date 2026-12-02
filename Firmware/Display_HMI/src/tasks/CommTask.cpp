@@ -83,8 +83,8 @@ uint32_t      g_timeAckResult  = 0;
 // --- Avisos de servicio por horas (CTRL,SERVICE) ---
 volatile bool g_pendingService = false;
 ServiceReport g_serviceReport  = {0, {}};
-volatile bool g_pendingFamily  = false;
-FamilyMsg     g_familyMsg      = {false, {0}};
+volatile bool g_pendingFamily = false;
+FamilyMsg g_familyMsg = {false, {0}};
 
 // --- Registro de alarmas ---
 volatile bool   g_pendingAlarmHistory = false;
@@ -1443,7 +1443,8 @@ static void parse_message(const char *line) {
     } else {
       COMM_LOG("[COMM] WEIGHT_HISTORY malformed: %s\n", line);
     }
-  } else if (strncmp(line, "CTRL,FTEST_DONE,", sizeof("CTRL,FTEST_DONE,") - 1) == 0) {
+  } else if (strncmp(line, "CTRL,FTEST_DONE,",
+                     sizeof("CTRL,FTEST_DONE,") - 1) == 0) {
     unsigned p = 0, f = 0, s = 0, w = 0;
     if (ftest_parse_done(line + sizeof("CTRL,FTEST_DONE,") - 1, &p, &f, &s,
                          &w)) {
@@ -1455,7 +1456,8 @@ static void parse_message(const char *line) {
     } else {
       COMM_LOG("[COMM] CTRL,FTEST_DONE malformado: %s\n", line);
     }
-  } else if (strncmp(line, "CTRL,FTEST_REJECT,", sizeof("CTRL,FTEST_REJECT,") - 1) == 0) {
+  } else if (strncmp(line, "CTRL,FTEST_REJECT,",
+                     sizeof("CTRL,FTEST_REJECT,") - 1) == 0) {
     FtestReject r;
     if (ftest_parse_reject(line + sizeof("CTRL,FTEST_REJECT,") - 1, &r)) {
       g_ftestRejectReason = (int)r;

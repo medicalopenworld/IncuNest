@@ -17,7 +17,8 @@ void test_build_with_url(void) {
   FamilyMsg m = {true, "https://incutwin.org/f/7KQ2M9"};
   char buf[160];
   TEST_ASSERT_GREATER_THAN(0, family_proto_build(buf, sizeof buf, &m));
-  TEST_ASSERT_EQUAL_STRING("CTRL,FAMILY,1,https://incutwin.org/f/7KQ2M9\n", buf);
+  TEST_ASSERT_EQUAL_STRING("CTRL,FAMILY,1,https://incutwin.org/f/7KQ2M9\n",
+                           buf);
 }
 
 void test_build_without_url(void) {

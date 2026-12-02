@@ -264,14 +264,14 @@ void buildFamily() {
                   &lv_font_montserrat_18, lv_color_hex(0x0B2E4F));
   } else {
     lv_obj_del(qr);
-    makeWrapLabel(TR(STR_HELP_OR_TYPE_URL), 20, 90, 720,
-                  &lv_font_montserrat_18, lv_color_hex(0x0B2E4F));
+    makeWrapLabel(TR(STR_HELP_OR_TYPE_URL), 20, 90, 720, &lv_font_montserrat_18,
+                  lv_color_hex(0x0B2E4F));
     makeWrapLabel(url, 20, 124, 720, &lv_font_montserrat_20,
                   lv_color_hex(0x0075EE));
   }
 
-  lv_obj_t *back = makeBtn(s_content, TR(STR_BACK_UC), onBackToMenu,
-                           lv_color_hex(0x888888));
+  lv_obj_t *back =
+      makeBtn(s_content, TR(STR_BACK_UC), onBackToMenu, lv_color_hex(0x888888));
   lv_obj_set_size(back, 150, 46);
   lv_obj_align(back, LV_ALIGN_BOTTOM_RIGHT, -6, -6);
 }
@@ -351,8 +351,10 @@ void showView(View v) {
     case VIEW_MENU: buildMenu(); break;
     case VIEW_VIDEO: buildVideo(); break;
     case VIEW_CONTACT: buildContact(); break;
-    case VIEW_FAMILY: buildFamily(); break;
-  }
+    case VIEW_FAMILY:
+      buildFamily();
+      break;
+    }
 }
 
 }  // namespace
@@ -413,8 +415,8 @@ void HelpDialog_Poll(void) {
   // reconstruido sin ella. Que acabe un aviso no cuenta: la tarjeta depende
   // solo de la URL. No se reconstruye el menu cuando aparece una URL nueva:
   // espera a la proxima apertura.
-  if (!Family_HasUrl() && (s_view == VIEW_FAMILY ||
-                           (s_view == VIEW_MENU && s_menuHasFamily))) {
+  if (!Family_HasUrl() &&
+      (s_view == VIEW_FAMILY || (s_view == VIEW_MENU && s_menuHasFamily))) {
     showView(VIEW_MENU);
     return;
   }

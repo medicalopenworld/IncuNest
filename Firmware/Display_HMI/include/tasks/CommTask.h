@@ -366,8 +366,8 @@ void Communication_SendAlarmHistoryReq(void);
 extern volatile bool        g_pendingService;
 extern ServiceReport        g_serviceReport;
 // CTRL,FAMILY (aviso "Coge mi mano"): lo consume FamilyNotice_Poll().
-extern volatile bool        g_pendingFamily;
-extern FamilyMsg            g_familyMsg;
+extern volatile bool g_pendingFamily;
+extern FamilyMsg g_familyMsg;
 void Communication_SendServiceReq(void);
 // Registra el servicio hecho de un actuador (ServiceActuator). No hace nada en
 // formacion. La placa contesta con un CTRL,SERVICE actualizado.

@@ -14,8 +14,8 @@ namespace {
 constexpr lv_coord_t CARD_W = 792;
 constexpr lv_coord_t CARD_H = 117;
 constexpr lv_coord_t QR_SIZE = 105;
-constexpr lv_coord_t QR_MARGIN = 6;                       // margen blanco
-constexpr lv_coord_t QR_BOX = QR_SIZE + 2 * QR_MARGIN;    // = CARD_H
+constexpr lv_coord_t QR_MARGIN = 6;                    // margen blanco
+constexpr lv_coord_t QR_BOX = QR_SIZE + 2 * QR_MARGIN; // = CARD_H
 constexpr lv_coord_t TEXT_PAD = 16;
 
 lv_obj_t *s_card = nullptr;
@@ -41,8 +41,8 @@ bool s_prevLinkLost = false;
 // llega una linea CTRL,FAMILY.
 constexpr uint8_t REQ_STATE_TRIES = 3;
 constexpr uint32_t REQ_STATE_RETRY_MS = 3000;
-uint8_t s_reqLeft = 0;     // peticiones que faltan por mandar
-uint32_t s_reqLastMs = 0;  // lv_tick_get() de la ultima mandada
+uint8_t s_reqLeft = 0;    // peticiones que faltan por mandar
+uint32_t s_reqLastMs = 0; // lv_tick_get() de la ultima mandada
 
 // Una tarjeta que roba el toque dejaria sin abrir el deslizador de desbloqueo:
 // ni ella ni ningun hijo deben ser clicables ni desplazables.
@@ -77,8 +77,8 @@ bool syncQr() {
   if (strcmp(s_qrUrl, s_msg.url) != 0) {
     strncpy(s_qrUrl, s_msg.url, sizeof(s_qrUrl) - 1);
     s_qrUrl[sizeof(s_qrUrl) - 1] = '\0';
-    s_qrOk = lv_qrcode_update(s_qr, s_qrUrl, (uint32_t)strlen(s_qrUrl)) ==
-             LV_RES_OK;
+    s_qrOk =
+        lv_qrcode_update(s_qr, s_qrUrl, (uint32_t)strlen(s_qrUrl)) == LV_RES_OK;
   }
   return s_qrOk;
 }
@@ -113,7 +113,7 @@ void applyMode(FamilyViewMode mode) {
   lv_obj_clear_flag(s_card, LV_OBJ_FLAG_HIDDEN);
 }
 
-}  // namespace
+} // namespace
 
 void FamilyNotice_Init(lv_obj_t *lockScreen) {
   s_card = lv_obj_create(lockScreen);
@@ -173,18 +173,18 @@ void FamilyNotice_Poll(void) {
   if (lost) {
     s_msg.notice = false;
     s_msg.url[0] = '\0';
-    g_pendingFamily = false;  // un mensaje en vuelo tampoco vale
+    g_pendingFamily = false; // un mensaje en vuelo tampoco vale
     s_reqLeft = 0;
   } else if (s_prevLinkLost) {
     s_reqLeft = REQ_STATE_TRIES;
-    s_reqLastMs = lv_tick_get() - REQ_STATE_RETRY_MS;  // la primera, ya
+    s_reqLastMs = lv_tick_get() - REQ_STATE_RETRY_MS; // la primera, ya
   }
   s_prevLinkLost = lost;
 
   if (g_pendingFamily) {
     g_pendingFamily = false;
     s_msg = g_familyMsg;
-    s_reqLeft = 0;  // la placa ya contesto: no hace falta insistir
+    s_reqLeft = 0; // la placa ya contesto: no hace falta insistir
   }
 
   if (s_reqLeft > 0 && lv_tick_elaps(s_reqLastMs) >= REQ_STATE_RETRY_MS) {

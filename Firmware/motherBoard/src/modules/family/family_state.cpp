@@ -46,7 +46,7 @@ void family_state_apply_json(JsonObjectConst const &data, bool fromRequest) {
   }
 
   const time_t t = time(nullptr);
-  const uint32_t nowEpochS = (t < 1609459200) ? 0u : (uint32_t)t;  // 2021-01-01
+  const uint32_t nowEpochS = (t < 1609459200) ? 0u : (uint32_t)t; // 2021-01-01
   const Proto_TimeSource src = systemClockSource();
   const bool fromNet =
       (src == PROTO_TIME_SOURCE_NTP || src == PROTO_TIME_SOURCE_NITZ);
@@ -55,7 +55,8 @@ void family_state_apply_json(JsonObjectConst const &data, bool fromRequest) {
   portENTER_CRITICAL(&s_mux);
   FamilyNotice *f = notice_locked();
   if (hasHold) {
-    family_notice_on_hand_hold(f, until, fromRequest, nowEpochS, fromNet, nowMs);
+    family_notice_on_hand_hold(f, until, fromRequest, nowEpochS, fromNet,
+                               nowMs);
   }
   if (urlAction != FAMILY_URL_KEEP) {
     family_notice_set_url(f, urlAction == FAMILY_URL_SET ? url : nullptr);

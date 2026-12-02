@@ -5,7 +5,9 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-static FamilyViewInputs ok() { return {true, true, true, false, false, false, false}; }
+static FamilyViewInputs ok() {
+  return {true, true, true, false, false, false, false};
+}
 
 void test_all_clear_with_url_shows_qr(void) {
   auto in = ok();

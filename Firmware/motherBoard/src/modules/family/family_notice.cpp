@@ -11,12 +11,11 @@ static bool is_active(FamilyNotice *f, uint32_t nowMs) {
   return f->active;
 }
 
-void family_notice_init(FamilyNotice *f) {
-  memset(f, 0, sizeof *f);
-}
+void family_notice_init(FamilyNotice *f) { memset(f, 0, sizeof *f); }
 
-void family_notice_on_hand_hold(FamilyNotice *f, double untilEpochMs, bool fromRequest,
-                                uint32_t nowEpochS, bool clockFromNetwork, uint32_t nowMs) {
+void family_notice_on_hand_hold(FamilyNotice *f, double untilEpochMs,
+                                bool fromRequest, uint32_t nowEpochS,
+                                bool clockFromNetwork, uint32_t nowMs) {
   if (!isfinite(untilEpochMs) || untilEpochMs <= 0.0) return;
   // ThingsBoard reenvia el ultimo valor en cada conexion: igual o anterior al
   // ultimo aplicado no cuenta nunca.
@@ -51,7 +50,8 @@ void family_notice_set_url(FamilyNotice *f, const char *url) {
   }
 }
 
-FamilyUrlAction family_notice_url_action(bool keyPresent, bool isString, bool fromRequest) {
+FamilyUrlAction family_notice_url_action(bool keyPresent, bool isString,
+                                         bool fromRequest) {
   if (keyPresent) return isString ? FAMILY_URL_SET : FAMILY_URL_CLEAR;
   return fromRequest ? FAMILY_URL_CLEAR : FAMILY_URL_KEEP;
 }
@@ -61,7 +61,8 @@ void family_notice_on_discharge(FamilyNotice *f) {
   f->url[0] = '\0';
 }
 
-bool family_notice_take_msg(FamilyNotice *f, uint32_t nowMs, bool force, FamilyMsg *out) {
+bool family_notice_take_msg(FamilyNotice *f, uint32_t nowMs, bool force,
+                            FamilyMsg *out) {
   FamilyMsg cur;
   memset(&cur, 0, sizeof cur);
   cur.notice = is_active(f, nowMs);
