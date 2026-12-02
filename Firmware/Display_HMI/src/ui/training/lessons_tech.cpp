@@ -102,14 +102,18 @@ constexpr Step T1_STEPS[] = {
             "Numero de serie do equipamento: identifica esta incubadora no "
             "inventario e no servidor. E a primeira coisa que o suporte pede."),
     EXPLAIN(&ui_HMIVerValue, &ui_ScreenSettings,
-            "Version del firmware de la pantalla, con fecha de compilacion. Se "
+            "Version del firmware de la pantalla; debajo, en gris, la fecha de "
+            "compilacion. Se "
             "actualiza por el servidor web local (leccion 6) o por el "
             "servidor de monitorizacion.",
-            "Display firmware version, with build date. It is updated through "
+            "Display firmware version; the build date is below it, in grey. It "
+            "is updated through "
             "the local web server (lesson 6) or the monitoring server.",
-            "Version du firmware de l'ecran, avec date de compilation. Mise a "
+            "Version du firmware de l'ecran ; en dessous, en gris, la date de "
+            "compilation. Mise a "
             "jour via le serveur web local (lecon 6) ou le serveur de suivi.",
-            "Versao do firmware do ecra, com data de compilacao. Atualiza-se "
+            "Versao do firmware do ecra; por baixo, a cinzento, a data de "
+            "compilacao. Atualiza-se "
             "pelo servidor web local (licao 6) ou pelo servidor de "
             "monitorizacao."),
     EXPLAIN(&ui_MBVerValue, &ui_ScreenSettings,
