@@ -115,14 +115,40 @@ cola por debajo de 640 nm (un 5,5 % de la potencia) la mueve hasta 5 nm, así
 que el valor absoluto tiene unos ±3 nm de incertidumbre. Las diferencias
 entre sondas son más fiables que el valor absoluto.
 
+**Con el AFE (añadido el 2026-12-09).** El mismo cálculo con el espectro
+medio de cada una de las 10 sondas del apartado 3.2, entre 600 y 720 nm y con
+la tabla de Prahl en pasos de 2 nm. Valores en nm:
+
+| | Centro | Equivalente al 97 % | Al 85 % | Al 70 % |
+|---|---|---|---|---|
+| Sonda más corta (PPG-006) | 662,0 | 655,3 | 656,6 | 657,2 |
+| Media del lote | 663,1 | 656,2 | 657,6 | 658,3 |
+| Sonda más larga (PPG-005) | 664,2 | 657,1 | 658,7 | 659,4 |
+
+- **La equivalente queda de 5 a 7 nm por debajo del centro.** Para la
+  hemoglobina, nuestro rojo se comporta como una línea de 656 a 658 nm, no
+  de 663 (centro) ni de 665 (pico).
+- Es coherente con el dato en continua de arriba: allí el rojo sale unos
+  3,4 nm más largo, y 659,6 − 3,4 ≈ 656,2.
+- La dispersión entre sondas es la misma que en el centro: unos 2 nm entre la
+  más corta y la más larga.
+- La cola por debajo de 640 nm lleva aquí el 6,5 % de la potencia. Sin ella,
+  la media del lote sube unos 4 nm (660,3 nm al 97 %). Sigue valiendo la
+  incertidumbre de ±3 nm en el valor absoluto.
+- La tabla completa por sonda y el script (`lambda_eq_probes.py`) están con
+  los datos (apartado 9).
+
 ## 4. Sensibilidad de la SpO2 a la longitud de onda del rojo
 
 Con la curva `R-CURVE-STS0163-HOSPNAV-20261004` (SpO2 = 123,98 − 39,13·R),
 Beer-Lambert y los coeficientes de Prahl. Un rojo más largo absorbe menos, la
 R baja y **la SpO2 lee de más**.
 
-Hay dos cotas, según de dónde venga el exceso de nuestra R sobre la teórica
-(al 100 %, 0,54 a 0,61 en vez de 0,40, sin explicar):
+Hay dos cotas, según de dónde venga el exceso de nuestra R sobre la de la
+recta clásica 110 − 25·R (al 100 %, 0,54 a 0,61 en vez de 0,40, sin
+explicar). El 0,40 no es la R teórica: Beer-Lambert con caminos ópticos
+iguales da 0,27 a 0,28 (`PulseNest/docs/spo2_r_curves.md`; corregido el
+2026-12-09):
 
 - Cota alta, si el exceso es multiplicativo (cálculo de esta sesión).
 - Cota baja, la mitad, si es un desplazamiento aditivo (cálculo del estudio
@@ -312,14 +338,16 @@ Lo lleva la sesión de desarrollo; esta nota es la fuente.
 
 ## 9. Datos y scripts
 
-Fuera de Git, en `C:\PRJ\MOW\Misc\Spectral_Analyzer_MSC15\`:
+Fuera de Git, en `C:\PRJ\MOW\Misc\Equipments\Spectral_Analyzer_MSC15\`:
 
 - `Meas\2026-11-19\`: capturas originales (TXT en Latin-1; el espectro sigue
   a la línea `wavelength / nm`).
 - `Meas\2026-11-19_probe_assignment.csv`: fichero → sonda de la madrugada.
 - `Meas\2026-11-19_probe_summary_AFE.csv`: resumen por sonda de la tarde.
 - `analysis_2026-11-19\`: scripts (`pm.py`, `sens_table.py`,
-  `lambda_eq.py`…), sus salidas y `RESULTADOS_10_sondas_AFE.md`.
+  `lambda_eq.py`…), sus salidas y `RESULTADOS_10_sondas_AFE.md`. Desde el
+  2026-12-09 también el espectro medio de cada sonda (`mean_spectra.csv`), su
+  gráfica y la longitud de onda equivalente por sonda (`lambda_eq_probes.csv`).
 - `2026-11-19_factores_error_SpO2_recuperado.md`: copia literal de la
   conversación de factores de error.
 
