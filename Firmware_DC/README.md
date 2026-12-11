@@ -9,9 +9,14 @@ El firmware actual vive en `Firmware/` y no se toca desde aquí.
 ## Estado
 
 Fase DC1, entregable E1, etapa E1.1 «Arranque y enlaces». Solo se cubre la
-placa base V19. De momento hay un esqueleto: cada placa arranca, se identifica y
-escribe la memoria libre cada 10 s. No configura ningún pin ni mueve ningún
-actuador.
+placa base V19.
+
+- **Placa base:** arranca la V19 (enclava la alimentación, deja todos los
+  actuadores apagados, enciende el raíl de 5 V y mantiene apagados el módem y el
+  AFE4490) y escribe la memoria libre cada 10 s. No configura ningún PWM: en
+  esta etapa ningún actuador se puede activar. Compila; sin probar en placa.
+- **Pantalla:** esqueleto. Arranca, se identifica y escribe la memoria libre
+  cada 10 s. Compila; sin probar en placa.
 
 ## Reglas
 

@@ -1,8 +1,14 @@
 idf_component_register(
-  SRCS "app_main.cpp"
+  SRCS
+    "app_main.cpp"
+    "system/board_gpio.cpp"
+    "system/initHardware.cpp"
+    "system/power_rails.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
     incunest_dc_diag
+    esp_driver_gpio
+    esp_timer
     esp_app_format
     esp_system
     spi_flash
