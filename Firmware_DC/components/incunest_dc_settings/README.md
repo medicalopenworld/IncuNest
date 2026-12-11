@@ -36,10 +36,17 @@ default. Checked against the NVS of the bench V19 under firmware 18.65.0.
   current firmware: nothing after power-on or brownout. `settingsLoad()`
   decides it; applying it is block B.
 
+## Written at run time
+
+- Setpoint, mode, actuation and phototherapy changes from the display (A3,
+  through `incunest_dc_hmi_link`): same keys, types and conditions as the
+  current firmware.
+- Service bases and dates (`ServiceStore`, `svc_b_*` and `svc_e_*` in
+  `mb_rt`), on `HMI,SERVICE_DONE`.
+
 ## Not here yet
 
 Written at run time by the current firmware and ported with the step that
-uses them: setpoint and mode changes from the display (A3), run-time counters
-and service bases (B), `mb_state` and `photo` (B4), `alm_hist` (A5), `batt`
+uses them: run-time counters (B), `mb_state` and `photo` (B4), `alm_hist` (A5), `batt`
 (B5), `mb_baby` (C2), `mb_rcfg` and `mb_gprs` tokens (E1.3/E1.4), `mb_ftest`
 and `diag` (E1.5).

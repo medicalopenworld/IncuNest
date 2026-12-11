@@ -58,6 +58,20 @@ Etapa E1.2 «Función clínica», en curso:
   registro de arranque (etiqueta `CFG`) y en `/debug/state` → `board.settings`.
   Pruebas en `host_tests/test_dc_settings`, con los datos reales de la V19 del
   banco como referencia.
+- **A3:** el protocolo con la pantalla (`components/incunest_dc_hmi_link`,
+  lógica pura con sus pruebas en `host_tests/test_dc_hmi_link`). La placa base
+  trata el mando de la pantalla como el firmware actual (validación, lazos que
+  correrían, consignas y lo que guarda en NVS) pero no mueve nada: a la
+  pantalla le dice `act` 0, `photo` 0 y `CTRL,DUTY,0,0`. También `HMI,BOOT`,
+  `RESTART_ACK`, `RTC_TIME`, `SET_TIME` con `CTRL,TIME_ACK`, las horas de
+  servicio (`SERVICE_REQ`, `SERVICE_DONE`, `CTRL,SERVICE`) y `CTRL,TIME`. Las
+  credenciales WiFi no se aplican ni se registran; de las líneas de etapas
+  posteriores solo se guarda su nombre. Lo que se aplicaría se ve en
+  `/debug/state` → `board.hmi.would_apply`. Probado con la pantalla con el
+  HMI 4.15.2.
+- **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
+  trate esa línea como si viniera de la pantalla; sirve para probar líneas
+  malformadas.
 
 ## Reglas
 
@@ -78,7 +92,7 @@ Etapa E1.2 «Función clínica», en curso:
 |---|---|
 | `motherBoard/` | Proyecto ESP-IDF de la placa base (V19: ESP32-S3-WROOM-1-N8R2) |
 | `Display_HMI/` | Proyecto ESP-IDF de la pantalla (CrowPanel 7.0, ESP32-S3) |
-| `components/` | Código común a las dos placas, lógica pura (`incunest_dc_logic`) y configuración guardada (`incunest_dc_settings`) |
+| `components/` | Código común a las dos placas, lógica pura (`incunest_dc_logic`), configuración guardada (`incunest_dc_settings`) y protocolo con la pantalla (`incunest_dc_hmi_link`) |
 | `host_tests/` | Pruebas de la lógica pura en el PC (CMake y Unity) |
 | `cmake/` | Ajustes de CMake comunes |
 | `tools/` | Comprobaciones que usa la CI |
