@@ -1,0 +1,20 @@
+# IncuNest-DC motherBoard (V19 board, ESP32-S3-WROOM-1-N8R2) — ESP-IDF project.
+#
+# Build:  idf.py -C Firmware_DC/motherBoard build
+# The ESP-IDF version is pinned in main/idf_component.yml and recorded in
+# dependencies.lock: a different version stops the build.
+cmake_minimum_required(VERSION 3.22)
+
+# Code shared by the two boards.
+set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../components")
+
+# Provisional: the version numbering of IncuNest-DC is not decided yet.
+set(PROJECT_VER "0.1.0")
+
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+
+# Build only what main requires, directly or indirectly. Keeps the binary and
+# the list of third-party code (SBOM) down to what the firmware really uses.
+idf_build_set_property(MINIMAL_BUILD ON)
+
+project(incunest_dc_motherboard)

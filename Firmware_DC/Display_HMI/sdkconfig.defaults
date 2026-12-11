@@ -1,0 +1,38 @@
+# IncuNest-DC Display_HMI: CrowPanel 7.0, ESP32-S3
+# (16 MB flash, 8 MB octal PSRAM).
+#
+# Only what differs from the ESP-IDF defaults, each line with its reason.
+# sdkconfig itself is generated and not versioned.
+
+CONFIG_IDF_TARGET="esp32s3"
+
+# --- Flash: 16 MB, QIO, 80 MHz. Same as the current firmware on this board.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+
+# --- Partition table: identical to the current firmware (see the CSV).
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/hmi_16mb_ota.csv"
+
+# --- CPU at 240 MHz, as today.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# --- PSRAM: 8 MB octal at 80 MHz. malloc() may use it, and blocks up to
+# 4096 bytes always stay in internal RAM, as in the current firmware.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+
+# --- FreeRTOS tick: 1 kHz, as in the current firmware (arduino-esp32); the
+# ESP-IDF default is 100 Hz.
+CONFIG_FREERTOS_HZ=1000
+
+# --- Core dump to the "coredump" partition (ELF, the only format in
+# ESP-IDF 6). Dedicated stack of 1792 bytes and no more: on this board internal
+# RAM is the scarce resource, and raising it to 4096 left WiFi unable to
+# associate (bench, 2026-09-11).
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_STACK_SIZE=1792

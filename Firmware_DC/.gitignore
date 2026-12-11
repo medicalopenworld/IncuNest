@@ -1,0 +1,6 @@
+# ESP-IDF build output and files generated per machine.
+# sdkconfig is generated from sdkconfig.defaults: only the defaults are versioned.
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
