@@ -2,6 +2,7 @@ idf_component_register(
   SRCS
     "app_main.cpp"
     "system/board_gpio.cpp"
+    "system/i2c_bus.cpp"
     "system/initHardware.cpp"
     "system/power_rails.cpp"
   INCLUDE_DIRS "."
@@ -9,6 +10,7 @@ idf_component_register(
     incunest_dc_bench
     incunest_dc_diag
     esp_driver_gpio
+    esp_driver_i2c
     esp_app_format
     esp_system
     spi_flash

@@ -11,6 +11,8 @@
  */
 #pragma once
 
+#include <cstdint>
+
 #include "soc/gpio_num.h"
 
 // --- Power -----------------------------------------------------------------
@@ -45,6 +47,13 @@ inline constexpr gpio_num_t I2C2_SDA    = GPIO_NUM_20;
 inline constexpr gpio_num_t I2C2_SCL    = GPIO_NUM_19;
 inline constexpr gpio_num_t USB_D_MINUS = GPIO_NUM_19;
 inline constexpr gpio_num_t USB_D_PLUS  = GPIO_NUM_20;
+
+// 7-bit addresses on the primary bus.
+inline constexpr uint8_t SECUNDARY_DIGITAL_CURRENT_SENSOR_I2C_ADDRESS = 0x40; // INA3221
+inline constexpr uint8_t MAIN_DIGITAL_CURRENT_SENSOR_I2C_ADDRESS      = 0x41; // INA3221
+inline constexpr uint8_t AMBIENT_SENSOR_I2C_ADDRESS                   = 0x44; // SHT4x, external
+inline constexpr uint8_t ADS1110_I2C_ADDRESS                          = 0x48; // ADC of the skin probe, on 3v3_ANA
+inline constexpr uint8_t BQ25730_ADDR                                 = 0x6B; // charger; silent without 12 V or battery
 
 // --- UARTs -------------------------------------------------------------------
 inline constexpr gpio_num_t UART_MB_TX_PIN    = GPIO_NUM_15; // link with the Display_HMI

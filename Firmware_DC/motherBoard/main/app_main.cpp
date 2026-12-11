@@ -21,6 +21,7 @@
 
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
+#include "system/i2c_bus.h"
 #include "system/initHardware.h"
 #include "system/power_rails.h"
 
@@ -49,10 +50,39 @@ void log_identity()
            static_cast<int>(esp_reset_reason()));
 }
 
+// Devices that answered on the primary I2C bus at start-up.
+uint8_t s_i2c_found[16];
+size_t s_i2c_count = 0;
+
+void scan_i2c()
+{
+  const esp_err_t err = i2cMainInit();
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "primary I2C bus not available: %s", esp_err_to_name(err));
+    return;
+  }
+  s_i2c_count = i2cMainScan(s_i2c_found, sizeof(s_i2c_found));
+  char list[sizeof(s_i2c_found) * 5 + 1] = "";
+  size_t used = 0;
+  for (size_t i = 0; i < s_i2c_count; i++) {
+    used += static_cast<size_t>(
+        std::snprintf(list + used, sizeof(list) - used, " 0x%02X", s_i2c_found[i]));
+  }
+  ESP_LOGI(TAG, "primary I2C bus: %u devices:%s", static_cast<unsigned>(s_i2c_count), list);
+}
+
 // What the motherBoard adds to GET /debug/state of the bench network.
 size_t bench_state(char *buf, size_t len)
 {
-  const int n = std::snprintf(buf, len, ",\"board\":{\"mains_ok\":%d}", mainsPresentPin() ? 1 : 0);
+  char list[sizeof(s_i2c_found) * 4 + 1] = ""; // decimal addresses, as JSON wants
+  size_t used = 0;
+  for (size_t i = 0; i < s_i2c_count; i++) {
+    used += static_cast<size_t>(std::snprintf(list + used, sizeof(list) - used,
+                                              (i == 0) ? "%u" : ",%u",
+                                              static_cast<unsigned>(s_i2c_found[i])));
+  }
+  const int n = std::snprintf(buf, len, ",\"board\":{\"mains_ok\":%d,\"i2c\":[%s]}",
+                              mainsPresentPin() ? 1 : 0, list);
   return (n > 0) ? static_cast<size_t>(n) : 0;
 }
 
@@ -84,6 +114,7 @@ extern "C" void app_main(void)
 
   ESP_LOGI(TAG, "rails: 5V=on modem=off afe=power-down mains_ok=%d actuators=off",
            mainsPresentPin() ? 1 : 0);
+  scan_i2c();
   incunest_dc_mem_log("boot");
 
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.
