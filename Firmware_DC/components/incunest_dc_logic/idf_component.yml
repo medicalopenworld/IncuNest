@@ -1,0 +1,7 @@
+## Managed dependencies of incunest_dc_logic. Exact versions, as in the boards.
+dependencies:
+  ## Portable header-only JSON library (MIT), not the Arduino framework. Same
+  ## version as the current firmware; used by runtime_config_rules and
+  ## ppg_snapshot_plan. The host tests take the same tag from GitHub.
+  bblanchon/arduinojson:
+    version: "==6.21.5"

@@ -335,7 +335,7 @@ void Communication_Task(void *)
 
 } // namespace
 
-void CommunicationHost_Init(const StoredSettings &settings)
+void CommunicationHost_Init(const DeviceSettings &settings)
 {
   s_serial_number = settings.serialNumber;
   s_language      = settings.language;

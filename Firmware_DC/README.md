@@ -48,6 +48,16 @@ Etapa E1.2 «Función clínica», en curso:
   en `components/incunest_dc_logic`, copiada sin cambios salvo dos anotados en
   su `README.md`, con sus pruebas en `host_tests`: 45 grupos, 828 casos, que
   pasan en el PC y en la CI. El firmware todavía no la usa.
+- **A2:** la configuración guardada de la placa base (`components/incunest_dc_settings`)
+  usa los mismos espacios, claves y tipos de NVS que el firmware actual y los
+  mismos recortes al leer; una placa pasa de un firmware a otro sin perder sus
+  ajustes. Un arranque normal solo lee; el primer arranque de una placa sin
+  inicializar escribe los valores por defecto, como el firmware actual (y,
+  como él, borra `mb_wifi`). Lo que se restauraría tras un reinicio se decide
+  pero no se aplica: en el bloque A no se mueve ningún actuador. Se ve en el
+  registro de arranque (etiqueta `CFG`) y en `/debug/state` → `board.settings`.
+  Pruebas en `host_tests/test_dc_settings`, con los datos reales de la V19 del
+  banco como referencia.
 
 ## Reglas
 
@@ -68,7 +78,7 @@ Etapa E1.2 «Función clínica», en curso:
 |---|---|
 | `motherBoard/` | Proyecto ESP-IDF de la placa base (V19: ESP32-S3-WROOM-1-N8R2) |
 | `Display_HMI/` | Proyecto ESP-IDF de la pantalla (CrowPanel 7.0, ESP32-S3) |
-| `components/` | Código común a las dos placas y lógica pura (`incunest_dc_logic`) |
+| `components/` | Código común a las dos placas, lógica pura (`incunest_dc_logic`) y configuración guardada (`incunest_dc_settings`) |
 | `host_tests/` | Pruebas de la lógica pura en el PC (CMake y Unity) |
 | `cmake/` | Ajustes de CMake comunes |
 | `tools/` | Comprobaciones que usa la CI |

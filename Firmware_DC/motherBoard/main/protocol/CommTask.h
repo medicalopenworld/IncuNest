@@ -49,7 +49,7 @@ struct HmiLinkStatus {
 };
 
 // Installs the UART and starts the communication task.
-void CommunicationHost_Init(const StoredSettings &settings);
+void CommunicationHost_Init(const DeviceSettings &settings);
 
 // true if the display has been heard in the last max_silence_ms, or has not
 // been heard yet since start-up (as in the current firmware).

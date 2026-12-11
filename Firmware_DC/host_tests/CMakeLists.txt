@@ -61,6 +61,13 @@ target_include_directories(incunest_dc_logic PUBLIC
 target_compile_definitions(incunest_dc_logic PUBLIC NATIVE_TEST)
 target_compile_options(incunest_dc_logic PRIVATE -Wall -Wextra)
 
+# ---- Settings of the motherBoard (pure part, on a KvStore) -------------------
+set(SETTINGS_ROOT "${DC_ROOT}/components/incunest_dc_settings")
+add_library(incunest_dc_settings STATIC "${SETTINGS_ROOT}/settings.cpp")
+target_include_directories(incunest_dc_settings PUBLIC "${SETTINGS_ROOT}/include")
+target_link_libraries(incunest_dc_settings PUBLIC incunest_dc_logic)
+target_compile_options(incunest_dc_settings PRIVATE -Wall -Wextra)
+
 # ---- One executable per suite ------------------------------------------------
 enable_testing()
 file(GLOB SUITE_DIRS LIST_DIRECTORIES true "${CMAKE_CURRENT_LIST_DIR}/test_*")
@@ -74,7 +81,7 @@ foreach(dir ${SUITE_DIRS})
     continue()
   endif()
   add_executable(${suite} ${suite_sources})
-  target_include_directories(${suite} PRIVATE "${dir}")
-  target_link_libraries(${suite} PRIVATE incunest_dc_logic unity)
+  target_include_directories(${suite} PRIVATE "${dir}" "${CMAKE_CURRENT_LIST_DIR}/support")
+  target_link_libraries(${suite} PRIVATE incunest_dc_settings incunest_dc_logic unity)
   add_test(NAME ${suite} COMMAND ${suite})
 endforeach()

@@ -12,6 +12,7 @@
 #include "system/board_sensors.h"
 #include "system/i2c_bus.h"
 #include "system/power_rails.h"
+#include "system/stored_settings.h"
 #include "system/system_clock.h"
 
 namespace {
@@ -134,6 +135,14 @@ size_t boardStateJson(char *buf, size_t len)
           hmi.last_cmd.desiredHumidity, hmi.last_cmd.phototherapyMode, hmi.last_cmd.language);
   out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d}",
           static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()));
+  out.add(",\"settings\":");
+  const size_t settings_len =
+      (out.used < out.len) ? storedSettingsJson(out.buf + out.used, out.len - out.used) : 0;
+  if (settings_len > 0) {
+    out.used += settings_len;
+  } else {
+    out.add("null"); // did not fit
+  }
 
   out.add("}");
   return (out.used < len) ? out.used : 0;

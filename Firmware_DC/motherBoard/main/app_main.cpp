@@ -115,7 +115,7 @@ extern "C" void app_main(void)
   if (boardSensorsInit()) {
     ESP_LOGI(TAG, "supply monitors ready");
   }
-  const StoredSettings settings = storedSettingsLoad();
+  const DeviceSettings &settings = storedSettingsLoad();
   sensorsStart();
   CommunicationHost_Init(settings);
   incunest_dc_mem_log("boot");

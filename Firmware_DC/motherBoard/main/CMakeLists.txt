@@ -14,6 +14,7 @@ idf_component_register(
     "system/i2c_bus.cpp"
     "system/initHardware.cpp"
     "system/power_rails.cpp"
+    "system/nvs_kv_store.cpp"
     "system/stored_settings.cpp"
     "system/system_clock.cpp"
     "tasks/CommTask.cpp"
@@ -22,6 +23,7 @@ idf_component_register(
     incunest_dc_bench
     incunest_dc_diag
     incunest_dc_protocol
+    incunest_dc_settings
     esp_driver_gpio
     esp_driver_i2c
     esp_driver_uart

@@ -50,14 +50,14 @@ be compared with their origin. Changes, all of them on purpose:
 - `sources.cmake` is the single list of sources, for the component and for the
   host tests.
 
-## Not used by the firmware yet
+## Use by the firmware
 
-No firmware requires this component yet; each part enters the motherBoard when
-the E1.2 step that needs it does. `runtime_config_rules` and `ppg_snapshot_plan`
-include ArduinoJson 6.21.5, the version the current firmware
-pins. It is a portable header-only JSON library (MIT), not the Arduino
-framework. The firmware that first requires this component has to add it as a
-managed dependency (`bblanchon/arduinojson`).
+The motherBoard requires this component since step A2 of E1.2, through
+`incunest_dc_settings` (alarm cutout clamps and configuration sanitizers). Each
+other part enters the motherBoard when the E1.2 step that needs it does.
+`runtime_config_rules` and `ppg_snapshot_plan` include ArduinoJson 6.21.5, the
+version the current firmware pins: a portable header-only JSON library (MIT),
+not the Arduino framework, declared in `idf_component.yml`.
 
 `modules/control/pid_wrapper` is tested but the current firmware does not
 regulate with it: its four loops use Arduino-PID-Library (`PID_v1`). Finding
