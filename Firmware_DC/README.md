@@ -25,8 +25,13 @@ placa base V19.
   descartan. Las órdenes de la pantalla se guardan pero no se aplican, y
   `CTRL,STATE` dice siempre que no hay nada en marcha. Lleva además el WiFi de banco (ver más abajo). Probado en
   la V19 del banco el 2026-12-11, con USB y con 12 V.
-- **Pantalla:** esqueleto. Arranca, se identifica y escribe la memoria libre
-  cada 10 s. Compila; sin probar en placa.
+- **Pantalla:** arranca el panel RGB (driver `esp_lcd` de ESP-IDF), la
+  retroiluminación, LVGL 8.3.11 y el táctil GT911 (controlador propio, solo
+  lectura), habla con la placa base por la UART0 y enseña una pantalla
+  provisional con temperatura de aire, de piel y humedad. No es la interfaz del
+  producto, que se porta después. No ordena nada: devuelve a la placa el
+  estado que la placa le envía. Lleva el WiFi de banco. **Compila; sin probar
+  en placa todavía.**
 
 ## Reglas
 

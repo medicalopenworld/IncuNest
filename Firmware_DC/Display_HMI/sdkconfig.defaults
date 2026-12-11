@@ -36,3 +36,16 @@ CONFIG_FREERTOS_HZ=1000
 # associate (bench, 2026-09-11).
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_ESP_COREDUMP_STACK_SIZE=1792
+
+# --- WiFi and lwIP take their buffers from PSRAM when they can: internal RAM
+# is the scarce resource on this board (the panel alone takes 77 KB of it).
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# --- Bench network (development aid, see components/incunest_dc_bench):
+# update, state and log over WiFi, because the only serial port of this board
+# is the link with the motherBoard.
+CONFIG_INCUNEST_DC_BENCH_NET=y
+
+# --- A new image must prove itself (reach the network) or the bootloader
+# goes back to the previous one.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

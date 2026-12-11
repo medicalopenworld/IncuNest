@@ -24,6 +24,10 @@
  * link is taken as lost. */
 #define PROTO_HMI_LINK_TIMEOUT_MS 5000u
 
+/* The board sends several lines a second; after this silence the display
+ * takes the link as lost and stops showing its figures. */
+#define PROTO_BOARD_LINK_TIMEOUT_MS 5000u
+
 /* CTRL,STATE, field probeState. */
 #define SKIN_PROBE_NOT_CONNECTED 0
 #define SKIN_PROBE_VALID         2

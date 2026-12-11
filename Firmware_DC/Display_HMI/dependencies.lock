@@ -3,8 +3,16 @@ dependencies:
     source:
       type: idf
     version: 6.0.1
+  lvgl/lvgl:
+    component_hash: 948bff879a345149b83065535bbc4a026ce9f47498a22881e432a264b9098015
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 8.3.11
 direct_dependencies:
 - idf
-manifest_hash: 9d96c7a75b6e2e44a2a13d007c32cd784693869de35461244a46b0154398c7b6
+- lvgl/lvgl
+manifest_hash: d22d14439b3372f7cab91784a8d7f377c5d3e596d06f183b4a779ce51626376b
 target: esp32s3
 version: 3.0.0
