@@ -65,3 +65,31 @@ sin), y la memoria durante una actualización por WiFi.
   desde el primer segundo, adopta la hora de su reloj (fuente 2) y su estado
   de depuración muestra aire 19,4 °C, piel 20,9 °C, humedad 54 %, enlace sin
   pérdida y versión de placa `DC-0.1.0`.
+
+## Pantalla (CrowPanel 7.0, 98:88:E0:11:CC:64), 2026-12-11
+
+Primera grabación del firmware de `Firmware_DC/Display_HMI` (commit d0eb09e9),
+alimentada por USB y sin el cable de la placa base. Cargador y tabla de
+particiones: los que ya llevaba (firmware actual, ESP-IDF 5.3.2).
+
+| Momento | Interna libre | Bloque mayor | PSRAM libre |
+|---|---|---|---|
+| Al entrar en `app_main` | 273 KB | 172 KB | 8,37 MB |
+| Con el panel creado (bounce buffers de 24 líneas) | 186 KB | 98 KB | 7,60 MB |
+| En reposo: LVGL, táctil, enlace y WiFi de banco | 93 KB (mínimo 88 KB) | 31 KB | 7,52 MB |
+
+- **El panel cuesta 87 KB de RAM interna** (dos bounce buffers de 38 KB y el
+  resto del driver) y 0,77 MB de PSRAM (el framebuffer).
+- **El WiFi cuesta otros 93 KB de RAM interna**, con
+  `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP` activado. Sin medir todavía con la
+  opción quitada.
+- **Referencia:** el firmware actual deja entre 24 y 45 KB libres en esta
+  misma placa. No son comparables todavía: aquí falta la interfaz de usuario
+  real, el reloj, el servidor web completo y el almacenamiento.
+- **Tiempos:** panel creado a 1,08 s del reinicio, interfaz en marcha a
+  1,21 s, dirección IP a 2,58 s.
+- **Táctil:** GT911 en 0x5D, sin fallos de lectura en reposo.
+- **Aviso en el arranque:** `esp_core_dump_flash: Core dump data check failed`.
+  La partición `coredump` contiene datos del firmware actual, que no son un
+  volcado de ESP-IDF 6. Sin consecuencias; se sobrescribe con el primer
+  volcado.

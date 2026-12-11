@@ -30,8 +30,10 @@ placa base V19.
   lectura), habla con la placa base por la UART0 y enseña una pantalla
   provisional con temperatura de aire, de piel y humedad. No es la interfaz del
   producto, que se porta después. No ordena nada: devuelve a la placa el
-  estado que la placa le envía. Lleva el WiFi de banco. **Compila; sin probar
-  en placa todavía.**
+  estado que la placa le envía. Lleva el WiFi de banco. Grabada en la pantalla
+  del banco el 2026-12-11: arrancan el panel, la retroiluminación, el táctil
+  y el WiFi. **Falta ver la imagen en el cristal, tocar la pantalla y probar
+  el enlace con la placa base.**
 
 ## Reglas
 
@@ -128,6 +130,41 @@ idf.py -C Firmware_DC/motherBoard -p COM14 flash
 
 Si se entró en modo descarga con S2, el reinicio normal no saca a la placa de
 ahí: `python -m esptool -p COM14 --before no-reset --after watchdog-reset read-mac`.
+
+## Grabar la pantalla por USB
+
+El USB de la pantalla (CH340) y el enlace con la placa base usan la misma
+UART0: para grabar hay que desenchufar antes el cable entre las dos placas.
+
+**No usar `idf.py flash` en una pantalla que lleve el firmware actual.**
+Reescribiría el cargador y la tabla de particiones, y la pantalla del banco
+no lleva la tabla del repositorio (ver más abajo): el firmware actual dejaría
+de arrancar. Se graba solo la aplicación, en la mitad que no está en uso, y se
+cambia la partición de arranque dejando armada la vuelta atrás:
+
+1. Copia de la flash completa:
+   `python -m esptool --chip esp32s3 -p COMx -b 921600 read-flash 0 0x1000000 copia.bin`
+   (3 minutos).
+2. Leer en la copia la tabla de particiones (0x8000) y `otadata` (0xE000,
+   dos entradas de 32 bytes en 0xE000 y 0xF000): la mitad activa es
+   `(seq - 1) % 2` de la entrada con `seq` mayor.
+3. Grabar `build/incunest_dc_display_hmi.bin` en la dirección de la otra
+   mitad, con `--flash-mode keep --flash-freq keep --flash-size keep`.
+4. Escribir en la entrada más antigua de `otadata` una entrada con `seq`
+   siguiente, estado 0 (imagen nueva) y su CRC. Con estado 0 el cargador
+   arranca la imagen nueva una vez y, si esta no se da por buena (llegar a la
+   red en 120 s), vuelve a la otra.
+
+Hecho así el 2026-12-11 en la pantalla 98:88:E0:11:CC:64: el firmware actual
+(HMI 4.15.2) sigue intacto en `app1` y el de `Firmware_DC` está en `app0`.
+A partir de ahí se actualiza por WiFi (`/update`).
+
+**Tabla de particiones de la pantalla del banco.** No es
+`partitions/hmi_16mb_ota.csv` (dos mitades de 5 MB), sino una anterior: dos
+mitades de 3 MB (`app0` en 0x10000, `app1` en 0x310000), `spiffs` de 8 MB en
+0x610000 y `coredump` en 0xE10000. Una actualización por WiFi no cambia la
+tabla, así que cada pantalla conserva la del día en que se grabó por cable.
+El firmware actual (HMI 4.15.2) ocupa 2,79 MB: el 89 % de esas mitades.
 
 ## Medidas
 
