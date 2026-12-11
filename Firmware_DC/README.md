@@ -39,6 +39,16 @@ placa base V19.
   (`HMI,RTC_TIME`) al arrancar y cada vez que la placa dice que no tiene hora;
   enseña la hora de la placa. Solo lectura: todavía no escribe en el reloj.
 
+Etapa E1.2 «Función clínica», en curso:
+
+- **A0:** lista de comprobaciones de banco en `docs/e1_2_lista_de_comprobaciones.md`
+  (borrador, pendiente de revisión).
+- **A1:** la lógica pura de la placa base del firmware actual (alarmas,
+  decisiones de control, alimentación, hora, reglas de configuración…) está
+  en `components/incunest_dc_logic`, copiada sin cambios salvo dos anotados en
+  su `README.md`, con sus pruebas en `host_tests`: 45 grupos, 828 casos, que
+  pasan en el PC y en la CI. El firmware todavía no la usa.
+
 ## Reglas
 
 - Solo ESP-IDF, con `idf.py` y CMake. Sin Arduino, sin PlatformIO y sin una capa
@@ -58,7 +68,8 @@ placa base V19.
 |---|---|
 | `motherBoard/` | Proyecto ESP-IDF de la placa base (V19: ESP32-S3-WROOM-1-N8R2) |
 | `Display_HMI/` | Proyecto ESP-IDF de la pantalla (CrowPanel 7.0, ESP32-S3) |
-| `components/` | Código común a las dos placas |
+| `components/` | Código común a las dos placas y lógica pura (`incunest_dc_logic`) |
+| `host_tests/` | Pruebas de la lógica pura en el PC (CMake y Unity) |
 | `cmake/` | Ajustes de CMake comunes |
 | `tools/` | Comprobaciones que usa la CI |
 
@@ -82,6 +93,20 @@ esta comprobación: Kconfig descarta sin avisar las opciones que no conoce.
 ```powershell
 python Firmware_DC\tools\check_sdkconfig_defaults.py Firmware_DC\motherBoard Firmware_DC\Display_HMI
 ```
+
+## Pruebas en el PC
+
+Prueban la lógica pura (`components/incunest_dc_logic`) sin placa. Hacen falta
+ESP-IDF (Unity sale de ahí), un compilador de C++ para el PC con CMake y Ninja
+(en Windows, MinGW-w64 en `C:\mingw64\bin`) y red la primera vez (descarga
+ArduinoJson 6.21.5):
+
+```powershell
+powershell -File Firmware_DC\host_tests\run_host_tests.ps1
+```
+
+En Linux, con el entorno de ESP-IDF cargado:
+`sh Firmware_DC/host_tests/run_host_tests.sh`. La CI las ejecuta en cada PR.
 
 ## Memoria
 

@@ -1,0 +1,80 @@
+# Host tests of the pure logic of IncuNest-DC (components/incunest_dc_logic).
+# No PlatformIO and no board: plain CMake and Unity, built with the PC's C++
+# compiler. Each test_*/ directory is one suite with its own main(), as in the
+# current firmware (Firmware/motherBoard/test), from which they are ported.
+#
+#   cmake -S Firmware_DC/host_tests -B Firmware_DC/host_tests/build -G Ninja
+#   cmake --build Firmware_DC/host_tests/build
+#   ctest --test-dir Firmware_DC/host_tests/build --output-on-failure
+#
+# Or: Firmware_DC/host_tests/run_host_tests.ps1 (Windows) / run_host_tests.sh.
+#
+# Needs IDF_PATH (Unity is taken from ESP-IDF, so its version is pinned with
+# ESP-IDF's) and network access the first time (ArduinoJson).
+cmake_minimum_required(VERSION 3.22)
+project(incunest_dc_host_tests C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS ON)
+set(CMAKE_C_STANDARD 11)
+
+set(DC_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
+set(LOGIC_ROOT "${DC_ROOT}/components/incunest_dc_logic")
+
+# ---- Unity, from ESP-IDF ---------------------------------------------------
+if(NOT DEFINED ENV{IDF_PATH})
+  message(FATAL_ERROR "IDF_PATH is not set: run ESP-IDF's export script first.")
+endif()
+set(UNITY_SRC "$ENV{IDF_PATH}/components/unity/unity/src")
+if(NOT EXISTS "${UNITY_SRC}/unity.c")
+  message(FATAL_ERROR "Unity not found in ${UNITY_SRC}")
+endif()
+add_library(unity STATIC "${UNITY_SRC}/unity.c")
+target_include_directories(unity PUBLIC "${UNITY_SRC}")
+# The suites compare floats and some doubles, as under PlatformIO.
+target_compile_definitions(unity PUBLIC UNITY_INCLUDE_DOUBLE UNITY_SUPPORT_64)
+
+# ---- ArduinoJson 6.21.5, the version the current firmware pins -------------
+include(FetchContent)
+FetchContent_Declare(arduinojson
+  GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git
+  GIT_TAG v6.21.5
+  GIT_SHALLOW TRUE)
+FetchContent_GetProperties(arduinojson)
+if(NOT arduinojson_POPULATED)
+  FetchContent_Populate(arduinojson)
+endif()
+
+# ---- Code under test ---------------------------------------------------------
+include("${LOGIC_ROOT}/sources.cmake")
+list(TRANSFORM INCUNEST_DC_LOGIC_SRCS PREPEND "${LOGIC_ROOT}/")
+add_library(incunest_dc_logic STATIC ${INCUNEST_DC_LOGIC_SRCS})
+target_include_directories(incunest_dc_logic PUBLIC
+  "${LOGIC_ROOT}"
+  "${LOGIC_ROOT}/include"
+  "${LOGIC_ROOT}/shared/include"
+  "${DC_ROOT}/components/incunest_dc_protocol/include"
+  "${arduinojson_SOURCE_DIR}/src")
+# NATIVE_TEST: the define the current firmware's host build used; some modules
+# expose test hooks under it.
+target_compile_definitions(incunest_dc_logic PUBLIC NATIVE_TEST)
+target_compile_options(incunest_dc_logic PRIVATE -Wall -Wextra)
+
+# ---- One executable per suite ------------------------------------------------
+enable_testing()
+file(GLOB SUITE_DIRS LIST_DIRECTORIES true "${CMAKE_CURRENT_LIST_DIR}/test_*")
+foreach(dir ${SUITE_DIRS})
+  if(NOT IS_DIRECTORY "${dir}")
+    continue()
+  endif()
+  get_filename_component(suite "${dir}" NAME)
+  file(GLOB suite_sources "${dir}/*.cpp" "${dir}/*.c")
+  if(NOT suite_sources)
+    continue()
+  endif()
+  add_executable(${suite} ${suite_sources})
+  target_include_directories(${suite} PRIVATE "${dir}")
+  target_link_libraries(${suite} PRIVATE incunest_dc_logic unity)
+  add_test(NAME ${suite} COMMAND ${suite})
+endforeach()

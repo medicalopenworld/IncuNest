@@ -1,0 +1,49 @@
+# Sources of incunest_dc_logic, relative to this directory. One list for the
+# ESP-IDF component (CMakeLists.txt) and for the host tests (../../host_tests).
+set(INCUNEST_DC_LOGIC_SRCS
+  modules/baby_profile/baby_cloud.cpp
+  modules/baby_profile/baby_profile_core.cpp
+  modules/baby_profile/baby_profile_protocol.cpp
+  modules/comm/gprs_boot_policy.cpp
+  modules/config/runtime_config_core.cpp
+  modules/config/runtime_config_rules.cpp
+  modules/control/afe_watchdog.cpp
+  modules/control/alarm_history.cpp
+  modules/control/alarm_machine.cpp
+  modules/control/alarm_test.cpp
+  modules/control/alarm_window.cpp
+  modules/control/battery_gauge.cpp
+  modules/control/charge_policy.cpp
+  modules/control/fan_guard.cpp
+  modules/control/heater_supply_limit.cpp
+  modules/control/mains_detector.cpp
+  modules/control/modem_power_cycle.cpp
+  modules/control/noise_detector.cpp
+  modules/control/photo_expiry_latch.cpp
+  modules/control/photo_fault.cpp
+  modules/control/photo_override.cpp
+  modules/control/photo_slew.cpp
+  modules/control/pid_wrapper.cpp
+  modules/control/remote_restart_policy.cpp
+  modules/factory_test/ftest_summary.cpp
+  modules/family/family_notice.cpp
+  modules/service/service_calc.cpp
+  modules/util/ip_geoloc.cpp
+  modules/util/ppg_snapshot_plan.cpp
+  modules/util/retry_backoff.cpp
+  modules/util/therapy_off_edge.cpp
+  modules/util/time_protocol.cpp
+  modules/util/time_source.cpp
+  modules/util/tz_source.cpp
+  modules/util/vitals_out.cpp
+  modules/util/wifi_dwell.cpp
+  shared/src/alarm_audio_pattern.cpp
+  shared/src/alarm_policy.cpp
+  shared/src/alarm_text.cpp
+  shared/src/civil_time.cpp
+  shared/src/factory_test.cpp
+  shared/src/family_proto.cpp
+  shared/src/fw_image_tag.cpp
+  shared/src/nte_table.cpp
+  shared/src/service_hours_proto.cpp
+)
