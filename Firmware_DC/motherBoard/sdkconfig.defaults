@@ -39,3 +39,15 @@ CONFIG_FREERTOS_HZ=1000
 # (bench, 2026-09-11).
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_ESP_COREDUMP_STACK_SIZE=4096
+
+# --- Bench network (development aid, see components/incunest_dc_bench):
+# firmware update, state and log over WiFi. To be turned off in release builds.
+CONFIG_INCUNEST_DC_BENCH_NET=y
+
+# --- An image written over the network must prove itself on its first start;
+# if it does not, the bootloader goes back to the previous one.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# --- WiFi and lwIP buffers go to the PSRAM first: internal RAM is the scarce
+# resource of this firmware.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y

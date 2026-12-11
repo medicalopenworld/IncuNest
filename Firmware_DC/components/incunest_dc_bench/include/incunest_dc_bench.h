@@ -1,0 +1,42 @@
+/*
+ * Bench network: a development aid, not part of the product.
+ *
+ * With CONFIG_INCUNEST_DC_BENCH_NET the board joins the WiFi network stored in
+ * the NVS and serves, behind HTTP basic authentication:
+ *
+ *   POST /update       new firmware image as the raw request body; restarts
+ *   GET  /debug/state  JSON: version, memory, WiFi, plus what the board adds
+ *   GET  /debug/log    the latest log text; ?from=<n> continues from the
+ *                      position given by the X-Log-Next response header
+ *   POST /restart      software restart
+ *
+ * Without that option both functions do nothing.
+ */
+#pragma once
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+  /* DHCP host name; the last two bytes of the MAC are appended ("-7450"). */
+  const char *hostname_prefix;
+  /* NVS namespace holding the strings "ssid" and "password". It is only read. */
+  const char *wifi_nvs_namespace;
+  /* Optional. Appends members to the /debug/state object, each one starting
+   * with a comma (,"key":value), and returns the number of characters written. */
+  size_t (*state_extra)(char *buf, size_t len);
+} incunest_dc_bench_config_t;
+
+/* Starts keeping the log in memory. Call it as early as possible. */
+void incunest_dc_bench_log_start(void);
+
+/* Starts WiFi and the HTTP server. Returns at once; the work goes on in the
+ * background. The strings of the configuration must stay valid. */
+void incunest_dc_bench_start(const incunest_dc_bench_config_t *config);
+
+#ifdef __cplusplus
+}
+#endif

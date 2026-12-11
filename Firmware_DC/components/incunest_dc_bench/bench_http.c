@@ -1,0 +1,359 @@
+/* Bench network: HTTP server (state, log, firmware update, restart). */
+#include <inttypes.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "esp_app_desc.h"
+#include "esp_app_format.h"
+#include "esp_http_server.h"
+#include "esp_idf_version.h"
+#include "esp_log.h"
+#include "esp_mac.h"
+#include "esp_netif.h"
+#include "esp_ota_ops.h"
+#include "esp_partition.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
+
+#include "bench_internal.h"
+#include "incunest_dc_mem.h"
+
+#define CHUNK_BYTES 4096
+#define STATE_BYTES 1024
+/* An application image starts with its header, the header of the first
+ * segment and, right after them, the application description. */
+#define APP_DESC_OFFSET (sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t))
+#define APP_DESC_END (APP_DESC_OFFSET + sizeof(esp_app_desc_t))
+#define RECV_RETRIES 5
+
+static const char *TAG = "BENCH";
+
+static incunest_dc_bench_config_t s_config;
+static char s_authorization[200]; /* "Basic " + base64(user:password) */
+
+static void base64_encode(const char *in, char *out, size_t out_size)
+{
+  static const char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  size_t len = strlen(in);
+  size_t o = 0;
+  for (size_t i = 0; i < len && o + 5 <= out_size; i += 3) {
+    uint32_t v = (uint32_t)(unsigned char)in[i] << 16;
+    if (i + 1 < len) {
+      v |= (uint32_t)(unsigned char)in[i + 1] << 8;
+    }
+    if (i + 2 < len) {
+      v |= (uint32_t)(unsigned char)in[i + 2];
+    }
+    out[o++] = table[(v >> 18) & 0x3F];
+    out[o++] = table[(v >> 12) & 0x3F];
+    out[o++] = (i + 1 < len) ? table[(v >> 6) & 0x3F] : '=';
+    out[o++] = (i + 2 < len) ? table[v & 0x3F] : '=';
+  }
+  out[o] = '\0';
+}
+
+static bool authorized(httpd_req_t *req)
+{
+  char header[sizeof(s_authorization)];
+  if (httpd_req_get_hdr_value_str(req, "Authorization", header, sizeof(header)) == ESP_OK &&
+      strcmp(header, s_authorization) == 0) {
+    return true;
+  }
+  httpd_resp_set_status(req, "401 Unauthorized");
+  httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"IncuNest-DC bench\"");
+  httpd_resp_sendstr(req, "unauthorized\n");
+  return false;
+}
+
+static esp_err_t reply(httpd_req_t *req, const char *status, const char *text)
+{
+  httpd_resp_set_status(req, status);
+  httpd_resp_set_type(req, "text/plain");
+  return httpd_resp_sendstr(req, text);
+}
+
+static void restart_soon(void)
+{
+  vTaskDelay(pdMS_TO_TICKS(1000)); /* let the reply leave */
+  esp_restart();
+}
+
+/* --- GET /debug/state ------------------------------------------------------ */
+
+static size_t append(char *buf, size_t size, size_t used, const char *fmt, ...)
+{
+  if (used >= size) {
+    return used;
+  }
+  va_list args;
+  va_start(args, fmt);
+  int n = vsnprintf(buf + used, size - used, fmt, args);
+  va_end(args);
+  if (n < 0) {
+    return used;
+  }
+  return (used + (size_t)n < size) ? used + (size_t)n : size - 1;
+}
+
+static esp_err_t state_get(httpd_req_t *req)
+{
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  char *buf = malloc(STATE_BYTES);
+  if (buf == NULL) {
+    return reply(req, "500 Internal Server Error", "out of memory\n");
+  }
+
+  const esp_app_desc_t *app = esp_app_get_description();
+  const esp_partition_t *running = esp_ota_get_running_partition();
+  uint8_t mac[6] = {0};
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  incunest_dc_mem_t mem;
+  incunest_dc_mem_read(&mem);
+  wifi_ap_record_t ap = {0};
+  int rssi = (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) ? ap.rssi : 0;
+  esp_netif_ip_info_t ip = {0};
+  esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  if (netif != NULL) {
+    esp_netif_get_ip_info(netif, &ip);
+  }
+
+  size_t n = 0;
+  n = append(buf, STATE_BYTES, n,
+             "{\"project\":\"%s\",\"version\":\"%s\",\"built\":\"%s %s\",\"idf\":\"%s\","
+             "\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\",\"partition\":\"%s\","
+             "\"uptime_s\":%" PRId64 ",\"reset_reason\":%d",
+             app->project_name, app->version, app->date, app->time, esp_get_idf_version(), mac[0],
+             mac[1], mac[2], mac[3], mac[4], mac[5], running ? running->label : "?",
+             esp_timer_get_time() / 1000000, (int)esp_reset_reason());
+  n = append(buf, STATE_BYTES, n,
+             ",\"mem\":{\"internal_free\":%u,\"internal_largest\":%u,\"internal_min_free\":%u,"
+             "\"psram_total\":%u,\"psram_free\":%u,\"psram_largest\":%u,\"psram_min_free\":%u}",
+             (unsigned)mem.internal_free, (unsigned)mem.internal_largest,
+             (unsigned)mem.internal_min_free, (unsigned)mem.psram_total, (unsigned)mem.psram_free,
+             (unsigned)mem.psram_largest, (unsigned)mem.psram_min_free);
+  n = append(buf, STATE_BYTES, n, ",\"wifi\":{\"rssi\":%d,\"ip\":\"" IPSTR "\"}", rssi,
+             IP2STR(&ip.ip));
+  if (s_config.state_extra != NULL && n + 3 < STATE_BYTES) {
+    /* Room is kept for the closing brace and the line feed. */
+    size_t extra = s_config.state_extra(buf + n, STATE_BYTES - n - 3);
+    if (extra < STATE_BYTES - n - 3) {
+      n += extra;
+    }
+    buf[n] = '\0';
+  }
+  n = append(buf, STATE_BYTES, n, "}\n");
+
+  httpd_resp_set_type(req, "application/json");
+  esp_err_t err = httpd_resp_send(req, buf, (ssize_t)n);
+  free(buf);
+  return err;
+}
+
+/* --- GET /debug/log -------------------------------------------------------- */
+
+static esp_err_t log_get(httpd_req_t *req)
+{
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  uint64_t from = 0;
+  char query[48];
+  char value[24];
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+      httpd_query_key_value(query, "from", value, sizeof(value)) == ESP_OK) {
+    from = strtoull(value, NULL, 10);
+  }
+  char *buf = malloc(CHUNK_BYTES);
+  if (buf == NULL) {
+    return reply(req, "500 Internal Server Error", "out of memory\n");
+  }
+
+  const uint64_t end = bench_log_total();
+  char next[24];
+  snprintf(next, sizeof(next), "%" PRIu64, end);
+  httpd_resp_set_type(req, "text/plain");
+  httpd_resp_set_hdr(req, "X-Log-Next", next);
+
+  esp_err_t err = ESP_OK;
+  while (err == ESP_OK && from < end) {
+    size_t want = (end - from < CHUNK_BYTES) ? (size_t)(end - from) : CHUNK_BYTES;
+    size_t n = bench_log_read(&from, buf, want);
+    if (n == 0) {
+      break;
+    }
+    err = httpd_resp_send_chunk(req, buf, (ssize_t)n);
+  }
+  if (err == ESP_OK) {
+    err = httpd_resp_send_chunk(req, NULL, 0);
+  }
+  free(buf);
+  return err;
+}
+
+/* --- POST /update ---------------------------------------------------------- */
+
+/* Receives up to want bytes; returns what arrived, or 0 on a broken connection. */
+static size_t receive(httpd_req_t *req, char *buf, size_t want)
+{
+  for (int attempt = 0; attempt < RECV_RETRIES; attempt++) {
+    int n = httpd_req_recv(req, buf, want);
+    if (n > 0) {
+      return (size_t)n;
+    }
+    if (n != HTTPD_SOCK_ERR_TIMEOUT) {
+      break;
+    }
+  }
+  return 0;
+}
+
+/* true if the start of the image is an application of this same project. */
+static bool same_project(const char *image, size_t len)
+{
+  if (len < APP_DESC_END || (uint8_t)image[0] != ESP_IMAGE_HEADER_MAGIC) {
+    return false;
+  }
+  esp_app_desc_t desc;
+  memcpy(&desc, image + APP_DESC_OFFSET, sizeof(desc));
+  return desc.magic_word == ESP_APP_DESC_MAGIC_WORD &&
+         strncmp(desc.project_name, esp_app_get_description()->project_name,
+                 sizeof(desc.project_name)) == 0;
+}
+
+static esp_err_t update_post(httpd_req_t *req)
+{
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
+  const size_t total = req->content_len;
+  if (target == NULL) {
+    return reply(req, "500 Internal Server Error", "no partition to update\n");
+  }
+  if (total < APP_DESC_END || total > target->size) {
+    return reply(req, "400 Bad Request", "the body must be one firmware image (.bin)\n");
+  }
+  char *buf = malloc(CHUNK_BYTES);
+  if (buf == NULL) {
+    return reply(req, "500 Internal Server Error", "out of memory\n");
+  }
+
+  const char *failure = NULL;
+  const char *status = "500 Internal Server Error";
+  esp_ota_handle_t ota = 0;
+  bool begun = false;
+  size_t done = 0;
+
+  /* The first block must hold the application description, to check it. */
+  size_t have = 0;
+  while (have < APP_DESC_END) {
+    size_t n = receive(req, buf + have, CHUNK_BYTES - have);
+    if (n == 0) {
+      failure = "connection lost\n";
+      break;
+    }
+    have += n;
+  }
+  if (failure == NULL && !same_project(buf, have)) {
+    failure = "not a firmware image of this board\n";
+    status = "400 Bad Request";
+  }
+  if (failure == NULL) {
+    ESP_LOGW(TAG, "update: %u bytes into partition %s", (unsigned)total, target->label);
+    if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &ota) == ESP_OK) {
+      begun = true;
+    } else {
+      failure = "could not start the update\n";
+    }
+  }
+  while (failure == NULL) {
+    if (esp_ota_write(ota, buf, have) != ESP_OK) {
+      failure = "flash write failed\n";
+      break;
+    }
+    done += have;
+    if (done >= total) {
+      break;
+    }
+    size_t want = (total - done < CHUNK_BYTES) ? total - done : CHUNK_BYTES;
+    have = receive(req, buf, want);
+    if (have == 0) {
+      failure = "connection lost\n";
+    }
+  }
+  free(buf);
+
+  if (failure == NULL) {
+    begun = false; /* esp_ota_end() releases the handle whatever it returns */
+    if (esp_ota_end(ota) != ESP_OK) {
+      failure = "the image did not pass its integrity check\n";
+    } else if (esp_ota_set_boot_partition(target) != ESP_OK) {
+      failure = "could not select the new image\n";
+    }
+  }
+  if (failure != NULL) {
+    if (begun) {
+      esp_ota_abort(ota);
+    }
+    ESP_LOGE(TAG, "update failed: %s", failure);
+    return reply(req, status, failure);
+  }
+
+  ESP_LOGW(TAG, "update written, restarting");
+  reply(req, "200 OK", "OK, restarting\n");
+  restart_soon();
+  return ESP_OK;
+}
+
+/* --- POST /restart --------------------------------------------------------- */
+
+static esp_err_t restart_post(httpd_req_t *req)
+{
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  ESP_LOGW(TAG, "restart asked over HTTP");
+  reply(req, "200 OK", "OK, restarting\n");
+  restart_soon();
+  return ESP_OK;
+}
+
+bool bench_http_start(const incunest_dc_bench_config_t *config)
+{
+  s_config = *config;
+
+  char plain[sizeof(CONFIG_INCUNEST_DC_BENCH_HTTP_USER) +
+             sizeof(CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD)];
+  snprintf(plain, sizeof(plain), "%s:%s", CONFIG_INCUNEST_DC_BENCH_HTTP_USER,
+           CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD);
+  strcpy(s_authorization, "Basic ");
+  base64_encode(plain, s_authorization + 6, sizeof(s_authorization) - 6);
+
+  httpd_config_t http = HTTPD_DEFAULT_CONFIG();
+  http.stack_size = 6144; /* the update handler writes to flash and logs */
+  http.lru_purge_enable = true;
+  http.recv_wait_timeout = 10;
+  httpd_handle_t server = NULL;
+  if (httpd_start(&server, &http) != ESP_OK) {
+    return false;
+  }
+
+  static const httpd_uri_t routes[] = {
+      {.uri = "/debug/state", .method = HTTP_GET, .handler = state_get},
+      {.uri = "/debug/log", .method = HTTP_GET, .handler = log_get},
+      {.uri = "/update", .method = HTTP_POST, .handler = update_post},
+      {.uri = "/restart", .method = HTTP_POST, .handler = restart_post},
+  };
+  for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
+    httpd_register_uri_handler(server, &routes[i]);
+  }
+  return true;
+}

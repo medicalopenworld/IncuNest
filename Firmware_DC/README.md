@@ -14,7 +14,8 @@ placa base V19.
 - **Placa base:** arranca la V19 (enclava la alimentación, deja todos los
   actuadores apagados, enciende el raíl de 5 V y mantiene apagados el módem y el
   AFE4490) y escribe la memoria libre cada 10 s. No configura ningún PWM: en
-  esta etapa ningún actuador se puede activar. Compila; sin probar en placa.
+  esta etapa ningún actuador se puede activar. Lleva además el WiFi de banco
+  (ver más abajo). Probado en la V19 del banco el 2026-12-11.
 - **Pantalla:** esqueleto. Arranca, se identifica y escribe la memoria libre
   cada 10 s. Compila; sin probar en placa.
 
@@ -68,3 +69,51 @@ El intento anterior de quitar Arduino (septiembre de 2026) se paró por falta de
 memoria interna. Por eso cada placa escribe desde el primer arranque una línea
 con la etiqueta `MEM`: memoria interna libre, mayor bloque contiguo y mínimo
 desde el arranque, y lo mismo para la PSRAM, siempre por separado.
+
+## WiFi de banco (ayuda de desarrollo)
+
+Componente `components/incunest_dc_bench`, tras la opción
+`CONFIG_INCUNEST_DC_BENCH_NET`. No forma parte del producto y tiene que quedar
+apagada en las compilaciones de liberación.
+
+La placa se une a la red WiFi que el firmware actual dejó guardada en la NVS
+(espacio `mb_wifi`, solo lectura) y sirve, con autenticación básica HTTP:
+
+| Petición | Qué hace |
+|---|---|
+| `GET /debug/state` | JSON con versión, partición, memoria, WiFi y estado de la placa |
+| `GET /debug/log` | El registro reciente (16 KB); `?from=<n>` continúa desde la posición que dio la cabecera `X-Log-Next` |
+| `POST /update` | Graba la imagen enviada como cuerpo de la petición y reinicia |
+| `POST /restart` | Reinicio por software |
+
+Grabar por WiFi (la IP se busca por MAC con `arp -a`):
+
+```
+curl -u incunest:changeme -X POST -H "Content-Type: application/octet-stream" --data-binary @build/incunest_dc_motherboard.bin http://<ip>/update
+```
+
+Protecciones de la actualización: solo acepta una imagen del mismo proyecto
+(la de la pantalla se rechaza en la placa base y al revés) y, si la imagen
+nueva no consigue dirección IP en 120 s en su primer arranque, el cargador
+vuelve a la anterior (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`).
+
+Probado en la V19 el 2026-12-11: actualización por WiFi (unos 7 s), rechazo de
+la imagen de la pantalla y vuelta atrás con una imagen hecha a propósito para
+no encontrar la red.
+
+## Grabar la V19 por USB (J14)
+
+Solo con los 12 V quitados. Si la placa lleva el firmware actual (`Firmware/`),
+hay que entrar en modo descarga manteniendo S2 al enchufar el USB; con el
+firmware de `Firmware_DC/` el puerto está siempre disponible y no hace falta.
+
+```
+idf.py -C Firmware_DC/motherBoard -p COM14 flash
+```
+
+Si se entró en modo descarga con S2, el reinicio normal no saca a la placa de
+ahí: `python -m esptool -p COM14 --before no-reset --after watchdog-reset read-mac`.
+
+## Medidas
+
+- Memoria interna libre: [docs/memoria_interna.md](docs/memoria_interna.md).

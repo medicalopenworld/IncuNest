@@ -6,9 +6,9 @@ idf_component_register(
     "system/power_rails.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
+    incunest_dc_bench
     incunest_dc_diag
     esp_driver_gpio
-    esp_timer
     esp_app_format
     esp_system
     spi_flash

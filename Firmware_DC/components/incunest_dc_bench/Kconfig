@@ -1,0 +1,36 @@
+menu "IncuNest-DC bench network (debug only)"
+
+    config INCUNEST_DC_BENCH_NET
+        bool "WiFi, firmware update and log over HTTP for the bench"
+        default n
+        help
+            Development aid, not part of the product: joins the WiFi network
+            stored in the NVS and serves, behind HTTP basic authentication,
+            POST /update (firmware image as the raw request body),
+            GET /debug/state, GET /debug/log and POST /restart.
+
+            Must stay off in release builds.
+
+    config INCUNEST_DC_BENCH_HTTP_USER
+        string "HTTP user"
+        depends on INCUNEST_DC_BENCH_NET
+        default "incunest"
+
+    config INCUNEST_DC_BENCH_HTTP_PASSWORD
+        string "HTTP password"
+        depends on INCUNEST_DC_BENCH_NET
+        default "changeme"
+        help
+            Public default, the same the current firmware ships with. It only
+            keeps other devices on the bench network from updating the board
+            by accident: it is not a security measure.
+
+    config INCUNEST_DC_BENCH_LOG_BYTES
+        int "Size of the log kept in memory, in bytes"
+        depends on INCUNEST_DC_BENCH_NET
+        range 1024 262144
+        default 16384
+        help
+            Taken from the PSRAM when there is one.
+
+endmenu
