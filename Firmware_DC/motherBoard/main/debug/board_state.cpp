@@ -1,0 +1,140 @@
+#include "debug/board_state.h"
+
+#include <cmath>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+
+#include "drivers/bq25730.h"
+#include "modules/sensors/sensors_module.h"
+#include "modules/sensors/skin_probe.h"
+#include "protocol/CommTask.h"
+#include "system/board_sensors.h"
+#include "system/i2c_bus.h"
+#include "system/power_rails.h"
+#include "system/system_clock.h"
+
+namespace {
+
+struct Writer {
+  char *buf;
+  size_t len;
+  size_t used;
+
+  void add(const char *fmt, ...) __attribute__((format(printf, 2, 3)))
+  {
+    if (used >= len) {
+      return;
+    }
+    va_list args;
+    va_start(args, fmt);
+    const int n = std::vsnprintf(buf + used, len - used, fmt, args);
+    va_end(args);
+    if (n > 0) {
+      used += static_cast<size_t>(n);
+    }
+  }
+};
+
+void addRail(Writer &out, const char *name, Rail rail)
+{
+  float volts = 0.0f;
+  float amps  = 0.0f;
+  if (boardReadRail(rail, &volts, &amps)) {
+    out.add(",\"%s\":{\"v\":%.3f,\"a\":%.3f}", name, static_cast<double>(volts),
+            static_cast<double>(amps));
+  } else {
+    out.add(",\"%s\":null", name);
+  }
+}
+
+// Adds ,"name":value with the given number of decimals; null if not a number.
+void addNumber(Writer &out, const char *name, float value, int decimals)
+{
+  if (std::isnan(value)) {
+    out.add(",\"%s\":null", name);
+  } else {
+    out.add(",\"%s\":%.*f", name, decimals, static_cast<double>(value));
+  }
+}
+
+} // namespace
+
+size_t boardStateJson(char *buf, size_t len)
+{
+  Writer out = {buf, len, 0};
+  out.add(",\"board\":{\"mains_ok\":%d", mainsPresentPin() ? 1 : 0);
+
+  uint8_t found[16];
+  const size_t count = i2cBusScan(I2cBus::Main, found, sizeof(found));
+  out.add(",\"i2c\":[");
+  for (size_t i = 0; i < count; i++) {
+    out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(found[i]));
+  }
+  out.add("]");
+
+  // Empty when J14 is left as USB port (no air sensor found at start-up).
+  const size_t count_j14 = i2cBusScan(I2cBus::AirSensor, found, sizeof(found));
+  out.add(",\"i2c_j14\":[");
+  for (size_t i = 0; i < count_j14; i++) {
+    out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(found[i]));
+  }
+  out.add("]");
+
+  addRail(out, "system", Rail::System);
+  addRail(out, "heater", Rail::Heater);
+  addRail(out, "fan", Rail::Fan);
+  addRail(out, "phototherapy", Rail::Phototherapy);
+  addRail(out, "usb", Rail::Usb);
+
+  // Skin probe and air sensor belong to the sensors task: its last result.
+  const SensorsSnapshot sensors = sensorsSnapshot();
+  if (sensors.skin_read_ok) {
+    out.add(",\"skin\":{\"mv\":%.2f,\"saturated\":%s", static_cast<double>(sensors.skin_mv),
+            sensors.skin_saturated ? "true" : "false");
+    addNumber(out, "ohm", adcToResistance(sensors.skin_mv), 1);
+    // Not calibrated; null when there is no recent valid value.
+    addNumber(out, "c_raw", sensorReadingFresh(sensors.skin_ok_ms) ? sensors.skin_c : NAN, 2);
+    out.add("}");
+  } else {
+    out.add(",\"skin\":null");
+  }
+  if (sensorReadingFresh(sensors.air_ok_ms)) {
+    out.add(",\"air\":{\"c\":%.2f", static_cast<double>(sensors.air_c));
+    addNumber(out, "rh", sensorReadingFresh(sensors.humidity_ok_ms) ? sensors.humidity_pct : NAN, 1);
+    addNumber(out, "c_redundant",
+              sensorReadingFresh(sensors.air_redundant_ok_ms) ? sensors.air_redundant_c : NAN, 2);
+    out.add("}");
+  } else {
+    out.add(",\"air\":null");
+  }
+
+  uint8_t manufacturer = 0;
+  uint8_t device       = 0;
+  uint16_t status      = 0;
+  if (bq25730ReadIds(&manufacturer, &device) && bq25730ReadChargerStatus(&status)) {
+    out.add(",\"charger\":{\"mfr\":%u,\"dev\":%u,\"status\":%u}", static_cast<unsigned>(manufacturer),
+            static_cast<unsigned>(device), static_cast<unsigned>(status));
+  } else {
+    out.add(",\"charger\":null");
+  }
+
+  const HmiLinkStatus hmi = CommunicationHost_Status();
+  out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
+          "\"malformed\":%u,\"unhandled\":%u,\"noise\":%u,\"last_unhandled\":\"%s\"",
+          hmi.ever_seen ? "true" : "false", hmi.alive ? "true" : "false",
+          static_cast<unsigned>(hmi.silence_ms), static_cast<unsigned>(hmi.rx_lines),
+          static_cast<unsigned>(hmi.rx_commands), static_cast<unsigned>(hmi.rx_malformed),
+          static_cast<unsigned>(hmi.rx_unhandled), static_cast<unsigned>(hmi.rx_noise),
+          hmi.last_unhandled);
+  out.add(",\"cmd\":{\"act\":%d,\"mode\":%d,\"skin_mode\":%d,\"air_set\":%.2f,\"skin_set\":%.2f,"
+          "\"hum_set\":%.0f,\"photo\":%d,\"lang\":%d}}",
+          hmi.last_cmd.actuation, hmi.last_cmd.controlMode, hmi.last_cmd.skinModeEnabled,
+          hmi.last_cmd.desiredAirTemperature, hmi.last_cmd.desiredSkinTemperature,
+          hmi.last_cmd.desiredHumidity, hmi.last_cmd.phototherapyMode, hmi.last_cmd.language);
+  out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d}",
+          static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()));
+
+  out.add("}");
+  return (out.used < len) ? out.used : 0;
+}

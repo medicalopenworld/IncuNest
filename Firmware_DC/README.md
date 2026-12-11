@@ -1,0 +1,177 @@
+# Firmware_DC: firmware de IncuNest-DC
+
+IncuNest-DC (*Design Control*) es el proyecto para llegar a una versión
+certificable de IncuNest. Esta carpeta contiene su firmware. El producto sigue
+llamándose IncuNest.
+
+El firmware actual vive en `Firmware/` y no se toca desde aquí.
+
+## Estado
+
+Fase DC1, entregable E1, etapa E1.1 «Arranque y enlaces». Solo se cubre la
+placa base V19.
+
+- **Placa base:** arranca la V19 (enclava la alimentación, deja todos los
+  actuadores apagados, enciende el raíl de 5 V y mantiene apagados el módem y el
+  AFE4490) y escribe la memoria libre cada 10 s. No configura ningún PWM: en
+  esta etapa ningún actuador se puede activar. Lee los sensores de la propia
+  placa: tensión y consumo de cada raíl (dos INA3221), sonda de piel (ADS1110,
+  temperatura sin calibrar) e identidad del cargador (BQ25730, sin escribirle
+  nada). Lee el sensor de aire por I2C en J14 (STS35 y SHTC3); si no hay
+  ninguno, J14 queda como puerto USB. Habla con la pantalla por la UART con
+  el protocolo actual (`Firmware/PROTOCOL.md`): envía `CTRL,STATE`, `CTRL,TEL`
+  y `CTRL,TIME`, y recibe la trama periódica de la pantalla, `HMI,UI_READY`,
+  `HMI,REQ,STATE` y `HMI,RTC_TIME`; el resto de líneas se cuentan y se
+  descartan. Las órdenes de la pantalla se guardan pero no se aplican, y
+  `CTRL,STATE` dice siempre que no hay nada en marcha. Lleva además el WiFi de banco (ver más abajo). Probado en
+  la V19 del banco el 2026-12-11, con USB y con 12 V.
+- **Pantalla:** arranca el panel RGB (driver `esp_lcd` de ESP-IDF), la
+  retroiluminación, LVGL 8.3.11 y el táctil GT911 (controlador propio, solo
+  lectura), habla con la placa base por la UART0 y enseña una pantalla
+  provisional con temperatura de aire, de piel y humedad. No es la interfaz del
+  producto, que se porta después. No ordena nada: devuelve a la placa el
+  estado que la placa le envía. Lleva el WiFi de banco. Grabada en la pantalla
+  del banco el 2026-12-11: arrancan el panel, la retroiluminación, el táctil
+  y el WiFi; la imagen se ve bien, cuenta los toques y, con el cable de la
+  placa base puesto, enseña las medidas reales (comprobado a la vista y por
+  WiFi desde las dos placas).
+  Lee su reloj con pila (PCF8563) al arrancar y se lo ofrece a la placa base
+  (`HMI,RTC_TIME`) al arrancar y cada vez que la placa dice que no tiene hora;
+  enseña la hora de la placa. Solo lectura: todavía no escribe en el reloj.
+
+## Reglas
+
+- Solo ESP-IDF, con `idf.py` y CMake. Sin Arduino, sin PlatformIO y sin una capa
+  propia que imite a Arduino (ninguna clase ni función con nombre o forma de
+  Arduino). La CI lo comprueba con `tools/check_no_arduino.sh`.
+- Versión de ESP-IDF fijada: **6.0.1**, la misma que `Firmware/SensorBoard_v2`.
+  Está en `main/idf_component.yml` de cada placa y en su `dependencies.lock`;
+  con otra versión la compilación se detiene.
+- El código propio en C++ se compila como C++17 (`cmake/incunest_dc_cxx.cmake`).
+- Comentarios y documentación dentro del código, en inglés.
+- Carpetas, ficheros e identificadores con guion bajo: `incunest_dc_`,
+  `INCUNEST_DC`.
+
+## Estructura
+
+| Carpeta | Contenido |
+|---|---|
+| `motherBoard/` | Proyecto ESP-IDF de la placa base (V19: ESP32-S3-WROOM-1-N8R2) |
+| `Display_HMI/` | Proyecto ESP-IDF de la pantalla (CrowPanel 7.0, ESP32-S3) |
+| `components/` | Código común a las dos placas |
+| `cmake/` | Ajustes de CMake comunes |
+| `tools/` | Comprobaciones que usa la CI |
+
+Las tablas de particiones son iguales a las del firmware actual, para que una
+placa del banco pueda pasar de un firmware a otro sin perder sus datos.
+
+## Compilar
+
+En Windows, en PowerShell, con ESP-IDF 6.0.1 instalado en `C:\esp\v6.0.1`:
+
+```powershell
+. C:\esp\v6.0.1\esp-idf\export.ps1
+idf.py -C Firmware_DC\motherBoard build
+idf.py -C Firmware_DC\Display_HMI build
+```
+
+`sdkconfig` se genera a partir de `sdkconfig.defaults` y no se versiona. Si
+cambias `sdkconfig.defaults`, borra `sdkconfig` antes de compilar y pasa después
+esta comprobación: Kconfig descarta sin avisar las opciones que no conoce.
+
+```powershell
+python Firmware_DC\tools\check_sdkconfig_defaults.py Firmware_DC\motherBoard Firmware_DC\Display_HMI
+```
+
+## Memoria
+
+El intento anterior de quitar Arduino (septiembre de 2026) se paró por falta de
+memoria interna. Por eso cada placa escribe desde el primer arranque una línea
+con la etiqueta `MEM`: memoria interna libre, mayor bloque contiguo y mínimo
+desde el arranque, y lo mismo para la PSRAM, siempre por separado.
+
+## WiFi de banco (ayuda de desarrollo)
+
+Componente `components/incunest_dc_bench`, tras la opción
+`CONFIG_INCUNEST_DC_BENCH_NET`. No forma parte del producto y tiene que quedar
+apagada en las compilaciones de liberación.
+
+La placa se une a la red WiFi que el firmware actual dejó guardada en la NVS
+(espacio `mb_wifi`, solo lectura) y sirve, con autenticación básica HTTP:
+
+| Petición | Qué hace |
+|---|---|
+| `GET /debug/state` | JSON con versión, partición, memoria, WiFi y estado de la placa |
+| `GET /debug/log` | El registro reciente (16 KB); `?from=<n>` continúa desde la posición que dio la cabecera `X-Log-Next` |
+| `POST /update` | Graba la imagen enviada como cuerpo de la petición y reinicia |
+| `POST /restart` | Reinicio por software |
+
+Grabar por WiFi (la IP se busca por MAC con `arp -a`):
+
+```
+curl -u incunest:changeme -X POST -H "Content-Type: application/octet-stream" --data-binary @build/incunest_dc_motherboard.bin http://<ip>/update
+```
+
+Protecciones de la actualización: solo acepta una imagen del mismo proyecto
+(la de la pantalla se rechaza en la placa base y al revés) y, si la imagen
+nueva no consigue dirección IP en 120 s en su primer arranque, el cargador
+vuelve a la anterior (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`).
+
+Probado en la V19 el 2026-12-11: actualización por WiFi (unos 7 s), rechazo de
+la imagen de la pantalla y vuelta atrás con una imagen hecha a propósito para
+no encontrar la red.
+
+## Grabar la V19 por USB (J14)
+
+Solo con los 12 V quitados. Si la placa lleva el firmware actual (`Firmware/`),
+hay que entrar en modo descarga manteniendo S2 al enchufar el USB. Con el
+firmware de `Firmware_DC/` el puerto USB está disponible sin pulsar nada
+siempre que al arrancar no haya un sensor de aire por I2C en J14.
+
+```
+idf.py -C Firmware_DC/motherBoard -p COM14 flash
+```
+
+Si se entró en modo descarga con S2, el reinicio normal no saca a la placa de
+ahí: `python -m esptool -p COM14 --before no-reset --after watchdog-reset read-mac`.
+
+## Grabar la pantalla por USB
+
+El USB de la pantalla (CH340) y el enlace con la placa base usan la misma
+UART0: para grabar hay que desenchufar antes el cable entre las dos placas.
+
+**No usar `idf.py flash` en una pantalla que lleve el firmware actual.**
+Reescribiría el cargador y la tabla de particiones, y la pantalla del banco
+no lleva la tabla del repositorio (ver más abajo): el firmware actual dejaría
+de arrancar. Se graba solo la aplicación, en la mitad que no está en uso, y se
+cambia la partición de arranque dejando armada la vuelta atrás:
+
+1. Copia de la flash completa:
+   `python -m esptool --chip esp32s3 -p COMx -b 921600 read-flash 0 0x1000000 copia.bin`
+   (3 minutos).
+2. Leer en la copia la tabla de particiones (0x8000) y `otadata` (0xE000,
+   dos entradas de 32 bytes en 0xE000 y 0xF000): la mitad activa es
+   `(seq - 1) % 2` de la entrada con `seq` mayor.
+3. Grabar `build/incunest_dc_display_hmi.bin` en la dirección de la otra
+   mitad, con `--flash-mode keep --flash-freq keep --flash-size keep`.
+4. Escribir en la entrada más antigua de `otadata` una entrada con `seq`
+   siguiente, estado 0 (imagen nueva) y su CRC. Con estado 0 el cargador
+   arranca la imagen nueva una vez y, si esta no se da por buena (llegar a la
+   red en 120 s), vuelve a la otra.
+
+Hecho así el 2026-12-11 en la pantalla 98:88:E0:11:CC:64. A partir de ahí se
+actualiza por WiFi (`/update`, unos 20 s). **La primera actualización por
+WiFi escribe en la otra mitad y borra el firmware actual que quedaba allí:**
+desde entonces solo está en la copia de la flash, y volver a él exige grabar
+por USB la copia completa (o su `app1` y su `otadata`).
+
+**Tabla de particiones de la pantalla del banco.** No es
+`partitions/hmi_16mb_ota.csv` (dos mitades de 5 MB), sino una anterior: dos
+mitades de 3 MB (`app0` en 0x10000, `app1` en 0x310000), `spiffs` de 8 MB en
+0x610000 y `coredump` en 0xE10000. Una actualización por WiFi no cambia la
+tabla, así que cada pantalla conserva la del día en que se grabó por cable.
+El firmware actual (HMI 4.15.2) ocupa 2,79 MB: el 89 % de esas mitades.
+
+## Medidas
+
+- Memoria interna libre: [docs/memoria_interna.md](docs/memoria_interna.md).

@@ -1,0 +1,53 @@
+# IncuNest-DC motherBoard, V19 board: ESP32-S3-WROOM-1-N8R2
+# (8 MB flash, 2 MB quad PSRAM).
+#
+# Only what differs from the ESP-IDF defaults, each line with its reason.
+# sdkconfig itself is generated and not versioned.
+
+CONFIG_IDF_TARGET="esp32s3"
+
+# --- Flash: 8 MB, DIO, 80 MHz. Same as the current firmware on this board.
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+
+# --- Partition table: identical to the current firmware (see the CSV).
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions/ESP32S3_8MB.csv"
+
+# --- CPU at 240 MHz, as today.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# --- PSRAM: 2 MB quad (an octal module would take GPIO33-37, which carry the
+# AFE4490 SPI bus). malloc() may use it, and blocks up to 4096 bytes always
+# stay in internal RAM: the same split the current firmware runs with on the
+# V19. Start-up aborts if the PSRAM is not found (ESP-IDF default): a V19
+# without its PSRAM is a faulty board.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+
+# --- FreeRTOS tick: 1 kHz. The current firmware runs at 1 kHz (arduino-esp32)
+# and its control loops and alarm delays are written in milliseconds; the
+# ESP-IDF default is 100 Hz.
+CONFIG_FREERTOS_HZ=1000
+
+# --- Core dump to the "coredump" partition (ELF, the only format in
+# ESP-IDF 6). A dedicated 4096-byte stack: with 1024 the dump of the
+# September 2026 port crashed while being written and left 96 unusable bytes
+# (bench, 2026-09-11).
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_STACK_SIZE=4096
+
+# --- Bench network (development aid, see components/incunest_dc_bench):
+# firmware update, state and log over WiFi. To be turned off in release builds.
+CONFIG_INCUNEST_DC_BENCH_NET=y
+
+# --- An image written over the network must prove itself on its first start;
+# if it does not, the bootloader goes back to the previous one.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# --- WiFi and lwIP buffers go to the PSRAM first: internal RAM is the scarce
+# resource of this firmware.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y

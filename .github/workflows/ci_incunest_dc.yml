@@ -1,0 +1,74 @@
+name: CI IncuNest-DC
+
+# Builds the IncuNest-DC firmware (Firmware_DC/) with ESP-IDF on every pull
+# request to dev, and fails if Arduino or PlatformIO appears there
+# (MASTERPLAN, deliverable E2). The current firmware (Firmware/) keeps its own
+# workflow, ci.yml.
+#
+# No path filter on purpose: a job that does not run cannot be a required
+# check, and "a pull request that does not build cannot be merged" needs one.
+
+on:
+  pull_request:
+    branches:
+      - dev
+  push:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  no-arduino:
+    name: No Arduino, no PlatformIO (Firmware_DC)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check
+        run: sh Firmware_DC/tools/check_no_arduino.sh
+
+  build:
+    name: Build ${{ matrix.board }} (ESP-IDF 6.0.1)
+    runs-on: ubuntu-latest
+    # Official ESP-IDF image, pinned by digest so that the toolchain cannot
+    # change under the same tag. It is the v6.0.1 tag of 2026-04-27.
+    container: espressif/idf@sha256:efc19fae2f52fc6873630c668da26aa834139a063b5fb73a46ebc0dbd217b587
+    strategy:
+      fail-fast: false
+      matrix:
+        board:
+          - motherBoard
+          - Display_HMI
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The checkout belongs to another user inside the container and git
+      # refuses to read it; ESP-IDF runs git to describe the build.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -C "Firmware_DC/${{ matrix.board }}" build
+
+      # Kconfig drops unknown options without an error.
+      - name: sdkconfig.defaults in effect
+        run: python3 Firmware_DC/tools/check_sdkconfig_defaults.py "Firmware_DC/${{ matrix.board }}"
+
+      # dependencies.lock is versioned: a build that changes it means the
+      # locked versions and the manifest disagree.
+      - name: dependencies.lock unchanged
+        run: git diff --exit-code -- "Firmware_DC/${{ matrix.board }}/dependencies.lock"
+
+      - name: Binary size
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -C "Firmware_DC/${{ matrix.board }}" size
