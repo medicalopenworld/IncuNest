@@ -37,6 +37,7 @@ const incunest_dc_bench_config_t kBench = {
     "incunest-dc-hmi", // hostname_prefix
     "hmi_wifi",        // wifi_nvs_namespace
     hmiStateJson,      // state_extra
+    nullptr,           // inject_line: not offered by the display
 };
 
 void log_identity()

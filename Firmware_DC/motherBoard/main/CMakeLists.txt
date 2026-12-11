@@ -24,6 +24,7 @@ idf_component_register(
     incunest_dc_diag
     incunest_dc_protocol
     incunest_dc_settings
+    incunest_dc_hmi_link
     esp_driver_gpio
     esp_driver_i2c
     esp_driver_uart

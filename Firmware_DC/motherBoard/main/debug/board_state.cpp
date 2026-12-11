@@ -122,19 +122,33 @@ size_t boardStateJson(char *buf, size_t len)
 
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
-          "\"malformed\":%u,\"unhandled\":%u,\"noise\":%u,\"last_unhandled\":\"%s\"",
+          "\"malformed\":%u,\"unhandled\":%u,\"noise\":%u,\"injected\":%u,\"last_unhandled\":\"%s\","
+          "\"display_boots\":%d,\"display_last_reset\":%d",
           hmi.ever_seen ? "true" : "false", hmi.alive ? "true" : "false",
           static_cast<unsigned>(hmi.silence_ms), static_cast<unsigned>(hmi.rx_lines),
           static_cast<unsigned>(hmi.rx_commands), static_cast<unsigned>(hmi.rx_malformed),
           static_cast<unsigned>(hmi.rx_unhandled), static_cast<unsigned>(hmi.rx_noise),
-          hmi.last_unhandled);
-  out.add(",\"cmd\":{\"act\":%d,\"mode\":%d,\"skin_mode\":%d,\"air_set\":%.2f,\"skin_set\":%.2f,"
-          "\"hum_set\":%.0f,\"photo\":%d,\"lang\":%d}}",
-          hmi.last_cmd.actuation, hmi.last_cmd.controlMode, hmi.last_cmd.skinModeEnabled,
-          hmi.last_cmd.desiredAirTemperature, hmi.last_cmd.desiredSkinTemperature,
-          hmi.last_cmd.desiredHumidity, hmi.last_cmd.phototherapyMode, hmi.last_cmd.language);
-  out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d}",
-          static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()));
+          static_cast<unsigned>(hmi.rx_injected), hmi.last_unhandled, hmi.display_boots,
+          hmi.display_last_reset);
+  if (hmi.has_cmd) {
+    out.add(",\"cmd\":{\"act\":%d,\"mode\":%d,\"skin_mode\":%d,\"air_set\":%.2f,\"skin_set\":%.2f,"
+            "\"hum_set\":%.0f,\"photo\":%d,\"photo_min\":%d,\"mute\":%d,\"lang\":%d}",
+            hmi.last_cmd.actuation, hmi.last_cmd.controlMode, hmi.last_cmd.skinModeEnabled,
+            hmi.last_cmd.desiredAirTemperature, hmi.last_cmd.desiredSkinTemperature,
+            hmi.last_cmd.desiredHumidity, hmi.last_cmd.phototherapyMode,
+            hmi.last_cmd.photoMinutesRemaining, hmi.last_cmd.muteAlarm, hmi.last_cmd.language);
+  } else {
+    out.add(",\"cmd\":null");
+  }
+  // What the board would apply (nothing is applied in block A of E1.2).
+  out.add(",\"would_apply\":{\"act\":%d,\"mode\":%d,\"temperature\":%s,\"set_c\":%.2f,"
+          "\"humidity\":%s,\"set_pct\":%d,\"photo\":%s,\"lang\":%d}}",
+          hmi.actuation, hmi.control_mode, hmi.temperature_control ? "true" : "false",
+          static_cast<double>(hmi.desired_temperature), hmi.humidity_control ? "true" : "false",
+          hmi.desired_humidity, hmi.phototherapy_requested ? "true" : "false", hmi.language);
+  out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d,\"tzq\":%d,\"tzsrc\":%d}",
+          static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()),
+          static_cast<int>(tz_source_quarters()), static_cast<int>(tz_source_origin()));
   out.add(",\"settings\":");
   const size_t settings_len =
       (out.used < out.len) ? storedSettingsJson(out.buf + out.used, out.len - out.used) : 0;

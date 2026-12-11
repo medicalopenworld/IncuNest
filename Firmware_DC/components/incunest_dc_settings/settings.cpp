@@ -5,6 +5,7 @@
 
 #include "alarm_policy.h"                      // alarm_clamp_*_cutout
 #include "modules/config/runtime_config_rules.h" // runtime_config_sanitize_*
+#include "kv_float.h"
 #include "settings_keys.h"
 
 using namespace settings_keys;
@@ -32,22 +33,14 @@ int32_t getI32Or(KvStore &kv, const char *ns, const char *key, int32_t def)
   return kv.getI32(ns, key, &v) == KvStatus::Ok ? v : def;
 }
 
-// Preferences stores a float as a 4-byte blob. A blob of another size is taken
-// as missing (Preferences would copy its first bytes over the default: not
-// worth reproducing).
 float getFloatOr(KvStore &kv, const char *ns, const char *key, float def)
 {
-  float v    = 0.0f;
-  size_t len = sizeof(v);
-  if (kv.getBlob(ns, key, &v, &len) == KvStatus::Ok && len == sizeof(v)) {
-    return v;
-  }
-  return def;
+  return kvGetFloatOr(kv, ns, key, def);
 }
 
 void setFloat(KvStore &kv, const char *ns, const char *key, float v)
 {
-  kv.setBlob(ns, key, &v, sizeof(v));
+  kvSetFloat(kv, ns, key, v);
 }
 
 // ---- First boot ------------------------------------------------------------

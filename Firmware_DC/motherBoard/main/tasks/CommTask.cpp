@@ -1,6 +1,5 @@
 #include "protocol/CommTask.h"
 
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -8,11 +7,16 @@
 #include "esp_app_desc.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 
 #include "config/board.h"
 #include "modules/sensors/sensors_module.h"
+#include "modules/util/time_protocol.h"
 #include "protocol.h"
+#include "service_hours_proto.h"
+#include "service_store.h"
+#include "system/nvs_kv_store.h"
 #include "system/system_clock.h"
 
 namespace {
@@ -23,25 +27,33 @@ constexpr uart_port_t kUart       = UART_NUM_1;
 constexpr int kUartRxBytes        = 2048;
 constexpr size_t kLineMax         = 256;
 constexpr TickType_t kRxWait      = pdMS_TO_TICKS(10);
-constexpr uint32_t kStackBytes    = 4096;
+constexpr uint32_t kStackBytes    = 6144; // sscanf of doubles, NVS writes and the log
 constexpr UBaseType_t kPriority   = 5;
+constexpr UBaseType_t kInjectQueueLen = 4;
 
-constexpr uint32_t kStatePeriodMs = 1000;
-constexpr uint32_t kTelPeriodMs   = 1000;
-constexpr uint32_t kTelOffsetMs   = 500; // CTRL,TEL goes between two CTRL,STATE
-constexpr uint32_t kTimePeriodMs  = 10000;
+constexpr uint32_t kStatePeriodMs   = 1000;
+constexpr uint32_t kTelPeriodMs     = 1000;
+constexpr uint32_t kTelOffsetMs     = 500; // CTRL,TEL goes between two CTRL,STATE
+constexpr uint32_t kTimePeriodMs    = 10000;
+constexpr uint32_t kServicePeriodMs = 3600UL * 1000UL; // SERVICE_BCAST_PERIOD_MS
 
 constexpr int HW_NUM       = 19;
 constexpr char HW_REVISION = 'A';
 
-portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED; // guards s_status
+portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED; // guards s_status and s_last_line_ms
 HmiLinkStatus s_status = {};
 uint32_t s_last_line_ms = 0;
-bool s_state_requested  = false; // written and read by the task only
 
+// Owned by the communication task.
+bool s_state_requested   = false;
+bool s_service_requested = false;
+DeviceSettings s_applied = {};
+HmiPersisted s_persisted;
+NvsKvStore s_kv;
+ServiceStore s_service;
 int32_t s_serial_number = 0;
-int s_language          = 1;
 char s_fw_version[20]   = "DC";
+QueueHandle_t s_inject  = nullptr;
 
 void sendLine(const char *line)
 {
@@ -53,43 +65,39 @@ void sendLine(const char *line)
 void send_state_to_hmi(void)
 {
   portENTER_CRITICAL(&s_mux);
-  const HMI_CommandMessage cmd = s_status.last_cmd;
+  const HmiCommand cmd = s_status.last_cmd;
   portEXIT_CRITICAL(&s_mux);
 
   const SensorsSnapshot sensors = sensorsSnapshot();
-  const int skinProbeState =
-      sensorReadingFresh(sensors.skin_ok_ms) ? SKIN_PROBE_VALID : SKIN_PROBE_NOT_CONNECTED;
 
+  HmiStateFields f = {};
   // Nothing is actuated in this stage: `act` and `photo` are what the board
   // applies, 0. Mode and set points are the echo of the display, as today.
-  const int actuationApplied = 0;
-  const int photoApplied     = 0;
-  // No alarm system yet: no alarms, nothing silenced, no test, nothing latched.
-  const int alarmCount           = 0;
-  const unsigned alarmBitmask    = 0;
-  const unsigned silencedBitmask = 0;
-  const unsigned latchedBitmask  = 0;
-  const int audioSilenced        = 0;
-  const int silenceLeftS         = 0;
+  f.actuation        = 0;
+  f.controlMode      = cmd.controlMode;
+  f.airSetpoint      = cmd.desiredAirTemperature;
+  f.skinSetpoint     = cmd.desiredSkinTemperature;
+  f.humiditySetpoint = cmd.desiredHumidity;
+  f.phototherapy     = 0;
+  // No alarm system yet (A5): no alarms, nothing silenced, no test, nothing latched.
+  f.audioSilenced   = 0;
+  f.serialNumber    = static_cast<long>(s_serial_number);
+  f.hwNumber        = HW_NUM;
+  f.hwRevision      = HW_REVISION;
+  f.fwVersion       = s_fw_version;
+  f.alarmCount      = 0;
+  f.skinModeEnabled = cmd.skinModeEnabled;
   // The bench WiFi is a development aid, not the connectivity of the device.
-  const int commStatus = COMM_STATUS_NONE;
-  const int linkBars   = -1;
-  const double photoTimeRemaining = 0.0;
+  f.commStatus         = COMM_STATUS_NONE;
+  f.photoTimeRemaining = 0.0;
+  f.language           = s_applied.language;
+  f.skinProbeState =
+      sensorReadingFresh(sensors.skin_ok_ms) ? SKIN_PROBE_VALID : SKIN_PROBE_NOT_CONNECTED;
+  f.alarmTest = ALARM_TEST_IDLE;
+  f.linkBars  = -1;
 
-  // 23 fields. The 24th of the protocol (activeSeq, the baby in charge) is
-  // left out on purpose: the display takes a missing field as "unknown",
-  // whereas 0 would tell it that the board has no baby and make it forget its
-  // own. Baby profiles are not ported yet.
   char msg[224];
-  const int n = snprintf(
-      msg, sizeof(msg),
-      "CTRL,STATE,%d,%d,%.2f,%.2f,%.0f,%d,%d,%ld,%d,%c,%s,%d,%d,%d,%.2f,%d,%d,0x%X,0x%X,%d,%d,%d,0x%X\n",
-      actuationApplied, cmd.controlMode, cmd.desiredAirTemperature, cmd.desiredSkinTemperature,
-      cmd.desiredHumidity, photoApplied, audioSilenced, static_cast<long>(s_serial_number), HW_NUM,
-      HW_REVISION, s_fw_version, alarmCount, cmd.skinModeEnabled, commStatus, photoTimeRemaining,
-      s_language, skinProbeState, alarmBitmask, silencedBitmask, ALARM_TEST_IDLE, silenceLeftS,
-      linkBars, latchedBitmask);
-  if (n <= 0 || n >= static_cast<int>(sizeof(msg))) {
+  if (hmiFormatState(msg, sizeof(msg), f) == 0) {
     ESP_LOGE(TAG, "CTRL,STATE does not fit: not sent");
     return;
   }
@@ -110,14 +118,28 @@ void send_tel_to_hmi(void)
   snprintf(msg, sizeof(msg), "CTRL,TEL,%.1f,%.1f,%d,%d\n", telAir, telSkin, telHum,
            COMM_STATUS_NONE);
   sendLine(msg);
+  // Heater and humidifier duty: nothing drives them in this stage.
+  sendLine("CTRL,DUTY,0,0\n");
 }
 
 void send_time_to_hmi(void)
 {
   char msg[56];
   snprintf(msg, sizeof(msg), "CTRL,TIME,%lu,%d,%d,%d\n",
-           static_cast<unsigned long>(systemClockNowEpoch()), tz_source_quarters(),
+           static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(tz_source_quarters()),
            static_cast<int>(tz_source_origin()), static_cast<int>(systemClockSource()));
+  sendLine(msg);
+}
+
+void send_service_to_hmi(void)
+{
+  ServiceReport rep = {};
+  s_service.buildReport(s_applied, &rep);
+  char msg[128];
+  if (service_proto_build_report(msg, sizeof(msg), &rep) == 0) {
+    ESP_LOGE(TAG, "CTRL,SERVICE does not fit: not sent");
+    return;
+  }
   sendLine(msg);
 }
 
@@ -130,97 +152,121 @@ void count(uint32_t HmiLinkStatus::*counter)
   portEXIT_CRITICAL(&s_mux);
 }
 
-bool sameCommand(const HMI_CommandMessage &a, const HMI_CommandMessage &b)
+void publishApplied(void)
 {
-  return a.actuation == b.actuation && a.controlMode == b.controlMode &&
-         a.desiredAirTemperature == b.desiredAirTemperature &&
-         a.desiredSkinTemperature == b.desiredSkinTemperature &&
-         a.desiredHumidity == b.desiredHumidity && a.phototherapyMode == b.phototherapyMode &&
-         a.muteAlarm == b.muteAlarm && a.language == b.language &&
-         a.skinModeEnabled == b.skinModeEnabled &&
-         a.photoMinutesRemaining == b.photoMinutesRemaining;
+  portENTER_CRITICAL(&s_mux);
+  s_status.actuation              = s_applied.actuation;
+  s_status.control_mode           = s_applied.controlMode;
+  s_status.temperature_control    = s_applied.temperatureControl;
+  s_status.humidity_control       = s_applied.humidityControl;
+  s_status.desired_temperature    = s_applied.desiredControlTemperature;
+  s_status.desired_humidity       = s_applied.desiredControlHumidity;
+  s_status.phototherapy_requested = s_applied.phototherapy;
+  s_status.language               = s_applied.language;
+  portEXIT_CRITICAL(&s_mux);
 }
 
 void handleCommand(const char *line)
 {
-  int act = 0, skinE = 0, mode = 0, photo = 0, mute = 0, lang = 0;
-  int photoMin = 0; // field 10 is optional
-  double air = 0.0, skin = 0.0, hum = 0.0;
-  const int parsed = sscanf(line, "HMI,%d,%d,%d,%lf,%lf,%lf,%d,%d,%d,%d", &act, &skinE, &mode, &air,
-                            &skin, &hum, &photo, &mute, &lang, &photoMin);
-  // sscanf takes "nan" and "inf" as numbers: a line with them is malformed.
-  if (parsed < 9 || (photo != 0 && photo != 1) || photoMin < 0 || !std::isfinite(air) ||
-      !std::isfinite(skin) || !std::isfinite(hum)) {
+  HmiCommand cmd = {};
+  if (!hmiParseCommand(line, &cmd)) {
     count(&HmiLinkStatus::rx_malformed);
+    ESP_LOGW(TAG, "command line of the display malformed: dropped whole");
     return;
   }
-  HMI_CommandMessage cmd     = {};
-  cmd.actuation              = act;
-  cmd.controlMode            = mode;
-  cmd.desiredAirTemperature  = air;
-  cmd.desiredSkinTemperature = skin;
-  cmd.desiredHumidity        = hum;
-  cmd.phototherapyMode       = photo;
-  cmd.muteAlarm              = mute;
-  cmd.language               = lang;
-  cmd.skinModeEnabled        = skinE;
-  cmd.photoMinutesRemaining  = photoMin;
+  // No alarm system yet: no critical wiring alarm blocks temperature control.
+  const HmiApplyResult r = hmiApplyCommand(cmd, false, &s_applied, &s_persisted, s_kv);
 
   portENTER_CRITICAL(&s_mux);
-  const bool changed = !sameCommand(cmd, s_status.last_cmd);
-  s_status.last_cmd  = cmd;
+  s_status.last_cmd = cmd;
+  s_status.has_cmd  = true;
   s_status.rx_commands++;
   portEXIT_CRITICAL(&s_mux);
-  s_language = lang;
+  publishApplied();
 
-  if (changed) {
-    ESP_LOGI(TAG, "display command (stored, not applied): %s", line);
+  if (r.actuationTurnedOn || r.modeChanged || r.setpointChanged || r.humidityChanged) {
+    ESP_LOGI(TAG, "command: act=%d mode=%d -> temperature=%d (%.2f C) humidity=%d (%u %%), "
+                  "photo=%d; NOT applied in this stage",
+             cmd.actuation, cmd.controlMode, s_applied.temperatureControl ? 1 : 0,
+             static_cast<double>(s_applied.desiredControlTemperature),
+             s_applied.humidityControl ? 1 : 0,
+             static_cast<unsigned>(s_applied.desiredControlHumidity), cmd.phototherapyMode);
+  }
+  if (r.languageChanged) {
+    ESP_LOGI(TAG, "language %d", cmd.language);
   }
 }
 
 void handleRtcSeed(const char *line)
 {
-  unsigned long epoch = 0;
+  uint32_t epoch = 0;
   int tzq = 0, tzsrc = 0;
-  char extra = 0;
-  if (sscanf(line, "HMI,RTC_TIME,%lu,%d,%d%c", &epoch, &tzq, &tzsrc, &extra) != 3 ||
-      epoch < PROTO_EPOCH_MIN || epoch >= PROTO_EPOCH_MAX || tzq < PROTO_TZ_QUARTERS_MIN ||
-      tzq > PROTO_TZ_QUARTERS_MAX || tzsrc < TZ_SOURCE_NONE || tzsrc > TZ_SOURCE_MANUAL) {
+  if (!time_protocol_parse_rtc_seed(line, &epoch, &tzq, &tzsrc)) {
     count(&HmiLinkStatus::rx_malformed);
     return;
   }
-  if (systemClockSet(static_cast<uint32_t>(epoch), PROTO_TIME_SOURCE_RTC)) {
+  if (systemClockSet(epoch, PROTO_TIME_SOURCE_RTC)) {
     if (tzsrc != TZ_SOURCE_NONE) {
       tz_source_set(tzq, static_cast<TzSource>(tzsrc));
     }
-    ESP_LOGI(TAG, "clock seeded from the RTC of the display, epoch %lu, tzq %d", epoch, tzq);
+    ESP_LOGI(TAG, "clock seeded from the RTC of the display, epoch %lu, tzq %d",
+             static_cast<unsigned long>(epoch), tzq);
+  } else {
+    ESP_LOGI(TAG, "RTC seed of the display declined: a better source set the clock");
+  }
+}
+
+void handleSetTime(const char *line)
+{
+  uint32_t epoch = 0;
+  const bool ok  = hmiParseSetTime(line, &epoch) && systemClockSetManual(epoch);
+  sendLine(ok ? "CTRL,TIME_ACK,0\n" : "CTRL,TIME_ACK,1\n");
+  if (ok) {
+    ESP_LOGI(TAG, "clock set by hand from the display, epoch %lu", static_cast<unsigned long>(epoch));
+  } else {
+    count(&HmiLinkStatus::rx_malformed);
+    ESP_LOGW(TAG, "HMI,SET_TIME rejected");
+  }
+}
+
+void handleServiceDone(const char *line)
+{
+  uint8_t id = 0;
+  if (!service_proto_parse_done(line, &id)) {
+    count(&HmiLinkStatus::rx_malformed);
+    ESP_LOGW(TAG, "HMI,SERVICE_DONE malformed: dropped");
+    return;
+  }
+  if (s_service.markDone(s_kv, id, s_applied, systemClockNowEpoch())) {
+    ESP_LOGI(TAG, "service %u registered: base %.1f h", static_cast<unsigned>(id),
+             static_cast<double>(s_service.base(id)));
+    s_service_requested = true;
+  } else {
+    ESP_LOGE(TAG, "service %u: not stored", static_cast<unsigned>(id));
   }
 }
 
 void handleUnhandled(const char *line)
 {
   static uint32_t last_log_ms = 0;
+  char tag[sizeof(s_status.last_unhandled)];
+  hmiLineTag(line, tag, sizeof(tag));
   portENTER_CRITICAL(&s_mux);
   s_status.rx_unhandled++;
-  size_t i = 0;
-  for (; i + 1 < sizeof(s_status.last_unhandled) && line[i] != '\0'; i++) {
-    const char c = line[i];
-    // Kept printable and free of what would break the JSON it is shown in.
-    s_status.last_unhandled[i] = (c >= 0x20 && c < 0x7F && c != '"' && c != '\\') ? c : '?';
-  }
-  s_status.last_unhandled[i] = '\0';
+  memcpy(s_status.last_unhandled, tag, sizeof(tag));
   portEXIT_CRITICAL(&s_mux);
 
   const uint32_t now = esp_log_timestamp();
   if (last_log_ms == 0 || now - last_log_ms >= 10000) {
     last_log_ms = (now != 0) ? now : 1;
-    ESP_LOGW(TAG, "line of the display not handled in this stage: %.39s", line);
+    ESP_LOGW(TAG, "line of the display not handled in this stage: %s", tag);
   }
 }
 
 void parse_line(const char *line)
 {
-  if (strncmp(line, "HMI,", 4) != 0) {
+  const HmiLine kind = hmiClassify(line);
+  if (kind == HmiLine::Noise) {
     count(&HmiLinkStatus::rx_noise);
     return;
   }
@@ -232,20 +278,59 @@ void parse_line(const char *line)
   s_status.rx_lines++;
   portEXIT_CRITICAL(&s_mux);
 
-  if (strcmp(line, "HMI,UI_READY") == 0 || strcmp(line, "HMI,REQ,STATE") == 0) {
-    s_state_requested = true;
-    return;
-  }
-  if (strncmp(line, "HMI,RTC_TIME,", 13) == 0) {
-    handleRtcSeed(line);
-    return;
-  }
-  const char first = line[4];
-  if ((first >= '0' && first <= '9') || first == '-') {
+  switch (kind) {
+  case HmiLine::Command:
     handleCommand(line);
-    return;
+    break;
+  case HmiLine::UiReady:
+    ESP_LOGI(TAG, "display ready (HMI,UI_READY)");
+    s_state_requested   = true;
+    s_service_requested = true;
+    break;
+  case HmiLine::ReqState:
+    s_state_requested = true;
+    break;
+  case HmiLine::Boot: {
+    int rst = 0, cnt = 0;
+    if (hmiParseBoot(line, &rst, &cnt)) {
+      portENTER_CRITICAL(&s_mux);
+      s_status.display_last_reset = rst;
+      s_status.display_boots      = cnt;
+      portEXIT_CRITICAL(&s_mux);
+      ESP_LOGW(TAG, "display boot count %d, last reset %d", cnt, rst);
+    } else {
+      count(&HmiLinkStatus::rx_malformed);
+    }
+    break;
   }
-  handleUnhandled(line);
+  case HmiLine::RestartAck:
+    // Answer to CTRL,RESTART (remote restart, stage E1.3): nothing waits for it yet.
+    ESP_LOGI(TAG, "HMI,RESTART_ACK");
+    break;
+  case HmiLine::RtcTime:
+    handleRtcSeed(line);
+    break;
+  case HmiLine::SetTime:
+    handleSetTime(line);
+    break;
+  case HmiLine::ServiceReq:
+    s_service_requested = true;
+    break;
+  case HmiLine::ServiceDone:
+    handleServiceDone(line);
+    break;
+  case HmiLine::Wifi:
+    // Network credentials: applied with the connectivity stage (E1.3). The
+    // line holds a password, so nothing of it is logged or kept. (The current
+    // firmware logs it: finding H-37.)
+    count(&HmiLinkStatus::rx_unhandled);
+    ESP_LOGW(TAG, "WiFi credentials from the display: not applied in this stage");
+    break;
+  case HmiLine::Other:
+  case HmiLine::Noise:
+    handleUnhandled(line);
+    break;
+  }
 }
 
 // Splits the stream into lines. A line longer than the buffer is dropped
@@ -291,11 +376,12 @@ bool due(uint32_t now, uint32_t *next, uint32_t period)
 
 void Communication_Task(void *)
 {
-  const uint32_t start = esp_log_timestamp();
-  uint32_t next_state  = start;
-  uint32_t next_tel    = start + kTelOffsetMs;
-  uint32_t next_time   = start; // the first CTRL,TIME goes out at once
-  bool link_was_alive  = false;
+  const uint32_t start  = esp_log_timestamp();
+  uint32_t next_state   = start;
+  uint32_t next_tel     = start + kTelOffsetMs;
+  uint32_t next_time    = start; // the first CTRL,TIME goes out at once
+  uint32_t next_service = start + kServicePeriodMs;
+  bool link_was_alive   = false;
   ESP_LOGI(TAG, "link with the display started (UART%d, TX=IO%d RX=IO%d)", static_cast<int>(kUart),
            static_cast<int>(UART_MB_TX_PIN), static_cast<int>(UART_MB_RX_PIN));
 
@@ -304,6 +390,11 @@ void Communication_Task(void *)
     const int len = uart_read_bytes(kUart, chunk, sizeof(chunk), kRxWait);
     if (len > 0) {
       feed(chunk, len);
+    }
+    char injected[kLineMax];
+    while (xQueueReceive(s_inject, injected, 0) == pdTRUE) {
+      ESP_LOGW(TAG, "bench line injected");
+      parse_line(injected);
     }
 
     const uint32_t now = esp_log_timestamp();
@@ -330,6 +421,11 @@ void Communication_Task(void *)
     if (due(now, &next_time, kTimePeriodMs)) {
       send_time_to_hmi();
     }
+    const bool service_due = due(now, &next_service, kServicePeriodMs);
+    if (s_service_requested || service_due) {
+      s_service_requested = false;
+      send_service_to_hmi();
+    }
   }
 }
 
@@ -337,17 +433,21 @@ void Communication_Task(void *)
 
 void CommunicationHost_Init(const DeviceSettings &settings)
 {
+  s_applied       = settings;
   s_serial_number = settings.serialNumber;
-  s_language      = settings.language;
+  s_service.load(s_kv);
   // Shown by the display as the version of the motherBoard. "DC-" tells it
   // apart from the version numbers of the current firmware.
   snprintf(s_fw_version, sizeof(s_fw_version), "DC-%.15s", esp_app_get_description()->version);
 
   // What the current firmware echoes before the first command of the display.
-  HMI_CommandMessage initial = {};
-  initial.controlMode        = 1;
-  initial.language           = 1;
-  s_status.last_cmd          = initial;
+  s_status.last_cmd.controlMode = 1;
+  s_status.last_cmd.language    = 1;
+  s_status.display_boots        = -1;
+  s_status.display_last_reset   = -1;
+  publishApplied();
+
+  s_inject = xQueueCreate(kInjectQueueLen, kLineMax);
 
   uart_config_t cfg = {};
   cfg.baud_rate     = PROTO_UART_BAUD;
@@ -356,7 +456,10 @@ void CommunicationHost_Init(const DeviceSettings &settings)
   cfg.stop_bits     = UART_STOP_BITS_1;
   cfg.flow_ctrl     = UART_HW_FLOWCTRL_DISABLE;
   cfg.source_clk    = UART_SCLK_DEFAULT;
-  esp_err_t err     = uart_driver_install(kUart, kUartRxBytes, 0, 0, nullptr, 0);
+  esp_err_t err     = (s_inject != nullptr) ? ESP_OK : ESP_ERR_NO_MEM;
+  if (err == ESP_OK) {
+    err = uart_driver_install(kUart, kUartRxBytes, 0, 0, nullptr, 0);
+  }
   if (err == ESP_OK) {
     err = uart_param_config(kUart, &cfg);
   }
@@ -364,7 +467,7 @@ void CommunicationHost_Init(const DeviceSettings &settings)
     err = uart_set_pin(kUart, UART_MB_TX_PIN, UART_MB_RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
   }
   if (err != ESP_OK) {
-    ESP_LOGE(TAG, "UART of the display not available: %s", esp_err_to_name(err));
+    ESP_LOGE(TAG, "link with the display not available: %s", esp_err_to_name(err));
     return;
   }
   if (xTaskCreate(Communication_Task, "comm", kStackBytes, nullptr, kPriority, nullptr) != pdPASS) {
@@ -388,4 +491,19 @@ bool CommunicationHost_HmiAlive(uint32_t max_silence_ms)
 {
   const HmiLinkStatus status = CommunicationHost_Status();
   return !status.ever_seen || status.silence_ms <= max_silence_ms;
+}
+
+bool CommunicationHost_InjectLine(const char *line)
+{
+  char buf[kLineMax];
+  const size_t n = strnlen(line, sizeof(buf));
+  if (s_inject == nullptr || n == 0 || n >= sizeof(buf) || strchr(line, '\n') != nullptr) {
+    return false;
+  }
+  memcpy(buf, line, n + 1);
+  if (xQueueSend(s_inject, buf, 0) != pdTRUE) {
+    return false;
+  }
+  count(&HmiLinkStatus::rx_injected);
+  return true;
 }

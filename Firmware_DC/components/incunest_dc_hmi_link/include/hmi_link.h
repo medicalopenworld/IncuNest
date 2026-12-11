@@ -1,0 +1,137 @@
+/*
+ * What the motherBoard understands of the lines of the Display_HMI, and what
+ * it does with the periodic command line: step A3 of E1.2.
+ *
+ * Pure logic, tested on a PC. It mirrors the current firmware:
+ *   - Firmware/motherBoard/src/tasks/CommTask.cpp, parse_line();
+ *   - Firmware/motherBoard/src/main.cpp, Communication_Receiver(), minus what
+ *     moves an actuator (PID, heater, humidifier, lamp, fans), which waits for
+ *     block B. What would be applied is computed and kept, and the settings
+ *     the current firmware stores on a command are stored the same way.
+ */
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "kv_store.h"
+#include "settings.h"
+
+// ActuationMode of the current firmware (main.h).
+namespace actuation {
+constexpr int kOff            = 0;
+constexpr int kTemperature    = 1;
+constexpr int kHumidity       = 2;
+constexpr int kTempAndHumidity = 3;
+} // namespace actuation
+
+// Periodic command line of the display:
+// HMI,act,skinE,mode,air,skin,hum,photo,mute,lang[,photoMin]
+struct HmiCommand {
+  int actuation;
+  int skinModeEnabled;
+  int controlMode;
+  double desiredAirTemperature;
+  double desiredSkinTemperature;
+  double desiredHumidity;
+  int phototherapyMode;
+  int muteAlarm;
+  int language;
+  int photoMinutesRemaining; // optional field; 0 when absent
+};
+
+enum class HmiLine {
+  Noise,       // does not start with "HMI,": log output of the display, not protocol
+  Command,     // the periodic command line
+  UiReady,     // HMI,UI_READY: the display has just started
+  ReqState,    // HMI,REQ,STATE
+  Boot,        // HMI,BOOT,lastReset,bootCount
+  RestartAck,  // HMI,RESTART_ACK
+  RtcTime,     // HMI,RTC_TIME,epoch,tzq,tzsrc
+  SetTime,     // HMI,SET_TIME,y,mo,d,h,mi
+  ServiceReq,  // HMI,SERVICE_REQ
+  ServiceDone, // HMI,SERVICE_DONE,id
+  Wifi,        // HMI,WIFI,ssid,password: carries a secret, never logged
+  Other,       // a message of a later stage (alarms, profiles, factory test...)
+};
+
+HmiLine hmiClassify(const char *line);
+
+// Parses a command line. false, and *out untouched, for a malformed line:
+// fewer than 9 fields, photo not 0/1, photoMin outside 0..600 (the current
+// firmware's photo_hmi_fields_valid), or a temperature or humidity that is not
+// a finite number (sscanf takes "nan" and "inf").
+bool hmiParseCommand(const char *line, HmiCommand *out);
+
+// HMI,BOOT,<lastReset>,<bootCount>.
+bool hmiParseBoot(const char *line, int *last_reset, int *boot_count);
+
+// HMI,SET_TIME,y,mo,d,h,mi: local time as the operator typed it, taken as an
+// epoch with offset 0 (the current firmware's contract). Stricter than the
+// current firmware on one point: text after the last field rejects the line.
+bool hmiParseSetTime(const char *line, uint32_t *epoch);
+
+// Copies the message name of a line ("HMI,PROFILE_NEW") into out, without its
+// fields: what is safe to log or show of a line not handled yet, since some
+// carry personal data (a baby's name) or secrets. Returns its length.
+size_t hmiLineTag(const char *line, char *out, size_t len);
+
+// Values of the last command already written to NVS, so that a command
+// repeated every second does not rewrite them (NVS would skip an identical
+// value anyway; this also keeps the count of writes meaningful). -1: none yet.
+struct HmiPersisted {
+  int actuation = -1;
+  int phototherapy = -1;
+};
+
+struct HmiApplyResult {
+  bool actuationTurnedOn; // OFF -> ON: the current firmware restarts the alarm window
+  bool modeChanged;
+  bool setpointChanged;   // temperature set point changed, and stored
+  bool humidityChanged;   // humidity set point changed, and stored
+  bool languageChanged;
+};
+
+// Communication_Receiver() for one valid command, on the applied state s:
+// actuation, control mode, which loops would run, their set points, the
+// requested phototherapy and the language. Stores, as the current firmware:
+// mb_state/actuation and mb_state/photo_active (u8), mb_cfg/ctrl_mode (u8) when
+// it changes, mb_cfg/ctrl_temp (float) when it changes and temperature control
+// is on, mb_cfg/ctrl_hum (u8) when it changes and humidity control is on. The
+// language is not stored (as today). temperature_blocked: a critical wiring
+// alarm keeps temperature control off (none until A5).
+HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
+                               HmiPersisted *persisted, KvStore &kv);
+
+// Fields of CTRL,STATE, in the order of PROTOCOL.md v2.6.0.
+struct HmiStateFields {
+  int actuation;
+  int controlMode;
+  double airSetpoint;
+  double skinSetpoint;
+  double humiditySetpoint;
+  int phototherapy;
+  int audioSilenced;
+  long serialNumber;
+  int hwNumber;
+  char hwRevision;
+  const char *fwVersion;
+  int alarmCount;
+  int skinModeEnabled;
+  int commStatus;
+  double photoTimeRemaining;
+  int language;
+  int skinProbeState;
+  unsigned alarmBitmask;
+  unsigned silencedBitmask;
+  int alarmTest;
+  int silenceLeftS;
+  int linkBars;
+  unsigned latchedBitmask;
+};
+
+// Writes the CTRL,STATE line with its '\n'. The 24th field (activeSeq, the
+// baby in charge) is left out on purpose until baby profiles are ported: the
+// display takes a missing field as "unknown", whereas 0 would make it forget
+// its own baby. Returns the length, 0 if it does not fit.
+size_t hmiFormatState(char *buf, size_t len, const HmiStateFields &f);

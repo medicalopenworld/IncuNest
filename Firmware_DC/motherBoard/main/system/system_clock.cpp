@@ -3,76 +3,44 @@
 #include <ctime>
 #include <sys/time.h>
 
-#include "freertos/FreeRTOS.h"
-
-namespace {
-
-portMUX_TYPE s_mux        = portMUX_INITIALIZER_UNLOCKED;
-Proto_TimeSource s_source = PROTO_TIME_SOURCE_NONE;
-int s_tz_quarters         = 0;
-TzSource s_tz_origin      = TZ_SOURCE_NONE;
-
-} // namespace
+#include "modules/util/time_source.h"
 
 bool systemClockSet(uint32_t epoch_utc, Proto_TimeSource source)
 {
-  if (source == PROTO_TIME_SOURCE_NONE || epoch_utc < PROTO_EPOCH_MIN ||
-      epoch_utc >= PROTO_EPOCH_MAX) {
-    return false;
-  }
-  portENTER_CRITICAL(&s_mux);
-  const bool accepted = source >= s_source;
-  if (accepted) {
-    s_source = source;
-  }
-  portEXIT_CRITICAL(&s_mux);
-  if (!accepted) {
+  // time_source checks the window and ranks the source; if it says no, the
+  // clock is not touched.
+  if (!time_source_set(epoch_utc, source)) {
     return false;
   }
   const struct timeval now = {static_cast<time_t>(epoch_utc), 0};
-  settimeofday(&now, nullptr);
+  if (settimeofday(&now, nullptr) != 0) {
+    return false;
+  }
+  if (time_source_is_network(source)) {
+    tz_source_drop_manual();
+  }
+  return true;
+}
+
+bool systemClockSetManual(uint32_t epoch_local)
+{
+  if (!systemClockSet(epoch_local, PROTO_TIME_SOURCE_MANUAL)) {
+    return false;
+  }
+  // No SNTP yet to stop (the current firmware stops it here).
+  tz_source_set(0, TZ_SOURCE_MANUAL);
   return true;
 }
 
 Proto_TimeSource systemClockSource(void)
 {
-  portENTER_CRITICAL(&s_mux);
-  const Proto_TimeSource source = s_source;
-  portEXIT_CRITICAL(&s_mux);
-  return source;
+  return time_source_origin();
 }
 
 uint32_t systemClockNowEpoch(void)
 {
-  if (systemClockSource() == PROTO_TIME_SOURCE_NONE) {
+  if (!time_source_known()) {
     return 0;
   }
   return static_cast<uint32_t>(time(nullptr));
-}
-
-void tz_source_set(int quarters, TzSource origin)
-{
-  if (quarters < PROTO_TZ_QUARTERS_MIN || quarters > PROTO_TZ_QUARTERS_MAX) {
-    return;
-  }
-  portENTER_CRITICAL(&s_mux);
-  s_tz_quarters = quarters;
-  s_tz_origin   = origin;
-  portEXIT_CRITICAL(&s_mux);
-}
-
-int tz_source_quarters(void)
-{
-  portENTER_CRITICAL(&s_mux);
-  const int quarters = s_tz_quarters;
-  portEXIT_CRITICAL(&s_mux);
-  return quarters;
-}
-
-TzSource tz_source_origin(void)
-{
-  portENTER_CRITICAL(&s_mux);
-  const TzSource origin = s_tz_origin;
-  portEXIT_CRITICAL(&s_mux);
-  return origin;
 }

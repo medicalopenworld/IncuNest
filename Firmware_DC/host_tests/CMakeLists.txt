@@ -63,10 +63,18 @@ target_compile_options(incunest_dc_logic PRIVATE -Wall -Wextra)
 
 # ---- Settings of the motherBoard (pure part, on a KvStore) -------------------
 set(SETTINGS_ROOT "${DC_ROOT}/components/incunest_dc_settings")
-add_library(incunest_dc_settings STATIC "${SETTINGS_ROOT}/settings.cpp")
+add_library(incunest_dc_settings STATIC "${SETTINGS_ROOT}/settings.cpp"
+  "${SETTINGS_ROOT}/service_store.cpp")
 target_include_directories(incunest_dc_settings PUBLIC "${SETTINGS_ROOT}/include")
 target_link_libraries(incunest_dc_settings PUBLIC incunest_dc_logic)
 target_compile_options(incunest_dc_settings PRIVATE -Wall -Wextra)
+
+# ---- Link with the display (pure part) ----------------------------------------
+set(HMI_LINK_ROOT "${DC_ROOT}/components/incunest_dc_hmi_link")
+add_library(incunest_dc_hmi_link STATIC "${HMI_LINK_ROOT}/hmi_link.cpp")
+target_include_directories(incunest_dc_hmi_link PUBLIC "${HMI_LINK_ROOT}/include")
+target_link_libraries(incunest_dc_hmi_link PUBLIC incunest_dc_settings)
+target_compile_options(incunest_dc_hmi_link PRIVATE -Wall -Wextra)
 
 # ---- One executable per suite ------------------------------------------------
 enable_testing()
@@ -82,6 +90,6 @@ foreach(dir ${SUITE_DIRS})
   endif()
   add_executable(${suite} ${suite_sources})
   target_include_directories(${suite} PRIVATE "${dir}" "${CMAKE_CURRENT_LIST_DIR}/support")
-  target_link_libraries(${suite} PRIVATE incunest_dc_settings incunest_dc_logic unity)
+  target_link_libraries(${suite} PRIVATE incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
   add_test(NAME ${suite} COMMAND ${suite})
 endforeach()

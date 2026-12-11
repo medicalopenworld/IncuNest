@@ -3,25 +3,30 @@
  * time of the device: the display only offers what its RTC kept and shows
  * what is broadcast to it (PROTOCOL.md, CTRL,TIME).
  *
- * So far the only source is the RTC of the display. NTP, the mobile network
- * and the manual setting arrive with their stages.
+ * The ranking of sources and the time-zone policy are those of the current
+ * firmware, from incunest_dc_logic (time_source, tz_source). Sources so far:
+ * the RTC of the display and the manual setting from the display. NTP and the
+ * mobile network arrive with their stages.
+ *
+ * Writers run in the communication task only; readers anywhere.
  */
 #pragma once
 
 #include <cstdint>
 
+#include "modules/util/tz_source.h" // tz_source_set(), tz_source_quarters(), tz_source_origin()
 #include "protocol.h"
 
 // Sets the clock if `source` ranks at least as high as the one that set it
 // before and the epoch is a plausible date. true if the clock was set.
 bool systemClockSet(uint32_t epoch_utc, Proto_TimeSource source);
 
+// systemClockSetManual() of the current firmware: the epoch is the local time
+// the operator typed, so the time zone becomes 0, MANUAL, and no automatic
+// source moves either of them until the next restart.
+bool systemClockSetManual(uint32_t epoch_local);
+
 Proto_TimeSource systemClockSource(void);
 
 // Unix time, UTC; 0 while nothing has set the clock.
 uint32_t systemClockNowEpoch(void);
-
-// Time-zone offset, kept apart from the clock: it never alters an epoch.
-void tz_source_set(int quarters, TzSource origin);
-int tz_source_quarters(void);
-TzSource tz_source_origin(void);

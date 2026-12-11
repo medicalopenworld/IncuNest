@@ -79,6 +79,7 @@ constexpr incunest_dc_bench_config_t kBench = {
     "incunest-dc",  // hostname_prefix
     "mb_wifi",      // wifi_nvs_namespace
     boardStateJson, // state_extra
+    CommunicationHost_InjectLine, // inject_line: a line "of the display"
 };
 
 } // namespace

@@ -1,0 +1,345 @@
+// Link with the display (incunest_dc_hmi_link) and service hours
+// (ServiceStore), step A3 of E1.2. Reference: parse_line() of
+// Firmware/motherBoard/src/tasks/CommTask.cpp and Communication_Receiver() of
+// src/main.cpp.
+#include <unity.h>
+
+#include <cstring>
+#include <string>
+
+#include "fake_kv_store.h"
+#include "hmi_link.h"
+#include "service_store.h"
+#include "settings_keys.h"
+
+using namespace settings_keys;
+using T = FakeKvStore::Type;
+
+void setUp(void) {}
+void tearDown(void) {}
+
+namespace {
+
+// Applied state as a booted unit has it: settings of the bench V19.
+DeviceSettings benchSettings()
+{
+  DeviceSettings s            = {};
+  s.language                  = 1;
+  s.controlMode               = 1;
+  s.desiredControlTemperature = 34.8f;
+  s.desiredControlHumidity    = 50;
+  return s;
+}
+
+HmiCommand cmdOf(const char *line)
+{
+  HmiCommand c = {};
+  TEST_ASSERT_TRUE_MESSAGE(hmiParseCommand(line, &c), line);
+  return c;
+}
+
+} // namespace
+
+// ---- Classification -----------------------------------------------------------
+
+void test_classify(void)
+{
+  TEST_ASSERT_EQUAL(HmiLine::Noise, hmiClassify("I (1234) UI: started"));
+  TEST_ASSERT_EQUAL(HmiLine::Noise, hmiClassify("CTRL,TEL,1,2,3,0"));
+  TEST_ASSERT_EQUAL(HmiLine::Command, hmiClassify("HMI,0,0,1,32.00,36.00,60,0,0,1,0"));
+  TEST_ASSERT_EQUAL(HmiLine::Command, hmiClassify("HMI,-1,0,1,32,36,60,0,0,1"));
+  TEST_ASSERT_EQUAL(HmiLine::UiReady, hmiClassify("HMI,UI_READY"));
+  TEST_ASSERT_EQUAL(HmiLine::ReqState, hmiClassify("HMI,REQ,STATE"));
+  TEST_ASSERT_EQUAL(HmiLine::Boot, hmiClassify("HMI,BOOT,1,7"));
+  TEST_ASSERT_EQUAL(HmiLine::RestartAck, hmiClassify("HMI,RESTART_ACK"));
+  TEST_ASSERT_EQUAL(HmiLine::RtcTime, hmiClassify("HMI,RTC_TIME,1797071400,4,1"));
+  TEST_ASSERT_EQUAL(HmiLine::SetTime, hmiClassify("HMI,SET_TIME,2026,12,12,10,30"));
+  TEST_ASSERT_EQUAL(HmiLine::ServiceReq, hmiClassify("HMI,SERVICE_REQ"));
+  TEST_ASSERT_EQUAL(HmiLine::ServiceDone, hmiClassify("HMI,SERVICE_DONE,2"));
+  TEST_ASSERT_EQUAL(HmiLine::Wifi, hmiClassify("HMI,WIFI,net,secret"));
+  TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,ALM_SILENCE,3"));
+  TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,PROFILE_NEW,Ana,32,1,1800"));
+  TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,UI_READY,extra"));
+}
+
+// ---- Command line (E12-A3-04, A3-05) ---------------------------------------------
+
+void test_command_with_and_without_minutes(void)
+{
+  HmiCommand c = cmdOf("HMI,1,0,1,36.50,35.00,65,1,0,2,90");
+  TEST_ASSERT_EQUAL_INT(1, c.actuation);
+  TEST_ASSERT_EQUAL_INT(1, c.controlMode);
+  TEST_ASSERT_EQUAL_DOUBLE(36.5, c.desiredAirTemperature);
+  TEST_ASSERT_EQUAL_DOUBLE(35.0, c.desiredSkinTemperature);
+  TEST_ASSERT_EQUAL_DOUBLE(65.0, c.desiredHumidity);
+  TEST_ASSERT_EQUAL_INT(1, c.phototherapyMode);
+  TEST_ASSERT_EQUAL_INT(2, c.language);
+  TEST_ASSERT_EQUAL_INT(90, c.photoMinutesRemaining);
+
+  c = cmdOf("HMI,0,0,1,32,36,60,0,0,1");
+  TEST_ASSERT_EQUAL_INT(0, c.photoMinutesRemaining);
+}
+
+void test_malformed_command_is_dropped_whole(void)
+{
+  HmiCommand c = {};
+  c.actuation  = 42;
+  const char *bad[] = {
+      "HMI,1,0,1,36.5,35,65,2,0,1,0",   // photo = 2
+      "HMI,1,0,1,36.5,35,65,1,0,1,601", // photoMin above 600
+      "HMI,1,0,1,36.5,35,65,1,0,1,-1",  // photoMin below 0
+      "HMI,1,0,1,nan,35,65,0,0,1",      // not a number
+      "HMI,1,0,1,36.5,inf,65,0,0,1",
+      "HMI,1,0,1,36.5,35,65,0,0",       // 8 fields
+      "HMI,1,0,x",
+  };
+  for (const char *line : bad) {
+    TEST_ASSERT_FALSE_MESSAGE(hmiParseCommand(line, &c), line);
+  }
+  TEST_ASSERT_EQUAL_INT(42, c.actuation); // untouched
+  TEST_ASSERT_TRUE(hmiParseCommand("HMI,1,0,1,36.5,35,65,1,0,1,600", &c));
+}
+
+// ---- Other lines -------------------------------------------------------------------
+
+void test_boot_line(void)
+{
+  int rst = 0, cnt = 0;
+  TEST_ASSERT_TRUE(hmiParseBoot("HMI,BOOT,4,17", &rst, &cnt));
+  TEST_ASSERT_EQUAL_INT(4, rst);
+  TEST_ASSERT_EQUAL_INT(17, cnt);
+  TEST_ASSERT_FALSE(hmiParseBoot("HMI,BOOT,4", &rst, &cnt));
+}
+
+void test_set_time(void)
+{
+  uint32_t epoch = 0;
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30", &epoch));
+  TEST_ASSERT_EQUAL_UINT32(1797071400u, epoch); // local time taken with offset 0
+  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2020,1,1,0,0", &epoch)); // before 2021
+  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,13,1,0,0", &epoch));
+  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10", &epoch));
+  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30x", &epoch));
+  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,-1,12,10,30", &epoch));
+}
+
+void test_line_tag_keeps_no_fields(void)
+{
+  char tag[40];
+  hmiLineTag("HMI,PROFILE_NEW,Ana Perez,32,1,1800", tag, sizeof(tag));
+  TEST_ASSERT_EQUAL_STRING("HMI,PROFILE_NEW", tag);
+  hmiLineTag("HMI,WIFI,net,secret", tag, sizeof(tag));
+  TEST_ASSERT_EQUAL_STRING("HMI,WIFI", tag);
+  hmiLineTag("HMI,ALM_TEST", tag, sizeof(tag));
+  TEST_ASSERT_EQUAL_STRING("HMI,ALM_TEST", tag);
+  hmiLineTag("HMI,\"x\\", tag, sizeof(tag));
+  TEST_ASSERT_EQUAL_STRING("HMI,?x?", tag);
+  char small[6];
+  hmiLineTag("HMI,ALM_TEST", small, sizeof(small));
+  TEST_ASSERT_EQUAL_STRING("HMI,A", small);
+}
+
+// ---- What a command does (Communication_Receiver) ------------------------------------
+
+void test_starting_air_control_stores_like_the_current_firmware(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiApplyResult r =
+      hmiApplyCommand(cmdOf("HMI,1,0,1,36.50,35.00,65,0,0,1,0"), false, &s, &p, kv);
+
+  TEST_ASSERT_TRUE(r.actuationTurnedOn);
+  TEST_ASSERT_TRUE(r.setpointChanged);
+  TEST_ASSERT_FALSE(r.humidityChanged); // humidity control is off
+  TEST_ASSERT_TRUE(s.temperatureControl);
+  TEST_ASSERT_FALSE(s.humidityControl);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(50, s.desiredControlHumidity);
+
+  TEST_ASSERT_TRUE(kv.has(NS_STATE, KEY_ACTUATION, T::U8));
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_STATE, KEY_ACTUATION));
+  TEST_ASSERT_TRUE(kv.has(NS_CFG, KEY_CTRL_TEMP, T::Blob));
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
+  TEST_ASSERT_TRUE(kv.has(NS_STATE, KEY_PHOTO_ACTIVE, T::U8));
+  TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_HUM));
+  TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_MODE)); // the mode did not change
+  TEST_ASSERT_EQUAL_INT(3, kv.writes);
+}
+
+void test_the_repeated_command_writes_nothing(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiCommand c = cmdOf("HMI,3,0,1,36.50,35.00,65,1,0,1,0");
+  hmiApplyCommand(c, false, &s, &p, kv);
+  const int first = kv.writes;
+  for (int i = 0; i < 10; i++) {
+    const HmiApplyResult r = hmiApplyCommand(c, false, &s, &p, kv);
+    TEST_ASSERT_FALSE(r.actuationTurnedOn);
+    TEST_ASSERT_FALSE(r.setpointChanged);
+  }
+  TEST_ASSERT_EQUAL_INT(first, kv.writes);
+}
+
+void test_skin_mode_takes_the_skin_setpoint_and_stores_the_mode(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiApplyResult r =
+      hmiApplyCommand(cmdOf("HMI,1,1,0,36.50,36.20,65,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_TRUE(r.modeChanged);
+  TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_CFG, KEY_CTRL_MODE));
+  TEST_ASSERT_EQUAL_FLOAT(36.2f, s.desiredControlTemperature);
+}
+
+void test_humidity_is_stored_only_under_humidity_control(void)
+{
+  const struct {
+    const char *line;
+    bool temp;
+    bool hum;
+  } cases[] = {
+      {"HMI,0,0,1,36,35,70,0,0,1", false, false},
+      {"HMI,1,0,1,36,35,70,0,0,1", true, false},
+      {"HMI,2,0,1,36,35,70,0,0,1", false, true},
+      {"HMI,3,0,1,36,35,70,0,0,1", true, true},
+      {"HMI,9,0,1,36,35,70,0,0,1", false, false},
+  };
+  for (const auto &c : cases) {
+    FakeKvStore kv;
+    DeviceSettings s = benchSettings();
+    HmiPersisted p;
+    hmiApplyCommand(cmdOf(c.line), false, &s, &p, kv);
+    TEST_ASSERT_EQUAL_MESSAGE(c.temp, s.temperatureControl, c.line);
+    TEST_ASSERT_EQUAL_MESSAGE(c.hum, s.humidityControl, c.line);
+    TEST_ASSERT_EQUAL_MESSAGE(c.hum, kv.hasKey(NS_CFG, KEY_CTRL_HUM), c.line);
+    TEST_ASSERT_EQUAL_MESSAGE(c.temp, kv.hasKey(NS_CFG, KEY_CTRL_TEMP), c.line);
+  }
+}
+
+void test_fraction_of_humidity_is_dropped(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  hmiApplyCommand(cmdOf("HMI,2,0,1,36,35,65.7,0,0,1"), false, &s, &p, kv);
+  TEST_ASSERT_EQUAL_UINT8(65, kv.valueOf<uint8_t>(NS_CFG, KEY_CTRL_HUM));
+}
+
+void test_a_wiring_alarm_keeps_temperature_control_off(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  hmiApplyCommand(cmdOf("HMI,3,0,1,36,35,70,0,0,1"), true, &s, &p, kv);
+  TEST_ASSERT_FALSE(s.temperatureControl);
+  TEST_ASSERT_TRUE(s.humidityControl);
+  TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_TEMP));
+}
+
+void test_phototherapy_order_and_language(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  HmiApplyResult r = hmiApplyCommand(cmdOf("HMI,0,0,1,36,35,70,1,0,3,30"), false, &s, &p, kv);
+  TEST_ASSERT_TRUE(s.phototherapy);
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_STATE, KEY_PHOTO_ACTIVE));
+  TEST_ASSERT_TRUE(r.languageChanged);
+  TEST_ASSERT_EQUAL_UINT8(3, s.language);
+  TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_LANG)); // not stored, as today
+
+  r = hmiApplyCommand(cmdOf("HMI,0,0,1,36,35,70,0,0,3,0"), false, &s, &p, kv);
+  TEST_ASSERT_FALSE(s.phototherapy);
+  TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_PHOTO_ACTIVE));
+  TEST_ASSERT_FALSE(r.languageChanged);
+}
+
+// ---- CTRL,STATE (E12-A3-01) -----------------------------------------------------------
+
+void test_state_line(void)
+{
+  HmiStateFields f = {};
+  f.controlMode    = 1;
+  f.airSetpoint    = 36.5;
+  f.skinSetpoint   = 36.0;
+  f.humiditySetpoint = 60;
+  f.serialNumber   = 317;
+  f.hwNumber       = 19;
+  f.hwRevision     = 'A';
+  f.fwVersion      = "DC-0.1.0";
+  f.language       = 1;
+  f.skinProbeState = 2;
+  f.alarmTest      = 255;
+  f.linkBars       = -1;
+  char buf[224];
+  const size_t n = hmiFormatState(buf, sizeof(buf), f);
+  TEST_ASSERT_EQUAL_STRING(
+      "CTRL,STATE,0,1,36.50,36.00,60,0,0,317,19,A,DC-0.1.0,0,0,0,0.00,1,2,0x0,0x0,255,0,-1,0x0\n",
+      buf);
+  TEST_ASSERT_EQUAL_size_t(strlen(buf), n);
+  int commas = 0;
+  for (const char *c = buf; *c; c++) {
+    commas += (*c == ',');
+  }
+  TEST_ASSERT_EQUAL_INT(1 + 23, commas); // "CTRL,STATE" and 23 fields
+  char small[40];
+  TEST_ASSERT_EQUAL_size_t(0, hmiFormatState(small, sizeof(small), f));
+}
+
+// ---- Service hours (E12-A3-14) ---------------------------------------------------------
+
+void test_service_hours(void)
+{
+  FakeKvStore kv;
+  kv.putFloat(NS_RT, KEY_SVC_BASE_HEATER, 100.0f);
+  DeviceSettings s     = {};
+  s.heaterActiveTime   = 350.6f;
+  s.fanActiveTime      = 20.0f;
+  ServiceStore store;
+  store.load(kv);
+  TEST_ASSERT_EQUAL_FLOAT(100.0f, store.base(SVC_HEATER));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, store.base(SVC_FAN));
+
+  ServiceReport rep = {};
+  store.buildReport(s, &rep);
+  TEST_ASSERT_EQUAL_UINT8(SVC_COUNT, rep.n);
+  TEST_ASSERT_EQUAL_UINT32(250, rep.entry[SVC_HEATER].hours);
+  TEST_ASSERT_EQUAL_UINT32(20, rep.entry[SVC_FAN].hours);
+
+  TEST_ASSERT_TRUE(store.markDone(kv, SVC_HEATER, s, 1797071400u));
+  TEST_ASSERT_TRUE(kv.has(NS_RT, KEY_SVC_BASE_HEATER, T::Blob));
+  TEST_ASSERT_EQUAL_FLOAT(350.6f, kv.floatOf(NS_RT, KEY_SVC_BASE_HEATER));
+  TEST_ASSERT_TRUE(kv.has(NS_RT, KEY_SVC_EPOCH_HEATER, T::U32));
+  TEST_ASSERT_EQUAL_UINT32(1797071400u, kv.valueOf<uint32_t>(NS_RT, KEY_SVC_EPOCH_HEATER));
+  store.buildReport(s, &rep);
+  TEST_ASSERT_EQUAL_UINT32(0, rep.entry[SVC_HEATER].hours);
+
+  const int before = kv.writes;
+  TEST_ASSERT_FALSE(store.markDone(kv, SVC_COUNT, s, 1797071400u));
+  TEST_ASSERT_EQUAL_INT(before, kv.writes);
+}
+
+int main(void)
+{
+  UNITY_BEGIN();
+  RUN_TEST(test_classify);
+  RUN_TEST(test_command_with_and_without_minutes);
+  RUN_TEST(test_malformed_command_is_dropped_whole);
+  RUN_TEST(test_boot_line);
+  RUN_TEST(test_set_time);
+  RUN_TEST(test_line_tag_keeps_no_fields);
+  RUN_TEST(test_starting_air_control_stores_like_the_current_firmware);
+  RUN_TEST(test_the_repeated_command_writes_nothing);
+  RUN_TEST(test_skin_mode_takes_the_skin_setpoint_and_stores_the_mode);
+  RUN_TEST(test_humidity_is_stored_only_under_humidity_control);
+  RUN_TEST(test_fraction_of_humidity_is_dropped);
+  RUN_TEST(test_a_wiring_alarm_keeps_temperature_control_off);
+  RUN_TEST(test_phototherapy_order_and_language);
+  RUN_TEST(test_state_line);
+  RUN_TEST(test_service_hours);
+  return UNITY_END();
+}

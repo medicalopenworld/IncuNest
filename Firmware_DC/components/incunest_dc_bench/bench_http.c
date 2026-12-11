@@ -326,6 +326,42 @@ static esp_err_t restart_post(httpd_req_t *req)
   return ESP_OK;
 }
 
+/* --- POST /debug/inject ---------------------------------------------------- */
+
+#define INJECT_MAX 255
+
+static esp_err_t inject_post(httpd_req_t *req)
+{
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  if (s_config.inject_line == NULL) {
+    return reply(req, "404 Not Found", "this board takes no injected lines\n");
+  }
+  if (req->content_len == 0 || req->content_len > INJECT_MAX) {
+    return reply(req, "400 Bad Request", "the body must be one line of 1 to 255 characters\n");
+  }
+  char line[INJECT_MAX + 1];
+  size_t have = 0;
+  while (have < req->content_len) {
+    size_t n = receive(req, line + have, req->content_len - have);
+    if (n == 0) {
+      return reply(req, "400 Bad Request", "connection lost\n");
+    }
+    have += n;
+  }
+  line[have] = '\0';
+  /* A trailing line feed, as curl --data-binary @file leaves it, is not part
+   * of the line. */
+  while (have > 0 && (line[have - 1] == '\n' || line[have - 1] == '\r')) {
+    line[--have] = '\0';
+  }
+  if (have == 0 || !s_config.inject_line(line)) {
+    return reply(req, "400 Bad Request", "line not taken\n");
+  }
+  return reply(req, "200 OK", "OK\n");
+}
+
 bool bench_http_start(const incunest_dc_bench_config_t *config)
 {
   s_config = *config;
@@ -351,6 +387,7 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
       {.uri = "/debug/log", .method = HTTP_GET, .handler = log_get},
       {.uri = "/update", .method = HTTP_POST, .handler = update_post},
       {.uri = "/restart", .method = HTTP_POST, .handler = restart_post},
+      {.uri = "/debug/inject", .method = HTTP_POST, .handler = inject_post},
   };
   for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
     httpd_register_uri_handler(server, &routes[i]);

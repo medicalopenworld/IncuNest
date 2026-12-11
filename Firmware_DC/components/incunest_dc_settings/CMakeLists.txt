@@ -2,7 +2,7 @@
 # firmware (step A2 of E1.2). Pure logic: NVS is reached through KvStore,
 # implemented on NVS by the motherBoard and on memory by the host tests.
 idf_component_register(
-  SRCS "settings.cpp"
+  SRCS "settings.cpp" "service_store.cpp"
   INCLUDE_DIRS "include"
   REQUIRES incunest_dc_logic
 )

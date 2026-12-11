@@ -9,11 +9,14 @@
  *   GET  /debug/log    the latest log text; ?from=<n> continues from the
  *                      position given by the X-Log-Next response header
  *   POST /restart      software restart
+ *   POST /debug/inject one line handed to the board (if it offers it), e.g.
+ *                      a line "of the display" to test malformed input
  *
  * Without that option both functions do nothing.
  */
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #ifdef __cplusplus
@@ -28,6 +31,10 @@ typedef struct {
   /* Optional. Appends members to the /debug/state object, each one starting
    * with a comma (,"key":value), and returns the number of characters written. */
   size_t (*state_extra)(char *buf, size_t len);
+  /* Optional. POST /debug/inject: the body (one line, no '\n', at most 255
+   * characters) is handed to this function, which returns whether it took it.
+   * The motherBoard handles it as a line of the display. */
+  bool (*inject_line)(const char *line);
 } incunest_dc_bench_config_t;
 
 /* Starts keeping the log in memory. Call it as early as possible. */
