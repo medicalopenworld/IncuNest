@@ -41,4 +41,14 @@ sin), y la memoria durante una actualización por WiFi.
   aumento con el tamaño del binario encaja con la comprobación de la imagen
   que hace el cargador, pero no está verificado. Mientras tanto la placa solo
   sigue encendida si el pulsador sigue apretado. Pendiente de decidir si se enclava antes (desde el cargador).
-- **Unirse al hotspot:** 2,2 s desde el reinicio hasta tener dirección IP.
+- **Unirse al hotspot:** 2,2 s desde el reinicio hasta tener dirección IP. En
+  dos de los reinicios por software con 12 V tardó 15 s (primer intento
+  rechazado con motivo 2 y después 205); sin investigar.
+- **Arranque con 12 V:** la placa arranca sola al conectar la fuente, sin
+  pulsador (motivo de reinicio 1). En ese arranque en frío el ADS1110 no
+  respondió al sondeo hecho unos 16 ms después de encender el raíl de 5 V; en
+  los reinicios por software responde al instante. El arranque espera ahora a
+  que responda (hasta 500 ms) y escribe el tiempo; falta el dato en frío.
+- **Valores con 12 V por J9, sin actuadores:** 12,08 V y 0,24-0,26 A en el
+  raíl de sistema; 4,99 V en el raíl de 5 V; calefactor, ventilador y
+  fototerapia a 0 V; cargador identificado (0x40, 0xD5), sin fuente en J11.

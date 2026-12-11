@@ -8,7 +8,6 @@
  */
 #include <cinttypes>
 #include <cstdint>
-#include <cstdio>
 
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
@@ -19,8 +18,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "config/board.h"
+#include "debug/board_state.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
+#include "system/board_sensors.h"
 #include "system/i2c_bus.h"
 #include "system/initHardware.h"
 #include "system/power_rails.h"
@@ -31,8 +33,10 @@ const char *TAG = "MB";
 
 constexpr TickType_t kMemReportPeriod = pdMS_TO_TICKS(10000);
 
-// Soft start of the 5 V buck (1.5 ms) plus the 3v3_ANA regulator behind it.
-constexpr TickType_t kRail5vSettle = pdMS_TO_TICKS(10);
+// The 5 V buck feeds the 3v3_ANA regulator, and that one the ADS1110 of the
+// skin probe: the rail is taken as up when the ADS1110 answers.
+constexpr TickType_t kAnalogRailPoll    = pdMS_TO_TICKS(5);
+constexpr TickType_t kAnalogRailTimeout = pdMS_TO_TICKS(500);
 
 void log_identity()
 {
@@ -50,47 +54,28 @@ void log_identity()
            static_cast<int>(esp_reset_reason()));
 }
 
-// Devices that answered on the primary I2C bus at start-up.
-uint8_t s_i2c_found[16];
-size_t s_i2c_count = 0;
-
-void scan_i2c()
+// Waits for the analogue supply after the 5 V rail has been enabled. Returns
+// the time it took in ms, or -1 if the ADS1110 did not answer in time.
+int wait_analog_rail()
 {
-  const esp_err_t err = i2cMainInit();
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "primary I2C bus not available: %s", esp_err_to_name(err));
-    return;
+  const TickType_t start = xTaskGetTickCount();
+  for (;;) {
+    const TickType_t waited = xTaskGetTickCount() - start;
+    if (i2cMainProbe(ADS1110_I2C_ADDRESS)) {
+      return static_cast<int>(pdTICKS_TO_MS(waited));
+    }
+    if (waited >= kAnalogRailTimeout) {
+      return -1;
+    }
+    vTaskDelay(kAnalogRailPoll);
   }
-  s_i2c_count = i2cMainScan(s_i2c_found, sizeof(s_i2c_found));
-  char list[sizeof(s_i2c_found) * 5 + 1] = "";
-  size_t used = 0;
-  for (size_t i = 0; i < s_i2c_count; i++) {
-    used += static_cast<size_t>(
-        std::snprintf(list + used, sizeof(list) - used, " 0x%02X", s_i2c_found[i]));
-  }
-  ESP_LOGI(TAG, "primary I2C bus: %u devices:%s", static_cast<unsigned>(s_i2c_count), list);
-}
-
-// What the motherBoard adds to GET /debug/state of the bench network.
-size_t bench_state(char *buf, size_t len)
-{
-  char list[sizeof(s_i2c_found) * 4 + 1] = ""; // decimal addresses, as JSON wants
-  size_t used = 0;
-  for (size_t i = 0; i < s_i2c_count; i++) {
-    used += static_cast<size_t>(std::snprintf(list + used, sizeof(list) - used,
-                                              (i == 0) ? "%u" : ",%u",
-                                              static_cast<unsigned>(s_i2c_found[i])));
-  }
-  const int n = std::snprintf(buf, len, ",\"board\":{\"mains_ok\":%d,\"i2c\":[%s]}",
-                              mainsPresentPin() ? 1 : 0, list);
-  return (n > 0) ? static_cast<size_t>(n) : 0;
 }
 
 // The network is the one the current firmware stored: same NVS namespace.
 constexpr incunest_dc_bench_config_t kBench = {
-    "incunest-dc", // hostname_prefix
-    "mb_wifi",     // wifi_nvs_namespace
-    bench_state,   // state_extra
+    "incunest-dc",  // hostname_prefix
+    "mb_wifi",      // wifi_nvs_namespace
+    boardStateJson, // state_extra
 };
 
 } // namespace
@@ -108,13 +93,25 @@ extern "C" void app_main(void)
   // Actuators off before the 5 V rail comes up: the humidifier hangs from it.
   initGPIO();
   powerRailsInit();
+  const esp_err_t i2c_err = i2cMainInit();
+  if (i2c_err != ESP_OK) {
+    ESP_LOGE(TAG, "primary I2C bus not available: %s", esp_err_to_name(i2c_err));
+  }
   pwr5vSet(true);
-  vTaskDelay(kRail5vSettle);
+  const int analog_ms = wait_analog_rail();
   gsmPowerSet(false); // the modem stays off until the 2G stage (E1.4)
 
   ESP_LOGI(TAG, "rails: 5V=on modem=off afe=power-down mains_ok=%d actuators=off",
            mainsPresentPin() ? 1 : 0);
-  scan_i2c();
+  if (analog_ms >= 0) {
+    ESP_LOGI(TAG, "3v3_ANA up %d ms after enabling the 5 V rail", analog_ms);
+  } else {
+    ESP_LOGE(TAG, "3v3_ANA not up %d ms after enabling the 5 V rail: no ADS1110",
+             static_cast<int>(pdTICKS_TO_MS(kAnalogRailTimeout)));
+  }
+  if (boardSensorsInit()) {
+    ESP_LOGI(TAG, "supply monitors ready");
+  }
   incunest_dc_mem_log("boot");
 
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.

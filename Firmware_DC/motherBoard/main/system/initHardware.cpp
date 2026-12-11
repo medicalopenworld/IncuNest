@@ -21,6 +21,9 @@ void initGPIO(void)
   // AFE4490 held in power-down until the pulse oximetry stage (E1.2).
   boardGpioOutput(AFE44XX_PWDN_PIN, false);
 
+  // Supply of the skin probe divider: off until boardSensorsInit().
+  boardGpioOutput(BABY_TEMP_EN, false);
+
   // Inputs.
   boardGpioInput(ON_OFF_SWITCH, BoardPull::None); // pressed = HIGH
   boardGpioInput(USB_FAULT, BoardPull::Up);       // open drain, active low

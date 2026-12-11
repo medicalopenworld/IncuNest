@@ -1,7 +1,12 @@
 idf_component_register(
   SRCS
     "app_main.cpp"
+    "debug/board_state.cpp"
+    "drivers/ads1110.cpp"
+    "drivers/bq25730.cpp"
+    "drivers/ina3221.cpp"
     "system/board_gpio.cpp"
+    "system/board_sensors.cpp"
     "system/i2c_bus.cpp"
     "system/initHardware.cpp"
     "system/power_rails.cpp"

@@ -14,8 +14,11 @@ placa base V19.
 - **Placa base:** arranca la V19 (enclava la alimentación, deja todos los
   actuadores apagados, enciende el raíl de 5 V y mantiene apagados el módem y el
   AFE4490) y escribe la memoria libre cada 10 s. No configura ningún PWM: en
-  esta etapa ningún actuador se puede activar. Lleva además el WiFi de banco
-  (ver más abajo). Probado en la V19 del banco el 2026-12-11.
+  esta etapa ningún actuador se puede activar. Lee los sensores de la propia
+  placa: tensión y consumo de cada raíl (dos INA3221), entrada de la sonda de
+  piel en milivoltios (ADS1110) e identidad del cargador (BQ25730, sin
+  escribirle nada). Lleva además el WiFi de banco (ver más abajo). Probado en
+  la V19 del banco el 2026-12-11, con USB y con 12 V.
 - **Pantalla:** esqueleto. Arranca, se identifica y escribe la memoria libre
   cada 10 s. Compila; sin probar en placa.
 

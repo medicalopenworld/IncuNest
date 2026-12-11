@@ -25,7 +25,7 @@
 #include "incunest_dc_mem.h"
 
 #define CHUNK_BYTES 4096
-#define STATE_BYTES 1024
+#define STATE_BYTES 2048
 /* An application image starts with its header, the header of the first
  * segment and, right after them, the application description. */
 #define APP_DESC_OFFSET (sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t))

@@ -55,6 +55,13 @@ inline constexpr uint8_t AMBIENT_SENSOR_I2C_ADDRESS                   = 0x44; //
 inline constexpr uint8_t ADS1110_I2C_ADDRESS                          = 0x48; // ADC of the skin probe, on 3v3_ANA
 inline constexpr uint8_t BQ25730_ADDR                                 = 0x6B; // charger; silent without 12 V or battery
 
+// Shunt resistors of the two INA3221, in milliohms.
+inline constexpr uint16_t SYSTEM_SHUNT       = 2;   // R49, main monitor channel 1
+inline constexpr uint16_t PHOTOTHERAPY_SHUNT = 5;   // R17, main monitor channel 2
+inline constexpr uint16_t FAN_SHUNT          = 100; // R13, main monitor channel 3
+inline constexpr uint16_t HEATER_SHUNT       = 2;   // R46, secondary monitor channel 1
+inline constexpr uint16_t USB_SHUNT          = 100; // R19 (humidifier), secondary monitor channel 2
+
 // --- UARTs -------------------------------------------------------------------
 inline constexpr gpio_num_t UART_MB_TX_PIN    = GPIO_NUM_15; // link with the Display_HMI
 inline constexpr gpio_num_t UART_MB_RX_PIN    = GPIO_NUM_16;
