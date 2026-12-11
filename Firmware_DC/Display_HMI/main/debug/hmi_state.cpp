@@ -30,7 +30,9 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"tel\":{\"air_valid\":%s,\"air\":%.1f,\"skin_valid\":%s,\"skin\":%.1f,\"hum_valid\":%s,"
       "\"hum\":%.0f},"
       "\"state\":{\"actuation\":%d,\"mode\":%d,\"set_air\":%.2f,\"set_skin\":%.2f,\"set_hum\":%.0f,"
-      "\"photo\":%d,\"serial\":%d,\"hw\":%d,\"fw\":\"%s\",\"alarm_mask\":%u}}",
+      "\"photo\":%d,\"serial\":%d,\"hw\":%d,\"fw\":\"%s\",\"alarm_mask\":%u},"
+      "\"clock\":{\"rtc_epoch_boot\":%lu,\"seeds_sent\":%u,\"board_epoch\":%lu,\"board_src\":%d,"
+      "\"tzq\":%d,\"tzsrc\":%d}}",
       ui.panel_ok ? "true" : "false", ui.backlight_ok ? "true" : "false",
       ui.touch_ok ? "true" : "false", ui.bounce_lines, static_cast<unsigned>(touch.read_failures),
       static_cast<unsigned>(touch.press_events), static_cast<unsigned>(touch.last_x),
@@ -44,6 +46,10 @@ size_t hmiStateJson(char *buf, size_t len)
       link.tel.humidity_valid ? link.tel.humidity_pct : 0.0, link.state.actuation,
       link.state.controlMode, link.state.desiredAirTemperature, link.state.desiredSkinTemperature,
       link.state.desiredHumidity, link.state.phototherapyMode, link.state.serialNumber,
-      link.state.hwNum, fw, link.state.alarmBitmask);
+      link.state.hwNum, fw, link.state.alarmBitmask,
+      static_cast<unsigned long>(link.clock.rtc_epoch_boot),
+      static_cast<unsigned>(link.clock.seeds_sent),
+      static_cast<unsigned long>(link.clock.board_epoch), link.clock.board_time_src,
+      link.clock.tz_quarters, link.clock.tz_source);
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }

@@ -5,7 +5,10 @@ idf_component_register(
     "drivers/backlight.cpp"
     "drivers/gt911.cpp"
     "drivers/lcd_panel.cpp"
+    "drivers/rtc_pcf8563.cpp"
+    "drivers/rtc_pcf8563_codec.cpp"
     "system/i2c_bus.cpp"
+    "system/rtc_store.cpp"
     "tasks/CommTask.cpp"
     "tasks/UITask.cpp"
     "ui/main_screen.cpp"
@@ -19,6 +22,7 @@ idf_component_register(
     esp_driver_uart
     esp_lcd
     esp_timer
+    nvs_flash
     esp_app_format
     esp_system
     spi_flash

@@ -35,6 +35,9 @@ placa base V19.
   y el WiFi; la imagen se ve bien, cuenta los toques y, con el cable de la
   placa base puesto, enseña las medidas reales (comprobado a la vista y por
   WiFi desde las dos placas).
+  Lee su reloj con pila (PCF8563) al arrancar y se lo ofrece a la placa base
+  (`HMI,RTC_TIME`) al arrancar y cada vez que la placa dice que no tiene hora;
+  enseña la hora de la placa. Solo lectura: todavía no escribe en el reloj.
 
 ## Reglas
 
@@ -156,9 +159,11 @@ cambia la partición de arranque dejando armada la vuelta atrás:
    arranca la imagen nueva una vez y, si esta no se da por buena (llegar a la
    red en 120 s), vuelve a la otra.
 
-Hecho así el 2026-12-11 en la pantalla 98:88:E0:11:CC:64: el firmware actual
-(HMI 4.15.2) sigue intacto en `app1` y el de `Firmware_DC` está en `app0`.
-A partir de ahí se actualiza por WiFi (`/update`).
+Hecho así el 2026-12-11 en la pantalla 98:88:E0:11:CC:64. A partir de ahí se
+actualiza por WiFi (`/update`, unos 20 s). **La primera actualización por
+WiFi escribe en la otra mitad y borra el firmware actual que quedaba allí:**
+desde entonces solo está en la copia de la flash, y volver a él exige grabar
+por USB la copia completa (o su `app1` y su `otadata`).
 
 **Tabla de particiones de la pantalla del banco.** No es
 `partitions/hmi_16mb_ota.csv` (dos mitades de 5 MB), sino una anterior: dos

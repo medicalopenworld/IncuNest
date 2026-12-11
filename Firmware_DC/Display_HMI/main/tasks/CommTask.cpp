@@ -10,7 +10,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "drivers/rtc_pcf8563.h"
 #include "protocol.h"
+#include "system/rtc_store.h"
 #include "tasks/UITask.h"
 
 namespace {
@@ -28,6 +30,12 @@ constexpr uint32_t kKeepalivePeriodMs = 1000;
 portMUX_TYPE s_mux       = portMUX_INITIALIZER_UNLOCKED; // guards s_status
 BoardLinkStatus s_status = {};
 uint32_t s_last_line_ms  = 0; // 0: no line of the board yet
+uint32_t s_board_epoch_ms = 0; // when s_status.clock.board_epoch was received
+
+// RTC of this board, read once at start, before the task exists.
+uint32_t s_rtc_epoch_boot = 0; // 0: nothing that can be trusted
+uint32_t s_rtc_boot_ms    = 0;
+RtcStoredTz s_rtc_tz      = {0, TZ_SOURCE_NONE, PROTO_TIME_SOURCE_NONE};
 
 void sendLine(const char *line)
 {
@@ -103,6 +111,54 @@ void handleState(const char *line)
   portEXIT_CRITICAL(&s_mux);
 }
 
+// Offers the board the time the RTC kept, brought to now with the clock of
+// the ESP32 so that the touch bus is not used again for it.
+void offerRtcTime(void)
+{
+  if (s_rtc_epoch_boot == 0) {
+    return;
+  }
+  const uint32_t epoch = s_rtc_epoch_boot + (esp_log_timestamp() - s_rtc_boot_ms) / 1000u;
+  char msg[48];
+  // The time zone travels whole with the epoch; zeros mean "time, no zone".
+  snprintf(msg, sizeof(msg), "HMI,RTC_TIME,%lu,%d,%u\n", static_cast<unsigned long>(epoch),
+           static_cast<int>(s_rtc_tz.tzQuarters), static_cast<unsigned>(s_rtc_tz.tzSource));
+  sendLine(msg);
+  portENTER_CRITICAL(&s_mux);
+  s_status.clock.seeds_sent++;
+  portEXIT_CRITICAL(&s_mux);
+}
+
+void handleTime(const char *line)
+{
+  unsigned long epoch = 0;
+  int tzq = 0, tzsrc = 0, src = 0;
+  const int n = sscanf(line, "CTRL,TIME,%lu,%d,%d,%d", &epoch, &tzq, &tzsrc, &src);
+  if (n < 1 || (epoch != 0 && (epoch < PROTO_EPOCH_MIN || epoch >= PROTO_EPOCH_MAX)) ||
+      tzq < PROTO_TZ_QUARTERS_MIN || tzq > PROTO_TZ_QUARTERS_MAX || tzsrc < TZ_SOURCE_NONE ||
+      tzsrc > TZ_SOURCE_MANUAL) {
+    count(&BoardLinkStatus::rx_malformed);
+    return;
+  }
+  const uint32_t now = esp_log_timestamp();
+  portENTER_CRITICAL(&s_mux);
+  s_status.clock.board_epoch = static_cast<uint32_t>(epoch);
+  s_board_epoch_ms           = now;
+  s_status.clock.board_time_src =
+      (n >= 4 && src >= PROTO_TIME_SOURCE_NONE && src <= PROTO_TIME_SOURCE_MANUAL)
+          ? src
+          : PROTO_TIME_SOURCE_NONE;
+  s_status.clock.tz_quarters = tzq;
+  s_status.clock.tz_source   = tzsrc;
+  portEXIT_CRITICAL(&s_mux);
+
+  if (epoch == 0) {
+    // The board has no time. One offer per broadcast received, never on our
+    // own: the board sets the pace and the link gains no traffic of its own.
+    offerRtcTime();
+  }
+}
+
 void parse_line(const char *line)
 {
   if (strncmp(line, "CTRL,", 5) != 0) {
@@ -119,6 +175,8 @@ void parse_line(const char *line)
     handleTel(line);
   } else if (strncmp(line, "CTRL,STATE,", 11) == 0) {
     handleState(line);
+  } else if (strncmp(line, "CTRL,TIME,", 10) == 0) {
+    handleTime(line);
   } else {
     count(&BoardLinkStatus::rx_ignored);
   }
@@ -181,6 +239,8 @@ void Communication_Task(void *)
   bool link_was_alive = false;
   uint32_t next_keepalive = esp_log_timestamp();
 
+  offerRtcTime();
+
   for (;;) {
     uint8_t chunk[128];
     const int len = uart_read_bytes(kUart, chunk, sizeof(chunk), kRxWait);
@@ -234,6 +294,23 @@ void Communication_Start(void)
     return;
   }
   uart_vfs_dev_use_driver(kUart);
+
+  // The RTC is the only part of the unit that keeps the time with the power
+  // off. Read once, here; a chip that is missing, has a flat cell or holds
+  // something that cannot be trusted is not an error: the unit starts with
+  // no date.
+  s_rtc_tz = rtcStoreLoad();
+  uint32_t rtc_epoch = 0;
+  if (rtcRead(&rtc_epoch)) {
+    s_rtc_epoch_boot              = rtc_epoch;
+    s_rtc_boot_ms                 = esp_log_timestamp();
+    s_status.clock.rtc_epoch_boot = rtc_epoch;
+    ESP_LOGI(TAG, "RTC holds epoch %lu, stored time zone %d quarters (source %u)",
+             static_cast<unsigned long>(rtc_epoch), static_cast<int>(s_rtc_tz.tzQuarters),
+             static_cast<unsigned>(s_rtc_tz.tzSource));
+  } else {
+    ESP_LOGW(TAG, "RTC without a time that can be trusted");
+  }
   if (xTaskCreate(Communication_Task, "comm", kStackBytes, nullptr, kPriority, nullptr) != pdPASS) {
     ESP_LOGE(TAG, "communication task not started");
   }
@@ -247,11 +324,17 @@ BoardLinkStatus Communication_Status(void)
   const bool alive    = last != 0 && (now - last) <= PROTO_BOARD_LINK_TIMEOUT_MS;
   if (!alive) {
     // What was known belongs to a link that is gone: it must come again.
-    s_status.state_known = false;
-    s_status.tel_known   = false;
+    s_status.state_known          = false;
+    s_status.tel_known            = false;
+    s_status.clock.board_epoch    = 0;
+    s_status.clock.board_time_src = PROTO_TIME_SOURCE_NONE;
   }
   s_status.alive         = alive;
   BoardLinkStatus status = s_status;
+  const uint32_t at_ms   = s_board_epoch_ms;
   portEXIT_CRITICAL(&s_mux);
+  if (status.clock.board_epoch != 0) {
+    status.clock.board_epoch += (now - at_ms) / 1000u;
+  }
   return status;
 }

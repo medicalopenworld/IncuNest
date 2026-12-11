@@ -5,11 +5,15 @@
  * drops whatever does not start with "HMI,".
  *
  * Stage E1.1: this display shows measurements and commands nothing.
- *   received  CTRL,TEL and CTRL,STATE (every other line is counted and dropped)
+ *   received  CTRL,TEL, CTRL,STATE and CTRL,TIME (every other line is counted
+ *             and dropped)
  *   sent      HMI,UI_READY once, then a line every second as heartbeat:
  *             HMI,REQ,STATE until the state of the board is known, and after
  *             that the command line carrying back exactly what the board
  *             reported, so that this display never changes what a board does.
+ *             HMI,RTC_TIME with the time of the RTC of this board, at start
+ *             and each time the board says it has no time. The board decides
+ *             what its time is; this display only offers what its RTC kept.
  */
 #pragma once
 
@@ -43,6 +47,16 @@ struct BoardState {
   unsigned alarmBitmask;
 };
 
+// Time. Epochs are UTC seconds; 0 means "none".
+struct BoardClock {
+  uint32_t rtc_epoch_boot; // what the RTC of this board held at start
+  uint32_t seeds_sent;     // HMI,RTC_TIME lines sent
+  uint32_t board_epoch;    // time of the board (CTRL,TIME), brought to now
+  int board_time_src;      // Proto_TimeSource: what set the clock of the board
+  int tz_quarters;         // time-zone offset the board uses, in quarters of an hour
+  int tz_source;           // TzSource
+};
+
 struct BoardLinkStatus {
   bool alive;       // a line of the board in the last PROTO_BOARD_LINK_TIMEOUT_MS
   bool state_known; // a CTRL,STATE since the link came up
@@ -53,6 +67,7 @@ struct BoardLinkStatus {
   uint32_t rx_noise;   // not starting with "CTRL,", or too long
   BoardTelemetry tel;
   BoardState state;
+  BoardClock clock;
 };
 
 // Installs the UART and starts the communication task.

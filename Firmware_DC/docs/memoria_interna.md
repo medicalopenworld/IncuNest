@@ -102,4 +102,9 @@ particiones: los que ya llevaba (firmware actual, ESP-IDF 5.3.2).
   17 toques contados, sin fallos de lectura del táctil. La placa base cuenta
   como ruido una línea cada 10 s: es el informe de memoria de la pantalla,
   que sale por la misma UART.
+- **Actualización por WiFi de la pantalla:** 20 s para 1,31 MB. Mínimo de RAM
+  interna libre durante la actualización: 85 KB.
+- **Hora:** el reloj de la pantalla marcaba 2 s menos que el PC. Tras
+  reiniciar solo la placa base, esta recupera la hora del reloj de la
+  pantalla 1 s después de arrancar (fuente 2, huso de 4 cuartos de hora).
 

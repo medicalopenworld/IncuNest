@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 
 #include "esp_app_desc.h"
 #include "lvgl.h"
@@ -23,6 +24,7 @@ lv_obj_t *s_skin     = nullptr;
 lv_obj_t *s_humidity = nullptr;
 lv_obj_t *s_link     = nullptr;
 lv_obj_t *s_touch    = nullptr;
+lv_obj_t *s_clock    = nullptr;
 
 lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, const char *text)
 {
@@ -90,6 +92,18 @@ void refresh(lv_timer_t *)
   setText(s_link, text);
   lv_obj_set_style_text_color(s_link, link.alive ? kMuted : kWarning, 0);
 
+  // The time is the one of the board, never the one of the RTC of this board.
+  if (link.clock.board_epoch != 0) {
+    const time_t t = static_cast<time_t>(link.clock.board_epoch);
+    struct tm utc  = {};
+    gmtime_r(&t, &utc);
+    snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d UTC", utc.tm_year + 1900,
+             utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec);
+  } else {
+    snprintf(text, sizeof(text), "No date");
+  }
+  setText(s_clock, text);
+
   const Gt911Stats touch = gt911Stats();
   snprintf(text, sizeof(text), "Touch: %u presses, last at %u, %u",
            static_cast<unsigned>(touch.press_events), static_cast<unsigned>(touch.last_x),
@@ -114,6 +128,9 @@ void MainScreen_Create(void)
            esp_app_get_description()->version);
   lv_obj_t *sub = label(screen, &lv_font_montserrat_16, kMuted, version);
   lv_obj_align(sub, LV_ALIGN_TOP_LEFT, 24, 60);
+
+  s_clock = label(screen, &lv_font_montserrat_20, kMuted, "");
+  lv_obj_align(s_clock, LV_ALIGN_TOP_RIGHT, -24, 26);
 
   s_air      = measurement(screen, "Air", -250);
   s_skin     = measurement(screen, "Skin", 0);
