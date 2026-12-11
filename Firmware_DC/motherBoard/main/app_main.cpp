@@ -22,11 +22,13 @@
 #include "debug/board_state.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
-#include "modules/sensors/room_sensor.h"
+#include "modules/sensors/sensors_module.h"
+#include "protocol/CommTask.h"
 #include "system/board_sensors.h"
 #include "system/i2c_bus.h"
 #include "system/initHardware.h"
 #include "system/power_rails.h"
+#include "system/stored_settings.h"
 
 namespace {
 
@@ -113,7 +115,9 @@ extern "C" void app_main(void)
   if (boardSensorsInit()) {
     ESP_LOGI(TAG, "supply monitors ready");
   }
-  initRoomSensor();
+  const StoredSettings settings = storedSettingsLoad();
+  sensorsStart();
+  CommunicationHost_Init(settings);
   incunest_dc_mem_log("boot");
 
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.

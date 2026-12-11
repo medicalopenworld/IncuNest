@@ -18,7 +18,12 @@ placa base V19.
   placa: tensión y consumo de cada raíl (dos INA3221), sonda de piel (ADS1110,
   temperatura sin calibrar) e identidad del cargador (BQ25730, sin escribirle
   nada). Lee el sensor de aire por I2C en J14 (STS35 y SHTC3); si no hay
-  ninguno, J14 queda como puerto USB. Lleva además el WiFi de banco (ver más abajo). Probado en
+  ninguno, J14 queda como puerto USB. Habla con la pantalla por la UART con
+  el protocolo actual (`Firmware/PROTOCOL.md`): envía `CTRL,STATE`, `CTRL,TEL`
+  y `CTRL,TIME`, y recibe la trama periódica de la pantalla, `HMI,UI_READY`,
+  `HMI,REQ,STATE` y `HMI,RTC_TIME`; el resto de líneas se cuentan y se
+  descartan. Las órdenes de la pantalla se guardan pero no se aplican, y
+  `CTRL,STATE` dice siempre que no hay nada en marcha. Lleva además el WiFi de banco (ver más abajo). Probado en
   la V19 del banco el 2026-12-11, con USB y con 12 V.
 - **Pantalla:** esqueleto. Arranca, se identifica y escribe la memoria libre
   cada 10 s. Compila; sin probar en placa.

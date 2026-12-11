@@ -59,3 +59,9 @@ sin), y la memoria durante una actualización por WiFi.
   sensores del banco no lleva STS35, así que no hay temperatura redundante.
 - **Memoria con todo lo anterior en marcha:** 237 KB internos libres
   (mínimo 235 KB).
+- **Con el enlace de la pantalla y la tarea de sensores** (dos tareas de
+  4 KB de pila y la UART con 2 KB de recepción): 225 KB internos libres.
+- **Enlace con la pantalla (HMI 4.15.2, firmware actual):** la pantalla se oye
+  desde el primer segundo, adopta la hora de su reloj (fuente 2) y su estado
+  de depuración muestra aire 19,4 °C, piel 20,9 °C, humedad 54 %, enlace sin
+  pérdida y versión de placa `DC-0.1.0`.

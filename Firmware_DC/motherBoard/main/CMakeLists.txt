@@ -7,18 +7,25 @@ idf_component_register(
     "drivers/ina3221.cpp"
     "drivers/sensirion.cpp"
     "modules/sensors/room_sensor.cpp"
+    "modules/sensors/sensors_module.cpp"
     "modules/sensors/skin_probe.cpp"
     "system/board_gpio.cpp"
     "system/board_sensors.cpp"
     "system/i2c_bus.cpp"
     "system/initHardware.cpp"
     "system/power_rails.cpp"
+    "system/stored_settings.cpp"
+    "system/system_clock.cpp"
+    "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
     incunest_dc_bench
     incunest_dc_diag
+    incunest_dc_protocol
     esp_driver_gpio
     esp_driver_i2c
+    esp_driver_uart
+    nvs_flash
     esp_hal_usb
     esp_app_format
     esp_system

@@ -6,11 +6,13 @@
 #include <cstdio>
 
 #include "drivers/bq25730.h"
-#include "modules/sensors/room_sensor.h"
+#include "modules/sensors/sensors_module.h"
 #include "modules/sensors/skin_probe.h"
+#include "protocol/CommTask.h"
 #include "system/board_sensors.h"
 #include "system/i2c_bus.h"
 #include "system/power_rails.h"
+#include "system/system_clock.h"
 
 namespace {
 
@@ -85,26 +87,23 @@ size_t boardStateJson(char *buf, size_t len)
   addRail(out, "phototherapy", Rail::Phototherapy);
   addRail(out, "usb", Rail::Usb);
 
-  float skin_mv  = 0.0f;
-  bool saturated = false;
-  if (skinProbeReadMillivolts(&skin_mv, &saturated)) {
-    // Not calibrated; NAN (printed as null) when out of range.
-    const float ohms    = adcToResistance(skin_mv);
-    const float celsius = saturated ? NAN : adcToCelsius(skin_mv);
-    out.add(",\"skin\":{\"mv\":%.2f,\"saturated\":%s", static_cast<double>(skin_mv),
-            saturated ? "true" : "false");
-    addNumber(out, "ohm", ohms, 1);
-    addNumber(out, "c_raw", celsius, 2);
+  // Skin probe and air sensor belong to the sensors task: its last result.
+  const SensorsSnapshot sensors = sensorsSnapshot();
+  if (sensors.skin_read_ok) {
+    out.add(",\"skin\":{\"mv\":%.2f,\"saturated\":%s", static_cast<double>(sensors.skin_mv),
+            sensors.skin_saturated ? "true" : "false");
+    addNumber(out, "ohm", adcToResistance(sensors.skin_mv), 1);
+    // Not calibrated; null when there is no recent valid value.
+    addNumber(out, "c_raw", sensorReadingFresh(sensors.skin_ok_ms) ? sensors.skin_c : NAN, 2);
     out.add("}");
   } else {
     out.add(",\"skin\":null");
   }
-
-  RoomSensorReading air = {};
-  if (updateRoomSensor(&air)) {
-    out.add(",\"air\":{\"c\":%.2f", static_cast<double>(air.temperature_c));
-    addNumber(out, "rh", air.humidity_valid ? air.humidity_pct : NAN, 1);
-    addNumber(out, "c_redundant", air.redundant_valid ? air.redundant_c : NAN, 2);
+  if (sensorReadingFresh(sensors.air_ok_ms)) {
+    out.add(",\"air\":{\"c\":%.2f", static_cast<double>(sensors.air_c));
+    addNumber(out, "rh", sensorReadingFresh(sensors.humidity_ok_ms) ? sensors.humidity_pct : NAN, 1);
+    addNumber(out, "c_redundant",
+              sensorReadingFresh(sensors.air_redundant_ok_ms) ? sensors.air_redundant_c : NAN, 2);
     out.add("}");
   } else {
     out.add(",\"air\":null");
@@ -119,6 +118,22 @@ size_t boardStateJson(char *buf, size_t len)
   } else {
     out.add(",\"charger\":null");
   }
+
+  const HmiLinkStatus hmi = CommunicationHost_Status();
+  out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
+          "\"malformed\":%u,\"unhandled\":%u,\"noise\":%u,\"last_unhandled\":\"%s\"",
+          hmi.ever_seen ? "true" : "false", hmi.alive ? "true" : "false",
+          static_cast<unsigned>(hmi.silence_ms), static_cast<unsigned>(hmi.rx_lines),
+          static_cast<unsigned>(hmi.rx_commands), static_cast<unsigned>(hmi.rx_malformed),
+          static_cast<unsigned>(hmi.rx_unhandled), static_cast<unsigned>(hmi.rx_noise),
+          hmi.last_unhandled);
+  out.add(",\"cmd\":{\"act\":%d,\"mode\":%d,\"skin_mode\":%d,\"air_set\":%.2f,\"skin_set\":%.2f,"
+          "\"hum_set\":%.0f,\"photo\":%d,\"lang\":%d}}",
+          hmi.last_cmd.actuation, hmi.last_cmd.controlMode, hmi.last_cmd.skinModeEnabled,
+          hmi.last_cmd.desiredAirTemperature, hmi.last_cmd.desiredSkinTemperature,
+          hmi.last_cmd.desiredHumidity, hmi.last_cmd.phototherapyMode, hmi.last_cmd.language);
+  out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d}",
+          static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()));
 
   out.add("}");
   return (out.used < len) ? out.used : 0;
