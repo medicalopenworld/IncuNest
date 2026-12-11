@@ -32,8 +32,9 @@ placa base V19.
   producto, que se porta después. No ordena nada: devuelve a la placa el
   estado que la placa le envía. Lleva el WiFi de banco. Grabada en la pantalla
   del banco el 2026-12-11: arrancan el panel, la retroiluminación, el táctil
-  y el WiFi. **Falta ver la imagen en el cristal, tocar la pantalla y probar
-  el enlace con la placa base.**
+  y el WiFi; la imagen se ve bien, cuenta los toques y, con el cable de la
+  placa base puesto, enseña las medidas reales (comprobado a la vista y por
+  WiFi desde las dos placas).
 
 ## Reglas
 

@@ -93,3 +93,13 @@ particiones: los que ya llevaba (firmware actual, ESP-IDF 5.3.2).
   La partición `coredump` contiene datos del firmware actual, que no son un
   volcado de ESP-IDF 6. Sin consecuencias; se sobrescribe con el primer
   volcado.
+- **Con el enlace en marcha** (las dos placas con el firmware de
+  `Firmware_DC`, cable puesto, pantalla alimentada por la placa base): 90 KB
+  internos libres en la pantalla (mínimo 90 KB) y 225 KB en la placa base. En
+  minuto y medio, 33 líneas cada 15 s recibidas en la pantalla y ninguna mal
+  formada en ningún sentido; la pantalla muestra aire 20,0 °C, piel 19,9 °C
+  (sin calibrar) y humedad 53 %, los mismos valores que da la placa base.
+  17 toques contados, sin fallos de lectura del táctil. La placa base cuenta
+  como ruido una línea cada 10 s: es el informe de memoria de la pantalla,
+  que sale por la misma UART.
+
