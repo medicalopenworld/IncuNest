@@ -15,9 +15,10 @@ placa base V19.
   actuadores apagados, enciende el raíl de 5 V y mantiene apagados el módem y el
   AFE4490) y escribe la memoria libre cada 10 s. No configura ningún PWM: en
   esta etapa ningún actuador se puede activar. Lee los sensores de la propia
-  placa: tensión y consumo de cada raíl (dos INA3221), entrada de la sonda de
-  piel en milivoltios (ADS1110) e identidad del cargador (BQ25730, sin
-  escribirle nada). Lleva además el WiFi de banco (ver más abajo). Probado en
+  placa: tensión y consumo de cada raíl (dos INA3221), sonda de piel (ADS1110,
+  temperatura sin calibrar) e identidad del cargador (BQ25730, sin escribirle
+  nada). Lee el sensor de aire por I2C en J14 (STS35 y SHTC3); si no hay
+  ninguno, J14 queda como puerto USB. Lleva además el WiFi de banco (ver más abajo). Probado en
   la V19 del banco el 2026-12-11, con USB y con 12 V.
 - **Pantalla:** esqueleto. Arranca, se identifica y escribe la memoria libre
   cada 10 s. Compila; sin probar en placa.
@@ -107,8 +108,9 @@ no encontrar la red.
 ## Grabar la V19 por USB (J14)
 
 Solo con los 12 V quitados. Si la placa lleva el firmware actual (`Firmware/`),
-hay que entrar en modo descarga manteniendo S2 al enchufar el USB; con el
-firmware de `Firmware_DC/` el puerto está siempre disponible y no hace falta.
+hay que entrar en modo descarga manteniendo S2 al enchufar el USB. Con el
+firmware de `Firmware_DC/` el puerto USB está disponible sin pulsar nada
+siempre que al arrancar no haya un sensor de aire por I2C en J14.
 
 ```
 idf.py -C Firmware_DC/motherBoard -p COM14 flash

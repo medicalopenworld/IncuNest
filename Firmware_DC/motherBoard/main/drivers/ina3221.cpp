@@ -26,7 +26,7 @@ constexpr float kShuntLsbMicrovolts = 5.0f; // of the register as read (40 uV pe
 bool readRegister(uint8_t address, uint8_t reg, uint16_t *value)
 {
   uint8_t in[2] = {0, 0};
-  if (i2cMainWriteRead(address, &reg, 1, in, sizeof(in)) != ESP_OK) {
+  if (i2cBusWriteRead(I2cBus::Main, address, &reg, 1, in, sizeof(in)) != ESP_OK) {
     return false;
   }
   *value = static_cast<uint16_t>((in[0] << 8) | in[1]); // big-endian
@@ -36,7 +36,7 @@ bool readRegister(uint8_t address, uint8_t reg, uint16_t *value)
 bool writeRegister(uint8_t address, uint8_t reg, uint16_t value)
 {
   const uint8_t out[3] = {reg, static_cast<uint8_t>(value >> 8), static_cast<uint8_t>(value)};
-  return i2cMainWrite(address, out, sizeof(out)) == ESP_OK;
+  return i2cBusWrite(I2cBus::Main, address, out, sizeof(out)) == ESP_OK;
 }
 
 } // namespace

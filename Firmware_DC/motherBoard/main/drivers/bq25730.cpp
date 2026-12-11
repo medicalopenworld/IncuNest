@@ -13,14 +13,14 @@ constexpr uint8_t kRegDeviceId       = 0x2F;
 
 bool bq25730ReadIds(uint8_t *manufacturer, uint8_t *device)
 {
-  return i2cMainWriteRead(BQ25730_ADDR, &kRegManufacturerId, 1, manufacturer, 1) == ESP_OK &&
-         i2cMainWriteRead(BQ25730_ADDR, &kRegDeviceId, 1, device, 1) == ESP_OK;
+  return i2cBusWriteRead(I2cBus::Main, BQ25730_ADDR, &kRegManufacturerId, 1, manufacturer, 1) == ESP_OK &&
+         i2cBusWriteRead(I2cBus::Main, BQ25730_ADDR, &kRegDeviceId, 1, device, 1) == ESP_OK;
 }
 
 bool bq25730ReadChargerStatus(uint16_t *status)
 {
   uint8_t in[2] = {0, 0};
-  if (i2cMainWriteRead(BQ25730_ADDR, &kRegChargerStatus, 1, in, sizeof(in)) != ESP_OK) {
+  if (i2cBusWriteRead(I2cBus::Main, BQ25730_ADDR, &kRegChargerStatus, 1, in, sizeof(in)) != ESP_OK) {
     return false;
   }
   *status = static_cast<uint16_t>(in[0] | (in[1] << 8));

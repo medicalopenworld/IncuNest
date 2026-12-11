@@ -5,6 +5,9 @@ idf_component_register(
     "drivers/ads1110.cpp"
     "drivers/bq25730.cpp"
     "drivers/ina3221.cpp"
+    "drivers/sensirion.cpp"
+    "modules/sensors/room_sensor.cpp"
+    "modules/sensors/skin_probe.cpp"
     "system/board_gpio.cpp"
     "system/board_sensors.cpp"
     "system/i2c_bus.cpp"
@@ -16,6 +19,7 @@ idf_component_register(
     incunest_dc_diag
     esp_driver_gpio
     esp_driver_i2c
+    esp_hal_usb
     esp_app_format
     esp_system
     spi_flash

@@ -22,6 +22,7 @@
 #include "debug/board_state.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
+#include "modules/sensors/room_sensor.h"
 #include "system/board_sensors.h"
 #include "system/i2c_bus.h"
 #include "system/initHardware.h"
@@ -61,7 +62,7 @@ int wait_analog_rail()
   const TickType_t start = xTaskGetTickCount();
   for (;;) {
     const TickType_t waited = xTaskGetTickCount() - start;
-    if (i2cMainProbe(ADS1110_I2C_ADDRESS)) {
+    if (i2cBusProbe(I2cBus::Main, ADS1110_I2C_ADDRESS)) {
       return static_cast<int>(pdTICKS_TO_MS(waited));
     }
     if (waited >= kAnalogRailTimeout) {
@@ -93,7 +94,7 @@ extern "C" void app_main(void)
   // Actuators off before the 5 V rail comes up: the humidifier hangs from it.
   initGPIO();
   powerRailsInit();
-  const esp_err_t i2c_err = i2cMainInit();
+  const esp_err_t i2c_err = i2cBusInit(I2cBus::Main);
   if (i2c_err != ESP_OK) {
     ESP_LOGE(TAG, "primary I2C bus not available: %s", esp_err_to_name(i2c_err));
   }
@@ -112,6 +113,7 @@ extern "C" void app_main(void)
   if (boardSensorsInit()) {
     ESP_LOGI(TAG, "supply monitors ready");
   }
+  initRoomSensor();
   incunest_dc_mem_log("boot");
 
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.

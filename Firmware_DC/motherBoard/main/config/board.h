@@ -55,6 +55,11 @@ inline constexpr uint8_t AMBIENT_SENSOR_I2C_ADDRESS                   = 0x44; //
 inline constexpr uint8_t ADS1110_I2C_ADDRESS                          = 0x48; // ADC of the skin probe, on 3v3_ANA
 inline constexpr uint8_t BQ25730_ADDR                                 = 0x6B; // charger; silent without 12 V or battery
 
+// 7-bit addresses on the air-sensor bus (J14).
+inline constexpr uint8_t ROOM_SENSOR_SHTC3_I2C_ADDRESS           = 0x70;
+inline constexpr uint8_t ROOM_SENSOR_STS35_I2C_ADDRESS_MAIN      = 0x4A;
+inline constexpr uint8_t ROOM_SENSOR_STS35_I2C_ADDRESS_REDUNDANT = 0x4B;
+
 // Shunt resistors of the two INA3221, in milliohms.
 inline constexpr uint16_t SYSTEM_SHUNT       = 2;   // R49, main monitor channel 1
 inline constexpr uint16_t PHOTOTHERAPY_SHUNT = 5;   // R17, main monitor channel 2

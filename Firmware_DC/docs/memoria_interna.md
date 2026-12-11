@@ -48,7 +48,14 @@ sin), y la memoria durante una actualización por WiFi.
   pulsador (motivo de reinicio 1). En ese arranque en frío el ADS1110 no
   respondió al sondeo hecho unos 16 ms después de encender el raíl de 5 V; en
   los reinicios por software responde al instante. El arranque espera ahora a
-  que responda (hasta 500 ms) y escribe el tiempo; falta el dato en frío.
+  que responda (hasta 500 ms) y escribe el tiempo: **55 ms en frío** (el
+  firmware actual espera 10 ms fijos en ese punto).
 - **Valores con 12 V por J9, sin actuadores:** 12,08 V y 0,24-0,26 A en el
   raíl de sistema; 4,99 V en el raíl de 5 V; calefactor, ventilador y
   fototerapia a 0 V; cargador identificado (0x40, 0xD5), sin fuente en J11.
+- **Sonda de piel y sensor de aire (12 V, todo enchufado):** sonda de piel
+  1378 mV, 2777 Ω, 20,7 °C sin calibrar; sensor de aire 19,3 °C y 54,8 % de
+  humedad. En el bus de J14 solo responde el SHTC3 (0x70): la placa de
+  sensores del banco no lleva STS35, así que no hay temperatura redundante.
+- **Memoria con todo lo anterior en marcha:** 237 KB internos libres
+  (mínimo 235 KB).
