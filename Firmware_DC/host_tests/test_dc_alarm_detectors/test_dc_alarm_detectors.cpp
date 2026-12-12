@@ -389,8 +389,7 @@ void test_conditions_of_later_steps_are_left_alone(void)
 {
   // Whoever declares them (the bench today, their detector later) is not
   // overridden by a pass of these checks.
-  const AlarmId later[] = {ALARM_FAN_FAILURE,       ALARM_AIR_OUTLET_BLOCKED,
-                           ALARM_MAINS_INTERRUPTION, ALARM_HEATER_FAULT,
+  const AlarmId later[] = {ALARM_MAINS_INTERRUPTION, ALARM_HEATER_FAULT,
                            ALARM_HEATER_SENSOR_FAULT, ALARM_PHOTO_LAMP_FAULT,
                            ALARM_BATTERY_LOW,        ALARM_NOISE_HIGH,
                            ALARM_SENSORBOARD_LINK_LOST, ALARM_SENSORBOARD_DOOR_FAULT};
@@ -403,9 +402,232 @@ void test_conditions_of_later_steps_are_left_alone(void)
   }
 }
 
+// --- fan (step B1) ------------------------------------------------------------
+
+namespace {
+
+// A unit with tachometer and the fan running in closed loop on its target.
+AlarmInputs fanRunning(uint32_t now_ms, float rpm = 4000.0f, float duty = 140.0f)
+{
+  AlarmInputs in      = alarmInputsAllWell(now_ms);
+  in.fan_has_feedback = true;
+  in.fan_pid_enabled  = true;
+  in.fan_commanded    = true;
+  in.fan_energised    = true;
+  in.fan_loop_closed  = true;
+  in.fan_rpm          = rpm;
+  in.fan_pid_output   = duty;
+  return in;
+}
+
+// Runs the checks every 10 ms from *t for `ms` with what `make` gives.
+template <typename Make> void runFan(uint32_t *t, uint32_t ms, Make make)
+{
+  for (uint32_t end = *t + ms; *t < end; *t += 10) {
+    det.update(make(*t), *t);
+  }
+}
+
+} // namespace
+
+void test_fan_failure_needs_the_spin_up_and_five_seconds_in_a_row(void)
+{
+  uint32_t t = 1000;
+  // Stopped fan from the start: nothing during the spin-up (6 s)...
+  runFan(&t, kFanSpinupGraceMs, [](uint32_t now) { return fanRunning(now, 0.0f); });
+  TEST_ASSERT_FALSE(present(ALARM_FAN_FAILURE));
+  // ... nor during the next 5 s less one pass...
+  runFan(&t, kFanFailureSustainMs, [](uint32_t now) { return fanRunning(now, 0.0f); });
+  TEST_ASSERT_FALSE(present(ALARM_FAN_FAILURE));
+  // ... and then HIGH priority, cutting the heater.
+  det.update(fanRunning(t, 0.0f), t);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_FAN_FAILURE));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+}
+
+void test_fan_dip_shorter_than_five_seconds_is_not_a_failure(void)
+{
+  uint32_t t = 1000;
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now); });
+  // The heater comes in and the supply sags: 4.9 s at 2500 rpm, then back.
+  runFan(&t, 4900, [](uint32_t now) { return fanRunning(now, 2500.0f); });
+  runFan(&t, 1000, [](uint32_t now) { return fanRunning(now, 3050.0f); });
+  runFan(&t, 4900, [](uint32_t now) { return fanRunning(now, 2500.0f); });
+  TEST_ASSERT_FALSE(present(ALARM_FAN_FAILURE));
+}
+
+void test_fan_failure_is_withdrawn_above_the_hysteresis(void)
+{
+  uint32_t t = 1000;
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now, 2000.0f); });
+  TEST_ASSERT_TRUE(present(ALARM_FAN_FAILURE));
+  runFan(&t, 5000, [](uint32_t now) { return fanRunning(now, 3299.0f); });
+  TEST_ASSERT_TRUE(present(ALARM_FAN_FAILURE)); // above 3000, not above 3300
+  det.update(fanRunning(t, 3300.0f), t);
+  TEST_ASSERT_FALSE(present(ALARM_FAN_FAILURE));
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+}
+
+void test_fan_failure_is_withdrawn_when_the_fan_is_not_energised(void)
+{
+  uint32_t t = 1000;
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now, 0.0f); });
+  TEST_ASSERT_TRUE(present(ALARM_FAN_FAILURE));
+  // Ordered off (or cut by an alarm): a fan that is not fed cannot be judged,
+  // and the condition must not stay behind.
+  AlarmInputs off   = fanRunning(t, 0.0f);
+  off.fan_commanded = false;
+  off.fan_energised = false;
+  off.fan_loop_closed = false;
+  det.update(off, t);
+  TEST_ASSERT_FALSE(present(ALARM_FAN_FAILURE));
+  // On again: a whole new spin-up before it can be declared.
+  t += 10;
+  runFan(&t, kFanSpinupGraceMs + kFanFailureSustainMs,
+         [](uint32_t now) { return fanRunning(now, 0.0f); });
+  TEST_ASSERT_FALSE(present(ALARM_FAN_FAILURE));
+  det.update(fanRunning(t, 0.0f), t);
+  TEST_ASSERT_TRUE(present(ALARM_FAN_FAILURE));
+}
+
+void test_without_tachometer_the_fan_checks_say_nothing(void)
+{
+  // What the start-up test declared stays: there is nothing to measure with.
+  alarm_machine_condition(ALARM_FAN_FAILURE, true, 500);
+  uint32_t t = 1000;
+  runFan(&t, 30000, [](uint32_t now) {
+    AlarmInputs in      = fanRunning(now, 0.0f);
+    in.fan_has_feedback = false;
+    in.fan_loop_closed  = false;
+    return in;
+  });
+  TEST_ASSERT_TRUE(present(ALARM_FAN_FAILURE));
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_blocked_outlet_needs_five_seconds_of_high_duty(void)
+{
+  uint32_t t = 1000;
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now); });
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+  runFan(&t, 3000, [](uint32_t now) { return fanRunning(now, 4000.0f, 220.0f); }); // at, not above
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+  runFan(&t, kAirBlockedSustainMs, [](uint32_t now) { return fanRunning(now, 4000.0f, 221.0f); });
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+  det.update(fanRunning(t, 4000.0f, 221.0f), t);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_AIR_OUTLET_BLOCKED));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  // Withdrawn at 200 or below, not between 200 and 220.
+  t += 10;
+  runFan(&t, 10000, [](uint32_t now) { return fanRunning(now, 4000.0f, 201.0f); });
+  TEST_ASSERT_TRUE(present(ALARM_AIR_OUTLET_BLOCKED));
+  det.update(fanRunning(t, 4000.0f, 200.0f), t);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_blocked_outlet_short_peak_of_duty_is_ignored(void)
+{
+  uint32_t t = 1000;
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now); });
+  for (int i = 0; i < 5; ++i) {
+    runFan(&t, 4900, [](uint32_t now) { return fanRunning(now, 4000.0f, 255.0f); });
+    runFan(&t, 100, [](uint32_t now) { return fanRunning(now, 4000.0f, 215.0f); });
+  }
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_blocked_outlet_is_not_judged_during_the_spin_up(void)
+{
+  // The loop closed (a restart of the control) with the duty at the top from
+  // the first moment: the 6 s since the order do not count.
+  uint32_t t = 1000;
+  runFan(&t, kFanSpinupGraceMs + kAirBlockedSustainMs,
+         [](uint32_t now) { return fanRunning(now, 4000.0f, 255.0f); });
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+  det.update(fanRunning(t, 4000.0f, 255.0f), t);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_blocked_outlet_gives_way_to_a_fan_failure(void)
+{
+  uint32_t t = 1000;
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now, 4000.0f, 255.0f); });
+  TEST_ASSERT_TRUE(present(ALARM_AIR_OUTLET_BLOCKED));
+  // The fan stops: the loop goes to the top, but that is the fan failure.
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now, 0.0f, 255.0f); });
+  TEST_ASSERT_TRUE(present(ALARM_FAN_FAILURE));
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_blocked_outlet_is_withdrawn_when_the_fan_stops(void)
+{
+  uint32_t t = 1000;
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now, 4000.0f, 255.0f); });
+  TEST_ASSERT_TRUE(present(ALARM_AIR_OUTLET_BLOCKED));
+  AlarmInputs off     = fanRunning(t);
+  off.fan_commanded   = false;
+  off.fan_energised   = false;
+  off.fan_loop_closed = false;
+  det.update(off, t);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_blocked_outlet_declared_at_start_up_survives_until_measured(void)
+{
+  // The start-up test declared it and left the fan off with the loop open.
+  alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, true, 500);
+  uint32_t t = 1000;
+  runFan(&t, 30000, [](uint32_t now) {
+    AlarmInputs in      = alarmInputsAllWell(now);
+    in.fan_has_feedback = true;
+    return in;
+  });
+  TEST_ASSERT_TRUE(present(ALARM_AIR_OUTLET_BLOCKED));
+  // The fan runs and the duty is normal: now it is measured, and withdrawn.
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now); });
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_blocked_outlet_with_the_loop_disabled_is_withdrawn(void)
+{
+  // With the loop disabled this check will never measure: a declaration of
+  // the start-up test would stay for ever, and with it the heater cut.
+  alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, true, 500);
+  AlarmInputs in      = alarmInputsAllWell(1000);
+  in.fan_has_feedback = true;
+  in.fan_pid_enabled  = false;
+  det.update(in, 1000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_blocked_outlet_disabling_the_loop_withdraws_it(void)
+{
+  uint32_t t = 1000;
+  runFan(&t, 20000, [](uint32_t now) { return fanRunning(now, 4000.0f, 255.0f); });
+  TEST_ASSERT_TRUE(present(ALARM_AIR_OUTLET_BLOCKED));
+  AlarmInputs open     = fanRunning(t, 4000.0f, 255.0f);
+  open.fan_pid_enabled = false;
+  open.fan_loop_closed = false;
+  det.update(open, t);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_OUTLET_BLOCKED));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
+  RUN_TEST(test_fan_failure_needs_the_spin_up_and_five_seconds_in_a_row);
+  RUN_TEST(test_fan_dip_shorter_than_five_seconds_is_not_a_failure);
+  RUN_TEST(test_fan_failure_is_withdrawn_above_the_hysteresis);
+  RUN_TEST(test_fan_failure_is_withdrawn_when_the_fan_is_not_energised);
+  RUN_TEST(test_without_tachometer_the_fan_checks_say_nothing);
+  RUN_TEST(test_blocked_outlet_needs_five_seconds_of_high_duty);
+  RUN_TEST(test_blocked_outlet_short_peak_of_duty_is_ignored);
+  RUN_TEST(test_blocked_outlet_is_not_judged_during_the_spin_up);
+  RUN_TEST(test_blocked_outlet_gives_way_to_a_fan_failure);
+  RUN_TEST(test_blocked_outlet_is_withdrawn_when_the_fan_stops);
+  RUN_TEST(test_blocked_outlet_declared_at_start_up_survives_until_measured);
+  RUN_TEST(test_blocked_outlet_with_the_loop_disabled_is_withdrawn);
+  RUN_TEST(test_blocked_outlet_disabling_the_loop_withdraws_it);
   RUN_TEST(test_all_well_declares_nothing);
   RUN_TEST(test_air_cutout_with_hysteresis);
   RUN_TEST(test_skin_cutout_with_hysteresis);

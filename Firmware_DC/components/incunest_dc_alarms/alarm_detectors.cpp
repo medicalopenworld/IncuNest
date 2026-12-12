@@ -39,6 +39,8 @@ void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
   checkDeviations(in, now_ms);
   checkSensors(in, now_ms);
   checkSupply(in, now_ms);
+  checkFanSpeed(in, now_ms);
+  checkAirOutlet(in, now_ms);
   checkHmiLink(in, now_ms);
 }
 
@@ -191,4 +193,87 @@ void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)
   }
   alarm_machine_condition(ALARM_HMI_LINK_LOST, (now_ms - in.hmi_last_line_ms) > kHmiLinkTimeoutMs,
                           now_ms);
+}
+
+// The decision lives in fan_guard (incunest_dc_logic), with its own tests.
+// It judges the fan that is ENERGISED, not the one that is ordered: with an
+// alarm cutting it, the speed is 0 by construction and says nothing.
+void AlarmDetectors::checkFanSpeed(const AlarmInputs &in, uint32_t now_ms)
+{
+  static const FanGuardConfig cfg = {kFanMinRpm, kFanMinRpmHysteresis, kFanSpinupGraceMs,
+                                     kFanFailureSustainMs};
+  switch (fan_guard_update(&fan_guard_, &cfg, in.fan_has_feedback, in.fan_energised,
+                           static_cast<double>(in.fan_rpm), now_ms)) {
+    case FAN_GUARD_PRESENT:
+      alarm_machine_condition(ALARM_FAN_FAILURE, true, now_ms);
+      break;
+    case FAN_GUARD_ABSENT:
+      alarm_machine_condition(ALARM_FAN_FAILURE, false, now_ms);
+      break;
+    case FAN_GUARD_SILENT:
+    default:
+      break; // spinning up, or no tachometer: nothing to say
+  }
+}
+
+// A blocked outlet shows as the speed loop needing far more duty than usual to
+// hold its target. It can only be seen with the loop closed, the fan ordered
+// and the spin-up over.
+//
+// Every early return WITHDRAWS the condition, because the machine keeps it
+// present until somebody declares false: without that, disabling the loop with
+// the alarm up left the heater cut for good. But only once this check has
+// really measured (outlet_observed_): before that, the only declaration there
+// is comes from the start-up test, which measures the duty and then leaves the
+// loop open, and the first pass here would throw its result away. The
+// exception is a disabled loop: this check will never measure, so the honest
+// statement is that no blockage can be seen.
+void AlarmDetectors::checkAirOutlet(const AlarmInputs &in, uint32_t now_ms)
+{
+  if (!in.fan_loop_closed) {
+    duty_high_ = false;
+    if (outlet_observed_ || !in.fan_pid_enabled) {
+      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
+    }
+    return;
+  }
+  if (alarm_machine_state(ALARM_FAN_FAILURE) != ALARM_STATE_INACTIVE) {
+    // A fan that does not turn is already reported: not this as well.
+    duty_high_ = false;
+    if (outlet_observed_) {
+      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
+    }
+    return;
+  }
+  if (in.fan_commanded && !fan_was_commanded_) {
+    fan_commanded_ms_ = now_ms;
+  }
+  fan_was_commanded_ = in.fan_commanded;
+  if (!in.fan_commanded ||
+      static_cast<uint32_t>(now_ms - fan_commanded_ms_) < kFanSpinupGraceMs) {
+    duty_high_ = false;
+    if (outlet_observed_) {
+      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
+    }
+    return;
+  }
+
+  outlet_observed_ = true;
+  const double duty = static_cast<double>(in.fan_pid_output);
+  if (duty > kFanDutyBlockedThreshold) {
+    // Sustained: the heater coming in, or a recovery of the set point, raise
+    // the duty for a moment while the loop compensates.
+    if (!duty_high_) {
+      duty_high_          = true;
+      duty_high_since_ms_ = now_ms;
+    }
+    if (static_cast<uint32_t>(now_ms - duty_high_since_ms_) >= kAirBlockedSustainMs) {
+      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, true, now_ms);
+    }
+  } else {
+    duty_high_ = false;
+    if (duty <= kFanDutyBlockedThreshold - kFanDutyBlockedHysteresis) {
+      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
+    }
+  }
 }

@@ -1,20 +1,23 @@
 /*
- * Alarm conditions of the motherBoard that need no actuator (step A5 of
- * E1.2): thermal cut-outs, sensor faults, deviation from the set point,
- * supply undervoltage and link with the display.
+ * Alarm conditions of the motherBoard: thermal cut-outs, sensor faults,
+ * deviation from the set point, supply undervoltage and link with the display
+ * (step A5 of E1.2); fan failure and blocked air outlet (step B1).
  *
  * Port of the checks of security.cpp of the current firmware, with the same
  * thresholds and times, as pure logic: the caller gives the measurements and
  * the time, and the detectors declare each condition to alarm_machine.
  *
  * Conditions that are NOT declared here, because what detects them belongs to
- * a later step: fan failure and blocked air outlet (B1), heater fault and
+ * a later step: heater fault and
  * heater sensor fault (B2), phototherapy lamp (B4), mains interruption and
  * low battery (B5), SensorBoard and noise (not in E1.2).
  */
 #pragma once
 
 #include <cstdint>
+
+#include "fan_control.h"
+#include "modules/control/fan_guard.h"
 
 // What the checks look at. The temperatures and the humidity are "as the
 // alarm checks of the current firmware see them": a sensor whose last reading
@@ -40,6 +43,15 @@ struct AlarmInputs {
 
   bool hmi_ever_seen;
   uint32_t hmi_last_line_ms;
+
+  // The fan, as its control publishes it (fan_control.h).
+  bool fan_has_feedback; // the unit has a tachometer
+  bool fan_pid_enabled;
+  bool fan_commanded;
+  bool fan_energised;    // commanded and not cut by an alarm
+  bool fan_loop_closed;
+  float fan_rpm;
+  float fan_pid_output;  // duty the speed loop asks for
 };
 
 // --- Thresholds and times of the current firmware (security.cpp, board.h) ----
@@ -69,6 +81,21 @@ inline constexpr uint32_t kSupplyCheckPeriodMs      = 2000;
 // that has never spoken is waited for after start-up.
 inline constexpr uint32_t kHmiLinkTimeoutMs         = 5000;
 inline constexpr uint32_t kHmiLinkBootGraceMs       = 15000;
+// Fan failure: below the minimum speed for kFanFailureSustainMs in a row, once
+// the spin-up (kFanSpinupGraceMs, fan_control.h) is over; withdrawn above the
+// minimum plus the hysteresis. One low sample used to be enough, and the sag
+// of the supply when the heater comes in made the alarm cycle (known issue 31
+// of the current firmware).
+inline constexpr double kFanMinRpm                  = 3000.0; // FAN_MIN_RPM
+inline constexpr double kFanMinRpmHysteresis        = 300.0;  // FAN_MIN_RPM_HYSTERESIS
+inline constexpr uint32_t kFanFailureSustainMs      = 5000;   // FAN_FAILURE_SUSTAIN_MS
+// Blocked air outlet: the speed loop needs more than this duty to hold the
+// target for kAirBlockedSustainMs; withdrawn at or below the threshold minus
+// the hysteresis. Thresholds measured on one unit (docs/alarms.md section 9 of
+// the current firmware): working duty 137 with the heater off, 187 with it on.
+inline constexpr double kFanDutyBlockedThreshold    = 220.0;  // FAN_DUTY_BLOCKED_THRESHOLD
+inline constexpr double kFanDutyBlockedHysteresis   = 20.0;   // FAN_DUTY_BLOCKED_HYSTERESIS
+inline constexpr uint32_t kAirBlockedSustainMs      = 5000;   // AIR_BLOCKED_SUSTAIN_MS
 
 class AlarmDetectors {
  public:
@@ -93,6 +120,8 @@ class AlarmDetectors {
   void checkSensors(const AlarmInputs &in, uint32_t now_ms);
   void checkSupply(const AlarmInputs &in, uint32_t now_ms);
   void checkHmiLink(const AlarmInputs &in, uint32_t now_ms);
+  void checkFanSpeed(const AlarmInputs &in, uint32_t now_ms);
+  void checkAirOutlet(const AlarmInputs &in, uint32_t now_ms);
   struct StaleWatch {
     uint32_t last_ok_ms     = 0;
     uint32_t first_check_ms = 0;
@@ -114,4 +143,13 @@ class AlarmDetectors {
   StaleWatch air_watch_;
   StaleWatch skin_watch_;
   uint32_t last_supply_check_ms_ = 0;
+
+  FanGuard fan_guard_           = {};
+  bool fan_was_commanded_       = false;
+  uint32_t fan_commanded_ms_    = 0;
+  bool duty_high_               = false; // the duty is above the threshold...
+  uint32_t duty_high_since_ms_  = 0;     // ... since this moment
+  // The blocked-outlet check has measured with the loop closed at least once:
+  // from then on it is the authority on the condition (see checkAirOutlet()).
+  bool outlet_observed_         = false;
 };

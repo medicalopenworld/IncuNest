@@ -66,6 +66,7 @@ AlarmEngine s_engine; // owned by the alarm task
 AlarmSim s_sim;       // owned by the alarm task
 float s_air_cutout_c  = 0.0f;
 float s_skin_cutout_c = 0.0f;
+bool s_fan_has_feedback = false; // as stored; the fan itself arrives with its control
 
 QueueHandle_t s_requests = nullptr;
 QueueHandle_t s_events   = nullptr;
@@ -156,6 +157,11 @@ AlarmInputs readInputs(uint32_t now)
 
   in.hmi_ever_seen    = hmi.ever_seen;
   in.hmi_last_line_ms = hmi.last_line_ms;
+
+  // The fan is not driven yet: never ordered on.
+  in.fan_has_feedback = s_fan_has_feedback;
+  in.fan_pid_enabled  = true;
+  in.fan_rpm          = s.fan_rpm;
   return in;
 }
 
@@ -480,7 +486,7 @@ void alarmsStart(const DeviceSettings &settings, bool restore_state)
   s_skin_cutout_c = settings.skinTemperatureSetMax;
 
   s_engine.init();
-  s_engine.setFanHasSpeedFeedback(settings.fanHasSpeedFeedback != 0);
+  s_fan_has_feedback = (settings.fanHasSpeedFeedback != 0);
   restoreHistory();
   if (restore_state) {
     // Resuming a therapy that was running: no stabilisation window

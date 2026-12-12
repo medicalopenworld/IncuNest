@@ -28,7 +28,6 @@ uint32_t bit(AlarmId id) { return 1u << id; }
 void setUp(void)
 {
   engine.init();
-  engine.setFanHasSpeedFeedback(false);
   alarm_history_init();
 }
 void tearDown(void) {}
@@ -263,9 +262,10 @@ void test_heater_fault_latches_until_reset(void)
 
 void test_heater_fault_with_tachometer_leaves_the_fan(void)
 {
-  engine.setFanHasSpeedFeedback(true);
   engine.force(ALARM_HEATER_FAULT, true);
-  const AlarmOutputs o = run(1000);
+  AlarmInputs in = alarmInputsAllWell(1000);
+  in.fan_has_feedback = true;
+  const AlarmOutputs o = engine.cycle(in, 1000, 0, kPeak);
   TEST_ASSERT_TRUE(o.heater_must_cut);
   TEST_ASSERT_FALSE(o.fan_must_cut);
 }

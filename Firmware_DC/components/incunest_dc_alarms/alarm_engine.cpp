@@ -201,7 +201,7 @@ AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t
 
   out.heater_must_cut = alarm_machine_heater_must_cut();
   out.fan_must_cut    = signalling(ALARM_SUPPLY_UNDERVOLTAGE) ||
-                        (signalling(ALARM_HEATER_FAULT) && !fan_has_feedback_);
+                        (signalling(ALARM_HEATER_FAULT) && !in.fan_has_feedback);
   out.blocks_control_start = signalling(ALARM_HEATER_FAULT) || signalling(ALARM_FAN_FAILURE) ||
                              signalling(ALARM_SUPPLY_UNDERVOLTAGE);
 

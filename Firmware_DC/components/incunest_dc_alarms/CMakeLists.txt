@@ -4,7 +4,7 @@
 idf_component_register(
   SRCS "alarm_detectors.cpp" "alarm_buzzer.cpp" "alarm_engine.cpp" "alarm_bench.cpp"
   INCLUDE_DIRS "include"
-  REQUIRES incunest_dc_logic
+  REQUIRES incunest_dc_logic incunest_dc_control
 )
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/incunest_dc_cxx.cmake)

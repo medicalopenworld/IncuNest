@@ -37,7 +37,9 @@ struct AlarmOutputs {
   // Cut-offs the conditions PRESENT call for. Step A5 only publishes them:
   // the actuators arrive in block B.
   bool heater_must_cut;        // alarm_cuts_heater() of a present condition
-  bool fan_must_cut;           // undervoltage, or heater fault without tachometer
+  // undervoltage, or heater fault on a unit without tachometer: there is no
+  // way to check that fan (ongoingFanCriticalAlarm() of the current firmware)
+  bool fan_must_cut;
   bool blocks_control_start;   // heater fault, fan failure or undervoltage signalled
 
   // Sound.
@@ -82,9 +84,6 @@ class AlarmEngine {
   void force(AlarmId id, bool on);
   uint32_t forcedMask() const { return forced_; }
 
-  // Whether the unit has a tachometer: a heater fault takes the fan down only
-  // when there is no way to check the fan (ongoingFanCriticalAlarm()).
-  void setFanHasSpeedFeedback(bool has) { fan_has_feedback_ = has; }
 
   AlarmDetectors &detectors() { return detectors_; }
 
@@ -96,5 +95,4 @@ class AlarmEngine {
   uint32_t forced_        = 0;
   uint32_t release_       = 0; // forced conditions to withdraw in the next cycle
   uint32_t previous_mask_ = 0;
-  bool fan_has_feedback_  = false;
 };

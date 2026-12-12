@@ -1,5 +1,6 @@
 // Inputs of the alarm checks for a unit where everything is well at `now_ms`:
-// air sensor reading, no skin probe, control off, 12 V, display talking.
+// air sensor reading, no skin probe, control off, 12 V, display talking, fan
+// off on a unit without tachometer (the tests of the fan say otherwise).
 #pragma once
 
 #include "alarm_detectors.h"
@@ -24,5 +25,12 @@ inline AlarmInputs alarmInputsAllWell(uint32_t now_ms)
   in.system_voltage         = 12.0f;
   in.hmi_ever_seen          = true;
   in.hmi_last_line_ms       = now_ms;
+  in.fan_has_feedback       = false;
+  in.fan_pid_enabled        = true;
+  in.fan_commanded          = false;
+  in.fan_energised          = false;
+  in.fan_loop_closed        = false;
+  in.fan_rpm                = 0.0f;
+  in.fan_pid_output         = 0.0f;
   return in;
 }

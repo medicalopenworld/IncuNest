@@ -59,6 +59,7 @@ other part enters the motherBoard when the E1.2 step that needs it does.
 version the current firmware pins: a portable header-only JSON library (MIT),
 not the Arduino framework, declared in `idf_component.yml`.
 
-`modules/control/pid_wrapper` is tested but the current firmware does not
-regulate with it: its four loops use Arduino-PID-Library (`PID_v1`). Finding
-H-33; the PID of IncuNest-DC is decided before B1.
+`modules/control/pid_wrapper` of the current firmware is NOT here: it is tested
+there, but its four loops regulate with Arduino-PID-Library (`PID_v1`), finding
+H-33. IncuNest-DC regulates with `PidV1` (`components/incunest_dc_control`),
+which reproduces the arithmetic of that library and is the one under test.

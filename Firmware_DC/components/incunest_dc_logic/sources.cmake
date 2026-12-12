@@ -23,7 +23,6 @@ set(INCUNEST_DC_LOGIC_SRCS
   modules/control/photo_fault.cpp
   modules/control/photo_override.cpp
   modules/control/photo_slew.cpp
-  modules/control/pid_wrapper.cpp
   modules/control/remote_restart_policy.cpp
   modules/factory_test/ftest_summary.cpp
   modules/family/family_notice.cpp

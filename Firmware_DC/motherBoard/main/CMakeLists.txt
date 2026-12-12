@@ -29,6 +29,7 @@ idf_component_register(
     incunest_dc_hmi_link
     incunest_dc_sensing
     incunest_dc_alarms
+    incunest_dc_control
     esp_timer
     esp_driver_gpio
     esp_driver_i2c
