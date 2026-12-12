@@ -35,6 +35,8 @@ struct ActuatorsStatus {
 
   FanSetup fan_setup; // in force: stored, or changed by the bench
   FanOutputs fan;     // last decision of the fan control
+  uint32_t supply_written; // duties really written: 0 with the enable down, and
+  uint32_t ctl_written;    // those of the start-up test while it runs
   float fan_rpm;      // 0 when stopped or no edges for 1 s
   uint32_t fan_glitches;
 

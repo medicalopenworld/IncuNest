@@ -270,8 +270,9 @@ void controlTask(void *)
     const bool wanted    = fan.commanded || testing;
     const bool interlock = wanted && !othersAtRest();
     const bool enable    = wanted && !interlock && fanPwmReady() && s_readback;
-    applyOutputs(testing ? drive.supply_duty : fan.supply_duty,
-                 testing ? drive.ctl_duty : fan.ctl_duty, enable, enabled);
+    const uint32_t supply_written = !enable ? 0 : testing ? drive.supply_duty : fan.supply_duty;
+    const uint32_t ctl_written    = !enable ? 0 : testing ? drive.ctl_duty : fan.ctl_duty;
+    applyOutputs(supply_written, ctl_written, enable, enabled);
     enabled = enable;
 
     if (interlock && !was_interlock) {
@@ -302,6 +303,8 @@ void controlTask(void *)
     s_status.interlock     = interlock;
     s_status.fan_setup     = setup;
     s_status.fan           = fan;
+    s_status.supply_written = supply_written;
+    s_status.ctl_written    = ctl_written;
     s_status.fan_rpm       = static_cast<float>(rpm);
     s_status.fan_glitches  = fanTachGlitches();
     s_status.unit_orders_fan = unit;
@@ -452,8 +455,8 @@ size_t actuatorsJson(char *buf, size_t len)
           "\"supply\":%u,\"loop\":%s,\"pid_out\":%.2f,\"tach\":%s,\"pid_en\":%s,\"ctl_pwm\":%u,"
           "\"supply_pwm\":%u,\"glitches\":%u",
           st.pwm_ready ? "ok" : "FAILED", yesNo(st.fan.commanded), yesNo(st.fan.energised),
-          static_cast<double>(st.fan_rpm), static_cast<unsigned>(st.fan.ctl_duty),
-          static_cast<unsigned>(st.fan.supply_duty), yesNo(st.fan.loop_closed), st.fan.pid_output,
+          static_cast<double>(st.fan_rpm), static_cast<unsigned>(st.ctl_written),
+          static_cast<unsigned>(st.supply_written), yesNo(st.fan.loop_closed), st.fan.pid_output,
           yesNo(st.fan_setup.has_feedback), yesNo(st.fan_setup.pid_enabled),
           static_cast<unsigned>(st.fan_setup.ctl_pwm), static_cast<unsigned>(st.fan_setup.supply_pwm),
           static_cast<unsigned>(st.fan_glitches));
