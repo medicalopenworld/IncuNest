@@ -39,6 +39,7 @@ const incunest_dc_bench_config_t kBench = {
     hmiStateJson,      // state_extra
     nullptr,           // inject_line: not offered by the display
     nullptr,           // sim_line: not offered by the display
+    nullptr,           // act_line: not offered by the display
 };
 
 void log_identity()

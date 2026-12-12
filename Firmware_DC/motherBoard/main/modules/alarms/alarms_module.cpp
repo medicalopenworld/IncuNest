@@ -18,6 +18,7 @@
 #include "drivers/buzzer.h"
 // alarm_test.h is not included on purpose: it defines ALARM_TEST_IDLE as 0xFF
 // and protocol.h as 255, and the compiler takes the two spellings as a clash.
+#include "modules/actuators/actuators_module.h"
 #include "modules/control/alarm_machine.h"
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
@@ -66,7 +67,6 @@ AlarmEngine s_engine; // owned by the alarm task
 AlarmSim s_sim;       // owned by the alarm task
 float s_air_cutout_c  = 0.0f;
 float s_skin_cutout_c = 0.0f;
-bool s_fan_has_feedback = false; // as stored; the fan itself arrives with its control
 
 QueueHandle_t s_requests = nullptr;
 QueueHandle_t s_events   = nullptr;
@@ -158,10 +158,15 @@ AlarmInputs readInputs(uint32_t now)
   in.hmi_ever_seen    = hmi.ever_seen;
   in.hmi_last_line_ms = hmi.last_line_ms;
 
-  // The fan is not driven yet: never ordered on.
-  in.fan_has_feedback = s_fan_has_feedback;
-  in.fan_pid_enabled  = true;
-  in.fan_rpm          = s.fan_rpm;
+  // The fan, as the control task last decided and measured it.
+  const ActuatorsStatus act = actuatorsStatus();
+  in.fan_has_feedback       = act.fan_setup.has_feedback;
+  in.fan_pid_enabled        = act.fan_setup.pid_enabled;
+  in.fan_commanded          = act.fan.commanded;
+  in.fan_energised          = act.fan.energised;
+  in.fan_loop_closed        = act.fan.loop_closed;
+  in.fan_rpm                = act.fan_rpm;
+  in.fan_pid_output         = static_cast<float>(act.fan.pid_output);
   return in;
 }
 
@@ -382,7 +387,6 @@ void alarmTask(void *)
     say(ESP_LOG_ERROR, "alarm task not watched by the watchdog");
   }
   bool was_cutting_heater = false;
-  bool was_cutting_fan    = false;
   bool was_simulated      = false;
   bool start_beep         = s_start_beep;
   const uint32_t start_beep_ms = nowMs();
@@ -426,16 +430,12 @@ void alarmTask(void *)
       publishHistory();
       storeHistory();
     }
-    // Block A moves no actuator: what the alarms would cut is only said.
+    // The heater has no control yet (B2): what the alarms would cut is only
+    // said. The cut of the fan is applied by the control task, which says so.
     if (out.heater_must_cut != was_cutting_heater) {
       was_cutting_heater = out.heater_must_cut;
-      say(ESP_LOG_WARN, "the alarms %s the heater (nothing is actuated in this stage)",
+      say(ESP_LOG_WARN, "the alarms %s the heater (the heater is not driven in this stage)",
                out.heater_must_cut ? "WOULD CUT" : "no longer cut");
-    }
-    if (out.fan_must_cut != was_cutting_fan) {
-      was_cutting_fan = out.fan_must_cut;
-      say(ESP_LOG_WARN, "the alarms %s the fan (nothing is actuated in this stage)",
-               out.fan_must_cut ? "WOULD CUT" : "no longer cut");
     }
     if (simulated != was_simulated) {
       was_simulated = simulated;
@@ -486,7 +486,6 @@ void alarmsStart(const DeviceSettings &settings, bool restore_state)
   s_skin_cutout_c = settings.skinTemperatureSetMax;
 
   s_engine.init();
-  s_fan_has_feedback = (settings.fanHasSpeedFeedback != 0);
   restoreHistory();
   if (restore_state) {
     // Resuming a therapy that was running: no stabilisation window

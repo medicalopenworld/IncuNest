@@ -326,7 +326,7 @@ static esp_err_t restart_post(httpd_req_t *req)
   return ESP_OK;
 }
 
-/* --- POST /debug/inject and /debug/sim ------------------------------------- */
+/* --- POST /debug/inject, /debug/sim and /debug/act -------------------------- */
 
 #define INJECT_MAX 255
 
@@ -373,6 +373,11 @@ static esp_err_t sim_post(httpd_req_t *req)
   return line_post(req, s_config.sim_line);
 }
 
+static esp_err_t act_post(httpd_req_t *req)
+{
+  return line_post(req, s_config.act_line);
+}
+
 bool bench_http_start(const incunest_dc_bench_config_t *config)
 {
   s_config = *config;
@@ -400,6 +405,7 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
       {.uri = "/restart", .method = HTTP_POST, .handler = restart_post},
       {.uri = "/debug/inject", .method = HTTP_POST, .handler = inject_post},
       {.uri = "/debug/sim", .method = HTTP_POST, .handler = sim_post},
+      {.uri = "/debug/act", .method = HTTP_POST, .handler = act_post},
   };
   for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
     httpd_register_uri_handler(server, &routes[i]);

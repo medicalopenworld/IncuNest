@@ -15,8 +15,8 @@
 namespace {
 
 constexpr uint32_t kSettleUs = 10; // FAN_TACH_SETTLE_US
-// 10000 rpm at most: ~375 periods a second, 75 between two readings of the
-// sensors task (200 ms). Room for twice that.
+// 10000 rpm at most: ~375 periods a second, 4 between two cycles of the
+// control task (10 ms). Room for a control task held up for 400 ms.
 constexpr UBaseType_t kQueueLen = 160;
 
 QueueHandle_t s_periods = nullptr;

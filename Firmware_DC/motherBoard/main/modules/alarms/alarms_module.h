@@ -7,10 +7,11 @@
  * alarm_machine, alarm_test or alarm_history: the other tasks leave a request
  * in a queue (functions below) and read alarmsStatus().
  *
- * Block A of E1.2 moves no actuator: what the alarms would cut is only
- * published (heater_must_cut, fan_must_cut). The buzzer is the one output this task drives
- * (drivers/buzzer.h): the alarm signals, the alarm test and the beep of a cold
- * start.
+ * This task moves no actuator: it publishes what the alarms cut
+ * (heater_must_cut, fan_must_cut) and the control task applies it
+ * (modules/actuators; the fan from step B1, the heater from B2). The buzzer is
+ * the one output this task drives (drivers/buzzer.h): the alarm signals, the
+ * alarm test and the beep of a cold start.
  *
  * The history is kept in NVS with the namespace, key and format of the
  * current firmware (alm_hist / blob), written by a second, low-priority task

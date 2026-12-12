@@ -8,15 +8,18 @@ void powerLatch(void) { boardGpioOutput(PWR_EN, true); }
 void initGPIO(void)
 {
   // Actuators: all active high, all off. The common enable goes first.
-  boardGpioOutput(ACTUATORS_EN, false);
-  boardGpioOutput(HEATER, false);
+  // Readable: the control task checks the real level of these pins before it
+  // raises the common enable (modules/actuators).
+  boardGpioOutputReadable(ACTUATORS_EN, false);
+  boardGpioOutputReadable(HEATER, false);
   boardGpioOutput(FAN, false);
-  boardGpioOutput(PHOTOTHERAPY, false);
+  boardGpioOutputReadable(PHOTOTHERAPY, false);
   boardGpioOutput(USB_EN, false); // humidifier off before the 5 V rail comes up
   boardGpioOutput(BUZZER, false);
-  // FAN_CTL (fan PWM input) is left untouched: the fan has no supply while FAN
-  // is LOW, and the line is pulled up to 5 V inside the fan, so it must never
-  // be driven push-pull.
+  // FAN_CTL (fan PWM input) is left untouched here: the fan has no supply
+  // while ACTUATORS_EN is LOW, and the line is pulled up to 5 V inside the
+  // fan, so it must never be driven push-pull. fanPwmInit() makes it an
+  // open-drain PWM output.
 
   // AFE4490 held in power-down until the pulse oximetry stage (E1.2).
   boardGpioOutput(AFE44XX_PWDN_PIN, false);

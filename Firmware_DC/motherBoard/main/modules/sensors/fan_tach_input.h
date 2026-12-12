@@ -5,7 +5,7 @@
  * that fixed the field incident of unit 363: an interrupt on every edge, a
  * settling wait of FAN_TACH_SETTLE_US, a read of the pin, and fan_tach_edge()
  * (incunest_dc_logic) to keep only real full periods. The periods go to a
- * queue that the sensors task drains, so every one of them is filtered.
+ * queue that the control task drains, so every one of them is filtered.
  */
 #pragma once
 

@@ -1,9 +1,10 @@
 /*
- * IncuNest-DC motherBoard — entry point (stage E1.1).
+ * IncuNest-DC motherBoard — entry point.
  *
  * Start-up of the V19 board: power latch, every actuator output in its safe
- * state, 5 V rail on, modem and AFE4490 off. Then it reports free memory
- * every 10 s. Stage E1.1 switches no actuator on: no PWM is configured.
+ * state, 5 V rail on, modem and AFE4490 off; then the tasks of the sensors,
+ * the link with the display, the actuators and the alarms. It reports free
+ * memory every 10 s.
  * With CONFIG_INCUNEST_DC_BENCH_NET it also joins the bench WiFi network.
  */
 #include <cinttypes>
@@ -22,6 +23,7 @@
 #include "debug/board_state.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
+#include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
@@ -82,6 +84,7 @@ constexpr incunest_dc_bench_config_t kBench = {
     boardStateJson, // state_extra
     CommunicationHost_InjectLine, // inject_line: a line "of the display"
     alarmsBenchCommand,           // sim_line: made-up measurements and forced alarms
+    actuatorsBenchCommand,        // act_line: bench orders for the actuators
 };
 
 } // namespace
@@ -121,6 +124,7 @@ extern "C" void app_main(void)
   const DeviceSettings &settings = storedSettingsLoad();
   sensorsStart(settings);
   CommunicationHost_Init(settings);
+  actuatorsStart(settings);
   alarmsStart(settings, storedSettingsReport().restoreState);
   incunest_dc_mem_log("boot");
 

@@ -12,8 +12,6 @@
 #include "drivers/sensirion.h"
 #include "system/i2c_bus.h"
 #include "modules/control/battery_gauge.h"
-#include "fan_speed.h"
-#include "modules/sensors/fan_tach_input.h"
 #include "modules/sensors/room_sensor.h"
 #include "protocol.h"
 #include "system/board_sensors.h"
@@ -35,7 +33,6 @@ SkinCalibration s_skin_cal = {};
 bool s_charger_present     = false;
 BatteryGauge s_gauge       = BATTERY_GAUGE_INITIALIZER; // owned by the sensors task
 ChargerState s_charger_state = ChargerState::NoPower;   // guarded by s_lock
-FanSpeed s_fan;                                         // owned by the sensors task
 
 // A time stamp of 0 means "never": avoid it for a reading taken at 0 ms.
 uint32_t stamp(void)
@@ -104,16 +101,17 @@ void readRoom(void)
   xSemaphoreGive(s_lock);
 }
 
-// Every cycle (200 ms): all the periods that arrived, then the timeout.
-void readFan(void)
+// Once a second: voltage and current of the supply of the fan.
+void readFanRail(void)
 {
-  for (uint32_t period = fanTachNextPeriod(); period != 0; period = fanTachNextPeriod()) {
-    s_fan.period(period, stamp());
+  float volts = 0.0f, amps = 0.0f;
+  if (!boardReadRail(Rail::Fan, &volts, &amps)) {
+    return;
   }
-  s_fan.tick(stamp());
   xSemaphoreTake(s_lock, portMAX_DELAY);
-  s_snapshot.fan_rpm      = static_cast<float>(s_fan.rpm());
-  s_snapshot.fan_glitches = fanTachGlitches();
+  s_snapshot.fan_v     = volts;
+  s_snapshot.fan_a     = amps;
+  s_snapshot.fan_ok_ms = stamp();
   xSemaphoreGive(s_lock);
 }
 
@@ -228,12 +226,12 @@ void sensorsTask(void *)
   TickType_t wake = xTaskGetTickCount();
   for (int cycle = 0;; cycle = (cycle + 1) % kRoomEvery) {
     readSkin();
-    readFan();
     if (s_room_present && cycle == 0) {
       readRoom();
     }
     if (cycle == 0) {
       readSystemRail();
+      readFanRail();
     }
     if (s_charger_present && cycle == 0) {
       readCharger();
@@ -265,9 +263,7 @@ void sensorsStart(const DeviceSettings &settings)
   // Looked for only here. Looking again later would take the pads of J14 away
   // from the USB port every time, on a board that has no air sensor on I2C.
   s_room_present = initRoomSensor();
-  if (!fanTachStart()) {
-    ESP_LOGE(TAG, "fan tachometer not available");
-  }
+
   bool adc_written  = false;
   s_charger_present = bq25730EnsureAdc(&adc_written);
   if (!s_charger_present) {

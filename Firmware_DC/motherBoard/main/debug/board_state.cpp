@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "drivers/bq25730.h"
+#include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "skin_probe.h"
@@ -118,8 +119,14 @@ size_t boardStateJson(char *buf, size_t len)
     out.add(",\"air\":null");
   }
 
-  out.add(",\"fan\":{\"rpm\":%.0f,\"glitches\":%u}", static_cast<double>(sensors.fan_rpm),
-          static_cast<unsigned>(sensors.fan_glitches));
+  out.add(",\"actuators\":");
+  const size_t act_len =
+      (out.used < out.len) ? actuatorsJson(out.buf + out.used, out.len - out.used) : 0;
+  if (act_len > 0) {
+    out.used += act_len;
+  } else {
+    out.add("null"); // did not fit
+  }
   if (sensorReadingFresh(sensors.ambient_ok_ms)) {
     out.add(",\"ambient\":{\"c\":%.2f,\"rh\":%.1f}", static_cast<double>(sensors.ambient_c),
             static_cast<double>(sensors.ambient_rh_pct));

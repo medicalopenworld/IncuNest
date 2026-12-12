@@ -13,6 +13,8 @@
  *                      a line "of the display" to test malformed input
  *   POST /debug/sim    one line of bench commands handed to the board (if it
  *                      offers it), e.g. a made-up measurement or a forced alarm
+ *   POST /debug/act    one line of bench orders for the actuators (if the
+ *                      board offers it), e.g. the fan on for a minute
  *
  * Without that option both functions do nothing.
  */
@@ -40,6 +42,9 @@ typedef struct {
   /* Optional. POST /debug/sim: the same, for the bench commands of the board
    * (on the motherBoard, alarm_bench.h). */
   bool (*sim_line)(const char *line);
+  /* Optional. POST /debug/act: the same, for the bench orders of the actuators
+   * (on the motherBoard, actuator_bench.h). */
+  bool (*act_line)(const char *line);
 } incunest_dc_bench_config_t;
 
 /* Starts keeping the log in memory. Call it as early as possible. */

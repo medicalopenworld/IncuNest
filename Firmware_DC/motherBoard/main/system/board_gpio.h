@@ -15,5 +15,10 @@ enum class BoardPull { None, Up, Down };
 // enabled, so the pin never shows the opposite level on its way from input.
 void boardGpioOutput(gpio_num_t pin, bool high);
 
+// The same, with the input of the pad left on: gpio_get_level() then gives
+// the real level of the pin, not 0. For the outputs whose level is checked
+// before acting (the actuators).
+void boardGpioOutputReadable(gpio_num_t pin, bool high);
+
 // Makes the pin an input with the given internal pull resistor.
 void boardGpioInput(gpio_num_t pin, BoardPull pull);
