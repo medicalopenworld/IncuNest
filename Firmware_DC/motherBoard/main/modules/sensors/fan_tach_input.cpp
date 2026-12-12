@@ -23,7 +23,14 @@ QueueHandle_t s_periods = nullptr;
 FanTach s_tach;
 volatile uint32_t s_glitches = 0;
 
-void IRAM_ATTR fanTachIsr(void *)
+// The interrupt is registered as IRAM-safe, so it also runs while the flash
+// cache is off (any write to NVS or to the filesystem), and then nothing it
+// calls may live in flash. `flatten` forces fan_tach_edge() into this function:
+// it is `static inline`, but a debug build (-Og) leaves it out of line, in
+// flash, and the first edge of the tachometer during a flash write was a
+// CacheError panic (seen on the bench on 2026-12-13, the first day with a
+// tachometer). tools/check_isr_iram.py checks the result after every build.
+__attribute__((flatten)) void IRAM_ATTR fanTachIsr(void *)
 {
   const uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
   esp_rom_delay_us(kSettleUs);

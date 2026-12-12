@@ -83,6 +83,13 @@ jobs:
       - name: sdkconfig.defaults in effect
         run: python3 Firmware_DC/tools/check_sdkconfig_defaults.py "Firmware_DC/${{ matrix.board }}"
 
+      # An interrupt registered as IRAM-safe must reach nothing in flash.
+      - name: IRAM-safe interrupt handlers
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          python3 Firmware_DC/tools/check_isr_iram.py "Firmware_DC/${{ matrix.board }}"
+
       # dependencies.lock is versioned: a build that changes it means the
       # locked versions and the manifest disagree.
       - name: dependencies.lock unchanged
