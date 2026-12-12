@@ -7,6 +7,7 @@
 
 #include "esp_app_desc.h"
 #include "esp_app_format.h"
+#include "esp_core_dump.h"
 #include "esp_http_server.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
@@ -190,6 +191,50 @@ static esp_err_t log_get(httpd_req_t *req)
       break;
     }
     err = httpd_resp_send_chunk(req, buf, (ssize_t)n);
+  }
+  if (err == ESP_OK) {
+    err = httpd_resp_send_chunk(req, NULL, 0);
+  }
+  free(buf);
+  return err;
+}
+
+/* --- GET /debug/coredump --------------------------------------------------- */
+
+/* The core dump that the last panic left in flash, as it is stored, to be
+   decoded on the PC with the ELF of the firmware that crashed
+   (esp-coredump info_corefile). 404 when there is none. */
+static esp_err_t coredump_get(httpd_req_t *req)
+{
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  size_t addr = 0;
+  size_t size = 0;
+  const esp_err_t found = esp_core_dump_image_get(&addr, &size);
+  const esp_partition_t *part = esp_partition_find_first(
+      ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, NULL);
+  if (found != ESP_OK || part == NULL || addr < part->address ||
+      size > part->size) {
+    char text[64];
+    snprintf(text, sizeof(text), "no core dump (%s)\n", esp_err_to_name(found));
+    return reply(req, "404 Not Found", text);
+  }
+  char *buf = malloc(CHUNK_BYTES);
+  if (buf == NULL) {
+    return reply(req, "500 Internal Server Error", "out of memory\n");
+  }
+  httpd_resp_set_type(req, "application/octet-stream");
+  size_t offset = addr - part->address;
+  esp_err_t err = ESP_OK;
+  while (err == ESP_OK && size > 0) {
+    const size_t n = (size < CHUNK_BYTES) ? size : CHUNK_BYTES;
+    err = esp_partition_read(part, offset, buf, n);
+    if (err == ESP_OK) {
+      err = httpd_resp_send_chunk(req, buf, (ssize_t)n);
+    }
+    offset += n;
+    size -= n;
   }
   if (err == ESP_OK) {
     err = httpd_resp_send_chunk(req, NULL, 0);
@@ -401,6 +446,7 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
   static const httpd_uri_t routes[] = {
       {.uri = "/debug/state", .method = HTTP_GET, .handler = state_get},
       {.uri = "/debug/log", .method = HTTP_GET, .handler = log_get},
+      {.uri = "/debug/coredump", .method = HTTP_GET, .handler = coredump_get},
       {.uri = "/update", .method = HTTP_POST, .handler = update_post},
       {.uri = "/restart", .method = HTTP_POST, .handler = restart_post},
       {.uri = "/debug/inject", .method = HTTP_POST, .handler = inject_post},

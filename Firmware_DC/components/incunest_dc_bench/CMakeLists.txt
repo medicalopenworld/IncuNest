@@ -19,6 +19,7 @@ idf_component_register(
     esp_system
     esp_timer
     esp_wifi
+    espcoredump
     heap
     log
     nvs_flash

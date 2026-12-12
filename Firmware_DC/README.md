@@ -232,6 +232,7 @@ La placa se une a la red WiFi que el firmware actual dejó guardada en la NVS
 |---|---|
 | `GET /debug/state` | JSON con versión, partición, memoria, WiFi y estado de la placa |
 | `GET /debug/log` | El registro reciente (16 KB); `?from=<n>` continúa desde la posición que dio la cabecera `X-Log-Next` |
+| `GET /debug/coredump` | El volcado que dejó en flash el último fallo, tal cual; 404 si no hay. Se descifra en el PC con el ELF del firmware que falló: `esp-coredump info_corefile --core <fichero> --core-format raw <elf>` |
 | `POST /update` | Graba la imagen enviada como cuerpo de la petición y reinicia |
 | `POST /restart` | Reinicio por software |
 
