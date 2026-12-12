@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "esp_log.h"
+
 #include "drivers/bq25730.h"
 #include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
@@ -61,6 +63,8 @@ void addNumber(Writer &out, const char *name, float value, int decimals)
   }
 }
 
+constexpr uint32_t kBusScanPeriodMs = 60000;
+
 } // namespace
 
 size_t boardStateJson(char *buf, size_t len)
@@ -68,21 +72,33 @@ size_t boardStateJson(char *buf, size_t len)
   Writer out = {buf, len, 0};
   out.add(",\"board\":{\"mains_ok\":%d", mainsPresentPin() ? 1 : 0);
 
-  uint8_t found[16];
-  const size_t count = i2cBusScan(I2cBus::Main, found, sizeof(found));
+  // What answers on each bus. Scanned once a minute at most, not in every
+  // query: a scan addresses every device, and one that lands in the middle of
+  // a conversion of the air sensor or of the skin probe ADC costs that reading
+  // (measured: a state query every 2 s lost about half the air readings).
+  static uint8_t s_found[16];
+  static uint8_t s_found_j14[16];
+  static size_t s_count       = 0;
+  static size_t s_count_j14   = 0;
+  static uint32_t s_scan_ms   = 0;
+  static bool s_scanned       = false;
+  const uint32_t now_ms       = esp_log_timestamp();
+  if (!s_scanned || (now_ms - s_scan_ms) >= kBusScanPeriodMs) {
+    s_count     = i2cBusScan(I2cBus::Main, s_found, sizeof(s_found));
+    // Empty when J14 is left as USB port (no air sensor found at start-up).
+    s_count_j14 = i2cBusScan(I2cBus::AirSensor, s_found_j14, sizeof(s_found_j14));
+    s_scan_ms   = now_ms;
+    s_scanned   = true;
+  }
   out.add(",\"i2c\":[");
-  for (size_t i = 0; i < count; i++) {
-    out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(found[i]));
+  for (size_t i = 0; i < s_count; i++) {
+    out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(s_found[i]));
   }
-  out.add("]");
-
-  // Empty when J14 is left as USB port (no air sensor found at start-up).
-  const size_t count_j14 = i2cBusScan(I2cBus::AirSensor, found, sizeof(found));
-  out.add(",\"i2c_j14\":[");
-  for (size_t i = 0; i < count_j14; i++) {
-    out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(found[i]));
+  out.add("],\"i2c_j14\":[");
+  for (size_t i = 0; i < s_count_j14; i++) {
+    out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(s_found_j14[i]));
   }
-  out.add("]");
+  out.add("],\"i2c_scan_age_s\":%u", static_cast<unsigned>((now_ms - s_scan_ms) / 1000u));
 
   addRail(out, "system", Rail::System);
   addRail(out, "heater", Rail::Heater);
@@ -109,6 +125,10 @@ size_t boardStateJson(char *buf, size_t len)
   } else {
     out.add(",\"skin\":null");
   }
+  // How many readings each sensor was asked for, and how many it did not give.
+  out.add(",\"sensor_reads\":{\"skin\":%u,\"skin_fails\":%u,\"air\":%u,\"air_fails\":%u}",
+          static_cast<unsigned>(sensors.skin_reads), static_cast<unsigned>(sensors.skin_fails),
+          static_cast<unsigned>(sensors.air_reads), static_cast<unsigned>(sensors.air_fails));
   if (sensorReadingFresh(sensors.air_ok_ms)) {
     out.add(",\"air\":{\"c\":%.2f", static_cast<double>(sensors.air_c));
     addNumber(out, "rh", sensorReadingFresh(sensors.humidity_ok_ms) ? sensors.humidity_pct : NAN, 1);

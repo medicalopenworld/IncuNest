@@ -25,5 +25,9 @@ bool heaterPwmReady(void);
 // Duty 0..255. 255 is "always on", as ledcWrite() of the Arduino core makes it.
 void heaterPwmWrite(uint32_t duty);
 
+// The output low at once and not usable any more: before a restart, since a
+// software reset leaves the PWM running as it was until the next start-up.
+void heaterPwmForceOff(void);
+
 // Level of the pad now. Only meaningful with duty 0 or 255.
 int heaterPwmPinLevel(void);

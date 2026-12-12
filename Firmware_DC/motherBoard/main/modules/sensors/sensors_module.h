@@ -25,6 +25,8 @@ struct SensorsSnapshot {
   bool skin_valid;       // the last conversion gave a temperature
   // Last conversion of the skin probe input, valid or not.
   bool skin_read_ok; // the ADC answered
+  uint32_t skin_reads; // conversions asked of the ADC since start-up
+  uint32_t skin_fails; // those the ADC did not answer
   bool skin_saturated;
   float skin_mv;
   SkinProbeReading skin_reading; // fault class of the last conversion
@@ -34,6 +36,8 @@ struct SensorsSnapshot {
   float air_c;
   uint32_t air_ok_ms;
   bool air_valid; // the last reading gave a temperature
+  uint32_t air_reads; // readings asked of the air sensor since start-up
+  uint32_t air_fails; // those that gave no temperature
   float humidity_pct;
   uint32_t humidity_ok_ms;
   float air_redundant_c;

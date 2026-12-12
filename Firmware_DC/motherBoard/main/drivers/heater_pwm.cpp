@@ -3,6 +3,7 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 
 #include "config/board.h"
 
@@ -15,6 +16,8 @@ constexpr ledc_timer_t kTimer     = LEDC_TIMER_1;
 constexpr ledc_channel_t kChannel = LEDC_CHANNEL_2; // HEATER_PWM_CHANNEL
 constexpr uint32_t kFrequencyHz   = 400;            // HEATER_PWM_FREQUENCY
 constexpr uint32_t kMaxDuty       = 255;
+// A new duty is taken at the end of the PWM period in course: two periods.
+constexpr uint32_t kSettleUs      = 2u * 1000000u / kFrequencyHz + 1000u;
 
 bool s_ready    = false;
 uint32_t s_duty = 0;
@@ -63,6 +66,15 @@ bool heaterPwmInit(void)
     ESP_LOGE(TAG, "THE HEATER PIN CANNOT BE READ BACK: THE HEATER CANNOT RUN");
     return false;
   }
+  // A software reset (esp_restart, a panic, the task watchdog) does not reset
+  // the PWM peripheral: a heater that was on keeps its duty until this point
+  // (measured: about 1 s after the reset), and the duty 0 just configured is
+  // only taken at the end of the PWM period in course.
+  const bool was_driven = gpio_get_level(HEATER) != 0;
+  esp_rom_delay_us(kSettleUs);
+  if (was_driven) {
+    ESP_LOGW(TAG, "the heater output was still driven from before the reset; now at 0");
+  }
   if (gpio_get_level(HEATER) != 0) {
     ESP_LOGE(TAG, "THE HEATER PIN READS HIGH AT DUTY 0: THE HEATER CANNOT RUN");
     return false;
@@ -74,6 +86,14 @@ bool heaterPwmInit(void)
 bool heaterPwmReady(void)
 {
   return s_ready;
+}
+
+void heaterPwmForceOff(void)
+{
+  // Idle level 0, at once: it does not wait for the end of the PWM period.
+  ledc_stop(kMode, kChannel, 0);
+  s_ready = false;
+  s_duty  = 0;
 }
 
 void heaterPwmWrite(uint32_t duty)

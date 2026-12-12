@@ -53,6 +53,10 @@ void readSkin(void)
   xSemaphoreTake(s_lock, portMAX_DELAY);
   const SkinProbeReading before = s_snapshot.skin_reading;
   s_snapshot.skin_read_ok   = ok;
+  s_snapshot.skin_reads++;
+  if (!ok) {
+    s_snapshot.skin_fails++;
+  }
   s_snapshot.skin_saturated = ok && saturated;
   s_snapshot.skin_mv        = ok ? millivolts : 0.0f;
   if (ok) {
@@ -86,6 +90,10 @@ void readRoom(void)
 
   xSemaphoreTake(s_lock, portMAX_DELAY);
   s_snapshot.air_valid = reading.temperature_valid;
+  s_snapshot.air_reads++;
+  if (!reading.temperature_valid) {
+    s_snapshot.air_fails++;
+  }
   if (reading.temperature_valid) {
     s_snapshot.air_c     = reading.temperature_c;
     s_snapshot.air_ok_ms = stamp();

@@ -6,6 +6,7 @@
 
 #include "driver/gpio.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -13,6 +14,7 @@
 #include "freertos/task.h"
 
 #include "actuator_bench.h"
+#include "alarm_detectors.h"
 #include "config/board.h"
 #include "drivers/fan_pwm.h"
 #include "drivers/heater_pwm.h"
@@ -55,6 +57,7 @@ QueueHandle_t s_store        = nullptr; // "has tachometer" (uint8_t) waiting to
 FanSetup s_stored            = {};      // read at start-up; the start-up test updates has_feedback
 bool s_cold_start            = false;
 bool s_readback              = false;   // set once at start-up
+volatile bool s_shutting_down = false;  // the unit is restarting: every output off
 float s_heater_max_amps      = 0.0f;    // stored limit of the current ramp of the heater
 
 // Owned by the control task.
@@ -135,6 +138,19 @@ void applyOutputs(uint32_t supply_duty, uint32_t ctl_duty, uint32_t heater_duty,
     gpio_set_level(ACTUATORS_EN, 0);
     fanPwmWrite(0, 0);
   }
+}
+
+// Before a restart by software (esp_restart: a firmware update, the bench).
+// A software reset does not reset the PWM peripheral nor the pins: without
+// this the heater would keep its duty, with the enable up, until the next
+// start-up sets them again (about 1 s). A panic or the task watchdog do not
+// pass through here: for those there is only that next start-up.
+void shutdownOutputs(void)
+{
+  s_shutting_down = true;
+  vTaskDelay(kPeriod * 3); // the control task takes its outputs down itself
+  heaterPwmForceOff();
+  gpio_set_level(ACTUATORS_EN, 0);
 }
 
 // What the display has ordered in this session: a control or the phototherapy
@@ -339,11 +355,17 @@ void controlTask(void *)
     hin.control_on   = hmi.has_cmd && hmi.temperature_control;
     hin.air_mode     = (hmi.control_mode != 0);
     hin.setpoint_c   = static_cast<double>(hmi.desired_temperature);
-    // A sensor without a valid reading gives no temperature at all, not its
-    // last one: the heater control does not regulate with it.
+    // A sensor gives its last good reading for as long as its alarm takes it
+    // as read (one failed reading among good ones is not a lost sensor; the
+    // current firmware keeps the last value for ever). Past that it gives no
+    // temperature at all, and the heater control does not regulate with it.
     const double no_temperature = static_cast<double>(NAN);
-    hin.air_c  = sensors.air_valid ? static_cast<double>(sensors.air_c) : no_temperature;
-    hin.skin_c = sensors.skin_valid ? static_cast<double>(sensors.skin_c) : no_temperature;
+    const bool air_read  = sensors.air_ok_ms != 0 &&
+                           static_cast<uint32_t>(now - sensors.air_ok_ms) < kAirSensorStaleMs;
+    const bool skin_read = sensors.skin_ok_ms != 0 &&
+                           static_cast<uint32_t>(now - sensors.skin_ok_ms) < kSkinSensorStaleMs;
+    hin.air_c  = air_read ? static_cast<double>(sensors.air_c) : no_temperature;
+    hin.skin_c = skin_read ? static_cast<double>(sensors.skin_c) : no_temperature;
     hin.must_cut     = heater_cut;
     hin.current_seq  = sensors.system_samples;
     hin.current_a    = sensors.system_a;
@@ -424,7 +446,7 @@ void controlTask(void *)
     const bool heater_pin_stuck = heater_zero_cycles >= 2 && heaterPwmPinLevel() != 0;
     const bool wanted    = fan.commanded || testing;
     const bool interlock = wanted && (!lampAtRest() || heater_pin_stuck);
-    const bool enable    = wanted && !interlock && fanPwmReady() && s_readback;
+    const bool enable    = wanted && !interlock && fanPwmReady() && s_readback && !s_shutting_down;
     const uint32_t supply_written = !enable ? 0 : testing ? drive.supply_duty : fan.supply_duty;
     const uint32_t ctl_written    = !enable ? 0 : testing ? drive.ctl_duty : fan.ctl_duty;
 
@@ -615,6 +637,9 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
   s_heater_max_amps  = settings.heaterMaxPowerAmps;
 
   const bool heater_pwm = heaterPwmInit();
+  if (esp_register_shutdown_handler(shutdownOutputs) != ESP_OK) {
+    ESP_LOGE(TAG, "outputs will NOT be taken down before a restart");
+  }
   s_readback            = readable(HEATER) && readable(PHOTOTHERAPY);
   if (!s_readback) {
     ESP_LOGE(TAG, "HEATER AND LAMP PINS CANNOT BE READ BACK: THE ACTUATORS WILL NOT BE ENABLED");
