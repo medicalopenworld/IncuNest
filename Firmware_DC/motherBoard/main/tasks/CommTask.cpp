@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 
 #include "config/board.h"
+#include "hmi_alarms.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "modules/util/time_protocol.h"
@@ -63,6 +64,47 @@ void sendLine(const char *line)
 
 // --- transmission -----------------------------------------------------------
 
+// --- alarms -------------------------------------------------------------------
+
+Language unitLanguage(void)
+{
+  return static_cast<Language>(s_applied.language);
+}
+
+void sendAlarm(AlarmId id, bool active)
+{
+  char msg[ALARM_LINE_BUF_SIZE];
+  if (hmiFormatAlarm(msg, sizeof(msg), id, active, unitLanguage()) == 0) {
+    ESP_LOGE(TAG, "CTRL,ALM %d does not fit: not sent", static_cast<int>(id));
+    return;
+  }
+  sendLine(msg);
+}
+
+// One CTRL,ALM for every condition in `mask`; with `all`, also one "cleared"
+// for every condition that is not in it.
+void resendAlarms(uint32_t mask, bool all)
+{
+  for (int i = ALARM_NONE + 1; i < ALARM_COUNT; ++i) {
+    const bool active = (mask & (1u << i)) != 0;
+    if (active || all) {
+      sendAlarm(static_cast<AlarmId>(i), active);
+    }
+  }
+}
+
+void send_alarm_history_to_hmi(void)
+{
+  static char msg[ALARM_HISTORY_LINE_BUF_SIZE]; // too large for the stack of this task
+  AlarmHistoryEntry entries[ALARM_HISTORY_CAPACITY];
+  const size_t n = alarmsHistory(entries, ALARM_HISTORY_CAPACITY);
+  if (hmiFormatAlarmHistory(msg, sizeof(msg), entries, n, unitLanguage()) == 0) {
+    ESP_LOGE(TAG, "CTRL,ALM_HISTORY does not fit: not sent");
+    return;
+  }
+  sendLine(msg);
+}
+
 void send_state_to_hmi(void)
 {
   portENTER_CRITICAL(&s_mux);
@@ -80,13 +122,14 @@ void send_state_to_hmi(void)
   f.skinSetpoint     = cmd.desiredSkinTemperature;
   f.humiditySetpoint = cmd.desiredHumidity;
   f.phototherapy     = 0;
-  // No alarm system yet (A5): no alarms, nothing silenced, no test, nothing latched.
-  f.audioSilenced   = 0;
+  // Alarms: the real state of the alarm system, never the echo of the display.
+  const AlarmsStatus alarms = alarmsStatus();
+  f.audioSilenced   = hmiAudioSilencedField(alarms.bitmask, alarms.any_silenceable);
   f.serialNumber    = static_cast<long>(s_serial_number);
   f.hwNumber        = HW_NUM;
   f.hwRevision      = HW_REVISION;
   f.fwVersion       = s_fw_version;
-  f.alarmCount      = 0;
+  f.alarmCount      = alarms.count;
   f.skinModeEnabled = cmd.skinModeEnabled;
   // The bench WiFi is a development aid, not the connectivity of the device.
   f.commStatus         = COMM_STATUS_NONE;
@@ -94,7 +137,11 @@ void send_state_to_hmi(void)
   f.language           = s_applied.language;
   f.skinProbeState =
       sensorReadingFresh(sensors.skin_ok_ms) ? SKIN_PROBE_VALID : SKIN_PROBE_NOT_CONNECTED;
-  f.alarmTest = ALARM_TEST_IDLE;
+  f.alarmBitmask    = alarms.bitmask;
+  f.silencedBitmask = alarms.silenced;
+  f.alarmTest       = alarms.running ? alarms.test_priority : ALARM_TEST_IDLE;
+  f.silenceLeftS    = hmiSilenceLeftField(alarms.silence_left_ms);
+  f.latchedBitmask  = alarms.latched;
   f.linkBars  = -1;
 
   char msg[224];
@@ -103,6 +150,11 @@ void send_state_to_hmi(void)
     return;
   }
   sendLine(msg);
+  // The alarms being signalled go with every state (once a second): a display
+  // that has just started, or that lost a line, learns of them here.
+  if (alarms.count > 0) {
+    resendAlarms(alarms.bitmask, false);
+  }
 }
 
 void send_tel_to_hmi(void)
@@ -184,6 +236,7 @@ void handleCommand(const char *line)
   }
 
   portENTER_CRITICAL(&s_mux);
+  const bool mute_edge = (s_status.last_cmd.muteAlarm == 0) && (cmd.muteAlarm != 0);
   s_status.last_cmd = cmd;
   s_status.has_cmd  = true;
   s_status.rx_commands++;
@@ -198,8 +251,15 @@ void handleCommand(const char *line)
              s_applied.humidityControl ? 1 : 0,
              static_cast<unsigned>(s_applied.desiredControlHumidity), cmd.phototherapyMode);
   }
+  // The display keeps `mute` high while its view is muted and repeats the
+  // line every second: only the rising edge pauses the audio, or the pause
+  // would start again for ever.
+  if (mute_edge) {
+    alarmsSilenceAll();
+  }
   if (r.languageChanged) {
     ESP_LOGI(TAG, "language %d", cmd.language);
+    resendAlarms(alarmsStatus().bitmask, false); // their texts, in the new language
   }
 }
 
@@ -249,6 +309,45 @@ void handleServiceDone(const char *line)
     s_service_requested = true;
   } else {
     ESP_LOGE(TAG, "service %u: not stored", static_cast<unsigned>(id));
+  }
+}
+
+void handleAlarmLine(HmiLine kind, const char *line)
+{
+  AlarmId id = ALARM_NONE;
+  bool on    = false;
+  bool ok    = false;
+  switch (kind) {
+  case HmiLine::AlmSilence:
+    ok = hmiParseAlmSilence(line, &id, &on) && alarmsSilence(id, on);
+    break;
+  case HmiLine::AlmReset:
+    ok = hmiParseAlmReset(line, &id) && alarmsResetLatched(id);
+    break;
+  case HmiLine::AlmTest:
+    ok = hmiIsAlmTest(line) && alarmsStartTest();
+    break;
+  case HmiLine::AlmHistoryReq:
+    ok = hmiIsAlmHistoryReq(line);
+    if (ok) {
+      send_alarm_history_to_hmi();
+    }
+    break;
+  case HmiLine::AlmDescReq:
+    ok = hmiParseAlmDescReq(line, &id);
+    if (ok) {
+      char msg[ALARM_LINE_BUF_SIZE + 16];
+      if (hmiFormatAlarmDesc(msg, sizeof(msg), id, unitLanguage()) != 0) {
+        sendLine(msg);
+      }
+    }
+    break;
+  default:
+    break;
+  }
+  if (!ok) {
+    count(&HmiLinkStatus::rx_malformed);
+    ESP_LOGW(TAG, "alarm line of the display malformed or not taken: dropped");
   }
 }
 
@@ -332,6 +431,13 @@ void parse_line(const char *line)
     count(&HmiLinkStatus::rx_unhandled);
     ESP_LOGW(TAG, "WiFi credentials from the display: not applied in this stage");
     break;
+  case HmiLine::AlmSilence:
+  case HmiLine::AlmReset:
+  case HmiLine::AlmTest:
+  case HmiLine::AlmHistoryReq:
+  case HmiLine::AlmDescReq:
+    handleAlarmLine(kind, line);
+    break;
   case HmiLine::Other:
   case HmiLine::Noise:
     handleUnhandled(line);
@@ -388,6 +494,7 @@ void Communication_Task(void *)
   uint32_t next_time    = start; // the first CTRL,TIME goes out at once
   uint32_t next_service = start + kServicePeriodMs;
   bool link_was_alive   = false;
+  uint32_t alarm_seq_sent = 0;
   ESP_LOGI(TAG, "link with the display started (UART%d, TX=IO%d RX=IO%d)", static_cast<int>(kUart),
            static_cast<int>(UART_MB_TX_PIN), static_cast<int>(UART_MB_RX_PIN));
 
@@ -414,6 +521,21 @@ void Communication_Task(void *)
                  static_cast<unsigned>(PROTO_HMI_LINK_TIMEOUT_MS));
       }
       link_was_alive = link_alive;
+    }
+
+    // Alarms: each change at once, in order. If the queue overflowed, the
+    // state of every condition.
+    AlarmEvent event;
+    while (alarmsTakeEvent(&event)) {
+      sendAlarm(event.id, event.active);
+    }
+    if (alarmsEventsLost()) {
+      resendAlarms(alarmsStatus().bitmask, true);
+    }
+    const uint32_t alarm_seq = alarmsStatus().change_seq;
+    if (alarm_seq != alarm_seq_sent) {
+      alarm_seq_sent    = alarm_seq;
+      s_state_requested = true; // the display repaints without waiting for the next second
     }
 
     const bool state_due = due(now, &next_state, kStatePeriodMs);

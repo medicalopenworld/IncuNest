@@ -9,8 +9,15 @@
  *   received  the periodic command line, HMI,UI_READY, HMI,REQ,STATE,
  *             HMI,BOOT, HMI,RESTART_ACK, HMI,RTC_TIME, HMI,SET_TIME,
  *             HMI,SERVICE_REQ, HMI,SERVICE_DONE, HMI,WIFI (not applied)
- * The lines of later stages (alarms, profiles, factory test...) are counted
- * and dropped; only their name is kept, never their fields.
+ * Step A5 adds the alarms:
+ *   sent      CTRL,ALM (on every change, with every CTRL,STATE while any is
+ *             signalled, and when the language changes), the alarm fields of
+ *             CTRL,STATE, CTRL,ALM_HISTORY and CTRL,ALM_DESC (on request)
+ *   received  HMI,ALM_SILENCE, HMI,ALM_RESET, HMI,ALM_TEST,
+ *             HMI,ALM_HISTORY_REQ, HMI,ALM_DESC_REQ, and the rising edge of
+ *             the `mute` field of the command line
+ * The lines of later stages (profiles, factory test...) are counted and
+ * dropped; only their name is kept, never their fields.
  *
  * The command of the display is applied as the current firmware applies it,
  * minus the actuators: what would run and its set points are computed and

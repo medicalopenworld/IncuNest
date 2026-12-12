@@ -71,7 +71,8 @@ target_compile_options(incunest_dc_settings PRIVATE -Wall -Wextra)
 
 # ---- Link with the display (pure part) ----------------------------------------
 set(HMI_LINK_ROOT "${DC_ROOT}/components/incunest_dc_hmi_link")
-add_library(incunest_dc_hmi_link STATIC "${HMI_LINK_ROOT}/hmi_link.cpp")
+add_library(incunest_dc_hmi_link STATIC "${HMI_LINK_ROOT}/hmi_link.cpp"
+                                        "${HMI_LINK_ROOT}/hmi_alarms.cpp")
 target_include_directories(incunest_dc_hmi_link PUBLIC "${HMI_LINK_ROOT}/include")
 target_link_libraries(incunest_dc_hmi_link PUBLIC incunest_dc_settings)
 target_compile_options(incunest_dc_hmi_link PRIVATE -Wall -Wextra)

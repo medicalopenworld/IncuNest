@@ -52,7 +52,13 @@ enum class HmiLine {
   ServiceReq,  // HMI,SERVICE_REQ
   ServiceDone, // HMI,SERVICE_DONE,id
   Wifi,        // HMI,WIFI,ssid,password: carries a secret, never logged
-  Other,       // a message of a later stage (alarms, profiles, factory test...)
+  // Alarms (hmi_alarms.h).
+  AlmSilence,    // HMI,ALM_SILENCE,id,on
+  AlmReset,      // HMI,ALM_RESET[,id]
+  AlmTest,       // HMI,ALM_TEST
+  AlmHistoryReq, // HMI,ALM_HISTORY_REQ
+  AlmDescReq,    // HMI,ALM_DESC_REQ,id
+  Other,       // a message of a later stage (profiles, factory test...)
 };
 
 HmiLine hmiClassify(const char *line);

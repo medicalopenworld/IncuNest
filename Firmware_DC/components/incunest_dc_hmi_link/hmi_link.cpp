@@ -54,6 +54,23 @@ HmiLine hmiClassify(const char *line)
   if (startsWith(line, "HMI,SERVICE_DONE")) {
     return HmiLine::ServiceDone;
   }
+  // Longest names first: "HMI,ALM_RESET" is not a prefix of the others, but
+  // keep it that way if a name is added.
+  if (startsWith(line, "HMI,ALM_HISTORY_REQ")) {
+    return HmiLine::AlmHistoryReq;
+  }
+  if (startsWith(line, "HMI,ALM_DESC_REQ")) {
+    return HmiLine::AlmDescReq;
+  }
+  if (startsWith(line, "HMI,ALM_SILENCE")) {
+    return HmiLine::AlmSilence;
+  }
+  if (startsWith(line, "HMI,ALM_RESET")) {
+    return HmiLine::AlmReset;
+  }
+  if (startsWith(line, "HMI,ALM_TEST")) {
+    return HmiLine::AlmTest;
+  }
   // The command line is the only one whose first field is a number.
   const char first = line[4];
   if ((first >= '0' && first <= '9') || first == '-') {

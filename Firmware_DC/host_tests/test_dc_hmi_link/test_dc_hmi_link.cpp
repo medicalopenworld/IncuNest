@@ -57,7 +57,13 @@ void test_classify(void)
   TEST_ASSERT_EQUAL(HmiLine::ServiceReq, hmiClassify("HMI,SERVICE_REQ"));
   TEST_ASSERT_EQUAL(HmiLine::ServiceDone, hmiClassify("HMI,SERVICE_DONE,2"));
   TEST_ASSERT_EQUAL(HmiLine::Wifi, hmiClassify("HMI,WIFI,net,secret"));
-  TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,ALM_SILENCE,3"));
+  TEST_ASSERT_EQUAL(HmiLine::AlmSilence, hmiClassify("HMI,ALM_SILENCE,3,1"));
+  TEST_ASSERT_EQUAL(HmiLine::AlmReset, hmiClassify("HMI,ALM_RESET,12"));
+  TEST_ASSERT_EQUAL(HmiLine::AlmReset, hmiClassify("HMI,ALM_RESET"));
+  TEST_ASSERT_EQUAL(HmiLine::AlmTest, hmiClassify("HMI,ALM_TEST"));
+  TEST_ASSERT_EQUAL(HmiLine::AlmHistoryReq, hmiClassify("HMI,ALM_HISTORY_REQ"));
+  TEST_ASSERT_EQUAL(HmiLine::AlmDescReq, hmiClassify("HMI,ALM_DESC_REQ,3"));
+  TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,FTEST,1"));
   TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,PROFILE_NEW,Ana,32,1,1800"));
   TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,UI_READY,extra"));
 }
