@@ -47,8 +47,11 @@
  *     once a second) and the rest every millisecond. Here everything runs in
  *     every update(), and the caller holds `control_on` from line to line.
  *   - A temperature that is not a number never reaches a loop: that loop does
- *     not compute and the duty is 0 for as long as it lasts. (The alarm of the
- *     failed sensor cuts the heater as well; this does not wait for it.)
+ *     not compute. If it is the loop of the present mode, the duty is 0 for as
+ *     long as it lasts. (The alarm of the failed sensor cuts the heater as
+ *     well; this does not wait for it.) A loop left running from another mode
+ *     (H-54) that has no temperature just stands still: in air mode nobody
+ *     needs the skin probe to be plugged in.
  *
  * No hardware here. The control task (modules/actuators) adds what belongs to
  * the board: the heater only gets its duty while the common enable is up and
@@ -95,7 +98,7 @@ struct HeaterOutputs {
   bool skin_loop;
   bool cut;          // regulating, and an alarm holds the duty at 0
   bool capped;       // regulating, and the supply cap holds the duty down
-  bool no_reading;   // regulating, and a loop has no temperature to work with
+  bool no_reading;   // regulating, and the loop of the present mode has no temperature
   double pid_output; // output of the loops, before the cap and the gate
   int ramp_max;      // top of the loop output allowed by the current ramp
 };

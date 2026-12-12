@@ -119,7 +119,7 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
       if (air_.compute(in.air_c, in.setpoint_c, now_ms)) {
         output_ = air_.output();
       }
-    } else {
+    } else if (in.air_mode) {
       no_reading = true;
     }
   }
@@ -131,7 +131,7 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
       if (skin_.compute(in.skin_c, in.setpoint_c, now_ms)) {
         output_ = skin_.output();
       }
-    } else {
+    } else if (!in.air_mode) {
       no_reading = true;
     }
   }

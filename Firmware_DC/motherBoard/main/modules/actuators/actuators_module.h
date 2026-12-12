@@ -5,18 +5,29 @@
  * enable ACTUATORS_EN. Every 10 ms it reads the tachometer, decides and
  * writes the outputs. Nobody else writes them.
  *
- * Step B1: the fan only. The heater and the phototherapy lamp hang from the
- * same enable and have no control yet, so before raising ACTUATORS_EN, and
- * for as long as it is high, the task checks that their pins read low. If
- * either does not, the enable is refused (`interlock`).
+ * Steps B1 and B2: the fan and the heater. The phototherapy lamp hangs from
+ * the same enable and has no control yet (B4), so before raising
+ * ACTUATORS_EN, and for as long as it is high, the task checks that its pin
+ * reads low. It checks the same of the heater pin whenever the duty written
+ * to the heater is 0. If either check fails the enable is refused
+ * (`interlock`) and everything is off.
  *
  * The fan runs while the display orders a control or the phototherapy on, or
  * while the bench orders it (actuator_bench.h, POST /debug/act).
  *
+ * The heater (heater_control.h) regulates while the display has the
+ * temperature control on. Its duty only reaches the pin while the common
+ * enable is up (so with the fan ordered on), the alarm task is running and
+ * no alarm cuts the heater. The bench can order a fixed duty for a short
+ * time, under the same conditions.
+ *
  * On a cold start (not after a reset that resumes) the task first runs the
  * start-up test of the fan (fan_selftest.h): it checks the current of the
  * fan, finds out whether the unit has a tachometer and stores it, and tells
- * the alarm system what it found. The bench can ask for the test again.
+ * the alarm system what it found. If the fan passed, the start-up test of
+ * the heater follows with the fan running (heater_selftest.h): a heater that
+ * takes too little or too much current declares the heater fault. The bench
+ * can ask for either test again.
  */
 #pragma once
 
@@ -25,13 +36,15 @@
 
 #include "fan_control.h"
 #include "fan_selftest.h"
+#include "heater_control.h"
+#include "heater_selftest.h"
 #include "system/stored_settings.h"
 
 struct ActuatorsStatus {
   bool running;
   bool pwm_ready;
   bool enable;    // level written to ACTUATORS_EN
-  bool interlock; // the enable is refused: heater or lamp pin not low
+  bool interlock; // the enable is refused: heater pin (at duty 0) or lamp pin not low
 
   FanSetup fan_setup; // in force: stored, or changed by the bench
   FanOutputs fan;     // last decision of the fan control
@@ -46,6 +59,16 @@ struct ActuatorsStatus {
 
   FanTestPhase test_phase; // of the start-up test of the fan
   FanTestReport test;      // its last result (done == false: it has not run)
+
+  bool heater_pwm_ready;
+  HeaterOutputs heater;         // last decision of the heater control
+  uint32_t heater_written;      // duty really written to the heater
+  uint8_t heater_supply;        // HeaterSupply: what the unit is fed from
+  uint32_t heater_cap;          // top duty that supply allows
+  uint32_t bench_heat;          // duty ordered by the bench, 0 if none
+  uint32_t bench_heat_left_ms;
+  HeaterTestPhase heater_test_phase; // of the start-up test of the heater
+  HeaterTestReport heater_test;      // its last result
 };
 
 // Sets up the outputs (all off) and starts the control task. Call once, after

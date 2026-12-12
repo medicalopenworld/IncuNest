@@ -6,6 +6,7 @@ idf_component_register(
     "drivers/bq25730.cpp"
     "drivers/buzzer.cpp"
     "drivers/fan_pwm.cpp"
+    "drivers/heater_pwm.cpp"
     "drivers/ina3221.cpp"
     "drivers/sensirion.cpp"
     "modules/actuators/actuators_module.cpp"

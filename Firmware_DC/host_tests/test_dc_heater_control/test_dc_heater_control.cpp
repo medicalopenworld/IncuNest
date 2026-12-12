@@ -330,6 +330,30 @@ void test_without_a_temperature_the_duty_is_zero_and_the_loop_is_not_poisoned(vo
   TEST_ASSERT_EQUAL_UINT32(255, out.duty);
 }
 
+void test_a_loop_left_from_another_mode_without_reading_does_not_stop_the_heater(void)
+{
+  // H-54: after a change of mode the skin loop is still running. In air mode
+  // the skin probe may well be unplugged.
+  Rig rig;
+  rig.in.air_mode   = false;
+  rig.in.control_on = true;
+  rig.run(10000);
+  rig.in.air_mode = true;
+  rig.run(60000);
+  rig.in.skin_c     = NAN;
+  HeaterOutputs out = rig.run(10000);
+  TEST_ASSERT_TRUE(out.skin_loop);
+  TEST_ASSERT_FALSE(out.no_reading);
+  TEST_ASSERT_EQUAL_UINT32(255, out.duty); // the air loop goes on heating
+  TEST_ASSERT_TRUE(std::isfinite(out.pid_output));
+
+  // The other way round it does: skin mode without skin probe.
+  rig.in.air_mode = false;
+  out             = rig.run(100);
+  TEST_ASSERT_TRUE(out.no_reading);
+  TEST_ASSERT_EQUAL_UINT32(0, out.duty);
+}
+
 void test_a_set_point_that_is_not_a_number_heats_nothing(void)
 {
   Rig rig;
@@ -369,6 +393,7 @@ int main(void)
   RUN_TEST(test_skin_loop_keeps_its_integral_gain_outside_the_band);
   RUN_TEST(test_change_of_mode_leaves_both_loops_running);
   RUN_TEST(test_without_a_temperature_the_duty_is_zero_and_the_loop_is_not_poisoned);
+  RUN_TEST(test_a_loop_left_from_another_mode_without_reading_does_not_stop_the_heater);
   RUN_TEST(test_a_set_point_that_is_not_a_number_heats_nothing);
   RUN_TEST(test_above_the_set_point_the_heater_is_off);
   return UNITY_END();

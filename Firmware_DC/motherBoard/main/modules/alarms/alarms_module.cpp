@@ -435,12 +435,11 @@ void alarmTask(void *)
       publishHistory();
       storeHistory();
     }
-    // The heater has no control yet (B2): what the alarms would cut is only
-    // said. The cut of the fan is applied by the control task, which says so.
+    // The cuts are applied by the control task (modules/actuators). The one of
+    // the heater is said here; the one of the fan, there.
     if (out.heater_must_cut != was_cutting_heater) {
       was_cutting_heater = out.heater_must_cut;
-      say(ESP_LOG_WARN, "the alarms %s the heater (the heater is not driven in this stage)",
-               out.heater_must_cut ? "WOULD CUT" : "no longer cut");
+      say(ESP_LOG_WARN, "the alarms %s the heater", out.heater_must_cut ? "CUT" : "no longer cut");
     }
     if (simulated != was_simulated) {
       was_simulated = simulated;

@@ -149,7 +149,8 @@ void readAmbient(void)
   xSemaphoreGive(s_lock);
 }
 
-// Once a second: voltage of the system rail, for the undervoltage alarm.
+// Every cycle (200 ms): voltage of the system rail, for the undervoltage
+// alarm, and its current, for the current ramp of the heater.
 void readSystemRail(void)
 {
   float volts = 0.0f, amps = 0.0f;
@@ -158,8 +159,37 @@ void readSystemRail(void)
   }
   xSemaphoreTake(s_lock, portMAX_DELAY);
   s_snapshot.system_v     = volts;
+  s_snapshot.system_a     = amps;
   s_snapshot.system_ok_ms = stamp();
+  s_snapshot.system_samples++;
   xSemaphoreGive(s_lock);
+}
+
+// Every cycle (200 ms): voltage and current of the heater. A monitor that
+// was there at start-up and stops answering is told to the alarm system.
+void readHeaterRail(void)
+{
+  static uint32_t fails = 0;
+  float volts = 0.0f, amps = 0.0f;
+  const bool ok = boardReadRail(Rail::Heater, &volts, &amps);
+  bool lost_now = false;
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  if (ok) {
+    fails                     = 0;
+    s_snapshot.heater_v       = volts;
+    s_snapshot.heater_a       = amps;
+    s_snapshot.heater_ok_ms   = stamp();
+    s_snapshot.heater_samples++;
+  } else if (s_snapshot.heater_monitor_present && !s_snapshot.heater_monitor_lost &&
+             ++fails >= kHeaterMonitorFailsToLost) {
+    s_snapshot.heater_monitor_lost = true;
+    lost_now                       = true;
+  }
+  xSemaphoreGive(s_lock);
+  if (lost_now) {
+    ESP_LOGE(TAG, "HEATER CURRENT MONITOR LOST (%u readings failed in a row)",
+             static_cast<unsigned>(kHeaterMonitorFailsToLost));
+  }
 }
 
 // Once a second, as CHARGER_STATUS_PERIOD_MS of the current firmware.
@@ -228,11 +258,10 @@ void sensorsTask(void *)
   for (int cycle = 0;; cycle = (cycle + 1) % kRoomEvery) {
     readSkin();
     readFanRail();
+    readSystemRail();
+    readHeaterRail();
     if (s_room_present && cycle == 0) {
       readRoom();
-    }
-    if (cycle == 0) {
-      readSystemRail();
     }
     if (s_charger_present && cycle == 0) {
       readCharger();
@@ -260,6 +289,10 @@ void sensorsStart(const DeviceSettings &settings)
            static_cast<double>(settings.fineTuneSkin));
   float volts = 0.0f, amps = 0.0f;
   s_snapshot.system_monitor_present = boardReadRail(Rail::System, &volts, &amps);
+  s_snapshot.heater_monitor_present = boardReadRail(Rail::Heater, &volts, &amps);
+  if (!s_snapshot.heater_monitor_present) {
+    ESP_LOGE(TAG, "heater current monitor not answering: the heater cannot be tested");
+  }
   s_lock = xSemaphoreCreateMutex();
   // Looked for only here. Looking again later would take the pads of J14 away
   // from the USB port every time, on a board that has no air sensor on I2C.

@@ -54,11 +54,28 @@ struct SensorsSnapshot {
   float ambient_rh_pct;
   uint32_t ambient_ok_ms;
 
-  // System rail (INA3221), once a second. system_monitor_present: it
+  // System rail (INA3221), in every cycle: its voltage feeds the undervoltage
+  // alarm and its current is the reference of the current ramp of the heater
+  // (`system_samples` counts the readings). system_monitor_present: it
   // answered when the readings started.
   bool system_monitor_present;
   float system_v;
+  float system_a;
   uint32_t system_ok_ms;
+  uint32_t system_samples;
+
+  // Heater (second INA3221), in every cycle: the start-up test of the heater
+  // follows its current. `heater_samples` counts the readings.
+  // heater_monitor_present: it answered when the readings started.
+  // heater_monitor_lost: it was present and then failed
+  // kHeaterMonitorFailsToLost readings in a row. Never taken back, as in the
+  // current firmware (finding H-41).
+  bool heater_monitor_present;
+  bool heater_monitor_lost;
+  float heater_v;
+  float heater_a;
+  uint32_t heater_ok_ms;
+  uint32_t heater_samples;
 
   // Charger (BQ25730), once a second; charger_ok_ms as above.
   ChargerMeasurements charger;
@@ -70,6 +87,10 @@ struct SensorsSnapshot {
   uint8_t battery_pct;
   bool battery_known;
 };
+
+// HEATER_SENSOR_DROPOUT_ALARM_CYCLES of the current firmware. There a reading
+// is tried every 110 ms; here every 200 ms, so the 10 readings take 2 s.
+inline constexpr uint32_t kHeaterMonitorFailsToLost = 10;
 
 // Looks for the air sensor and starts the task. Call once, after the 5 V rail
 // is up and boardSensorsInit() has run. The calibration of the skin probe is
