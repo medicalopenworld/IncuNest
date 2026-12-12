@@ -82,8 +82,12 @@ Etapa E1.2 «Función clínica», en curso:
     actual.
 
   Todo se ve en `/debug/state` (`skin`, `charger`, `battery`, `ambient`,
-  `fan`). Falta probar en el banco las medidas del cargador con adaptador o
-  batería, el SHT4x (no hay ninguno en el banco) y el tacómetro girando (B1).
+  `fan`). En el banco el cargador mide 0: la placa se alimenta por J9 (el
+  conector de batería) y el BQ25730 sigue en su modo de bajo consumo de
+  fábrica (`EN_LWPWR` = 1 en ChargeOption0), que apaga su conversor sin red.
+  El firmware actual lo pone a 0 al configurar la carga; en DC llega con B5.
+  Falta probar también el SHT4x (no hay ninguno en el banco) y el tacómetro
+  girando (B1).
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas.
