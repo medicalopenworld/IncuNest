@@ -39,11 +39,14 @@ struct SensorsSnapshot {
   float air_redundant_c;
   uint32_t air_redundant_ok_ms;
 
-  // Supply of the fan (INA3221), once a second. Its speed is read by the
-  // control task, which owns the fan (modules/actuators).
+  // Supply of the fan (INA3221), in every cycle (5 a second): the start-up
+  // test of the fan follows its current. `fan_samples` counts the readings.
+  // The speed is read by the control task, which owns the fan
+  // (modules/actuators).
   float fan_v;
   float fan_a;
   uint32_t fan_ok_ms;
+  uint32_t fan_samples;
 
   // External ambient sensor (SHT4x, primary bus), once a second. Telemetry
   // only: not the air of the cabin.

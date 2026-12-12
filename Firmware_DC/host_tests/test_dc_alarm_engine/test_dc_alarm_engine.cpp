@@ -363,9 +363,84 @@ void test_init_forgets_everything_but_the_history(void)
   TEST_ASSERT_EQUAL_size_t(1, alarm_history_count());
 }
 
+// --- declarations of the start-up test ---------------------------------------
+
+void test_declared_fan_failure_stays_on_a_unit_without_tachometer(void)
+{
+  run(1000);
+  TEST_ASSERT_TRUE(engine.declare(ALARM_FAN_FAILURE, 1010));
+  AlarmOutputs o = run(1010);
+  for (uint32_t t = 1020; t < 120000; t += 10) {
+    o = run(t);
+  }
+  // Nothing can take it back: without a tachometer the fan check is silent.
+  TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_FAN_FAILURE));
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.blocks_control_start);
+}
+
+void test_declared_fan_failure_is_withdrawn_at_once_with_tachometer_and_fan_off(void)
+{
+  // As in the current firmware: the fan check withdraws the condition of a
+  // fan that is not energised, so what the start-up test declared on a unit
+  // with tachometer lasts one cycle.
+  AlarmInputs in      = alarmInputsAllWell(1000);
+  in.fan_has_feedback = true;
+  engine.cycle(in, 1000, 0, kPeak);
+  TEST_ASSERT_TRUE(engine.declare(ALARM_FAN_FAILURE, 1010));
+  AlarmOutputs o = {};
+  for (uint32_t t = 1010; t < 20000; t += 10) {
+    in = alarmInputsAllWell(t);
+    in.fan_has_feedback = true;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_FALSE(o.bitmask & bit(ALARM_FAN_FAILURE));
+}
+
+void test_declared_blocked_outlet_stays_until_the_loop_measures(void)
+{
+  AlarmInputs in      = alarmInputsAllWell(1000);
+  in.fan_has_feedback = true;
+  engine.cycle(in, 1000, 0, kPeak);
+  TEST_ASSERT_TRUE(engine.declare(ALARM_AIR_OUTLET_BLOCKED, 1010));
+  AlarmOutputs o = {};
+  uint32_t t     = 1010;
+  for (; t < 20000; t += 10) {
+    in = alarmInputsAllWell(t);
+    in.fan_has_feedback = true;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_AIR_OUTLET_BLOCKED));
+  // The fan runs, the loop closes with a normal duty: withdrawn.
+  for (; t < 40000; t += 10) {
+    in = alarmInputsAllWell(t);
+    in.fan_has_feedback = true;
+    in.fan_commanded    = true;
+    in.fan_energised    = true;
+    in.fan_loop_closed  = true;
+    in.fan_rpm          = 4000.0f;
+    in.fan_pid_output   = 130.0f;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_FALSE(o.bitmask & bit(ALARM_AIR_OUTLET_BLOCKED));
+}
+
+void test_only_what_a_start_up_test_can_find_is_declared(void)
+{
+  run(1000);
+  TEST_ASSERT_FALSE(engine.declare(ALARM_AIR_THERMAL_CUTOUT, 1010));
+  TEST_ASSERT_FALSE(engine.declare(ALARM_NONE, 1010));
+  const AlarmOutputs o = run(1010);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
+  RUN_TEST(test_declared_fan_failure_stays_on_a_unit_without_tachometer);
+  RUN_TEST(test_declared_fan_failure_is_withdrawn_at_once_with_tachometer_and_fan_off);
+  RUN_TEST(test_declared_blocked_outlet_stays_until_the_loop_measures);
+  RUN_TEST(test_only_what_a_start_up_test_can_find_is_declared);
   RUN_TEST(test_quiet_when_all_is_well);
   RUN_TEST(test_raise_and_clear_make_events_and_history);
   RUN_TEST(test_history_without_clock);

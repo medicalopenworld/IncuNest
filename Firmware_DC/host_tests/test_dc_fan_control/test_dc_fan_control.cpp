@@ -411,9 +411,31 @@ void test_bench_clock_wrap(void)
   TEST_ASSERT_FALSE(bench.update(0xFFFFF000u + 60000u));
 }
 
+void test_bench_selftest_is_one_shot_and_keeps_the_orders_in_force(void)
+{
+  ActuatorBenchOrder order;
+  TEST_ASSERT_TRUE(actuatorBenchParse("selftest", &order));
+  TEST_ASSERT_TRUE(order.selftest);
+  TEST_ASSERT_FALSE(order.has_fan || order.clear);
+
+  ActuatorBench bench;
+  bench.apply(order, 1000);
+  TEST_ASSERT_FALSE(bench.update(1000)); // nothing in force
+  TEST_ASSERT_FALSE(bench.fanOn());
+
+  ActuatorBenchOrder on;
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on for=10", &on));
+  TEST_ASSERT_FALSE(on.selftest);
+  bench.apply(on, 2000);
+  bench.apply(order, 9000); // the test asked for while the fan order runs
+  TEST_ASSERT_TRUE(bench.update(11000));
+  TEST_ASSERT_FALSE(bench.update(12000)); // 10 s from the fan order, not from the test
+}
+
 int main(void)
 {
   UNITY_BEGIN();
+  RUN_TEST(test_bench_selftest_is_one_shot_and_keeps_the_orders_in_force);
   RUN_TEST(test_off_writes_nothing);
   RUN_TEST(test_without_tachometer_fixed_duty_for_ever);
   RUN_TEST(test_loop_disabled_fixed_duty);

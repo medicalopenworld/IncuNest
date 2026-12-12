@@ -14,6 +14,8 @@
  *   tach=stored       as the unit has it stored
  *   for=120           seconds the orders last (default 600, at most 3600)
  *   clear             everything back to the unit
+ *   selftest          runs the start-up test of the fan now (fan_selftest.h);
+ *                     refused by the control task while the fan is on
  *
  * Every order ends by itself: when the time is over the fan follows the unit
  * again with what it has stored. A new text restarts the time for all the
@@ -33,6 +35,7 @@ enum class BenchChoice : uint8_t { Stored, No, Yes };
 
 struct ActuatorBenchOrder {
   bool clear;
+  bool selftest; // one shot: not an order "in force"
   bool has_fan;
   bool fan_on;
   bool has_loop;

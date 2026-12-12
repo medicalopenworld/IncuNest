@@ -44,6 +44,10 @@ bool parseWord(const char *word, ActuatorBenchOrder *order)
     order->clear = true;
     return true;
   }
+  if (strcmp(word, "selftest") == 0) {
+    order->selftest = true;
+    return true;
+  }
   const char *eq = strchr(word, '=');
   if (eq == nullptr) {
     return false;
@@ -147,6 +151,10 @@ void ActuatorBench::apply(const ActuatorBenchOrder &order, uint32_t now_ms)
   }
   if (order.has_ctl) {
     ctl_pwm_ = order.ctl_pwm;
+  }
+  if (order.selftest && !order.clear && !order.has_fan && !order.has_loop && !order.has_tach &&
+      !order.has_ctl) {
+    return; // the test alone: the orders in force keep their time
   }
   since_ms_ = now_ms;
   last_ms_  = order.last_ms;

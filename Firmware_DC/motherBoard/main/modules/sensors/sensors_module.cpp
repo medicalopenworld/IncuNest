@@ -101,7 +101,7 @@ void readRoom(void)
   xSemaphoreGive(s_lock);
 }
 
-// Once a second: voltage and current of the supply of the fan.
+// Every cycle (200 ms): voltage and current of the supply of the fan.
 void readFanRail(void)
 {
   float volts = 0.0f, amps = 0.0f;
@@ -112,6 +112,7 @@ void readFanRail(void)
   s_snapshot.fan_v     = volts;
   s_snapshot.fan_a     = amps;
   s_snapshot.fan_ok_ms = stamp();
+  s_snapshot.fan_samples++;
   xSemaphoreGive(s_lock);
 }
 
@@ -226,12 +227,12 @@ void sensorsTask(void *)
   TickType_t wake = xTaskGetTickCount();
   for (int cycle = 0;; cycle = (cycle + 1) % kRoomEvery) {
     readSkin();
+    readFanRail();
     if (s_room_present && cycle == 0) {
       readRoom();
     }
     if (cycle == 0) {
       readSystemRail();
-      readFanRail();
     }
     if (s_charger_present && cycle == 0) {
       readCharger();

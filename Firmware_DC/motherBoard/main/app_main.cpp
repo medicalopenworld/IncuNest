@@ -124,7 +124,7 @@ extern "C" void app_main(void)
   const DeviceSettings &settings = storedSettingsLoad();
   sensorsStart(settings);
   CommunicationHost_Init(settings);
-  actuatorsStart(settings);
+  actuatorsStart(settings, storedSettingsReport().restoreState);
   alarmsStart(settings, storedSettingsReport().restoreState);
   incunest_dc_mem_log("boot");
 

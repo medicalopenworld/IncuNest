@@ -4,6 +4,12 @@
 
 #include "modules/control/alarm_machine.h"
 #include "modules/control/alarm_window.h"
+#include "fan_selftest.h"
+
+// The start-up test of the fan judges with the same two limits.
+static_assert(kFanTestMinRpm == kFanMinRpm, "fan_selftest.h and alarm_detectors.h disagree");
+static_assert(kFanTestBlockedDuty == kFanDutyBlockedThreshold,
+              "fan_selftest.h and alarm_detectors.h disagree");
 
 namespace {
 

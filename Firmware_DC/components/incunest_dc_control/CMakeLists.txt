@@ -2,7 +2,7 @@
 # regulator, the fan and the bench orders. Pure logic, no hardware and no
 # RTOS: it also builds and is tested on a PC (host_tests).
 idf_component_register(
-  SRCS "pid_v1.cpp" "fan_control.cpp" "actuator_bench.cpp"
+  SRCS "pid_v1.cpp" "fan_control.cpp" "fan_selftest.cpp" "actuator_bench.cpp"
   INCLUDE_DIRS "include"
 )
 

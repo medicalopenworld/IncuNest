@@ -60,6 +60,15 @@ void AlarmEngine::init()
   previous_mask_ = 0;
 }
 
+bool AlarmEngine::declare(AlarmId id, uint32_t now_ms)
+{
+  if (id != ALARM_FAN_FAILURE && id != ALARM_AIR_OUTLET_BLOCKED) {
+    return false;
+  }
+  alarm_machine_condition(id, true, now_ms);
+  return true;
+}
+
 void AlarmEngine::force(AlarmId id, bool on)
 {
   if (id <= ALARM_NONE || id >= ALARM_COUNT) {

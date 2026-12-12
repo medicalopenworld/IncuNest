@@ -56,7 +56,7 @@ const char *const kHistoryKey       = "blob";
 constexpr size_t kHistoryBlobMax    = 256;
 
 struct Request {
-  enum class Kind : uint8_t { Silence, SilenceAll, Reset, Test, Window, Bench };
+  enum class Kind : uint8_t { Silence, SilenceAll, Reset, Test, Window, Bench, Declare };
   Kind kind;
   AlarmId id;
   bool on;
@@ -255,6 +255,11 @@ bool handle(const Request &r, uint32_t now)
       return false;
     case Request::Kind::Bench:
       handleBench(r.bench, now);
+      return false;
+    case Request::Kind::Declare:
+      if (s_engine.declare(r.id, now)) {
+        say(ESP_LOG_ERROR, "start-up test: condition %d DECLARED", static_cast<int>(r.id));
+      }
       return false;
   }
   return false;
@@ -563,6 +568,14 @@ bool alarmsStartStabilization(void)
 {
   Request r = {};
   r.kind    = Request::Kind::Window;
+  return post(r);
+}
+
+bool alarmsDeclare(AlarmId id)
+{
+  Request r = {};
+  r.kind    = Request::Kind::Declare;
+  r.id      = id;
   return post(r);
 }
 

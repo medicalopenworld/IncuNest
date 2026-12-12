@@ -70,6 +70,10 @@ bool alarmsResetLatched(AlarmId id); // ALARM_NONE: every latched alarm
 bool alarmsStartTest(void);
 // The therapy has just been switched on: the stabilisation window starts.
 bool alarmsStartStabilization(void);
+// What a start-up test of an actuator found: the condition is declared present
+// once (AlarmEngine::declare). false if the request could not be queued: the
+// caller must ask again.
+bool alarmsDeclare(AlarmId id);
 
 // Conditions that started or stopped being signalled, in order, for the task
 // that tells the display. false when there is none left. If alarmsEventsLost()
