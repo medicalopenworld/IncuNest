@@ -12,6 +12,7 @@
 
 #include "config/board.h"
 #include "hmi_alarms.h"
+#include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "modules/util/time_protocol.h"
@@ -114,9 +115,12 @@ void send_state_to_hmi(void)
   const SensorsSnapshot sensors = sensorsSnapshot();
 
   HmiStateFields f = {};
-  // Nothing is actuated in this stage: `act` and `photo` are what the board
-  // applies, 0. Mode and set points are the echo of the display, as today.
-  f.actuation        = 0;
+  // `act` is the echo of what the display orders, as in the current firmware
+  // (the display drops an order that is not confirmed within 10 s), less what
+  // this stage does not drive yet: the humidity control (B3). `photo` stays 0
+  // until B4. The echo says what was ordered, not what is being done: with the
+  // temperature control held off by an alarm it is still 1.
+  f.actuation        = cmd.actuation & 1; // bit 0: temperature; bit 1: humidity
   f.controlMode      = cmd.controlMode;
   f.airSetpoint      = cmd.desiredAirTemperature;
   f.skinSetpoint     = cmd.desiredSkinTemperature;
@@ -171,8 +175,13 @@ void send_tel_to_hmi(void)
   snprintf(msg, sizeof(msg), "CTRL,TEL,%.1f,%.1f,%d,%d\n", telAir, telSkin, telHum,
            COMM_STATUS_NONE);
   sendLine(msg);
-  // Heater and humidifier duty: nothing drives them in this stage.
-  sendLine("CTRL,DUTY,0,0\n");
+  // Heater duty: the one really written to the heater, 0..255, after the
+  // supply cap and the alarm cut. The current firmware sends the output of the
+  // loop instead, which the supply cap can leave far above what is applied
+  // (finding H-58). Humidifier: nothing drives it yet (B3).
+  snprintf(msg, sizeof(msg), "CTRL,DUTY,%u,0\n",
+           static_cast<unsigned>(actuatorsStatus().heater_written));
+  sendLine(msg);
 }
 
 void send_time_to_hmi(void)
