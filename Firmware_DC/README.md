@@ -86,8 +86,8 @@ Etapa E1.2 «Función clínica», en curso:
   conector de batería) y el BQ25730 sigue en su modo de bajo consumo de
   fábrica (`EN_LWPWR` = 1 en ChargeOption0), que apaga su conversor sin red.
   El firmware actual lo pone a 0 al configurar la carga; en DC llega con B5.
-  Falta probar también el SHT4x (no hay ninguno en el banco) y el tacómetro
-  girando (el ventilador del banco es de dos hilos y no tiene; ver B1).
+  Falta probar también el SHT4x (no hay ninguno en el banco). El tacómetro
+  se probó girando el 2026-12-13, con el ventilador de cuatro hilos (ver B1).
 - **A5:** el sistema de alarmas (`components/incunest_dc_alarms`,
   lógica pura con sus pruebas). Las condiciones se declaran con los umbrales y
   tiempos del firmware actual; el motor, la política, el historial y la prueba
@@ -136,14 +136,15 @@ Etapa E1.2 «Función clínica», en curso:
     no calienta; la pantalla retira por eso su orden a los 10 s. Cambia en B2.
 
   Se ve en `/debug/state` → `board.actuators`. Probado en el banco el
-  2026-12-13 con el ventilador de dos hilos en las bornas FAN AUX de J3:
-  primera activación, seguimiento de la pantalla, prueba de arranque en frío
-  (0,136 A, «sin tacómetro»), arranque sin ventilador (alarma de fallo de
-  ventilador a los 9,5 s) y corte por subtensión fingida. **Sin verificar**,
-  porque necesitan un ventilador de cuatro hilos en J5: la salida `FAN_CTL`,
-  el tacómetro, el lazo de velocidad, el fallo de ventilador por velocidad y
-  la salida de aire obstruida. El detalle está en el `README.md` del
-  componente y en la lista de comprobaciones.
+  2026-12-13, primero con un ventilador de dos hilos en las bornas FAN AUX de
+  J3 (primera activación, seguimiento de la pantalla, prueba de arranque en
+  frío, arranque sin ventilador con su alarma y corte por subtensión fingida)
+  y después con uno de cuatro hilos en J5 (tacómetro encontrado y guardado,
+  lazo a 4000 ± 15 rpm, la salida `FAN_CTL` gobierna la velocidad de 1040 a
+  6340 rpm, fallo de ventilador a los 5 s de desenchufarlo en marcha y
+  retirada sola al volver). **Sin verificar:** la salida de aire obstruida y
+  lo que necesita el calefactor, que llega con B2. El detalle está en el
+  `README.md` del componente y en la lista de comprobaciones.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las

@@ -49,6 +49,19 @@ display); a simulated undervoltage stops the fan 2 ms after the alarm and it
 comes back when the alarm is withdrawn. Longest cycle of the control task:
 0.8 ms.
 
-Not verified, because they need a four-wire fan on J5 (or an oscilloscope):
-`FAN_CTL`, the tachometer, the speed loop, the fan failure by speed and the
-blocked air outlet.
+The same afternoon a four-wire fan of the new kits went to J5, with its
+heater on J3-1 and J3-2. Seen with it: the start-up test finds the tachometer
+(0.073 A, 3505 rpm at duty 130) and stores it; the loop holds 4000 rpm within
+15 rpm at duty 146-148; `FAN_CTL` in open loop gives 6340 rpm at 255, 5130 at
+200, 2810 at 100 and 1040 at 40; unplugging the fan while it runs raises the
+fan failure 5 s after the speed is lost, and plugging it back withdraws it as
+soon as the speed passes 3300 rpm. A simulated undervoltage does not stop this
+fan (H-47, now measured).
+
+That day the board restarted by itself: the tachometer interrupt reached a
+function in flash (see `fan_tach_input.cpp` and `tools/check_isr_iram.py`).
+Fixed, and 180 flash writes with the fan at 4000 rpm went by without a
+restart.
+
+Not verified yet: the blocked air outlet and everything that needs the heater
+(B2).
