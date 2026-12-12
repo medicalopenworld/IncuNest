@@ -30,6 +30,11 @@ failure and blocked air outlet) are detectors of `incunest_dc_alarms`.
   switched off between the phases of the test, its current is sampled at 5 Hz,
   and a test without current readings declares a fan failure instead of
   passing.
+- The tachometer interrupt is registered as IRAM-safe, so it keeps timing the
+  edges during a flash write. Today the interrupts of Arduino are not
+  (`CONFIG_ARDUINO_ISR_IRAM` is off): an edge that arrives during a flash write
+  is served late. The price here is that nothing the interrupt reaches may
+  live in flash, which `tools/check_isr_iram.py` checks.
 - Kept as it is today, and registered as findings: the test decides again on
   every cold start whether the unit has a tachometer, so a tachometer that
   fails turns the unit into one without tachometer, with no speed loop and no

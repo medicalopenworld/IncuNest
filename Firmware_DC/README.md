@@ -117,7 +117,7 @@ Etapa E1.2 «Función clínica», en curso:
   retira al volver. Pitido de arranque en frío oído el 2026-12-13. Falta: el
   ritmo de la baja (30 s), más de 5 min seguidos de alarma y las alarmas con
   estímulo real.
-- **B1:** el ventilador (`components/incunest_dc_control`, lógica pura con sus
+- **B1 (cerrado el 2026-12-13):** el ventilador (`components/incunest_dc_control`, lógica pura con sus
   pruebas; lo que mueve los pines está en `main/drivers/fan_pwm.*` y
   `main/modules/actuators/`). Es el primer actuador que DC gobierna de verdad.
   - La tarea `control` (10 ms) es la única dueña de las salidas y de la
