@@ -1,0 +1,387 @@
+// The alarm engine of IncuNest-DC (alarm_engine.h): one cycle as
+// securityCheck() of the current firmware, the requests of the operator and
+// the forced conditions of the bench.
+#include <unity.h>
+
+#include "alarm_engine.h"
+#include "alarm_inputs_fixture.h"
+#include "alarm_policy.h"
+#include "modules/control/alarm_history.h"
+#include "modules/control/alarm_machine.h"
+#include "modules/control/alarm_test.h"
+
+namespace {
+
+constexpr uint32_t kPeak = 127;
+
+AlarmEngine engine;
+
+AlarmOutputs run(uint32_t now_ms, uint32_t epoch = 0)
+{
+  return engine.cycle(alarmInputsAllWell(now_ms), now_ms, epoch, kPeak);
+}
+
+uint32_t bit(AlarmId id) { return 1u << id; }
+
+} // namespace
+
+void setUp(void)
+{
+  engine.init();
+  engine.setFanHasSpeedFeedback(false);
+  alarm_history_init();
+}
+void tearDown(void) {}
+
+void test_quiet_when_all_is_well(void)
+{
+  for (uint32_t t = 0; t < 30000; t += 10) {
+    const AlarmOutputs o = run(t);
+    TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+    TEST_ASSERT_EQUAL_INT(0, o.event_count);
+    TEST_ASSERT_EQUAL_UINT32(0, o.buzzer_duty);
+    TEST_ASSERT_FALSE(o.heater_must_cut || o.fan_must_cut || o.blocks_control_start);
+    TEST_ASSERT_EQUAL_UINT8(ALARM_TEST_IDLE, o.test_priority);
+  }
+  TEST_ASSERT_EQUAL_size_t(0, alarm_history_count());
+}
+
+void test_raise_and_clear_make_events_and_history(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c = 40.5f;
+  AlarmOutputs o = engine.cycle(in, 2000, 1700000000u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.bitmask);
+  TEST_ASSERT_EQUAL_INT(1, o.count);
+  TEST_ASSERT_EQUAL_INT(1, o.event_count);
+  TEST_ASSERT_EQUAL(ALARM_AIR_THERMAL_CUTOUT, o.events[0].id);
+  TEST_ASSERT_TRUE(o.events[0].active);
+  TEST_ASSERT_TRUE(o.history_dirty);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.audio_required);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_HIGH, o.audible_priority);
+  TEST_ASSERT_TRUE(o.any_silenceable);
+
+  const AlarmHistoryEntry *e = alarm_history_get(0);
+  TEST_ASSERT_NOT_NULL(e);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_AIR_THERMAL_CUTOUT, e->id);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_PRIORITY_HIGH, e->priority);
+  TEST_ASSERT_EQUAL_UINT8(0, e->resolved);
+  TEST_ASSERT_EQUAL_UINT32(1700000000u, e->raisedEpoch);
+  TEST_ASSERT_EQUAL_INT16(4000, e->limitCenti);
+  TEST_ASSERT_EQUAL_INT16(4050, e->valueCenti);
+
+  // No change, no event, nothing to store.
+  in.air_ok_ms = in.hmi_last_line_ms = 2010;
+  o = engine.cycle(in, 2010, 1700000000u, kPeak);
+  TEST_ASSERT_EQUAL_INT(0, o.event_count);
+  TEST_ASSERT_FALSE(o.history_dirty);
+
+  in.air_c = 30.0f;
+  in.air_ok_ms = in.hmi_last_line_ms = 5000;
+  o = engine.cycle(in, 5000, 1700000003u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  TEST_ASSERT_EQUAL_INT(1, o.event_count);
+  TEST_ASSERT_FALSE(o.events[0].active);
+  TEST_ASSERT_TRUE(o.history_dirty);
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  e = alarm_history_get(0);
+  TEST_ASSERT_EQUAL_size_t(1, alarm_history_count()); // the same entry, now closed
+  TEST_ASSERT_EQUAL_UINT8(1, e->resolved);
+  TEST_ASSERT_EQUAL_UINT32(1700000003u, e->clearedEpoch);
+}
+
+void test_history_without_clock(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c = 41.0f;
+  engine.cycle(in, 2000, 0, kPeak);
+  in.air_c = 30.0f;
+  engine.cycle(in, 2010, 0, kPeak);
+  const AlarmHistoryEntry *e = alarm_history_get(0);
+  TEST_ASSERT_EQUAL_UINT8(1, e->resolved); // resolved although there is no time to stamp
+  TEST_ASSERT_EQUAL_UINT32(0, e->clearedEpoch);
+}
+
+void test_brief_condition_still_sounds_its_minimum_burst(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c = 41.0f;
+  engine.cycle(in, 2000, 0, kPeak);
+  in.air_c = 30.0f;
+  AlarmOutputs o = engine.cycle(in, 2100, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  TEST_ASSERT_TRUE(o.audio_required); // 6.10: at least half a HIGH burst
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_HIGH, o.audible_priority);
+  in.air_ok_ms = in.hmi_last_line_ms = 2000 + ALARM_MIN_BURST_MS_HIGH;
+  o = engine.cycle(in, 2000 + ALARM_MIN_BURST_MS_HIGH, 0, kPeak);
+  TEST_ASSERT_FALSE(o.audio_required);
+  TEST_ASSERT_EQUAL_UINT32(0, o.buzzer_duty);
+}
+
+void test_buzzer_follows_the_audio(void)
+{
+  engine.force(ALARM_FAN_FAILURE, true);
+  int pulses = 0;
+  bool on = false;
+  for (uint32_t t = 1000; t < 11000; ++t) {
+    const AlarmOutputs o = run(t);
+    const bool now_on = o.buzzer_duty > 0;
+    if (now_on && !on) {
+      ++pulses;
+    }
+    on = now_on;
+    TEST_ASSERT_TRUE(o.buzzer_duty <= kPeak);
+  }
+  TEST_ASSERT_EQUAL_INT(10, pulses); // one HIGH burst in its 10 s period
+}
+
+void test_silence_one_condition(void)
+{
+  engine.force(ALARM_FAN_FAILURE, true); // HIGH
+  engine.force(ALARM_NOISE_HIGH, true);  // LOW
+  AlarmOutputs o = run(1000);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_HIGH, o.audible_priority);
+
+  TEST_ASSERT_EQUAL_INT(ALARM_STATE_SILENCED, engine.silence(ALARM_FAN_FAILURE, true, 1010));
+  o = run(1020);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_FAN_FAILURE) | bit(ALARM_NOISE_HIGH), o.bitmask); // still shown
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_FAN_FAILURE), o.silenced);
+  TEST_ASSERT_TRUE(o.audio_required);                         // the other one still sounds...
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_LOW, o.audible_priority);  // ... as what it is
+  TEST_ASSERT_TRUE(o.heater_must_cut);                        // silencing cuts no protection
+  TEST_ASSERT_EQUAL_UINT32(ALARM_AUDIO_PAUSE_MS - 10, o.silence_left_ms);
+
+  // Resume (6.8.4).
+  TEST_ASSERT_EQUAL_INT(ALARM_STATE_ACTIVE, engine.silence(ALARM_FAN_FAILURE, false, 2000));
+  o = run(2010);
+  TEST_ASSERT_EQUAL_HEX32(0, o.silenced);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_HIGH, o.audible_priority);
+}
+
+void test_the_pause_ends_by_itself(void)
+{
+  engine.force(ALARM_FAN_FAILURE, true);
+  run(1000);
+  engine.silence(ALARM_FAN_FAILURE, true, 1000);
+  AlarmOutputs o = run(1000 + ALARM_AUDIO_PAUSE_MS - 1);
+  TEST_ASSERT_FALSE(o.audio_required);
+  TEST_ASSERT_FALSE(o.any_silenceable);
+  o = run(1000 + ALARM_AUDIO_PAUSE_MS);
+  TEST_ASSERT_TRUE(o.audio_required);
+  TEST_ASSERT_TRUE(o.any_silenceable);
+  TEST_ASSERT_EQUAL_HEX32(0, o.silenced);
+}
+
+void test_silence_all_and_a_new_alarm_still_sounds(void)
+{
+  engine.force(ALARM_FAN_FAILURE, true);
+  engine.force(ALARM_PHOTO_LAMP_FAULT, true);
+  run(1000);
+  engine.silenceAll(1010);
+  AlarmOutputs o = run(1020);
+  TEST_ASSERT_FALSE(o.audio_required);
+  TEST_ASSERT_EQUAL_HEX32(o.bitmask, o.silenced);
+  // A condition that appears during the pause is not covered by it.
+  engine.force(ALARM_NOISE_HIGH, true);
+  o = run(1030);
+  TEST_ASSERT_TRUE(o.audio_required);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_LOW, o.audible_priority);
+}
+
+void test_forced_condition_without_detector(void)
+{
+  engine.force(ALARM_FAN_FAILURE, true);
+  AlarmOutputs o = run(1000);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_FAN_FAILURE), o.bitmask);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.blocks_control_start);
+  TEST_ASSERT_FALSE(o.fan_must_cut); // a fan failure does not cut the fan
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_FAN_FAILURE), engine.forcedMask());
+  o = run(1010);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_FAN_FAILURE), o.bitmask); // stays while forced
+  engine.force(ALARM_FAN_FAILURE, false);
+  o = run(1020);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_EQUAL_HEX32(0, engine.forcedMask());
+}
+
+void test_forced_condition_with_detector_goes_back_to_the_truth(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c = 41.0f; // really above the cut-out
+  engine.force(ALARM_AIR_THERMAL_CUTOUT, true);
+  engine.cycle(in, 2000, 0, kPeak);
+  engine.force(ALARM_AIR_THERMAL_CUTOUT, false);
+  AlarmOutputs o = engine.cycle(in, 2010, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.bitmask); // the detector still sees it
+  TEST_ASSERT_EQUAL_INT(0, o.event_count);                           // and no false "cleared"
+}
+
+void test_releasing_what_was_not_forced_does_nothing(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c = 41.0f;
+  engine.cycle(in, 2000, 0, kPeak);
+  engine.force(ALARM_AIR_THERMAL_CUTOUT, false);
+  engine.force(ALARM_NONE, true);
+  engine.force(ALARM_COUNT, true);
+  const AlarmOutputs o = engine.cycle(in, 2010, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.bitmask);
+  TEST_ASSERT_EQUAL_HEX32(0, engine.forcedMask());
+}
+
+void test_heater_fault_latches_until_reset(void)
+{
+  engine.force(ALARM_HEATER_FAULT, true);
+  AlarmOutputs o = run(1000);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.blocks_control_start);
+  TEST_ASSERT_TRUE(o.fan_must_cut); // no tachometer: the fan cannot be checked
+  TEST_ASSERT_EQUAL_HEX32(0, o.latched); // present: nothing to reset yet
+  int refused = -1;
+  TEST_ASSERT_EQUAL_INT(0, engine.resetLatched(ALARM_NONE, 1005, &refused));
+  TEST_ASSERT_EQUAL_INT(0, refused);
+
+  engine.force(ALARM_HEATER_FAULT, false);
+  o = run(1010);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_FAULT), o.bitmask); // still signalled
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_FAULT), o.latched);
+  TEST_ASSERT_FALSE(o.heater_must_cut);       // the cut follows the condition...
+  TEST_ASSERT_TRUE(o.blocks_control_start);   // ... the block follows the signal
+  TEST_ASSERT_EQUAL_INT(0, o.event_count);
+
+  TEST_ASSERT_EQUAL_INT(0, engine.resetLatched(ALARM_FAN_FAILURE, 1015, &refused)); // another id
+  TEST_ASSERT_EQUAL_INT(1, engine.resetLatched(ALARM_HEATER_FAULT, 1020, &refused));
+  o = run(1030);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  TEST_ASSERT_EQUAL_HEX32(0, o.latched);
+  TEST_ASSERT_EQUAL_INT(1, o.event_count);
+  TEST_ASSERT_FALSE(o.events[0].active);
+}
+
+void test_heater_fault_with_tachometer_leaves_the_fan(void)
+{
+  engine.setFanHasSpeedFeedback(true);
+  engine.force(ALARM_HEATER_FAULT, true);
+  const AlarmOutputs o = run(1000);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_FALSE(o.fan_must_cut);
+}
+
+void test_undervoltage_cuts_the_fan_and_blocks_the_start(void)
+{
+  // As the current firmware: undervoltage takes the fan down and does NOT cut
+  // the heater (finding H-01 of the register; what DC does with the heater is
+  // decided in block B, with the actuators).
+  AlarmInputs in = alarmInputsAllWell(3000);
+  in.system_voltage = 7.0f;
+  const AlarmOutputs o = engine.cycle(in, 3000, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_SUPPLY_UNDERVOLTAGE), o.bitmask);
+  TEST_ASSERT_TRUE(o.fan_must_cut);
+  TEST_ASSERT_TRUE(o.blocks_control_start);
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_MEDIUM, o.audible_priority);
+}
+
+void test_alarm_test_sequence(void)
+{
+  run(1000);
+  TEST_ASSERT_TRUE(engine.startTest(1000));
+  TEST_ASSERT_FALSE(engine.startTest(1001)); // already running
+  AlarmOutputs o = run(1010);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_PRIORITY_LOW, o.test_priority);
+  TEST_ASSERT_TRUE(o.audio_required);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask); // the test declares no condition
+
+  // The three priorities in order, their bursts on the buzzer, then idle.
+  int pulses[3] = {0, 0, 0};
+  bool on = false;
+  uint8_t last = ALARM_PRIORITY_LOW;
+  uint32_t t = 1011;
+  for (; t < 1000 + 10000; ++t) {
+    o = run(t);
+    if (!alarm_test_active()) {
+      break;
+    }
+    const bool now_on = o.buzzer_duty > 0;
+    if (o.test_priority == ALARM_TEST_IDLE) { // the silence between two bursts
+      TEST_ASSERT_FALSE(now_on);
+      on = false;
+      continue;
+    }
+    TEST_ASSERT_TRUE(o.test_priority >= last); // never goes back
+    last = o.test_priority;
+    if (now_on && !on) {
+      ++pulses[o.test_priority];
+    }
+    on = now_on;
+  }
+  TEST_ASSERT_EQUAL_UINT8(ALARM_TEST_IDLE, o.test_priority);
+  TEST_ASSERT_EQUAL_INT(1, pulses[ALARM_PRIORITY_LOW]);
+  TEST_ASSERT_EQUAL_INT(3, pulses[ALARM_PRIORITY_MEDIUM]);
+  TEST_ASSERT_EQUAL_INT(10, pulses[ALARM_PRIORITY_HIGH]);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_PRIORITY_HIGH, last);
+  const uint32_t total = ALARM_TEST_PHASE_MS_LOW + ALARM_TEST_GAP_MS + ALARM_TEST_PHASE_MS_MEDIUM +
+                         ALARM_TEST_GAP_MS + ALARM_TEST_PHASE_MS_HIGH;
+  TEST_ASSERT_UINT32_WITHIN(5, 1000 + total, t);
+  TEST_ASSERT_EQUAL_size_t(0, alarm_history_count()); // and leaves no trace in the history
+}
+
+void test_alarm_test_never_plays_over_a_real_alarm(void)
+{
+  engine.force(ALARM_NOISE_HIGH, true);
+  run(1000);
+  TEST_ASSERT_FALSE(engine.startTest(1010)); // refused: something is being signalled
+  engine.silence(ALARM_NOISE_HIGH, true, 1020);
+  run(1030);
+  TEST_ASSERT_FALSE(engine.startTest(1040)); // a silenced alarm is still an alarm
+  engine.force(ALARM_NOISE_HIGH, false);
+  run(1050);
+
+  // A real alarm in the middle of a test ends the test at once.
+  TEST_ASSERT_TRUE(engine.startTest(2000));
+  AlarmOutputs o = run(2010);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_PRIORITY_LOW, o.test_priority);
+  engine.force(ALARM_FAN_FAILURE, true);
+  o = run(2020);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_TEST_IDLE, o.test_priority);
+  TEST_ASSERT_TRUE(o.audio_required);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_HIGH, o.audible_priority);
+}
+
+void test_init_forgets_everything_but_the_history(void)
+{
+  engine.force(ALARM_FAN_FAILURE, true);
+  run(1000);
+  TEST_ASSERT_EQUAL_size_t(1, alarm_history_count());
+  engine.init();
+  const AlarmOutputs o = run(1010);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  TEST_ASSERT_EQUAL_INT(0, o.event_count);
+  TEST_ASSERT_EQUAL_size_t(1, alarm_history_count());
+}
+
+int main(void)
+{
+  UNITY_BEGIN();
+  RUN_TEST(test_quiet_when_all_is_well);
+  RUN_TEST(test_raise_and_clear_make_events_and_history);
+  RUN_TEST(test_history_without_clock);
+  RUN_TEST(test_brief_condition_still_sounds_its_minimum_burst);
+  RUN_TEST(test_buzzer_follows_the_audio);
+  RUN_TEST(test_silence_one_condition);
+  RUN_TEST(test_the_pause_ends_by_itself);
+  RUN_TEST(test_silence_all_and_a_new_alarm_still_sounds);
+  RUN_TEST(test_forced_condition_without_detector);
+  RUN_TEST(test_forced_condition_with_detector_goes_back_to_the_truth);
+  RUN_TEST(test_releasing_what_was_not_forced_does_nothing);
+  RUN_TEST(test_heater_fault_latches_until_reset);
+  RUN_TEST(test_heater_fault_with_tachometer_leaves_the_fan);
+  RUN_TEST(test_undervoltage_cuts_the_fan_and_blocks_the_start);
+  RUN_TEST(test_alarm_test_sequence);
+  RUN_TEST(test_alarm_test_never_plays_over_a_real_alarm);
+  RUN_TEST(test_init_forgets_everything_but_the_history);
+  return UNITY_END();
+}

@@ -1,0 +1,227 @@
+#include "alarm_engine.h"
+
+#include "alarm_policy.h"
+#include "modules/control/alarm_history.h"
+#include "modules/control/alarm_machine.h"
+#include "modules/control/alarm_test.h"
+
+namespace {
+
+bool signalling(AlarmId id) { return alarm_machine_state(id) != ALARM_STATE_INACTIVE; }
+
+int16_t centi(float value) { return static_cast<int16_t>(value * 100.0f); }
+
+// 6.12.2 recommends logging the alarm limit in force when the operator can
+// adjust it, and the value that triggered the condition. Conditions without a
+// magnitude give 0/0, which the display shows empty.
+void magnitudes(AlarmId id, const AlarmInputs &in, int16_t *limit_centi, int16_t *value_centi)
+{
+  float limit = 0.0f, value = 0.0f;
+  switch (id) {
+    case ALARM_AIR_THERMAL_CUTOUT:
+      limit = in.air_cutout_c;
+      value = in.air_c;
+      break;
+    case ALARM_SKIN_THERMAL_CUTOUT:
+      limit = in.skin_cutout_c;
+      value = in.skin_c;
+      break;
+    case ALARM_AIR_TEMP_DEVIATION_HIGH:
+    case ALARM_AIR_TEMP_DEVIATION_LOW:
+      limit = in.desired_temperature_c;
+      value = in.air_c;
+      break;
+    case ALARM_SKIN_TEMP_DEVIATION_HIGH:
+    case ALARM_SKIN_TEMP_DEVIATION_LOW:
+      limit = in.desired_temperature_c;
+      value = in.skin_c;
+      break;
+    case ALARM_HUMIDITY_DEVIATION:
+      limit = in.desired_humidity_pct;
+      value = in.humidity_pct;
+      break;
+    default:
+      break;
+  }
+  *limit_centi = centi(limit);
+  *value_centi = centi(value);
+}
+
+} // namespace
+
+void AlarmEngine::init()
+{
+  alarm_machine_init();
+  alarm_test_init();
+  detectors_.reset();
+  buzzer_        = AlarmBuzzer();
+  forced_        = 0;
+  release_       = 0;
+  previous_mask_ = 0;
+}
+
+void AlarmEngine::force(AlarmId id, bool on)
+{
+  if (id <= ALARM_NONE || id >= ALARM_COUNT) {
+    return;
+  }
+  const uint32_t bit = 1u << id;
+  if (on) {
+    forced_ |= bit;
+    release_ &= ~bit;
+  } else if (forced_ & bit) {
+    forced_ &= ~bit;
+    release_ |= bit;
+  }
+}
+
+int AlarmEngine::silence(AlarmId id, bool on, uint32_t now_ms)
+{
+  if (on) {
+    alarm_machine_silence(id, ALARM_AUDIO_PAUSE_MS, now_ms);
+  } else {
+    alarm_machine_unsilence(id, now_ms);
+  }
+  return static_cast<int>(alarm_machine_state(id));
+}
+
+void AlarmEngine::silenceAll(uint32_t now_ms)
+{
+  for (int i = ALARM_NONE + 1; i < ALARM_COUNT; ++i) {
+    alarm_machine_silence(static_cast<AlarmId>(i), ALARM_AUDIO_PAUSE_MS, now_ms);
+  }
+}
+
+int AlarmEngine::resetLatched(AlarmId id, uint32_t now_ms, int *refused)
+{
+  const bool one = (id > ALARM_NONE && id < ALARM_COUNT);
+  int done = 0, no = 0;
+  for (int a = ALARM_NONE + 1; a < ALARM_COUNT; ++a) {
+    if (one && a != id) {
+      continue;
+    }
+    if (!alarm_machine_is_latched(static_cast<AlarmId>(a))) {
+      continue; // not waiting for a reset
+    }
+    // The machine refuses what does not apply; the policy lives there only.
+    if (alarm_machine_reset(static_cast<AlarmId>(a), now_ms)) {
+      ++done;
+    } else {
+      ++no;
+    }
+  }
+  if (refused != nullptr) {
+    *refused = no;
+  }
+  return done;
+}
+
+bool AlarmEngine::startTest(uint32_t now_ms)
+{
+  // A test must never play over a real alarm: the operator could no longer
+  // tell what is sounding (6.3.2.2.2).
+  if (alarm_machine_any_signalling()) {
+    return false;
+  }
+  return alarm_test_start(now_ms);
+}
+
+// The machine is a state, not a stream of events; the display and the history
+// want events. Comparing the mask with that of the previous cycle rebuilds
+// them, and this is the only place that sees a TRANSITION: a detector declares
+// the same condition every cycle.
+void AlarmEngine::publish(const AlarmInputs &in, uint32_t now_epoch, AlarmOutputs *out)
+{
+  const uint32_t mask    = alarm_machine_bitmask();
+  const uint32_t changed = mask ^ previous_mask_;
+  out->event_count   = 0;
+  out->history_dirty = false;
+  for (int i = ALARM_NONE + 1; i < ALARM_COUNT; ++i) {
+    if (!(changed & (1u << i))) {
+      continue;
+    }
+    const AlarmId id  = static_cast<AlarmId>(i);
+    const bool active = (mask & (1u << i)) != 0;
+    out->events[out->event_count++] = AlarmEvent{id, active};
+    if (active) {
+      int16_t limit_centi = 0, value_centi = 0;
+      magnitudes(id, in, &limit_centi, &value_centi);
+      alarm_history_record_raise(id, static_cast<uint8_t>(alarm_priority(id)), now_epoch,
+                                 limit_centi, value_centi);
+      out->history_dirty = true;
+    } else if (alarm_history_record_clear(id, now_epoch)) {
+      out->history_dirty = true;
+    }
+  }
+  previous_mask_ = mask;
+}
+
+AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t now_epoch,
+                                uint32_t buzzer_peak)
+{
+  // A forced condition that was released is withdrawn once, BEFORE the
+  // detectors: the one that has a detector gets its real state back in this
+  // same cycle, the one that has none stays withdrawn.
+  for (int i = ALARM_NONE + 1; i < ALARM_COUNT; ++i) {
+    if (release_ & (1u << i)) {
+      alarm_machine_condition(static_cast<AlarmId>(i), false, now_ms);
+    }
+  }
+  release_ = 0;
+
+  detectors_.update(in, now_ms);
+
+  // Forced after every detector and before the tick: what is forced wins over
+  // what is measured, with the timers and policies of production.
+  for (int i = ALARM_NONE + 1; i < ALARM_COUNT; ++i) {
+    if (forced_ & (1u << i)) {
+      alarm_machine_condition(static_cast<AlarmId>(i), true, now_ms);
+    }
+  }
+
+  // The tick is what turns PENDING into ACTIVE and ends the audio pauses.
+  alarm_machine_tick(now_ms);
+  alarm_test_tick(now_ms);
+
+  AlarmOutputs out = {};
+  publish(in, now_epoch, &out);
+
+  out.bitmask  = alarm_machine_bitmask();
+  out.silenced = alarm_machine_silenced_bitmask();
+  for (int i = ALARM_NONE + 1; i < ALARM_COUNT; ++i) {
+    if (out.bitmask & (1u << i)) {
+      ++out.count;
+    }
+    if (alarm_machine_is_latched(static_cast<AlarmId>(i))) {
+      out.latched |= (1u << i);
+    }
+  }
+  out.any_silenceable = alarm_machine_any_silenceable();
+  out.silence_left_ms = alarm_machine_silence_remaining_ms(now_ms);
+
+  out.heater_must_cut = alarm_machine_heater_must_cut();
+  out.fan_must_cut    = signalling(ALARM_SUPPLY_UNDERVOLTAGE) ||
+                        (signalling(ALARM_HEATER_FAULT) && !fan_has_feedback_);
+  out.blocks_control_start = signalling(ALARM_HEATER_FAULT) || signalling(ALARM_FAN_FAILURE) ||
+                             signalling(ALARM_SUPPLY_UNDERVOLTAGE);
+
+  // Sound. A real alarm cancels the test at once: any_signalling() and not
+  // audio_required(), because a silenced or pending condition is still a real
+  // alarm in progress. The audible priority leaves out what the operator
+  // silenced: a silenced HIGH with a LOW still active must sound as LOW.
+  if (alarm_machine_any_signalling()) {
+    alarm_test_abort();
+  }
+  if (alarm_test_active()) {
+    // Between two bursts of the test there is no priority (ALARM_TEST_IDLE).
+    out.audio_required   = alarm_test_audio_required();
+    out.audible_priority = out.audio_required ? static_cast<AlarmPriority>(alarm_test_priority())
+                                              : ALARM_PRIORITY_LOW;
+  } else {
+    out.audio_required   = alarm_machine_audio_required();
+    out.audible_priority = alarm_machine_audible_priority();
+  }
+  out.test_priority = alarm_test_priority();
+  out.buzzer_duty   = buzzer_.update(out.audio_required, out.audible_priority, now_ms, buzzer_peak);
+  return out;
+}

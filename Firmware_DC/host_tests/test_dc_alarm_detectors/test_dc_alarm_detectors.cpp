@@ -1,0 +1,434 @@
+// Alarm detectors of IncuNest-DC (alarm_detectors.h): same thresholds, times
+// and gates as the checks of security.cpp of the current firmware.
+#include <unity.h>
+
+#include "alarm_detectors.h"
+#include "alarm_inputs_fixture.h"
+#include "modules/control/alarm_machine.h"
+
+namespace {
+
+constexpr uint32_t kMin = 60u * 1000u;
+
+AlarmDetectors det;
+
+bool present(AlarmId id) { return alarm_machine_state(id) != ALARM_STATE_INACTIVE; }
+
+} // namespace
+
+void setUp(void)
+{
+  alarm_machine_init();
+  det.reset();
+}
+void tearDown(void) {}
+
+void test_all_well_declares_nothing(void)
+{
+  for (uint32_t t = 0; t <= 60000; t += 100) {
+    det.update(alarmInputsAllWell(t), t);
+    TEST_ASSERT_EQUAL_HEX32(0, alarm_machine_bitmask());
+  }
+}
+
+void test_air_cutout_with_hysteresis(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c = 40.0f; // at the limit: not above it
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_THERMAL_CUTOUT));
+  in.air_c = 40.1f;
+  det.update(in, 2000);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  in.air_c = 39.6f; // inside the 0.5 degC band: still present
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
+  in.air_c = 39.4f;
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+}
+
+void test_skin_cutout_with_hysteresis(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.skin_c = 37.6f;
+  det.update(in, 2000);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_SKIN_THERMAL_CUTOUT));
+  in.skin_c = 37.35f; // inside the 0.2 degC band
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_THERMAL_CUTOUT));
+  in.skin_c = 37.2f;
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_THERMAL_CUTOUT));
+}
+
+void test_cutout_does_not_wait_for_control(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.temperature_control = false;
+  in.air_c = 41.0f;
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
+}
+
+void test_air_sensor_that_never_reads(void)
+{
+  AlarmInputs in = alarmInputsAllWell(0);
+  in.air_ok_ms = 0; // sensors started at 1000 ms
+  det.update(in, 6000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+  det.update(in, 6001);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_AIR_SENSOR_FAULT));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+}
+
+void test_air_sensor_read_before_the_task_started(void)
+{
+  // A reading taken by the start-up, long before the periodic readings begin,
+  // must not make the sensor look failed on the first check.
+  AlarmInputs in = alarmInputsAllWell(0);
+  in.air_ok_ms          = 500;
+  in.sensors_started_ms = 9000;
+  det.update(in, 9100);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+  det.update(in, 14001);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
+void test_air_sensor_before_anything_started(void)
+{
+  AlarmInputs in = alarmInputsAllWell(0);
+  in.air_ok_ms          = 0;
+  in.sensors_started_ms = 0;
+  det.update(in, 20000); // the count starts at the first look
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+  det.update(in, 25001);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
+void test_air_sensor_lost_and_back(void)
+{
+  AlarmInputs in = alarmInputsAllWell(10000);
+  det.update(in, 10000);
+  det.update(in, 15000); // exactly the limit
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+  det.update(in, 15001);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+  in.air_ok_ms = 16000;
+  det.update(in, 16000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
+void test_dead_sensor_stays_failed_when_the_clock_wraps(void)
+{
+  AlarmInputs in = alarmInputsAllWell(10000);
+  det.update(in, 10000);
+  det.update(in, 15001);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+  // 49.7 days later the 32-bit clock shows 12000 again: "2 s after the last
+  // reading". Still failed; only a new reading clears it.
+  det.update(in, 12000);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+  in.air_ok_ms = 12500;
+  det.update(in, 12500);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
+void test_skin_probe_missing_in_skin_mode(void)
+{
+  AlarmInputs in = alarmInputsAllWell(0);
+  in.temperature_control = true;
+  in.skin_mode           = true;
+  in.desired_temperature_c = 0.0f; // keep the deviation checks out of this case
+  in.air_ok_ms = 6001;
+  det.update(in, 6001); // sensors started at 1000 ms, probe never read
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE));
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_SENSOR_FAULT_AIR_MODE));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+}
+
+void test_skin_probe_never_fitted_in_air_mode_is_not_a_fault(void)
+{
+  AlarmInputs in = alarmInputsAllWell(0);
+  in.temperature_control = true;
+  for (uint32_t t = 2000; t <= 120000; t += 1000) {
+    in.air_ok_ms = t;
+    in.air_c     = 36.0f;
+    det.update(in, t);
+    TEST_ASSERT_FALSE(present(ALARM_SKIN_SENSOR_FAULT_AIR_MODE));
+    TEST_ASSERT_FALSE(present(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE));
+  }
+}
+
+void test_skin_probe_that_read_and_stopped_in_air_mode(void)
+{
+  AlarmInputs in = alarmInputsAllWell(10000);
+  in.temperature_control = true;
+  in.air_c      = 36.0f;
+  in.skin_ok_ms = 10000;
+  det.update(in, 10000);
+  in.air_ok_ms = 15001;
+  det.update(in, 15001);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_SKIN_SENSOR_FAULT_AIR_MODE));
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut()); // LOW priority, cuts nothing
+}
+
+void test_skin_fault_follows_the_mode_and_the_control(void)
+{
+  AlarmInputs in = alarmInputsAllWell(10000);
+  in.temperature_control   = true;
+  in.skin_mode             = true;
+  in.desired_temperature_c = 0.0f;
+  in.skin_ok_ms            = 10000;
+  det.update(in, 10000);
+  in.air_ok_ms = 15001;
+  det.update(in, 15001);
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE));
+  // To air mode: the condition of skin mode goes, that of air mode comes.
+  in.skin_mode = false;
+  in.desired_temperature_c = 25.0f;
+  det.update(in, 15001);
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE));
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_SENSOR_FAULT_AIR_MODE));
+  // Control off: the probe is not used, nothing to say.
+  in.temperature_control = false;
+  det.update(in, 15001);
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE));
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_SENSOR_FAULT_AIR_MODE));
+}
+
+void test_low_deviation_waits_for_the_window(void)
+{
+  const uint32_t start = 5 * kMin;
+  det.startStabilization(start);
+  AlarmInputs in = alarmInputsAllWell(start);
+  in.temperature_control = true; // set point 36, air 25
+  det.update(in, start);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_TEMP_DEVIATION_LOW));
+  in.air_ok_ms = in.hmi_last_line_ms = start + 30 * kMin - 1;
+  det.update(in, start + 30 * kMin - 1);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_TEMP_DEVIATION_LOW));
+  in.air_ok_ms = in.hmi_last_line_ms = start + 30 * kMin;
+  det.update(in, start + 30 * kMin);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_AIR_TEMP_DEVIATION_LOW));
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut()); // the cold side must keep heating
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_TEMP_DEVIATION_LOW));
+}
+
+void test_high_deviation_cuts_at_once_and_announces_after_the_window(void)
+{
+  const uint32_t start = 5 * kMin;
+  det.startStabilization(start);
+  AlarmInputs in = alarmInputsAllWell(start + kMin);
+  in.temperature_control = true;
+  in.air_c = 37.1f; // set point 36
+  det.update(in, start + kMin);
+  TEST_ASSERT_EQUAL(ALARM_STATE_PENDING, alarm_machine_state(ALARM_AIR_TEMP_DEVIATION_HIGH));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  TEST_ASSERT_FALSE(alarm_machine_audio_required());
+  // Announced when what was left of the window (29 min) has gone by.
+  in.air_ok_ms = in.hmi_last_line_ms = start + 30 * kMin;
+  det.update(in, start + 30 * kMin);
+  alarm_machine_tick(start + 30 * kMin);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_AIR_TEMP_DEVIATION_HIGH));
+}
+
+void test_high_deviation_hysteresis(void)
+{
+  det.startStabilization(1000, 0); // resumed therapy: no window
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.temperature_control = true;
+  in.air_c = 37.0f; // exactly +1: not above
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_TEMP_DEVIATION_HIGH));
+  in.air_c = 37.1f;
+  det.update(in, 2000);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_AIR_TEMP_DEVIATION_HIGH));
+  in.air_c = 36.97f; // inside the 0.05 degC band
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_TEMP_DEVIATION_HIGH));
+  in.air_c = 36.9f;
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_TEMP_DEVIATION_HIGH));
+}
+
+void test_deviation_follows_the_mode(void)
+{
+  det.startStabilization(1000, 0);
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.temperature_control = true;
+  in.skin_mode  = true;
+  in.skin_ok_ms = 2000;
+  in.skin_c     = 37.2f; // set point 36; below the skin cut-out (37.5)
+  in.air_c      = 39.0f; // the air does not count in skin mode
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_TEMP_DEVIATION_HIGH));
+  TEST_ASSERT_FALSE(present(ALARM_AIR_TEMP_DEVIATION_HIGH));
+  in.skin_c = 34.5f;
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_TEMP_DEVIATION_HIGH));
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_TEMP_DEVIATION_LOW));
+  // Back to air mode: the pair of skin mode is withdrawn.
+  in.skin_mode = false;
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_TEMP_DEVIATION_LOW));
+  TEST_ASSERT_TRUE(present(ALARM_AIR_TEMP_DEVIATION_HIGH));
+  // Control off: no deviation at all.
+  in.temperature_control = false;
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_TEMP_DEVIATION_HIGH));
+}
+
+void test_window_counts_from_start_up_if_never_started(void)
+{
+  // As the current firmware after a cold start: the window runs from time 0.
+  AlarmInputs in = alarmInputsAllWell(30 * kMin - 1);
+  in.temperature_control = true;
+  det.update(in, 30 * kMin - 1);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_TEMP_DEVIATION_LOW));
+  in.air_ok_ms = in.hmi_last_line_ms = 30 * kMin;
+  det.update(in, 30 * kMin);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_TEMP_DEVIATION_LOW));
+}
+
+void test_humidity_deviation(void)
+{
+  det.startStabilization(1000);
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.humidity_control = true;
+  in.humidity_pct     = 45.0f; // set point 60
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION)); // inside the window
+  const uint32_t t = 1000 + 30 * kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  det.update(in, t);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_HUMIDITY_DEVIATION));
+  in.humidity_pct = 51.0f; // 9 %RH away: inside the 5 %RH band
+  det.update(in, t);
+  TEST_ASSERT_TRUE(present(ALARM_HUMIDITY_DEVIATION));
+  in.humidity_pct = 56.0f;
+  det.update(in, t);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  in.humidity_pct = 75.0f; // too wet counts as well
+  det.update(in, t);
+  TEST_ASSERT_TRUE(present(ALARM_HUMIDITY_DEVIATION));
+  in.humidity_control = false;
+  det.update(in, t);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+}
+
+void test_undervoltage_every_two_seconds(void)
+{
+  AlarmInputs in = alarmInputsAllWell(1000);
+  in.system_voltage = 7.5f;
+  det.update(in, 1000); // not looked at yet: the first look is after 2 s
+  TEST_ASSERT_FALSE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+  in.air_ok_ms = in.hmi_last_line_ms = 2001;
+  det.update(in, 2001);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_SUPPLY_UNDERVOLTAGE));
+  in.system_voltage = 12.0f;
+  det.update(in, 3000); // recovered, but not looked at until 4001
+  TEST_ASSERT_TRUE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+  in.air_ok_ms = in.hmi_last_line_ms = 4002;
+  det.update(in, 4002);
+  TEST_ASSERT_FALSE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+}
+
+void test_undervoltage_needs_a_reading(void)
+{
+  AlarmInputs in = alarmInputsAllWell(3000);
+  in.system_voltage = 0.0f; // 0 V is "no reading", not undervoltage
+  det.update(in, 3000);
+  TEST_ASSERT_FALSE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+  in.system_voltage         = 5.0f;
+  in.supply_monitor_present = false;
+  in.air_ok_ms = in.hmi_last_line_ms = 6000;
+  det.update(in, 6000);
+  TEST_ASSERT_FALSE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+  in.system_voltage         = 8.0f; // the limit itself is not undervoltage
+  in.supply_monitor_present = true;
+  in.air_ok_ms = in.hmi_last_line_ms = 9000;
+  det.update(in, 9000);
+  TEST_ASSERT_FALSE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+}
+
+void test_display_never_seen(void)
+{
+  AlarmInputs in = alarmInputsAllWell(15000);
+  in.hmi_ever_seen    = false;
+  in.hmi_last_line_ms = 0;
+  det.update(in, 15000);
+  TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
+  in.air_ok_ms = 15001;
+  det.update(in, 15001);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_HMI_LINK_LOST));
+  // The display appears: the alarm goes by itself.
+  in.hmi_ever_seen    = true;
+  in.hmi_last_line_ms = 20000;
+  in.air_ok_ms        = 20000;
+  det.update(in, 20000);
+  TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
+}
+
+void test_display_goes_silent(void)
+{
+  AlarmInputs in = alarmInputsAllWell(10000);
+  det.update(in, 10000);
+  in.air_ok_ms = 15000;
+  det.update(in, 15000);
+  TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
+  in.air_ok_ms = 15001;
+  det.update(in, 15001);
+  TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+}
+
+void test_conditions_of_later_steps_are_left_alone(void)
+{
+  // Whoever declares them (the bench today, their detector later) is not
+  // overridden by a pass of these checks.
+  const AlarmId later[] = {ALARM_FAN_FAILURE,       ALARM_AIR_OUTLET_BLOCKED,
+                           ALARM_MAINS_INTERRUPTION, ALARM_HEATER_FAULT,
+                           ALARM_HEATER_SENSOR_FAULT, ALARM_PHOTO_LAMP_FAULT,
+                           ALARM_BATTERY_LOW,        ALARM_NOISE_HIGH,
+                           ALARM_SENSORBOARD_LINK_LOST, ALARM_SENSORBOARD_DOOR_FAULT};
+  for (AlarmId id : later) {
+    alarm_machine_condition(id, true, 2000);
+  }
+  det.update(alarmInputsAllWell(3000), 3000);
+  for (AlarmId id : later) {
+    TEST_ASSERT_TRUE(present(id));
+  }
+}
+
+int main(void)
+{
+  UNITY_BEGIN();
+  RUN_TEST(test_all_well_declares_nothing);
+  RUN_TEST(test_air_cutout_with_hysteresis);
+  RUN_TEST(test_skin_cutout_with_hysteresis);
+  RUN_TEST(test_cutout_does_not_wait_for_control);
+  RUN_TEST(test_air_sensor_that_never_reads);
+  RUN_TEST(test_air_sensor_read_before_the_task_started);
+  RUN_TEST(test_air_sensor_before_anything_started);
+  RUN_TEST(test_air_sensor_lost_and_back);
+  RUN_TEST(test_dead_sensor_stays_failed_when_the_clock_wraps);
+  RUN_TEST(test_skin_probe_missing_in_skin_mode);
+  RUN_TEST(test_skin_probe_never_fitted_in_air_mode_is_not_a_fault);
+  RUN_TEST(test_skin_probe_that_read_and_stopped_in_air_mode);
+  RUN_TEST(test_skin_fault_follows_the_mode_and_the_control);
+  RUN_TEST(test_low_deviation_waits_for_the_window);
+  RUN_TEST(test_high_deviation_cuts_at_once_and_announces_after_the_window);
+  RUN_TEST(test_high_deviation_hysteresis);
+  RUN_TEST(test_deviation_follows_the_mode);
+  RUN_TEST(test_window_counts_from_start_up_if_never_started);
+  RUN_TEST(test_humidity_deviation);
+  RUN_TEST(test_undervoltage_every_two_seconds);
+  RUN_TEST(test_undervoltage_needs_a_reading);
+  RUN_TEST(test_display_never_seen);
+  RUN_TEST(test_display_goes_silent);
+  RUN_TEST(test_conditions_of_later_steps_are_left_alone);
+  return UNITY_END();
+}
