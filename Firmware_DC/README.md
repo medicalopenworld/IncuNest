@@ -88,7 +88,7 @@ Etapa E1.2 «Función clínica», en curso:
   El firmware actual lo pone a 0 al configurar la carga; en DC llega con B5.
   Falta probar también el SHT4x (no hay ninguno en el banco) y el tacómetro
   girando (B1).
-- **A5 (en curso):** el sistema de alarmas (`components/incunest_dc_alarms`,
+- **A5:** el sistema de alarmas (`components/incunest_dc_alarms`,
   lógica pura con sus pruebas). Las condiciones se declaran con los umbrales y
   tiempos del firmware actual; el motor, la política, el historial y la prueba
   de alarmas son los suyos sin cambios (`incunest_dc_logic`). Diferencias
@@ -111,9 +111,11 @@ Etapa E1.2 «Función clínica», en curso:
   Se ve en `/debug/state` → `board.alarms`. Probado en el banco con medidas
   fingidas y con la pantalla con el HMI 4.15.2 (banda, silencio con su cuenta
   atrás, alarma enclavada y su reset, prueba de alarmas, historial con fechas
-  y detalle). Falta: oír el zumbador (el primer sonido se hace con alguien
-  delante), el enlace perdido quitando el cable y las alarmas con estímulo
-  real.
+  y detalle). Zumbador oído en el banco: los tres patrones, ráfagas de alta
+  cada 10 s y de media cada 25 s, y el silencio vuelve solo a los 10 min
+  (600,5 s medidos). Enlace perdido quitando el cable: alarma a los 5 s y se
+  retira al volver. Falta: el ritmo de la baja (30 s), el pitido de arranque
+  en frío, más de 5 min seguidos de alarma y las alarmas con estímulo real.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
