@@ -1,4 +1,11 @@
 dependencies:
+  bblanchon/arduinojson:
+    component_hash: 463812931f99cb7a554d64311288f537b43daaca3eed2427557b907af393447c
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 6.21.5
   idf:
     source:
       type: idf
@@ -11,8 +18,9 @@ dependencies:
       type: service
     version: 8.3.11
 direct_dependencies:
+- bblanchon/arduinojson
 - idf
 - lvgl/lvgl
-manifest_hash: d22d14439b3372f7cab91784a8d7f377c5d3e596d06f183b4a779ce51626376b
+manifest_hash: b22433daa4772fd0b9dc0852c38465a6ad3b967c2785d0c93c228734347f2464
 target: esp32s3
 version: 3.0.0
