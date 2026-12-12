@@ -69,6 +69,21 @@ Etapa E1.2 «Función clínica», en curso:
   posteriores solo se guarda su nombre. Lo que se aplicaría se ve en
   `/debug/state` → `board.hmi.would_apply`. Probado con la pantalla con el
   HMI 4.15.2.
+- **A4:** los sensores que faltaban (`components/incunest_dc_sensing`, lógica
+  pura con sus pruebas):
+  - filtro Butterworth propio, que sustituye a la biblioteca GPL-3.0 del
+    firmware actual con la misma respuesta (comprobado contra SciPy);
+  - cadena completa de la sonda de piel (averías, filtro, calibración, ajuste
+    fino);
+  - medidas del cargador BQ25730 una vez por segundo e indicador de batería
+    (solo se escribe ADCOption, que enciende su conversor; la carga es B5);
+  - sensor ambiental SHT4x con driver propio;
+  - tacómetro del ventilador, con la misma interrupción que el firmware
+    actual.
+
+  Todo se ve en `/debug/state` (`skin`, `charger`, `battery`, `ambient`,
+  `fan`). Falta probar en el banco las medidas del cargador con adaptador o
+  batería, el SHT4x (no hay ninguno en el banco) y el tacómetro girando (B1).
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas.
@@ -92,7 +107,7 @@ Etapa E1.2 «Función clínica», en curso:
 |---|---|
 | `motherBoard/` | Proyecto ESP-IDF de la placa base (V19: ESP32-S3-WROOM-1-N8R2) |
 | `Display_HMI/` | Proyecto ESP-IDF de la pantalla (CrowPanel 7.0, ESP32-S3) |
-| `components/` | Código común a las dos placas, lógica pura (`incunest_dc_logic`), configuración guardada (`incunest_dc_settings`) y protocolo con la pantalla (`incunest_dc_hmi_link`) |
+| `components/` | Código común a las dos placas, lógica pura (`incunest_dc_logic`), configuración guardada (`incunest_dc_settings`), protocolo con la pantalla (`incunest_dc_hmi_link`) y procesado de sensores (`incunest_dc_sensing`) |
 | `host_tests/` | Pruebas de la lógica pura en el PC (CMake y Unity) |
 | `cmake/` | Ajustes de CMake comunes |
 | `tools/` | Comprobaciones que usa la CI |
