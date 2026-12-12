@@ -87,7 +87,7 @@ Etapa E1.2 «Función clínica», en curso:
   fábrica (`EN_LWPWR` = 1 en ChargeOption0), que apaga su conversor sin red.
   El firmware actual lo pone a 0 al configurar la carga; en DC llega con B5.
   Falta probar también el SHT4x (no hay ninguno en el banco) y el tacómetro
-  girando (B1).
+  girando (el ventilador del banco es de dos hilos y no tiene; ver B1).
 - **A5:** el sistema de alarmas (`components/incunest_dc_alarms`,
   lógica pura con sus pruebas). Las condiciones se declaran con los umbrales y
   tiempos del firmware actual; el motor, la política, el historial y la prueba
@@ -114,14 +114,45 @@ Etapa E1.2 «Función clínica», en curso:
   y detalle). Zumbador oído en el banco: los tres patrones, ráfagas de alta
   cada 10 s y de media cada 25 s, y el silencio vuelve solo a los 10 min
   (600,5 s medidos). Enlace perdido quitando el cable: alarma a los 5 s y se
-  retira al volver. Falta: el ritmo de la baja (30 s), el pitido de arranque
-  en frío, más de 5 min seguidos de alarma y las alarmas con estímulo real.
+  retira al volver. Pitido de arranque en frío oído el 2026-12-13. Falta: el
+  ritmo de la baja (30 s), más de 5 min seguidos de alarma y las alarmas con
+  estímulo real.
+- **B1:** el ventilador (`components/incunest_dc_control`, lógica pura con sus
+  pruebas; lo que mueve los pines está en `main/drivers/fan_pwm.*` y
+  `main/modules/actuators/`). Es el primer actuador que DC gobierna de verdad.
+  - La tarea `control` (10 ms) es la única dueña de las salidas y de la
+    habilitación de actuadores. El ventilador gira mientras la pantalla tenga
+    encendido un control o la fototerapia, con el lazo de velocidad del
+    firmware actual (4000 rpm) si la unidad tiene tacómetro.
+  - Enclavamiento: la habilitación de actuadores solo sube si los pines del
+    calefactor y de la lámpara se leen a cero, porque esa línea alimenta
+    también esas dos cargas.
+  - Prueba de arranque del ventilador en cada arranque en frío (corriente,
+    tacómetro, lazo), que declara el fallo de ventilador o la salida de aire
+    obstruida al sistema de alarmas. A diferencia del firmware actual, no
+    enciende el calefactor ni la lámpara: sus pruebas llegan con B2 y B4.
+  - Lo que cortan las alarmas se aplica ya al ventilador (subtensión).
+  - La placa sigue contestando a la pantalla «control apagado», porque todavía
+    no calienta; la pantalla retira por eso su orden a los 10 s. Cambia en B2.
+
+  Se ve en `/debug/state` → `board.actuators`. Probado en el banco el
+  2026-12-13 con el ventilador de dos hilos en las bornas FAN AUX de J3:
+  primera activación, seguimiento de la pantalla, prueba de arranque en frío
+  (0,136 A, «sin tacómetro»), arranque sin ventilador (alarma de fallo de
+  ventilador a los 9,5 s) y corte por subtensión fingida. **Sin verificar**,
+  porque necesitan un ventilador de cuatro hilos en J5: la salida `FAN_CTL`,
+  el tacómetro, el lazo de velocidad, el fallo de ventilador por velocidad y
+  la salida de aire obstruida. El detalle está en el `README.md` del
+  componente y en la lista de comprobaciones.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
   comprobaciones de alarma o fuerza una alarma; las órdenes están en el
   `README.md` de `components/incunest_dc_alarms`. Una medida fingida caduca
-  sola (10 min por defecto).
+  sola (10 min por defecto). `POST /debug/act` (cuerpo: una línea) da órdenes
+  a los actuadores (`fan=on for=60`, `selftest`, `clear`…); cada orden caduca
+  sola y están en el `README.md` de `components/incunest_dc_control`.
+
 ## Reglas
 
 - Solo ESP-IDF, con `idf.py` y CMake. Sin Arduino, sin PlatformIO y sin una capa

@@ -9,7 +9,8 @@ requisitos de software (E10).
 redacción: 2026-12-11.
 
 **Leyenda.** ✅ verificado · 🟡 verificado solo con una medida fingida o una
-alarma forzada desde el banco (`POST /debug/sim`); falta el estímulo real ·
+alarma forzada desde el banco (`POST /debug/sim`), y falta el estímulo real; o
+verificado solo en parte, y la fila dice qué falta ·
 ❌ falló · ⬜ pendiente · ➖ no aplica en este banco.
 **(S)** al principio de «Qué se comprueba» = comprobación de seguridad.
 
@@ -98,7 +99,7 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | E12-A5-02 | (S) id 2 `SKIN_THERMAL_CUTOUT` | Calentar la sonda de piel por encima de `skin_t_max` (37,5 °C) | ALTA inmediata; retira bajo umbral − 0,2 °C; corta calefactor | `security.cpp:269, 385-412`, `main.h:375` | Agua caliente | 🟡 2026-12-12 |
 | E12-A5-03 | (S) id 3 `AIR_SENSOR_FAULT` | Desconectar el sensor de aire en marcha; arrancar sin él | ALTA a los 5 s; no salta en un arranque normal con el sensor bien | `security.cpp:285, 414-466` | — | 🟡 2026-12-12 |
 | E12-A5-04 | (S) id 4 `SKIN_SENSOR_FAULT_SKIN_MODE` | Modo piel con control, quitar o puentear la sonda | ALTA a los 5 s; corta calefactor | `security.cpp:286, 478-483` | Sonda de piel | ⬜ |
-| E12-A5-05 | (S) id 5 `FAN_FAILURE` | Ver B1-03 y B1-04 | ALTA; corta calefactor; no corta el ventilador | `security.cpp:881-918`, `board.h:293-306` | Ventilador | ⬜ |
+| E12-A5-05 | (S) id 5 `FAN_FAILURE` | Ver B1-03 y B1-04 | ALTA; corta calefactor; no corta el ventilador | `security.cpp:881-918`, `board.h:293-306` | Ventilador | 🟡 2026-12-13: declarada por la prueba de arranque sin ventilador (B1-04), ALTA; el corte del calefactor queda para B2 y la detección por tacómetro para el ventilador de cuatro hilos |
 | E12-A5-06 | (S) id 6 `AIR_OUTLET_BLOCKED` | Ver B1-05 | ALTA; corta calefactor | `security.cpp:920-1021` | Ventilador | ⬜ |
 | E12-A5-07 | id 7 `MAINS_INTERRUPTION` | Ver B5-03 a B5-08 | MEDIA, silenciable; no corta nada | `alarm_policy.cpp:20-26`, `docs/alarms.md` §1 | 24 V, batería | ⬜ |
 | E12-A5-08 | (S) id 8 `AIR_TEMP_DEVIATION_HIGH` | Ver B2-12 | MEDIA; corta calefactor | `security.cpp:208, 841-856` | Calefactor | ⬜ |
@@ -144,14 +145,40 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-B1-01 | Encendido del ventilador | Activar control, o solo fototerapia | Gira con cualquiera de las dos; para con las dos apagadas | `src/system/Actuators.cpp` `turnFans()` | Ventilador | ⬜ |
-| E12-B1-02 | Lazo de velocidad | Ventilador en lazo cerrado con y sin calefactor a tope | 4000 rpm; duty de trabajo por debajo de 200 (medido 187 con calefactor a 255) | `board.h:328-331, 399-407`, `docs/alarms.md` §9 | Ventilador, calefactor | ⬜ |
-| E12-B1-03 | (S) Fallo de ventilador por tacómetro | Desconectar el tacómetro en marcha | Tras 6 s de arranque y 5 s seguidos < 3000 rpm: id 5 ALTA, corta calefactor, el ventilador sigue alimentado; se retira solo por encima de 3300 rpm | `board.h:293-306, 342`, `security.cpp:597-636, 881-918` | Ventilador | ⬜ |
-| E12-B1-04 | (S) Ventilador desconectado entero | Quitar el ventilador en marcha y antes de arrancar | En marcha: id 5 y corte; en el arranque: autotest con corriente < 0,03 A declara id 5 | banco §16, `initHardware.cpp:177-182, 808-812` | Ventilador | ⬜ |
-| E12-B1-05 | (S) Salida de aire obstruida | Tapar la salida con el calefactor encendido | Duty > 220 sostenido 5 s: id 6 ALTA y corte; se retira al bajar de 200 | banco §5, `board.h:399-423`, `security.cpp:997-1019` | Calefactor, tapa | ⬜ |
-| E12-B1-06 | (S) Arranque con la salida obstruida | Tapar y encender | El autotest declara id 6 y el primer ciclo de vigilancia no la borra | banco §8, `initHardware.cpp:876-882`, `security.cpp:926-960` | Tapa | ⬜ |
-| E12-B1-07 | (S) Sin ciclos de alarma al arrancar el calefactor | Activar el control con el ventilador en lazo y mirar 10 min | Sin `FAN_FAILURE` por la caída de tensión al entrar el calefactor; reentrada en rampa tras un corte | `known_issues.md` #31, `src/system/PID.cpp:203-242` | Calefactor | ⬜ |
-| E12-B1-08 | (S) PID del ventilador deshabilitado | Con obstrucción declarada, deshabilitar el PID del ventilador | La condición se retira (deja de ser observable) | `security.cpp:944-959` | Comando de depuración (anexo B, duda 37) | ⬜ |
+| E12-B1-01 | Encendido del ventilador | Activar control, o solo fototerapia | Gira con cualquiera de las dos; para con las dos apagadas | `src/system/Actuators.cpp` `turnFans()` | Ventilador | 🟡 2026-12-13: con el control, arranca con la orden y para al retirarla (10,4 s, nota 2). Falta con solo fototerapia |
+| E12-B1-02 | Lazo de velocidad | Ventilador en lazo cerrado con y sin calefactor a tope | 4000 rpm; duty de trabajo por debajo de 200 (medido 187 con calefactor a 255) | `board.h:328-331, 399-407`, `docs/alarms.md` §9 | Ventilador de cuatro hilos en J5, calefactor | ⬜ (nota 1) |
+| E12-B1-03 | (S) Fallo de ventilador por tacómetro | Desconectar el tacómetro en marcha | Tras 6 s de arranque y 5 s seguidos < 3000 rpm: id 5 ALTA, corta calefactor, el ventilador sigue alimentado; se retira solo por encima de 3300 rpm | `board.h:293-306, 342`, `security.cpp:597-636, 881-918` | Ventilador de cuatro hilos en J5 | ⬜ (nota 1) |
+| E12-B1-04 | (S) Ventilador desconectado entero | Quitar el ventilador en marcha y antes de arrancar | En marcha: id 5 y corte; en el arranque: autotest con corriente < 0,03 A declara id 5 | banco §16, `initHardware.cpp:177-182, 808-812` | Ventilador | 🟡 2026-12-13: en el arranque, ✅ (0,000 A, id 5 a los 9,5 s, «!!! FAN FAILURE» y ráfagas de 10 pitidos; desaparece al arrancar en frío con el ventilador puesto). En marcha falta: se detecta por el tacómetro (nota 1) |
+| E12-B1-05 | (S) Salida de aire obstruida | Tapar la salida con el calefactor encendido | Duty > 220 sostenido 5 s: id 6 ALTA y corte; se retira al bajar de 200 | banco §5, `board.h:399-423`, `security.cpp:997-1019` | Ventilador de cuatro hilos en J5, calefactor, tapa | ⬜ (nota 1) |
+| E12-B1-06 | (S) Arranque con la salida obstruida | Tapar y encender | El autotest declara id 6 y el primer ciclo de vigilancia no la borra | banco §8, `initHardware.cpp:876-882`, `security.cpp:926-960` | Ventilador de cuatro hilos en J5, tapa | ⬜ (nota 1) |
+| E12-B1-07 | (S) Sin ciclos de alarma al arrancar el calefactor | Activar el control con el ventilador en lazo y mirar 10 min | Sin `FAN_FAILURE` por la caída de tensión al entrar el calefactor; reentrada en rampa tras un corte | `known_issues.md` #31, `src/system/PID.cpp:203-242` | Ventilador de cuatro hilos en J5, calefactor | ⬜ (nota 1; con B2) |
+| E12-B1-08 | (S) PID del ventilador deshabilitado | Con obstrucción declarada, deshabilitar el PID del ventilador | La condición se retira (deja de ser observable) | `security.cpp:944-959` | Ventilador de cuatro hilos en J5; comando de depuración (anexo B, duda 37) | ⬜ (nota 1) |
+
+**Notas del banco del 2026-12-13** (firmware 7c17604f).
+
+1. El ventilador de la V19 del banco es de **dos hilos** y va en las bornas
+   FAN AUX de J3 (J3-3 positivo, J3-4 negativo), sin control de velocidad ni
+   tacómetro. Todo lo que depende de la salida `FAN_CTL`, del tacómetro o del
+   lazo de velocidad necesita un ventilador de cuatro hilos en J5 (o un
+   osciloscopio para `FAN_CTL`) y queda pendiente: B1-02, -03, -05, -06, -07 y
+   -08, y la mitad «en marcha» de B1-04. En ese banco la prueba de arranque
+   contesta «sin tacómetro», que es lo correcto.
+2. En esta etapa la placa contesta a la pantalla «control apagado», porque el
+   calefactor no se gobierna hasta B2. La pantalla solo mantiene su orden 10 s
+   sin confirmar (`LOCAL_CMD_CONFIRM_TIMEOUT_MS`,
+   `Display_HMI/src/tasks/CommTask.cpp`) y después la retira: por eso el
+   ventilador gira 10 s y para. B1-01 se repite entero con B2.
+3. Vistas además, fuera de las filas: la primera activación por orden de banco
+   (0,13 A a 12 V, calefactor y lámpara a 0 A, la orden caduca sola); la prueba
+   de arranque en un arranque en frío (0,136 A, 4,6 s, sin alarmas); y el corte
+   por subtensión fingida (`volt=7.5` en `/debug/sim`): el ventilador se queda
+   sin corriente 2 ms después de la alarma 13 y vuelve al retirarse. Con el
+   ventilador en J5 ese corte no lo pararía (hallazgo H-47).
+4. Dos comportamientos del firmware actual que DC reproduce y que están en el
+   registro de hallazgos: un tacómetro averiado en un arranque en frío deja la
+   unidad como «sin tacómetro», sin lazo y sin alarmas de ventilador (H-51); y
+   con tacómetro, el fallo que declara la prueba de arranque lo retira el
+   primer ciclo de alarmas (H-52). Ninguno se puede ver en este banco.
 
 ## B2. Calefactor
 

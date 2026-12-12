@@ -18,6 +18,7 @@ alimentada solo por USB (J14).
 | 2026-12-11 | bb2d64cc (175 KB) | Arranque de la placa, sin WiFi en el binario | 389 083 | 294 912 | 389 083 | 2 095 116 |
 | 2026-12-11 | WiFi de banco (845 KB) | Al entrar en `app_main`, WiFi sin iniciar | 330 131 | 233 472 | 330 131 | 2 078 576 |
 | 2026-12-11 | WiFi de banco (845 KB) | WiFi conectado y servidor HTTP en marcha, en reposo | 241 595 | 163 840 | 236 911 | 2 012 180 |
+| 2026-12-13 | 7c17604f (976 704 bytes) | E1.2 hasta B1: sensores, enlace con la pantalla, alarmas y control del ventilador, con el WiFi de banco, en reposo 2 min después de un arranque en frío | 191 531 | 118 784 | 191 455 | 2 006 092 |
 
 Lectura:
 
