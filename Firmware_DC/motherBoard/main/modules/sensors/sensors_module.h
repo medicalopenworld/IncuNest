@@ -34,6 +34,12 @@ struct SensorsSnapshot {
   float air_redundant_c;
   uint32_t air_redundant_ok_ms;
 
+  // External ambient sensor (SHT4x, primary bus), once a second. Telemetry
+  // only: not the air of the cabin.
+  float ambient_c;
+  float ambient_rh_pct;
+  uint32_t ambient_ok_ms;
+
   // Charger (BQ25730), once a second; charger_ok_ms as above.
   ChargerMeasurements charger;
   uint32_t charger_ok_ms;

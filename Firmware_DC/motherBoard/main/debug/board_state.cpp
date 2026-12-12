@@ -117,6 +117,13 @@ size_t boardStateJson(char *buf, size_t len)
     out.add(",\"air\":null");
   }
 
+  if (sensorReadingFresh(sensors.ambient_ok_ms)) {
+    out.add(",\"ambient\":{\"c\":%.2f,\"rh\":%.1f}", static_cast<double>(sensors.ambient_c),
+            static_cast<double>(sensors.ambient_rh_pct));
+  } else {
+    out.add(",\"ambient\":null");
+  }
+
   // Charger: last reading of the sensors task.
   if (sensorReadingFresh(sensors.charger_ok_ms)) {
     const ChargerMeasurements &c = sensors.charger;

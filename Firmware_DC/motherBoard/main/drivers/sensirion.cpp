@@ -56,6 +56,24 @@ constexpr TickType_t kShtc3Convert = pdMS_TO_TICKS(13); // 12.1 ms at most
 
 } // namespace
 
+bool sht4xRead(I2cBus bus, uint8_t address, float *celsius, float *humidity_pct)
+{
+  constexpr uint8_t kMeasureHigh     = 0xFD;              // high repeatability, no heater
+  constexpr TickType_t kMeasureDelay = pdMS_TO_TICKS(10); // 8.3 ms at most
+  uint16_t raw[2] = {0, 0};
+  if (i2cBusWrite(bus, address, &kMeasureHigh, 1) != ESP_OK) {
+    return false;
+  }
+  vTaskDelay(kMeasureDelay + 1);
+  if (!readWords(bus, address, raw, 2)) {
+    return false;
+  }
+  *celsius = -45.0f + 175.0f * static_cast<float>(raw[0]) / 65535.0f;
+  float rh = -6.0f + 125.0f * static_cast<float>(raw[1]) / 65535.0f;
+  *humidity_pct = (rh < 0.0f) ? 0.0f : (rh > 100.0f ? 100.0f : rh);
+  return true;
+}
+
 bool sts3xRead(I2cBus bus, uint8_t address, float *celsius)
 {
   uint16_t raw = 0;

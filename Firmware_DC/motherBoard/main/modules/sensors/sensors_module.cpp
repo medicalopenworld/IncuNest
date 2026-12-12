@@ -7,7 +7,10 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
+#include "config/board.h"
 #include "drivers/bq25730.h"
+#include "drivers/sensirion.h"
+#include "system/i2c_bus.h"
 #include "modules/control/battery_gauge.h"
 #include "modules/sensors/room_sensor.h"
 #include "protocol.h"
@@ -96,6 +99,39 @@ void readRoom(void)
   xSemaphoreGive(s_lock);
 }
 
+// Once a second. The current firmware looks for the sensor on every reading
+// while it is missing; so does this, so it can be plugged in later. A failed
+// reading publishes nothing (finding H-38: the current firmware publishes
+// whatever was on the stack).
+void readAmbient(void)
+{
+  static bool present = false;
+  static uint8_t fails = 0;
+  constexpr uint8_t kFailsToMissing = 5;
+  if (!present) {
+    if (!i2cBusProbe(I2cBus::Main, AMBIENT_SENSOR_I2C_ADDRESS)) {
+      return;
+    }
+    present = true;
+    fails   = 0;
+    ESP_LOGI(TAG, "ambient sensor (SHT4x) found");
+  }
+  float celsius = 0.0f, rh = 0.0f;
+  if (!sht4xRead(I2cBus::Main, AMBIENT_SENSOR_I2C_ADDRESS, &celsius, &rh)) {
+    if (++fails >= kFailsToMissing) {
+      present = false;
+      ESP_LOGW(TAG, "ambient sensor (SHT4x) lost");
+    }
+    return;
+  }
+  fails = 0;
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_snapshot.ambient_c      = celsius;
+  s_snapshot.ambient_rh_pct = rh;
+  s_snapshot.ambient_ok_ms  = stamp();
+  xSemaphoreGive(s_lock);
+}
+
 // Once a second, as CHARGER_STATUS_PERIOD_MS of the current firmware.
 void readCharger(void)
 {
@@ -162,6 +198,9 @@ void sensorsTask(void *)
     }
     if (s_charger_present && cycle == 0) {
       readCharger();
+    }
+    if (cycle == 0) {
+      readAmbient();
     }
     vTaskDelayUntil(&wake, kPeriod);
   }
