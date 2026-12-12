@@ -326,17 +326,18 @@ static esp_err_t restart_post(httpd_req_t *req)
   return ESP_OK;
 }
 
-/* --- POST /debug/inject ---------------------------------------------------- */
+/* --- POST /debug/inject and /debug/sim ------------------------------------- */
 
 #define INJECT_MAX 255
 
-static esp_err_t inject_post(httpd_req_t *req)
+/* Hands the body, one line, to `take`. */
+static esp_err_t line_post(httpd_req_t *req, bool (*take)(const char *line))
 {
   if (!authorized(req)) {
     return ESP_OK;
   }
-  if (s_config.inject_line == NULL) {
-    return reply(req, "404 Not Found", "this board takes no injected lines\n");
+  if (take == NULL) {
+    return reply(req, "404 Not Found", "this board does not take that\n");
   }
   if (req->content_len == 0 || req->content_len > INJECT_MAX) {
     return reply(req, "400 Bad Request", "the body must be one line of 1 to 255 characters\n");
@@ -356,10 +357,20 @@ static esp_err_t inject_post(httpd_req_t *req)
   while (have > 0 && (line[have - 1] == '\n' || line[have - 1] == '\r')) {
     line[--have] = '\0';
   }
-  if (have == 0 || !s_config.inject_line(line)) {
+  if (have == 0 || !take(line)) {
     return reply(req, "400 Bad Request", "line not taken\n");
   }
   return reply(req, "200 OK", "OK\n");
+}
+
+static esp_err_t inject_post(httpd_req_t *req)
+{
+  return line_post(req, s_config.inject_line);
+}
+
+static esp_err_t sim_post(httpd_req_t *req)
+{
+  return line_post(req, s_config.sim_line);
 }
 
 bool bench_http_start(const incunest_dc_bench_config_t *config)
@@ -388,6 +399,7 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
       {.uri = "/update", .method = HTTP_POST, .handler = update_post},
       {.uri = "/restart", .method = HTTP_POST, .handler = restart_post},
       {.uri = "/debug/inject", .method = HTTP_POST, .handler = inject_post},
+      {.uri = "/debug/sim", .method = HTTP_POST, .handler = sim_post},
   };
   for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
     httpd_register_uri_handler(server, &routes[i]);

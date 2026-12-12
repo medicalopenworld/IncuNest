@@ -6,6 +6,7 @@ idf_component_register(
     "drivers/bq25730.cpp"
     "drivers/ina3221.cpp"
     "drivers/sensirion.cpp"
+    "modules/alarms/alarms_module.cpp"
     "modules/sensors/room_sensor.cpp"
     "modules/sensors/sensors_module.cpp"
     "modules/sensors/fan_tach_input.cpp"
@@ -26,6 +27,7 @@ idf_component_register(
     incunest_dc_settings
     incunest_dc_hmi_link
     incunest_dc_sensing
+    incunest_dc_alarms
     esp_timer
     esp_driver_gpio
     esp_driver_i2c

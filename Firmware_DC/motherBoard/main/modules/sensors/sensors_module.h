@@ -14,11 +14,15 @@
 #include "system/stored_settings.h"
 
 struct SensorsSnapshot {
+  // When the periodic readings started (esp_log_timestamp), 0 if not yet.
+  uint32_t started_ms;
+
   // Skin probe. *_c holds the last valid value; *_ok_ms is the time
   // (esp_log_timestamp) it was taken, 0 if there has been none.
   float skin_c;          // the temperature of the device
   float skin_filtered_c; // before calibration and fine tuning
   uint32_t skin_ok_ms;
+  bool skin_valid;       // the last conversion gave a temperature
   // Last conversion of the skin probe input, valid or not.
   bool skin_read_ok; // the ADC answered
   bool skin_saturated;
@@ -29,6 +33,7 @@ struct SensorsSnapshot {
   // Air sensor on J14.
   float air_c;
   uint32_t air_ok_ms;
+  bool air_valid; // the last reading gave a temperature
   float humidity_pct;
   uint32_t humidity_ok_ms;
   float air_redundant_c;
@@ -44,6 +49,12 @@ struct SensorsSnapshot {
   float ambient_c;
   float ambient_rh_pct;
   uint32_t ambient_ok_ms;
+
+  // System rail (INA3221), once a second. system_monitor_present: it
+  // answered when the readings started.
+  bool system_monitor_present;
+  float system_v;
+  uint32_t system_ok_ms;
 
   // Charger (BQ25730), once a second; charger_ok_ms as above.
   ChargerMeasurements charger;

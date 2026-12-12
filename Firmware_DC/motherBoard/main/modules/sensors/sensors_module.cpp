@@ -61,6 +61,7 @@ void readSkin(void)
   if (ok) {
     s_snapshot.skin_reading = r.reading;
   }
+  s_snapshot.skin_valid = r.valid;
   if (r.valid) {
     s_snapshot.skin_c          = r.celsius;
     s_snapshot.skin_filtered_c = r.filtered;
@@ -87,6 +88,7 @@ void readRoom(void)
   updateRoomSensor(&reading);
 
   xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_snapshot.air_valid = reading.temperature_valid;
   if (reading.temperature_valid) {
     s_snapshot.air_c     = reading.temperature_c;
     s_snapshot.air_ok_ms = stamp();
@@ -148,6 +150,19 @@ void readAmbient(void)
   xSemaphoreGive(s_lock);
 }
 
+// Once a second: voltage of the system rail, for the undervoltage alarm.
+void readSystemRail(void)
+{
+  float volts = 0.0f, amps = 0.0f;
+  if (!boardReadRail(Rail::System, &volts, &amps)) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_snapshot.system_v     = volts;
+  s_snapshot.system_ok_ms = stamp();
+  xSemaphoreGive(s_lock);
+}
+
 // Once a second, as CHARGER_STATUS_PERIOD_MS of the current firmware.
 void readCharger(void)
 {
@@ -206,12 +221,19 @@ void readCharger(void)
 
 void sensorsTask(void *)
 {
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_snapshot.started_ms = stamp();
+  xSemaphoreGive(s_lock);
+
   TickType_t wake = xTaskGetTickCount();
   for (int cycle = 0;; cycle = (cycle + 1) % kRoomEvery) {
     readSkin();
     readFan();
     if (s_room_present && cycle == 0) {
       readRoom();
+    }
+    if (cycle == 0) {
+      readSystemRail();
     }
     if (s_charger_present && cycle == 0) {
       readCharger();
@@ -237,6 +259,8 @@ void sensorsStart(const DeviceSettings &settings)
   ESP_LOGI(TAG, "skin probe: %s, fine tuning %+.2f C",
            s_snapshot.skin_calibrated ? "two-point calibration applied" : "no calibration stored",
            static_cast<double>(settings.fineTuneSkin));
+  float volts = 0.0f, amps = 0.0f;
+  s_snapshot.system_monitor_present = boardReadRail(Rail::System, &volts, &amps);
   s_lock = xSemaphoreCreateMutex();
   // Looked for only here. Looking again later would take the pads of J14 away
   // from the USB port every time, on a board that has no air sensor on I2C.

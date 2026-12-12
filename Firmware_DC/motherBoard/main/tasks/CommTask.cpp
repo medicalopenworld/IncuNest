@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 
 #include "config/board.h"
+#include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "modules/util/time_protocol.h"
 #include "protocol.h"
@@ -174,8 +175,13 @@ void handleCommand(const char *line)
     ESP_LOGW(TAG, "command line of the display malformed: dropped whole");
     return;
   }
-  // No alarm system yet: no critical wiring alarm blocks temperature control.
-  const HmiApplyResult r = hmiApplyCommand(cmd, false, &s_applied, &s_persisted, s_kv);
+  // A heater fault, a fan failure or undervoltage being signalled keeps
+  // temperature control off (ongoingCriticalWiringAlarm() of the current firmware).
+  const HmiApplyResult r =
+      hmiApplyCommand(cmd, alarmsStatus().blocks_control_start, &s_applied, &s_persisted, s_kv);
+  if (r.actuationTurnedOn) {
+    alarmsStartStabilization();
+  }
 
   portENTER_CRITICAL(&s_mux);
   s_status.last_cmd = cmd;
@@ -482,7 +488,8 @@ HmiLinkStatus CommunicationHost_Status(void)
   HmiLinkStatus status = s_status;
   const uint32_t last  = s_last_line_ms;
   portEXIT_CRITICAL(&s_mux);
-  status.silence_ms = status.ever_seen ? (now - last) : 0;
+  status.silence_ms   = status.ever_seen ? (now - last) : 0;
+  status.last_line_ms = status.ever_seen ? last : 0;
   status.alive      = status.ever_seen && status.silence_ms <= PROTO_HMI_LINK_TIMEOUT_MS;
   return status;
 }

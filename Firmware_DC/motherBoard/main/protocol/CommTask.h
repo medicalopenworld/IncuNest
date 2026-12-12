@@ -29,6 +29,7 @@ struct HmiLinkStatus {
   bool ever_seen;      // at least one line of the display since start-up
   bool alive;          // a line in the last PROTO_HMI_LINK_TIMEOUT_MS
   uint32_t silence_ms; // time since the last line (0 if never seen)
+  uint32_t last_line_ms; // esp_log_timestamp of the last line, 0 if never seen
   uint32_t rx_lines;     // lines starting with "HMI,"
   uint32_t rx_commands;  // of those, valid command lines
   uint32_t rx_malformed; // lines of a handled kind dropped as malformed

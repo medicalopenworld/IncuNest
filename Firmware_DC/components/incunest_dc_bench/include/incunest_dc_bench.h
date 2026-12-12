@@ -11,6 +11,8 @@
  *   POST /restart      software restart
  *   POST /debug/inject one line handed to the board (if it offers it), e.g.
  *                      a line "of the display" to test malformed input
+ *   POST /debug/sim    one line of bench commands handed to the board (if it
+ *                      offers it), e.g. a made-up measurement or a forced alarm
  *
  * Without that option both functions do nothing.
  */
@@ -35,6 +37,9 @@ typedef struct {
    * characters) is handed to this function, which returns whether it took it.
    * The motherBoard handles it as a line of the display. */
   bool (*inject_line)(const char *line);
+  /* Optional. POST /debug/sim: the same, for the bench commands of the board
+   * (on the motherBoard, alarm_bench.h). */
+  bool (*sim_line)(const char *line);
 } incunest_dc_bench_config_t;
 
 /* Starts keeping the log in memory. Call it as early as possible. */

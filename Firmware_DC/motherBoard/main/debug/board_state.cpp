@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "drivers/bq25730.h"
+#include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "skin_probe.h"
 #include "protocol/CommTask.h"
@@ -171,6 +172,13 @@ size_t boardStateJson(char *buf, size_t len)
   out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d,\"tzq\":%d,\"tzsrc\":%d}",
           static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()),
           static_cast<int>(tz_source_quarters()), static_cast<int>(tz_source_origin()));
+  out.add(",\"alarms\":");
+  const size_t alarms_len = (out.used < out.len) ? alarmsJson(out.buf + out.used, out.len - out.used) : 0;
+  if (alarms_len > 0) {
+    out.used += alarms_len;
+  } else {
+    out.add("null"); // did not fit
+  }
   out.add(",\"settings\":");
   const size_t settings_len =
       (out.used < out.len) ? storedSettingsJson(out.buf + out.used, out.len - out.used) : 0;

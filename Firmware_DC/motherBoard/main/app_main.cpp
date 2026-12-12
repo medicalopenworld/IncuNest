@@ -22,6 +22,7 @@
 #include "debug/board_state.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
+#include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
 #include "system/board_sensors.h"
@@ -80,6 +81,7 @@ constexpr incunest_dc_bench_config_t kBench = {
     "mb_wifi",      // wifi_nvs_namespace
     boardStateJson, // state_extra
     CommunicationHost_InjectLine, // inject_line: a line "of the display"
+    alarmsBenchCommand,           // sim_line: made-up measurements and forced alarms
 };
 
 } // namespace
@@ -119,6 +121,7 @@ extern "C" void app_main(void)
   const DeviceSettings &settings = storedSettingsLoad();
   sensorsStart(settings);
   CommunicationHost_Init(settings);
+  alarmsStart(settings, storedSettingsReport().restoreState);
   incunest_dc_mem_log("boot");
 
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.
