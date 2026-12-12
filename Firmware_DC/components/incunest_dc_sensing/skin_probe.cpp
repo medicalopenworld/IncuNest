@@ -1,4 +1,4 @@
-#include "modules/sensors/skin_probe.h"
+#include "skin_probe.h"
 
 #include <cmath>
 #include <cstddef>

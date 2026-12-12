@@ -2,23 +2,28 @@
  * Periodic reading of the sensors that feed the display: skin probe and air
  * sensor. One task owns those sensors; everybody else reads its last result.
  *
- * Stage E1.1: raw values. No calibration, no filter and no fault
- * classification of the skin probe, and nothing is done with the values
- * beyond showing them. All that arrives with the clinical function.
+ * Skin probe (step A4 of E1.2): the chain of the current firmware, fault
+ * classification, filter, calibration and fine tuning (skin_chain.h).
  */
 #pragma once
 
 #include <cstdint>
 
+#include "skin_chain.h"
+#include "system/stored_settings.h"
+
 struct SensorsSnapshot {
   // Skin probe. *_c holds the last valid value; *_ok_ms is the time
   // (esp_log_timestamp) it was taken, 0 if there has been none.
-  float skin_c;
+  float skin_c;          // the temperature of the device
+  float skin_filtered_c; // before calibration and fine tuning
   uint32_t skin_ok_ms;
   // Last conversion of the skin probe input, valid or not.
   bool skin_read_ok; // the ADC answered
   bool skin_saturated;
   float skin_mv;
+  SkinProbeReading skin_reading; // fault class of the last conversion
+  bool skin_calibrated;          // a two-point calibration is applied
 
   // Air sensor on J14.
   float air_c;
@@ -30,8 +35,9 @@ struct SensorsSnapshot {
 };
 
 // Looks for the air sensor and starts the task. Call once, after the 5 V rail
-// is up and boardSensorsInit() has run.
-void sensorsStart(void);
+// is up and boardSensorsInit() has run. The calibration of the skin probe is
+// taken from `settings` now (it changes only with a new calibration).
+void sensorsStart(const DeviceSettings &settings);
 
 SensorsSnapshot sensorsSnapshot(void);
 

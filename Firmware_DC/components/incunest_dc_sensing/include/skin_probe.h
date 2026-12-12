@@ -2,9 +2,7 @@
  * Skin temperature probe (YSI 400 series NTC): from the voltage across the
  * NTC to degrees Celsius. Same functions and the same table as
  * Firmware/motherBoard/src/modules/sensors/sensors_module.cpp, V19 values.
- *
- * Only the raw conversion. The two-point calibration, the fine tuning, the
- * filter and the fault classification arrive with the clinical function.
+ * The rest of the chain (faults, filter, calibration) is in skin_chain.h.
  */
 #pragma once
 

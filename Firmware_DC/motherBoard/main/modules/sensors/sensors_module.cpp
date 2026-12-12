@@ -8,7 +8,6 @@
 #include "freertos/task.h"
 
 #include "modules/sensors/room_sensor.h"
-#include "modules/sensors/skin_probe.h"
 #include "protocol.h"
 #include "system/board_sensors.h"
 
@@ -24,6 +23,8 @@ constexpr UBaseType_t kPriority   = 4;
 SemaphoreHandle_t s_lock = nullptr;
 SensorsSnapshot s_snapshot = {};
 bool s_room_present        = false;
+SkinChain s_skin;            // owned by the sensors task
+SkinCalibration s_skin_cal = {};
 
 // A time stamp of 0 means "never": avoid it for a reading taken at 0 ms.
 uint32_t stamp(void)
@@ -37,17 +38,36 @@ void readSkin(void)
   float millivolts = 0.0f;
   bool saturated   = false;
   const bool ok    = skinProbeReadMillivolts(&millivolts, &saturated);
-  const float celsius = (ok && !saturated) ? adcToCelsius(millivolts) : NAN;
+  // No answer from the ADC: no reading, and the chain is left as it was.
+  const SkinResult r = ok ? s_skin.update(millivolts, saturated, s_skin_cal)
+                          : SkinResult{false, SkinProbeReading::Open, 0.0f, 0.0f};
 
   xSemaphoreTake(s_lock, portMAX_DELAY);
+  const SkinProbeReading before = s_snapshot.skin_reading;
   s_snapshot.skin_read_ok   = ok;
   s_snapshot.skin_saturated = ok && saturated;
   s_snapshot.skin_mv        = ok ? millivolts : 0.0f;
-  if (!std::isnan(celsius)) {
-    s_snapshot.skin_c     = celsius;
-    s_snapshot.skin_ok_ms = stamp();
+  if (ok) {
+    s_snapshot.skin_reading = r.reading;
+  }
+  if (r.valid) {
+    s_snapshot.skin_c          = r.celsius;
+    s_snapshot.skin_filtered_c = r.filtered;
+    s_snapshot.skin_ok_ms      = stamp();
   }
   xSemaphoreGive(s_lock);
+
+  if (ok && r.reading != before) {
+    // A short and an open circuit call for different repairs: probe or
+    // connector damaged, against probe unplugged.
+    if (r.reading == SkinProbeReading::Ok) {
+      ESP_LOGI(TAG, "skin probe reading again");
+    } else {
+      ESP_LOGW(TAG, "skin probe %s (%.1f mV)",
+               r.reading == SkinProbeReading::Short ? "SHORT CIRCUIT" : "OPEN CIRCUIT",
+               static_cast<double>(millivolts));
+    }
+  }
 }
 
 void readRoom(void)
@@ -85,11 +105,18 @@ void sensorsTask(void *)
 
 } // namespace
 
-void sensorsStart(void)
+void sensorsStart(const DeviceSettings &settings)
 {
   if (s_lock != nullptr) {
     return;
   }
+  s_skin_cal = SkinCalibration{settings.rawSkinLow, settings.rawSkinRange, settings.referenceRange,
+                               settings.referenceLow, settings.fineTuneSkin};
+  s_snapshot.skin_reading    = SkinProbeReading::Ok;
+  s_snapshot.skin_calibrated = (settings.rawSkinRange != 0.0f);
+  ESP_LOGI(TAG, "skin probe: %s, fine tuning %+.2f C",
+           s_snapshot.skin_calibrated ? "two-point calibration applied" : "no calibration stored",
+           static_cast<double>(settings.fineTuneSkin));
   s_lock = xSemaphoreCreateMutex();
   // Looked for only here. Looking again later would take the pads of J14 away
   // from the USB port every time, on a board that has no air sensor on I2C.

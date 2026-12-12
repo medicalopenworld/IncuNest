@@ -1,0 +1,63 @@
+#include "skin_chain.h"
+
+#include <cmath>
+
+#include "skin_probe.h"
+
+namespace {
+
+// ~45 degC and ~5 degC on the YSI 400: outside, a fault, not a reading.
+constexpr float kShortOhms = 800.0f;
+constexpr float kOpenOhms  = 6000.0f;
+
+} // namespace
+
+SkinProbeReading skinProbeFault(float millivolts)
+{
+  const float rntc = adcToResistance(millivolts);
+  if (std::isnan(rntc)) {
+    return (millivolts <= 0.0f) ? SkinProbeReading::Short : SkinProbeReading::Open;
+  }
+  if (rntc < kShortOhms) {
+    return SkinProbeReading::Short;
+  }
+  if (rntc > kOpenOhms) {
+    return SkinProbeReading::Open;
+  }
+  return SkinProbeReading::Ok;
+}
+
+SkinResult SkinChain::update(float millivolts, bool saturated, const SkinCalibration &cal)
+{
+  SkinResult r = {false, SkinProbeReading::Open, 0.0f, 0.0f};
+  if (saturated) {
+    return r;
+  }
+  r.reading = skinProbeFault(millivolts);
+  if (r.reading != SkinProbeReading::Ok) {
+    return r;
+  }
+  const float raw = adcToCelsius(millivolts);
+  if (std::isnan(raw)) {
+    return r; // between 800 ohm and 42 degC, or between 10 degC and 6000 ohm
+  }
+  // Only the first valid reading since start-up primes the filter, as in the
+  // current firmware (a probe plugged back in later goes through the filter
+  // from where it was).
+  if (!primed_) {
+    filter_.prime(raw);
+    primed_ = true;
+  }
+  float t    = filter_(raw);
+  r.filtered = t;
+  if (cal.rawRange != 0.0f) {
+    t = ((t - cal.rawLow) * cal.referenceRange) / cal.rawRange + cal.referenceLow;
+  }
+  t += cal.fineTune;
+  if (t < 0.0f) {
+    t = 0.0f;
+  }
+  r.valid   = true;
+  r.celsius = t;
+  return r;
+}

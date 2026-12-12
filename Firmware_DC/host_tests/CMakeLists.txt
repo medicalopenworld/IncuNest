@@ -76,6 +76,19 @@ target_include_directories(incunest_dc_hmi_link PUBLIC "${HMI_LINK_ROOT}/include
 target_link_libraries(incunest_dc_hmi_link PUBLIC incunest_dc_settings)
 target_compile_options(incunest_dc_hmi_link PRIVATE -Wall -Wextra)
 
+# ---- Sensing: filters and signal chains (pure part) ---------------------------
+set(SENSING_ROOT "${DC_ROOT}/components/incunest_dc_sensing")
+file(GLOB SENSING_SRCS "${SENSING_ROOT}/*.cpp")
+add_library(incunest_dc_sensing INTERFACE)
+target_include_directories(incunest_dc_sensing INTERFACE "${SENSING_ROOT}/include")
+if(SENSING_SRCS)
+  add_library(incunest_dc_sensing_impl STATIC ${SENSING_SRCS})
+  target_include_directories(incunest_dc_sensing_impl PUBLIC "${SENSING_ROOT}/include")
+  target_link_libraries(incunest_dc_sensing_impl PUBLIC incunest_dc_logic)
+  target_compile_options(incunest_dc_sensing_impl PRIVATE -Wall -Wextra)
+  target_link_libraries(incunest_dc_sensing INTERFACE incunest_dc_sensing_impl)
+endif()
+
 # ---- One executable per suite ------------------------------------------------
 enable_testing()
 file(GLOB SUITE_DIRS LIST_DIRECTORIES true "${CMAKE_CURRENT_LIST_DIR}/test_*")
@@ -90,6 +103,6 @@ foreach(dir ${SUITE_DIRS})
   endif()
   add_executable(${suite} ${suite_sources})
   target_include_directories(${suite} PRIVATE "${dir}" "${CMAKE_CURRENT_LIST_DIR}/support")
-  target_link_libraries(${suite} PRIVATE incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
+  target_link_libraries(${suite} PRIVATE incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
   add_test(NAME ${suite} COMMAND ${suite})
 endforeach()

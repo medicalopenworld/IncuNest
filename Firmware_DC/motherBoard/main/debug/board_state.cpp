@@ -7,7 +7,7 @@
 
 #include "drivers/bq25730.h"
 #include "modules/sensors/sensors_module.h"
-#include "modules/sensors/skin_probe.h"
+#include "skin_probe.h"
 #include "protocol/CommTask.h"
 #include "system/board_sensors.h"
 #include "system/i2c_bus.h"
@@ -94,9 +94,16 @@ size_t boardStateJson(char *buf, size_t len)
     out.add(",\"skin\":{\"mv\":%.2f,\"saturated\":%s", static_cast<double>(sensors.skin_mv),
             sensors.skin_saturated ? "true" : "false");
     addNumber(out, "ohm", adcToResistance(sensors.skin_mv), 1);
-    // Not calibrated; null when there is no recent valid value.
-    addNumber(out, "c_raw", sensorReadingFresh(sensors.skin_ok_ms) ? sensors.skin_c : NAN, 2);
-    out.add("}");
+    out.add(",\"reading\":\"%s\"", sensors.skin_reading == SkinProbeReading::Ok      ? "ok"
+                                   : sensors.skin_reading == SkinProbeReading::Short ? "short"
+                                                                                     : "open");
+    // Raw: the table alone, this conversion. Filtered and the temperature of
+    // the device: null when there is no recent valid value.
+    addNumber(out, "c_raw", adcToCelsius(sensors.skin_mv), 2);
+    const bool fresh = sensorReadingFresh(sensors.skin_ok_ms);
+    addNumber(out, "c_filtered", fresh ? sensors.skin_filtered_c : NAN, 2);
+    addNumber(out, "c", fresh ? sensors.skin_c : NAN, 2);
+    out.add(",\"calibrated\":%s}", sensors.skin_calibrated ? "true" : "false");
   } else {
     out.add(",\"skin\":null");
   }

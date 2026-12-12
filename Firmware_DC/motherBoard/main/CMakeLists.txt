@@ -8,7 +8,6 @@ idf_component_register(
     "drivers/sensirion.cpp"
     "modules/sensors/room_sensor.cpp"
     "modules/sensors/sensors_module.cpp"
-    "modules/sensors/skin_probe.cpp"
     "system/board_gpio.cpp"
     "system/board_sensors.cpp"
     "system/i2c_bus.cpp"
@@ -25,6 +24,7 @@ idf_component_register(
     incunest_dc_protocol
     incunest_dc_settings
     incunest_dc_hmi_link
+    incunest_dc_sensing
     esp_driver_gpio
     esp_driver_i2c
     esp_driver_uart
