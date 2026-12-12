@@ -88,10 +88,38 @@ Etapa E1.2 «Función clínica», en curso:
   El firmware actual lo pone a 0 al configurar la carga; en DC llega con B5.
   Falta probar también el SHT4x (no hay ninguno en el banco) y el tacómetro
   girando (B1).
+- **A5 (en curso):** el sistema de alarmas (`components/incunest_dc_alarms`,
+  lógica pura con sus pruebas). Las condiciones se declaran con los umbrales y
+  tiempos del firmware actual; el motor, la política, el historial y la prueba
+  de alarmas son los suyos sin cambios (`incunest_dc_logic`). Diferencias
+  buscadas, anotadas en el `README.md` del componente: una sola tarea es dueña
+  del estado de las alarmas (las demás le dejan peticiones en una cola), un
+  sensor caducado sigue caducado hasta una lectura buena nueva, y el zumbador
+  repite las ráfagas cada 10, 25 y 30 s contados desde su inicio.
+  - La tarea `alarms` (5 ms) lee las medidas y el enlace, publica lo que las
+    alarmas cortarían (en el bloque A no se corta nada), guarda el historial en
+    NVS con el formato del firmware actual y maneja el zumbador.
+  - Con la pantalla: `CTRL,ALM`, los campos de alarma de `CTRL,STATE`,
+    `CTRL,ALM_HISTORY`, `CTRL,ALM_DESC`, y `HMI,ALM_SILENCE`, `ALM_RESET`,
+    `ALM_TEST`, `ALM_HISTORY_REQ`, `ALM_DESC_REQ` y el flanco de `mute`
+    (`hmi_alarms.h`, pruebas en `host_tests/test_dc_hmi_alarms`).
+  - Sin hacer en A5, porque dependen de actuadores o de otras etapas: fallo de
+    ventilador y salida de aire obstruida (B1), fallo de calefactor y de su
+    sensor (B2), lámpara (B4), corte de red (B5); batería baja sigue
+    desactivada, como hoy.
+
+  Se ve en `/debug/state` → `board.alarms`. Probado en el banco con medidas
+  fingidas y con la pantalla con el HMI 4.15.2 (banda, silencio con su cuenta
+  atrás, alarma enclavada y su reset, prueba de alarmas, historial con fechas
+  y detalle). Falta: oír el zumbador (el primer sonido se hace con alguien
+  delante), el enlace perdido quitando el cable y las alarmas con estímulo
+  real.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
-  malformadas.
-
+  malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
+  comprobaciones de alarma o fuerza una alarma; las órdenes están en el
+  `README.md` de `components/incunest_dc_alarms`. Una medida fingida caduca
+  sola (10 min por defecto).
 ## Reglas
 
 - Solo ESP-IDF, con `idf.py` y CMake. Sin Arduino, sin PlatformIO y sin una capa

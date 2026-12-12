@@ -8,7 +8,9 @@ requisitos de software (E10).
 **Estado.** Borrador, pendiente de revisión por Pablo y Alex. Primera
 redacción: 2026-12-11.
 
-**Leyenda.** ✅ verificado · ❌ falló · ⬜ pendiente · ➖ no aplica en este banco.
+**Leyenda.** ✅ verificado · 🟡 verificado solo con una medida fingida o una
+alarma forzada desde el banco (`POST /debug/sim`); falta el estímulo real ·
+❌ falló · ⬜ pendiente · ➖ no aplica en este banco.
 **(S)** al principio de «Qué se comprueba» = comprobación de seguridad.
 
 **Referencias.** Las rutas de «Fuente» son relativas a `Firmware/` (el
@@ -92,9 +94,9 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-A5-01 | (S) id 1 `AIR_THERMAL_CUTOUT` | Calentar el sensor de aire por encima de `air_t_max` | ALTA, anuncio inmediato; se retira solo al bajar de umbral − 0,5 °C; corta calefactor | `security.cpp:268, 385-412`, `alarm_policy.cpp:99` | Secador | ⬜ |
-| E12-A5-02 | (S) id 2 `SKIN_THERMAL_CUTOUT` | Calentar la sonda de piel por encima de `skin_t_max` (37,5 °C) | ALTA inmediata; retira bajo umbral − 0,2 °C; corta calefactor | `security.cpp:269, 385-412`, `main.h:375` | Agua caliente | ⬜ |
-| E12-A5-03 | (S) id 3 `AIR_SENSOR_FAULT` | Desconectar el sensor de aire en marcha; arrancar sin él | ALTA a los 5 s; no salta en un arranque normal con el sensor bien | `security.cpp:285, 414-466` | — | ⬜ |
+| E12-A5-01 | (S) id 1 `AIR_THERMAL_CUTOUT` | Calentar el sensor de aire por encima de `air_t_max` | ALTA, anuncio inmediato; se retira solo al bajar de umbral − 0,5 °C; corta calefactor | `security.cpp:268, 385-412`, `alarm_policy.cpp:99` | Secador | 🟡 2026-12-12 |
+| E12-A5-02 | (S) id 2 `SKIN_THERMAL_CUTOUT` | Calentar la sonda de piel por encima de `skin_t_max` (37,5 °C) | ALTA inmediata; retira bajo umbral − 0,2 °C; corta calefactor | `security.cpp:269, 385-412`, `main.h:375` | Agua caliente | 🟡 2026-12-12 |
+| E12-A5-03 | (S) id 3 `AIR_SENSOR_FAULT` | Desconectar el sensor de aire en marcha; arrancar sin él | ALTA a los 5 s; no salta en un arranque normal con el sensor bien | `security.cpp:285, 414-466` | — | 🟡 2026-12-12 |
 | E12-A5-04 | (S) id 4 `SKIN_SENSOR_FAULT_SKIN_MODE` | Modo piel con control, quitar o puentear la sonda | ALTA a los 5 s; corta calefactor | `security.cpp:286, 478-483` | Sonda de piel | ⬜ |
 | E12-A5-05 | (S) id 5 `FAN_FAILURE` | Ver B1-03 y B1-04 | ALTA; corta calefactor; no corta el ventilador | `security.cpp:881-918`, `board.h:293-306` | Ventilador | ⬜ |
 | E12-A5-06 | (S) id 6 `AIR_OUTLET_BLOCKED` | Ver B1-05 | ALTA; corta calefactor | `security.cpp:920-1021` | Ventilador | ⬜ |
@@ -103,8 +105,8 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | E12-A5-09 | id 9 `AIR_TEMP_DEVIATION_LOW` | Ver B2-13 | MEDIA; no corta | `security.cpp:844-861` | Calefactor | ⬜ |
 | E12-A5-10 | (S) id 10 `SKIN_TEMP_DEVIATION_HIGH` | Ver B2-14 | MEDIA; corta calefactor | `security.cpp:209, 847-857` | Calefactor, sonda | ⬜ |
 | E12-A5-11 | id 11 `SKIN_TEMP_DEVIATION_LOW` | Ver B2-14 | MEDIA; no corta | `security.cpp:850-862` | Calefactor, sonda | ⬜ |
-| E12-A5-12 | (S) id 12 `HEATER_FAULT` | Ver B2-02 | MEDIA, la única latching; solo se quita apagando | `alarm_policy.cpp:82`, `initHardware.cpp:731-748` | Calefactor | ⬜ |
-| E12-A5-13 | (S) id 13 `SUPPLY_UNDERVOLTAGE` | Bajar la tensión de sistema entre 0 y 8 V | MEDIA, evaluada cada 2 s; corta el ventilador, no el calefactor; bloquea reactivar el control | `security.cpp:590-636, 1024-1039`, `board.h:462-463`, `main.h:282` | Fuente regulable | ⬜ |
+| E12-A5-12 | (S) id 12 `HEATER_FAULT` | Ver B2-02 | MEDIA, la única latching; solo se quita apagando | `alarm_policy.cpp:82`, `initHardware.cpp:731-748` | Calefactor | 🟡 2026-12-12 |
+| E12-A5-13 | (S) id 13 `SUPPLY_UNDERVOLTAGE` | Bajar la tensión de sistema entre 0 y 8 V | MEDIA, evaluada cada 2 s; corta el ventilador, no el calefactor; bloquea reactivar el control | `security.cpp:590-636, 1024-1039`, `board.h:462-463`, `main.h:282` | Fuente regulable | 🟡 2026-12-12 |
 | E12-A5-14 | id 14 `HMI_LINK_LOST` | Ver A5-30 a A5-33 | MEDIA a los 5 s sin tramas | `security.cpp:1152-1186` | — | ⬜ |
 | E12-A5-15 | id 15 `SKIN_SENSOR_FAULT_AIR_MODE` | Modo aire: arrancar sin sonda; luego con sonda que lee bien y quitarla | Sin sonda nunca: ninguna alarma; sonda que leyó y falla: BAJA a los 5 s | banco §4, `security.cpp:484-492` | Sonda de piel | ⬜ |
 | E12-A5-16 | id 16 `HUMIDITY_DEVIATION` | Ver B3-03 | BAJA; ±10 %RH, retira con 5 %RH de histéresis | `security.cpp:210-214, 864-874` | Humidificador | ⬜ |
@@ -127,7 +129,7 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | E12-A5-28 | (S) Alarma nueva durante un silencio | Silenciar una y provocar otra | La nueva suena | banco §2, `docs/alarms.md` §4 | — | ⬜ |
 | E12-A5-29 | Prueba de función de alarma | Sin alarmas, PROBAR en el centro de alarmas | ~6 s: BAJA (1 pulso, cian fijo), MEDIA (3, ámbar lento ~0,75 s), ALTA (10 en 5+5, rojo rápido ~0,25 s), con 0,5 s entre ellas; banner sobre la tarjeta | banco §11, `alarm_test.h:39-42` | — | ⬜ |
 | E12-A5-30 | (S) La prueba no pisa una alarma real | PROBAR con una alarma activa; provocar una alarma a mitad de prueba | Rechazada y la pantalla lo dice; a mitad, se corta y suena la real | banco §11, `security.cpp:1334-1340` | — | ⬜ |
-| E12-A5-31 | Registro de alarmas | Provocar, con el centro abierto resolver, abrir la fila, reiniciar | Aparece a la vez en Activas y Registro; baja sola y se pone verde; pop-up con descripción; sobrevive al reinicio; sin hora dice «resuelta» | banco §12, `PROTOCOL.md` CTRL,ALM_HISTORY | Sonda de piel | ⬜ |
+| E12-A5-31 | Registro de alarmas | Provocar, con el centro abierto resolver, abrir la fila, reiniciar | Aparece a la vez en Activas y Registro; baja sola y se pone verde; pop-up con descripción; sobrevive al reinicio; sin hora dice «resuelta» | banco §12, `PROTOCOL.md` CTRL,ALM_HISTORY | Sonda de piel | 🟡 2026-12-12 |
 | E12-A5-32 | Banner y navegación | Alarma con pantalla bloqueada; pulsar banner; desbloquear; check verde | Banner solo en bloqueo, color de la prioridad más alta; abre el centro sin desbloquear; desaparece al salir del bloqueo; check verde de la principal abre el centro, el del bloqueo no | banco §14 | — | ⬜ |
 | E12-A5-33 | Prioridad visual tras silenciar | Silenciar una ALTA con una BAJA activa | El banner sigue en ALTA; el zumbador suena como BAJA | `docs/alarms.md` §2 | — | ⬜ |
 | E12-A5-34 | (S) Cable de enlace desconectado, placa viva | Quitar el cable serie en marcha | A los 5 s la placa declara la id 14 (MEDIA, en su log); la pantalla muestra «SIN ENLACE CON LA PLACA», medidas a `--`, consignas se quedan; los dos zumbadores suenan MEDIA; al reconectar todo vuelve solo | banco §17, `docs/alarms.md` §8.1 | — | ⬜ |

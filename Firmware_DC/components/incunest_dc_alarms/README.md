@@ -10,9 +10,15 @@ of the current firmware unchanged: `alarm_machine`, `alarm_policy`,
 | `alarm_detectors` | The checks that declare each condition | `security.cpp`: `checkThermalCutOuts`, `checkAlarms`, `sensorHealthMonitor`, `powerSupplyCheck`, `checkHmiLink` |
 | `alarm_buzzer` | PWM duty of the buzzer at each instant | `Buzzer.cpp`: `buzzerAlarmUpdate` |
 | `alarm_engine` | One cycle, requests of the operator, forced conditions | `security.cpp`: `securityCheck`, `publishAlarmChanges`, `driveAlarmBuzzer`; handlers of `CommTask.cpp` |
+| `alarm_bench` | Bench orders: made-up measurements for the alarm checks, forced conditions | nothing (the current firmware has `/debug/alarm`) |
 
 Host tests: `test_dc_alarm_detectors`, `test_dc_alarm_buzzer`,
-`test_dc_alarm_engine`.
+`test_dc_alarm_engine`, `test_dc_alarm_bench`.
+
+The lines the alarms exchange with the display (`CTRL,ALM`, `HMI,ALM_SILENCE`…)
+are in `incunest_dc_hmi_link` (`hmi_alarms.h`). The task, the history in NVS
+and the buzzer are in `motherBoard/main/modules/alarms` and
+`motherBoard/main/drivers/buzzer.*`.
 
 ## One owner
 
@@ -59,3 +65,22 @@ SensorBoard and noise (outside E1.2). The bench can force any of them
 
 Kept as it is, although it is in the register: undervoltage cuts the fan and
 not the heater (H-01); what DC does with the heater is decided in block B.
+
+## Bench orders
+
+`POST /debug/sim` of the motherBoard takes one line of words separated by
+spaces (`alarm_bench.h`). A line with one wrong word is not applied at all.
+
+| Word | Effect |
+|---|---|
+| `air=41.5` `skin=38` `hum=20` `volt=7.5` | The alarm checks see that value instead of the measurement |
+| `air=fail` `skin=fail` | The alarm checks see a sensor that read once and stopped reading |
+| `air=real` … | That measurement is the real one again |
+| `for=<seconds>` | How long the made-up values of this line last (default 600, at most 3600) |
+| `clear` | Every measurement is the real one again |
+| `force=<id>` `release=<id>` `release=all` | Declares a condition as its detector would, and stops declaring it |
+| `window=<minutes>` | Restarts the stabilisation window with that much left (0 closes it) |
+
+Only the alarm checks see a made-up value: the display, the telemetry and (in
+block B) the control loops keep the real measurement. A made-up value can hide
+a real alarm, so it always expires by itself.
