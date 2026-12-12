@@ -34,6 +34,11 @@ struct SensorsSnapshot {
   float air_redundant_c;
   uint32_t air_redundant_ok_ms;
 
+  // Fan tachometer: speed (0 when stopped or no edges for 1 s), and edges
+  // dropped as glitches since start-up.
+  float fan_rpm;
+  uint32_t fan_glitches;
+
   // External ambient sensor (SHT4x, primary bus), once a second. Telemetry
   // only: not the air of the cabin.
   float ambient_c;

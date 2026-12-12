@@ -2,7 +2,7 @@
 # Butterworth filter, skin probe chain, fan tachometer. Pure logic, tested on
 # a PC (host_tests).
 idf_component_register(
-  SRCS "skin_probe.cpp" "skin_chain.cpp" "charger_adc.cpp"
+  SRCS "skin_probe.cpp" "skin_chain.cpp" "charger_adc.cpp" "fan_speed.cpp"
   INCLUDE_DIRS "include"
 )
 

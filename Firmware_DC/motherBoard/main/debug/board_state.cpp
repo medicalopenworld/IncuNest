@@ -117,6 +117,8 @@ size_t boardStateJson(char *buf, size_t len)
     out.add(",\"air\":null");
   }
 
+  out.add(",\"fan\":{\"rpm\":%.0f,\"glitches\":%u}", static_cast<double>(sensors.fan_rpm),
+          static_cast<unsigned>(sensors.fan_glitches));
   if (sensorReadingFresh(sensors.ambient_ok_ms)) {
     out.add(",\"ambient\":{\"c\":%.2f,\"rh\":%.1f}", static_cast<double>(sensors.ambient_c),
             static_cast<double>(sensors.ambient_rh_pct));
