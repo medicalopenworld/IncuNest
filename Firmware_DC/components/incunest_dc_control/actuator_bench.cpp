@@ -48,6 +48,10 @@ bool parseWord(const char *word, ActuatorBenchOrder *order)
     order->selftest = true;
     return true;
   }
+  if (strcmp(word, "heattest") == 0) {
+    order->heattest = true;
+    return true;
+  }
   const char *eq = strchr(word, '=');
   if (eq == nullptr) {
     return false;
@@ -85,12 +89,21 @@ bool parseWord(const char *word, ActuatorBenchOrder *order)
     return parseNumber(value, &order->ctl_pwm) && order->ctl_pwm >= 1 &&
            order->ctl_pwm <= kFanPwmMax;
   }
+  if (key("heat")) {
+    order->has_heat = true;
+    if (strcmp(value, "off") == 0) {
+      order->heat_duty = 0;
+      return true;
+    }
+    return parseNumber(value, &order->heat_duty) && order->heat_duty <= kHeaterBenchMaxDuty;
+  }
   if (key("for")) {
     uint32_t seconds = 0;
     if (!parseNumber(value, &seconds) || seconds < 1 || seconds > kActuatorBenchMaxMs / 1000u) {
       return false;
     }
     order->last_ms = seconds * 1000u;
+    order->has_for = true;
     return true;
   }
   return false;
@@ -135,10 +148,24 @@ bool actuatorBenchParse(const char *text, ActuatorBenchOrder *out)
   return true;
 }
 
+void ActuatorBench::clearGeneral(void)
+{
+  fan_on_  = false;
+  loop_    = BenchChoice::Stored;
+  tach_    = BenchChoice::Stored;
+  ctl_pwm_ = 0;
+}
+
 void ActuatorBench::apply(const ActuatorBenchOrder &order, uint32_t now_ms)
 {
   if (order.clear) {
     *this = ActuatorBench();
+  }
+  if (order.has_heat) {
+    heat_duty_     = order.heat_duty;
+    heat_since_ms_ = now_ms;
+    heat_last_ms_  = !order.has_for ? kHeaterBenchDefaultMs
+                     : (order.last_ms < kHeaterBenchMaxMs) ? order.last_ms : kHeaterBenchMaxMs;
   }
   if (order.has_fan) {
     fan_on_ = order.fan_on;
@@ -152,9 +179,10 @@ void ActuatorBench::apply(const ActuatorBenchOrder &order, uint32_t now_ms)
   if (order.has_ctl) {
     ctl_pwm_ = order.ctl_pwm;
   }
-  if (order.selftest && !order.clear && !order.has_fan && !order.has_loop && !order.has_tach &&
-      !order.has_ctl) {
-    return; // the test alone: the orders in force keep their time
+  const bool general = order.clear || order.has_fan || order.has_loop || order.has_tach ||
+                       order.has_ctl;
+  if (!general && (order.selftest || order.heattest || order.has_heat)) {
+    return; // a test or the heater alone: the other orders in force keep their time
   }
   since_ms_ = now_ms;
   last_ms_  = order.last_ms;
@@ -167,14 +195,22 @@ bool ActuatorBench::inForce() const
 
 bool ActuatorBench::update(uint32_t now_ms)
 {
-  if (!inForce()) {
-    return false;
+  if (heat_duty_ != 0 && static_cast<uint32_t>(now_ms - heat_since_ms_) >= heat_last_ms_) {
+    heat_duty_ = 0;
   }
-  if (static_cast<uint32_t>(now_ms - since_ms_) >= last_ms_) {
-    *this = ActuatorBench();
-    return false;
+  if (inForce() && static_cast<uint32_t>(now_ms - since_ms_) >= last_ms_) {
+    clearGeneral();
   }
-  return true;
+  return inForce() || heat_duty_ != 0;
+}
+
+uint32_t ActuatorBench::heatLeftMs(uint32_t now_ms) const
+{
+  if (heat_duty_ == 0) {
+    return 0;
+  }
+  const uint32_t gone = now_ms - heat_since_ms_;
+  return (gone < heat_last_ms_) ? (heat_last_ms_ - gone) : 0;
 }
 
 FanSetup ActuatorBench::setup(const FanSetup &stored) const

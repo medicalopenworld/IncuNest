@@ -16,11 +16,22 @@
  *   clear             everything back to the unit
  *   selftest          runs the start-up test of the fan now (fan_selftest.h);
  *                     refused by the control task while the fan is on
+ *   heat=60           the heater at a fixed duty, 1..255, with the fan on.
+ *                     heat=0 or heat=off ends it
+ *   heattest          runs the start-up test of the heater now
+ *                     (heater_selftest.h), with the fan on; refused by the
+ *                     control task while the heater is in use
  *
  * Every order ends by itself: when the time is over the fan follows the unit
  * again with what it has stored. A new text restarts the time for all the
- * orders in force. There is no order to hold the fan off: once the heater
- * exists that would be a way to heat without air.
+ * orders in force. There is no order to hold the fan off: that would be a way
+ * to heat without air.
+ *
+ * The heater order keeps its own, shorter time: 10 s unless the same text
+ * gives `for=`, and never more than 120 s. Only a new `heat=` renews it. While
+ * it is in force the fan is ordered on. The control task still applies the
+ * alarm cut to it; the supply cap and the current ramp do not apply (it is an
+ * open-loop order, for the bench to see what the heater takes at each duty).
  */
 #pragma once
 
@@ -30,6 +41,9 @@
 
 inline constexpr uint32_t kActuatorBenchDefaultMs = 10u * 60u * 1000u;
 inline constexpr uint32_t kActuatorBenchMaxMs     = 60u * 60u * 1000u;
+inline constexpr uint32_t kHeaterBenchDefaultMs   = 10u * 1000u;
+inline constexpr uint32_t kHeaterBenchMaxMs       = 120u * 1000u;
+inline constexpr uint32_t kHeaterBenchMaxDuty     = 255;
 
 enum class BenchChoice : uint8_t { Stored, No, Yes };
 
@@ -44,6 +58,10 @@ struct ActuatorBenchOrder {
   BenchChoice tach;
   bool has_ctl;
   uint32_t ctl_pwm; // 0: the stored one
+  bool heattest;    // one shot, as selftest
+  bool has_heat;
+  uint32_t heat_duty; // 0: off
+  bool has_for;
   uint32_t last_ms;
 };
 
@@ -58,14 +76,22 @@ class ActuatorBench {
   // Forgets the orders whose time is over. Returns whether any is in force.
   bool update(uint32_t now_ms);
 
-  bool fanOn() const { return fan_on_; }
+  // The heater order brings the fan with it.
+  bool fanOn() const { return fan_on_ || heat_duty_ != 0; }
   // `stored` with the orders in force applied.
   FanSetup setup(const FanSetup &stored) const;
   uint32_t leftMs(uint32_t now_ms) const;
 
+  uint32_t heatDuty() const { return heat_duty_; } // 0: no heater order
+  uint32_t heatLeftMs(uint32_t now_ms) const;
+
  private:
   bool inForce() const;
+  void clearGeneral(void);
 
+  uint32_t heat_duty_     = 0;
+  uint32_t heat_since_ms_ = 0;
+  uint32_t heat_last_ms_  = 0;
   bool fan_on_      = false;
   BenchChoice loop_ = BenchChoice::Stored;
   BenchChoice tach_ = BenchChoice::Stored;

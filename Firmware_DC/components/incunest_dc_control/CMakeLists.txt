@@ -1,8 +1,9 @@
 # Control of the actuators of the motherBoard (block B of E1.2): the PID
-# regulator, the fan and the bench orders. Pure logic, no hardware and no
+# regulator, the fan, the heater and the bench orders. Pure logic, no hardware and no
 # RTOS: it also builds and is tested on a PC (host_tests).
 idf_component_register(
-  SRCS "pid_v1.cpp" "fan_control.cpp" "fan_selftest.cpp" "actuator_bench.cpp"
+  SRCS "pid_v1.cpp" "fan_control.cpp" "fan_selftest.cpp" "heater_control.cpp"
+       "heater_selftest.cpp" "actuator_bench.cpp"
   INCLUDE_DIRS "include"
 )
 

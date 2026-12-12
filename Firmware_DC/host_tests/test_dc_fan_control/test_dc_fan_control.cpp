@@ -432,6 +432,145 @@ void test_bench_selftest_is_one_shot_and_keeps_the_orders_in_force(void)
   TEST_ASSERT_FALSE(bench.update(12000)); // 10 s from the fan order, not from the test
 }
 
+// --- The heater order of the bench -----------------------------------------
+
+void test_bench_heat_parse(void)
+{
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=60", &o));
+  TEST_ASSERT_TRUE(o.has_heat);
+  TEST_ASSERT_EQUAL_UINT32(60, o.heat_duty);
+  TEST_ASSERT_FALSE(o.has_for);
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=255 for=30", &o));
+  TEST_ASSERT_EQUAL_UINT32(255, o.heat_duty);
+  TEST_ASSERT_TRUE(o.has_for);
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=off", &o));
+  TEST_ASSERT_TRUE(o.has_heat);
+  TEST_ASSERT_EQUAL_UINT32(0, o.heat_duty);
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=0", &o));
+  TEST_ASSERT_EQUAL_UINT32(0, o.heat_duty);
+  TEST_ASSERT_TRUE(actuatorBenchParse("heattest", &o));
+  TEST_ASSERT_TRUE(o.heattest);
+  TEST_ASSERT_FALSE(o.has_heat);
+
+  TEST_ASSERT_FALSE(actuatorBenchParse("heat=256", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("heat=on", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("heat=", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("heat=-5", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("heater=60", &o));
+}
+
+void test_bench_heat_lasts_ten_seconds_and_brings_the_fan(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=60", &o));
+  bench.apply(o, 1000);
+  TEST_ASSERT_TRUE(bench.update(1000));
+  TEST_ASSERT_EQUAL_UINT32(60, bench.heatDuty());
+  TEST_ASSERT_TRUE(bench.fanOn()); // never the heater without the fan
+  TEST_ASSERT_EQUAL_UINT32(kHeaterBenchDefaultMs, bench.heatLeftMs(1000));
+  TEST_ASSERT_TRUE(bench.update(1000 + kHeaterBenchDefaultMs - 1));
+  TEST_ASSERT_EQUAL_UINT32(60, bench.heatDuty());
+  TEST_ASSERT_FALSE(bench.update(1000 + kHeaterBenchDefaultMs));
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+  TEST_ASSERT_FALSE(bench.fanOn());
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatLeftMs(1000 + kHeaterBenchDefaultMs));
+}
+
+void test_bench_heat_time_is_capped(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=40 for=30", &o));
+  bench.apply(o, 0);
+  TEST_ASSERT_EQUAL_UINT32(30000, bench.heatLeftMs(0));
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=40 for=3600", &o));
+  bench.apply(o, 0);
+  TEST_ASSERT_EQUAL_UINT32(kHeaterBenchMaxMs, bench.heatLeftMs(0));
+  TEST_ASSERT_TRUE(bench.update(kHeaterBenchMaxMs - 1));
+  TEST_ASSERT_FALSE(bench.update(kHeaterBenchMaxMs));
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+}
+
+void test_bench_heat_is_not_renewed_by_other_orders(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=40", &o));
+  bench.apply(o, 0);
+  // A new text for the fan, with a long time, 5 s later.
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on ctl=140 for=600", &o));
+  bench.apply(o, 5000);
+  TEST_ASSERT_EQUAL_UINT32(40, bench.heatDuty());
+  TEST_ASSERT_EQUAL_UINT32(5000, bench.heatLeftMs(5000));
+  TEST_ASSERT_TRUE(bench.update(kHeaterBenchDefaultMs));
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty()); // the heater ended on its own time
+  TEST_ASSERT_TRUE(bench.fanOn());                // the fan order goes on
+  TEST_ASSERT_EQUAL_UINT32(140, bench.setup(storedSetup()).ctl_pwm);
+}
+
+void test_bench_heat_alone_does_not_renew_the_other_orders(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on for=20", &o));
+  bench.apply(o, 0);
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=40 for=100", &o));
+  bench.apply(o, 15000);
+  TEST_ASSERT_EQUAL_UINT32(5000, bench.leftMs(15000));
+  TEST_ASSERT_EQUAL_UINT32(100000, bench.heatLeftMs(15000));
+  // The fan order ends; the heater order still holds the fan on.
+  TEST_ASSERT_TRUE(bench.update(20000));
+  TEST_ASSERT_EQUAL_UINT32(0, bench.leftMs(20000));
+  TEST_ASSERT_EQUAL_UINT32(40, bench.heatDuty());
+  TEST_ASSERT_TRUE(bench.fanOn());
+}
+
+void test_bench_heat_off_and_clear(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=40", &o));
+  bench.apply(o, 0);
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=off", &o));
+  bench.apply(o, 100);
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+  TEST_ASSERT_FALSE(bench.update(100));
+
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=40", &o));
+  bench.apply(o, 200);
+  TEST_ASSERT_TRUE(actuatorBenchParse("clear", &o));
+  bench.apply(o, 300);
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+  TEST_ASSERT_FALSE(bench.fanOn());
+  TEST_ASSERT_FALSE(bench.update(300));
+}
+
+void test_bench_heattest_is_one_shot_and_keeps_the_orders_in_force(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on for=20", &o));
+  bench.apply(o, 0);
+  TEST_ASSERT_TRUE(actuatorBenchParse("heattest", &o));
+  bench.apply(o, 15000);
+  TEST_ASSERT_EQUAL_UINT32(5000, bench.leftMs(15000));
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+}
+
+void test_bench_heat_clock_wrap(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=40", &o));
+  const uint32_t start = 0xFFFFFFFFu - 3000u;
+  bench.apply(o, start);
+  TEST_ASSERT_TRUE(bench.update(start + 9999u));
+  TEST_ASSERT_EQUAL_UINT32(40, bench.heatDuty());
+  TEST_ASSERT_FALSE(bench.update(start + 10000u));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -455,5 +594,13 @@ int main(void)
   RUN_TEST(test_bench_new_text_restarts_the_time_and_keeps_the_rest);
   RUN_TEST(test_bench_clear_and_auto);
   RUN_TEST(test_bench_clock_wrap);
+  RUN_TEST(test_bench_heat_parse);
+  RUN_TEST(test_bench_heat_lasts_ten_seconds_and_brings_the_fan);
+  RUN_TEST(test_bench_heat_time_is_capped);
+  RUN_TEST(test_bench_heat_is_not_renewed_by_other_orders);
+  RUN_TEST(test_bench_heat_alone_does_not_renew_the_other_orders);
+  RUN_TEST(test_bench_heat_off_and_clear);
+  RUN_TEST(test_bench_heattest_is_one_shot_and_keeps_the_orders_in_force);
+  RUN_TEST(test_bench_heat_clock_wrap);
   return UNITY_END();
 }
