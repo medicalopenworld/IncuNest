@@ -17,16 +17,20 @@
  *     stored duty.
  *   - Ordered off: both outputs to 0 and the loop back to manual.
  *
- * Two outputs, as on the board. On the V19 the fan of connector J5 is fed
- * from the common enable of the actuators and its speed follows `ctl_duty`
- * (FAN_CTL, open drain); `supply_duty` (FAN, Q4) feeds the old fan connector
- * J3.
+ * Two outputs, as on the board, because two fan wirings are in use:
+ *   - Four-wire fan on connector J5 (FAN): fed from the common enable of the
+ *     actuators; its speed follows `ctl_duty` (FAN_CTL, open drain) and it
+ *     gives a tachometer signal.
+ *   - Two-wire fan on the FAN AUX terminals of J3: fed through Q4, which
+ *     `supply_duty` (FAN) drives. No speed input and no tachometer: it runs
+ *     at full speed, and the unit is set up as "no speed feedback".
+ * Both outputs are always written; which one matters depends on the wiring.
  *
  * `must_cut` (undervoltage, or heater fault on a unit without tachometer) is
- * handled exactly as today, which on the V19 does NOT stop the fan of J5: the
- * supply output goes to 0 and the loop stops computing, but `ctl_duty` keeps
- * its last value and the common enable is not this object's to drop. Finding
- * H-47; what the cut must do on this board is decided with it.
+ * handled exactly as today: the supply output goes to 0 and the loop stops
+ * computing, but `ctl_duty` keeps its last value and the common enable is not
+ * this object's to drop. That stops a fan wired to J3 and does NOT stop one
+ * wired to J5. Finding H-47; what the cut must do is decided with it.
  *
  * One difference with the current firmware: there, the open-loop part runs
  * once per line of the display (about once a second) and the loop every

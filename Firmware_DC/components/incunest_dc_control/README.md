@@ -21,4 +21,5 @@ failure and blocked air outlet) are detectors of `incunest_dc_alarms`.
   order to stop takes effect at once.
 - What an alarm cut (`must_cut`: undervoltage, or heater fault without
   tachometer) does to the fan is kept as it is today, which on the V19 does not
-  stop the fan of J5: finding H-47, to be decided before B2.
+  stop a fan wired to J5 (it does stop a two-wire fan on J3): finding H-47, to
+  be decided before B2.

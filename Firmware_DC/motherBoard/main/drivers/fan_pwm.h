@@ -5,7 +5,10 @@
  *                   line is pulled up to 5 V inside the fan, so the pin only
  *                   ever pulls it to ground or lets it go. Duty 0 holds it
  *                   low; duty 255 lets it go for good (full speed).
- *   FAN (IO12)      supply switch Q4, the old fan connector J3. Push-pull.
+ *   FAN (IO12)      supply switch Q4, the FAN AUX terminals of J3, where the
+ *                   units with a two-wire fan have it. Push-pull. Q4 has no
+ *                   flyback diode (hardware CHANGELOG): the stored duty is
+ *                   255, always on, and should stay there with a motor.
  *
  * 400 Hz and 8 bits, as the current firmware (FAN_PWM_FREQUENCY; finding H-48
  * on the 25 kHz its comment mentions). LEDC timer 3, channels 6 and 7: the
