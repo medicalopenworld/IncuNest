@@ -7,6 +7,8 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
+#include "drivers/bq25730.h"
+#include "modules/control/battery_gauge.h"
 #include "modules/sensors/room_sensor.h"
 #include "protocol.h"
 #include "system/board_sensors.h"
@@ -25,6 +27,9 @@ SensorsSnapshot s_snapshot = {};
 bool s_room_present        = false;
 SkinChain s_skin;            // owned by the sensors task
 SkinCalibration s_skin_cal = {};
+bool s_charger_present     = false;
+BatteryGauge s_gauge       = BATTERY_GAUGE_INITIALIZER; // owned by the sensors task
+ChargerState s_charger_state = ChargerState::NoPower;   // guarded by s_lock
 
 // A time stamp of 0 means "never": avoid it for a reading taken at 0 ms.
 uint32_t stamp(void)
@@ -91,6 +96,62 @@ void readRoom(void)
   xSemaphoreGive(s_lock);
 }
 
+// Once a second, as CHARGER_STATUS_PERIOD_MS of the current firmware.
+void readCharger(void)
+{
+  static uint32_t last_ms     = 0;
+  static bool last_failed     = false;
+  ChargerRegisters regs       = {};
+  const bool ok               = bq25730ReadRegisters(&regs);
+  const uint32_t now          = stamp();
+  const uint32_t dt_ms        = (last_ms != 0) ? (now - last_ms) : 0;
+  last_ms                     = now;
+  const ChargerMeasurements m = chargerDecode(regs);
+
+  // Without mains the battery current is the one of the system rail of the
+  // board: the IDCHG of the charger read 0 with 6.7 A leaving the battery on
+  // the bench (note of battery_gauge.h). With mains, IDCHG.
+  uint16_t dischg_ma = m.idchg_ma;
+  if (ok && !m.ac_present) {
+    float volts = 0.0f, amps = 0.0f;
+    dischg_ma = (boardReadRail(Rail::System, &volts, &amps) && amps > 0.0f)
+                    ? static_cast<uint16_t>(amps * 1000.0f)
+                    : 0;
+  }
+  battery_gauge_sample(&s_gauge, ok, m.ac_present, m.state == ChargerState::Float, m.vbat_mv,
+                       dischg_ma, m.ichg_ma, dt_ms);
+
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  if (ok) {
+    s_snapshot.charger       = m;
+    s_snapshot.charger_ok_ms = now;
+  }
+  s_snapshot.battery_state = static_cast<uint8_t>(s_gauge.state);
+  s_snapshot.battery_level = s_gauge.level;
+  s_snapshot.battery_pct   = s_gauge.percent;
+  s_snapshot.battery_known = s_gauge.known;
+  const ChargerState before = s_charger_state;
+  s_charger_state           = ok ? m.state : before;
+  xSemaphoreGive(s_lock);
+
+  if (ok != !last_failed) {
+    if (ok) {
+      ESP_LOGI(TAG, "charger answering");
+    } else {
+      ESP_LOGE(TAG, "charger not answering");
+    }
+    last_failed = !ok;
+  }
+  static bool logged = false;
+  if (ok && (m.state != before || !logged)) {
+    logged = true;
+    ESP_LOGI(TAG, "charger %s: VBUS %u mV, VBAT %u mV, VSYS %u mV, IIN %u mA, ICHG %u mA, "
+                  "IDCHG %u mA (status 0x%04X)",
+             chargerStateName(m.state), m.vbus_mv, m.vbat_mv, m.vsys_mv, m.iin_ma, m.ichg_ma,
+             m.idchg_ma, m.status);
+  }
+}
+
 void sensorsTask(void *)
 {
   TickType_t wake = xTaskGetTickCount();
@@ -98,6 +159,9 @@ void sensorsTask(void *)
     readSkin();
     if (s_room_present && cycle == 0) {
       readRoom();
+    }
+    if (s_charger_present && cycle == 0) {
+      readCharger();
     }
     vTaskDelayUntil(&wake, kPeriod);
   }
@@ -121,6 +185,14 @@ void sensorsStart(const DeviceSettings &settings)
   // Looked for only here. Looking again later would take the pads of J14 away
   // from the USB port every time, on a board that has no air sensor on I2C.
   s_room_present = initRoomSensor();
+  bool adc_written  = false;
+  s_charger_present = bq25730EnsureAdc(&adc_written);
+  if (!s_charger_present) {
+    ESP_LOGE(TAG, "charger not answering: no battery readings");
+  } else {
+    ESP_LOGI(TAG, "charger ADC %s (ADCOption 0x%04X)",
+             adc_written ? "turned on" : "already on", kChargerAdcOption);
+  }
   if (s_lock == nullptr ||
       xTaskCreate(sensorsTask, "sensors", kStackBytes, nullptr, kPriority, nullptr) != pdPASS) {
     ESP_LOGE(TAG, "sensors task not started");

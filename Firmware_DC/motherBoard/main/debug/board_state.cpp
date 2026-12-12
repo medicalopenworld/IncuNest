@@ -117,15 +117,21 @@ size_t boardStateJson(char *buf, size_t len)
     out.add(",\"air\":null");
   }
 
-  uint8_t manufacturer = 0;
-  uint8_t device       = 0;
-  uint16_t status      = 0;
-  if (bq25730ReadIds(&manufacturer, &device) && bq25730ReadChargerStatus(&status)) {
-    out.add(",\"charger\":{\"mfr\":%u,\"dev\":%u,\"status\":%u}", static_cast<unsigned>(manufacturer),
-            static_cast<unsigned>(device), static_cast<unsigned>(status));
+  // Charger: last reading of the sensors task.
+  if (sensorReadingFresh(sensors.charger_ok_ms)) {
+    const ChargerMeasurements &c = sensors.charger;
+    out.add(",\"charger\":{\"state\":\"%s\",\"status\":%u,\"vbus_mv\":%u,\"vbat_mv\":%u,"
+            "\"vsys_mv\":%u,\"iin_ma\":%u,\"ichg_ma\":%u,\"idchg_ma\":%u}",
+            chargerStateName(c.state), static_cast<unsigned>(c.status),
+            static_cast<unsigned>(c.vbus_mv), static_cast<unsigned>(c.vbat_mv),
+            static_cast<unsigned>(c.vsys_mv), static_cast<unsigned>(c.iin_ma),
+            static_cast<unsigned>(c.ichg_ma), static_cast<unsigned>(c.idchg_ma));
   } else {
     out.add(",\"charger\":null");
   }
+  out.add(",\"battery\":{\"state\":%u,\"bars\":%u,\"pct\":%u,\"known\":%s}",
+          static_cast<unsigned>(sensors.battery_state), static_cast<unsigned>(sensors.battery_level),
+          static_cast<unsigned>(sensors.battery_pct), sensors.battery_known ? "true" : "false");
 
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"

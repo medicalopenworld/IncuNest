@@ -9,6 +9,7 @@
 
 #include <cstdint>
 
+#include "charger_adc.h"
 #include "skin_chain.h"
 #include "system/stored_settings.h"
 
@@ -32,6 +33,16 @@ struct SensorsSnapshot {
   uint32_t humidity_ok_ms;
   float air_redundant_c;
   uint32_t air_redundant_ok_ms;
+
+  // Charger (BQ25730), once a second; charger_ok_ms as above.
+  ChargerMeasurements charger;
+  uint32_t charger_ok_ms;
+  // Battery gauge of the current firmware, fed by the charger readings. Its
+  // last percentage is not stored nor restored yet (B5): it starts unknown.
+  uint8_t battery_state; // BattGaugeState
+  uint8_t battery_level; // 0..4 bars
+  uint8_t battery_pct;
+  bool battery_known;
 };
 
 // Looks for the air sensor and starts the task. Call once, after the 5 V rail
