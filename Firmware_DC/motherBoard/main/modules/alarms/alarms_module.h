@@ -8,7 +8,9 @@
  * in a queue (functions below) and read alarmsStatus().
  *
  * Block A of E1.2 moves no actuator: what the alarms would cut is only
- * published (heater_must_cut, fan_must_cut). The buzzer is not driven yet.
+ * published (heater_must_cut, fan_must_cut). The buzzer is the one output this task drives
+ * (drivers/buzzer.h): the alarm signals, the alarm test and the beep of a cold
+ * start.
  *
  * The history is kept in NVS with the namespace, key and format of the
  * current firmware (alm_hist / blob), written by a second, low-priority task
@@ -42,7 +44,7 @@ struct AlarmsStatus {
 
   bool audio_required;
   uint8_t audible_priority;
-  uint32_t buzzer_duty;
+  uint32_t buzzer_duty; // what is written to the buzzer now (0 = silent)
 
   uint32_t window_left_ms; // of the stabilisation window
   bool simulated;          // the checks see at least one made-up measurement

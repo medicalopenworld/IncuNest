@@ -15,6 +15,7 @@
 #include "alarm_bench.h"
 #include "alarm_policy.h"
 #include "control_types.h"
+#include "drivers/buzzer.h"
 // alarm_test.h is not included on purpose: it defines ALARM_TEST_IDLE as 0xFF
 // and protocol.h as 255, and the compiler takes the two spellings as a clash.
 #include "modules/control/alarm_machine.h"
@@ -27,6 +28,8 @@ namespace {
 
 const char *TAG = "ALARM";
 
+bool s_start_beep = false; // set before the alarm task exists, read by it once
+
 constexpr TickType_t kPeriod         = pdMS_TO_TICKS(5);
 constexpr uint32_t kStackBytes       = 4096;
 constexpr UBaseType_t kPriority      = 6; // above the sensors (4) and the link (5)
@@ -37,8 +40,12 @@ constexpr UBaseType_t kEventQueueLen   = 32;
 constexpr UBaseType_t kLogQueueLen     = 12;
 constexpr TickType_t kAuxWait          = pdMS_TO_TICKS(20);
 
-// BUZZER_HALF_PWM of the current firmware: 50 % of an 8-bit PWM.
-constexpr uint32_t kBuzzerPeak = 127;
+constexpr uint32_t kBuzzerPeak = kBuzzerPeakDuty;
+// Beep of a cold start (testBuzzer() of the current firmware,
+// BUZZER_BEEP_DURATION_MS): the one audible check the operator gets that the
+// alarm buzzer works before using the incubator. Not given when a therapy is
+// resumed after a reset, as today.
+constexpr uint32_t kStartBeepMs = 300;
 // A rail reading older than this is no reading (and no undervoltage alarm).
 constexpr uint32_t kSupplyReadingMaxAgeMs = 5000;
 
@@ -371,6 +378,8 @@ void alarmTask(void *)
   bool was_cutting_heater = false;
   bool was_cutting_fan    = false;
   bool was_simulated      = false;
+  bool start_beep         = s_start_beep;
+  const uint32_t start_beep_ms = nowMs();
   TickType_t wake         = xTaskGetTickCount();
   for (;;) {
     const int64_t t0   = esp_timer_get_time();
@@ -384,7 +393,17 @@ void alarmTask(void *)
 
     AlarmInputs in       = readInputs(now);
     const bool simulated = s_sim.apply(&in, now);
-    const AlarmOutputs out = s_engine.cycle(in, now, systemClockNowEpoch(), kBuzzerPeak);
+    AlarmOutputs out     = s_engine.cycle(in, now, systemClockNowEpoch(), kBuzzerPeak);
+
+    // The buzzer: the alarm signal, or the beep of a cold start while no alarm
+    // asks for audio. An alarm always goes first.
+    if (start_beep && (out.audio_required || now - start_beep_ms >= kStartBeepMs)) {
+      start_beep = false;
+    }
+    if (start_beep) {
+      out.buzzer_duty = kBuzzerPeak;
+    }
+    buzzerSetDuty(out.buzzer_duty);
 
     for (int i = 0; i < out.event_count; ++i) {
       const AlarmEvent &e = out.events[i];
@@ -470,6 +489,10 @@ void alarmsStart(const DeviceSettings &settings, bool restore_state)
     ESP_LOGI(TAG, "resumed after a reset: stabilisation window closed");
   }
 
+  // Silent from here on; it sounds only from the alarm task.
+  buzzerInit();
+  s_start_beep = !restore_state;
+
   s_requests = xQueueCreate(kRequestQueueLen, sizeof(Request));
   s_events   = xQueueCreate(kEventQueueLen, sizeof(AlarmEvent));
   s_store    = xQueueCreate(1, kHistoryBlobMax);
@@ -481,8 +504,9 @@ void alarmsStart(const DeviceSettings &settings, bool restore_state)
     ESP_LOGE(TAG, "ALARM SYSTEM NOT STARTED");
     return;
   }
-  ESP_LOGI(TAG, "alarm system started: cut-outs air %.1f C, skin %.1f C; buzzer not driven yet",
-           static_cast<double>(s_air_cutout_c), static_cast<double>(s_skin_cutout_c));
+  ESP_LOGI(TAG, "alarm system started: cut-outs air %.1f C, skin %.1f C; buzzer %s",
+           static_cast<double>(s_air_cutout_c), static_cast<double>(s_skin_cutout_c),
+           buzzerReady() ? "ready" : "FAILED");
 }
 
 AlarmsStatus alarmsStatus(void)
@@ -606,11 +630,12 @@ size_t alarmsJson(char *buf, size_t len)
     first = false;
   }
   out.add("],\"test\":%u,\"silence_left_s\":%u,\"silenceable\":%s,\"audio\":%s,\"audible_prio\":%u,"
-          "\"buzzer\":\"not driven\",\"duty\":%u",
+          "\"buzzer\":\"%s\",\"duty\":%u",
           static_cast<unsigned>(st.test_priority),
           static_cast<unsigned>((st.silence_left_ms + 999u) / 1000u),
           st.any_silenceable ? "true" : "false", st.audio_required ? "true" : "false",
-          static_cast<unsigned>(st.audible_priority), static_cast<unsigned>(st.buzzer_duty));
+          static_cast<unsigned>(st.audible_priority), buzzerReady() ? "ok" : "FAILED",
+          static_cast<unsigned>(st.buzzer_duty));
   out.add(",\"would_cut_heater\":%s,\"would_cut_fan\":%s,\"blocks_start\":%s,\"window_left_s\":%u",
           st.heater_must_cut ? "true" : "false", st.fan_must_cut ? "true" : "false",
           st.blocks_control_start ? "true" : "false",

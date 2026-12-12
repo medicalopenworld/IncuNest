@@ -4,6 +4,7 @@ idf_component_register(
     "debug/board_state.cpp"
     "drivers/ads1110.cpp"
     "drivers/bq25730.cpp"
+    "drivers/buzzer.cpp"
     "drivers/ina3221.cpp"
     "drivers/sensirion.cpp"
     "modules/alarms/alarms_module.cpp"
@@ -31,6 +32,7 @@ idf_component_register(
     esp_timer
     esp_driver_gpio
     esp_driver_i2c
+    esp_driver_ledc
     esp_driver_uart
     nvs_flash
     esp_hal_usb

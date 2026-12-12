@@ -32,7 +32,7 @@ inline constexpr gpio_num_t FAN_SPEED_FEEDBACK = GPIO_NUM_38; // fan tachometer
 inline constexpr gpio_num_t PHOTOTHERAPY       = GPIO_NUM_13;
 inline constexpr gpio_num_t USB_EN             = GPIO_NUM_5;  // humidifier supply switch (TPS2553)
 inline constexpr gpio_num_t USB_FAULT          = GPIO_NUM_6;  // TPS2553 fault, open drain, active low
-inline constexpr gpio_num_t BUZZER             = GPIO_NUM_1;
+inline constexpr gpio_num_t BUZZER             = GPIO_NUM_1;  // LEDC timer 0, channel 1 (drivers/buzzer.cpp)
 
 // --- Skin temperature probe ----------------------------------------------------
 inline constexpr gpio_num_t BABY_NTC_PIN = GPIO_NUM_8;
