@@ -276,8 +276,10 @@ Etapa E1.2 «Función clínica», en curso:
     se excede más de 30 s con un fallo (201.13.2.101), indicación de las
     horas de lámpara (201.15.4.4.101) y qué hacer tras un corte de
     alimentación de hasta 10 min (201.11.8). Registro de hallazgos, H-75.
-- **B5 (en curso; plan aprobado por Alex el 2026-12-13; escrito y compilado,
-  SIN GRABAR en ninguna placa):** alimentación y batería.
+- **B5 (en curso; plan aprobado por Alex el 2026-12-13; en la V19 del banco
+  desde ese día, sin adaptador ni batería):** alimentación y batería.
+  Probado en el banco: el cargador se configura y mide, la alarma 7 no salta
+  sin haber visto red y se declara y se retira con la red fingida.
   - Lógica pura en `components/incunest_dc_power`: `charger_config` (qué se
     escribe en cada registro del cargador BQ25730 de una V19, en orden),
     `charger_supervisor` (cuándo se configura y se reintenta, la
@@ -312,8 +314,9 @@ Etapa E1.2 «Función clínica», en curso:
   - **Precaución:** con el cargador configurado, no conectar nada en J11
     mientras la fuente de 12 V siga en J9: el cargador intentaría cargarla a
     14,4 V.
-  - Sin hacer: todo el banco (filas E12-B5-*). Con red y batería de verdad
-    no se puede probar por ahora: no hay batería de plomo de 12 V.
+  - Sin hacer: lo que pide red y batería de verdad (carga, corte real,
+    reserva de energía); no hay batería de plomo de 12 V. El detalle, en las
+    filas E12-B5-* de la lista de comprobaciones.
   - Frente a la IEC 60601-2-19: 201.12.3.103 (aviso del corte de
     alimentación durante 10 min) depende de la reserva de energía, que es
     hardware; 201.11.8 (un corte de hasta 10 min no cambia la consigna) no

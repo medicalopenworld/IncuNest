@@ -547,23 +547,23 @@ Dos diferencias con lo que dicen las filas, a propósito:
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-B5-01 | Configuración del cargador | Enchufar 24 V con el log a la vista | PWM 800 kHz e IIN 8 A releídos; VINDPM 12 544 mV; carga a 14,4 V y flotación a 13,65 V | `docs/hw19.md` tabla V19.A, §Banco, §Cargador y red | 24 V, batería | ⬜ |
+| E12-B5-01 | Configuración del cargador | Enchufar 24 V con el log a la vista | PWM 800 kHz e IIN 8 A releídos; VINDPM 12 544 mV; carga a 14,4 V y flotación a 13,65 V | `docs/hw19.md` tabla V19.A, §Banco, §Cargador y red | 24 V, batería | ⬜ parcial 2026-12-13, sin adaptador: configurado al primer intento, ChargeOption0 releído 0x050E (800 kHz, bajo consumo quitado) y los demás iguales menos VINDPM, que se relee 0x0000; falta con 24 V |
 | E12-B5-02 | Política de carga | Batería por encima de 15,0 V y por debajo de 10,5 V | Inhibida por encima de 15,0 V (libera bajo 14,7 V); 512 mA por debajo de 10,5 V (vuelve sobre 11,0 V) | `charge_policy.h:32-37` | Fuente como batería | ⬜ |
-| E12-B5-03 | Corte de red sostenido | Desenchufar la red en terapia | Alarma id 7 MEDIA (latencia real ~7 s por la caída de VBUS), pop-up e icono BATERÍA en Main y Lock; la terapia sigue | banco §19, `docs/hw19.md` §Cargador y red, `mains_detector.h:65` | 24 V, batería | ⬜ |
+| E12-B5-03 | Corte de red sostenido | Desenchufar la red en terapia | Alarma id 7 MEDIA (latencia real ~7 s por la caída de VBUS), pop-up e icono BATERÍA en Main y Lock; la terapia sigue | banco §19, `docs/hw19.md` §Cargador y red, `mains_detector.h:65` | 24 V, batería | ⬜ parcial 2026-12-13, con la red fingida: id 7 MEDIA a los 0,3-0,4 s de la segunda lectura sin red, banda «!! MAINS INTERRUPTION» en Lock, no corta nada; falta el corte de verdad con terapia y el icono de batería |
 | E12-B5-04 | Cortes breves | Varios cortes de menos de 5 s | Ningún aviso (⚠ ver anexo B, duda 6) | banco §19 | 24 V | ⬜ |
-| E12-B5-05 | Retorno de la red | Corte de 1 min y de 12 min | Se retira tras 10 lecturas seguidas con red; sin levantadas espurias en el registro | `mains_detector.h:66, 81`, banco §19 | 24 V | ⬜ |
-| E12-B5-06 | Arranque en batería | Arrancar sin red | Nunca avisa hasta ver red en 2 lecturas | `docs/alarms.md` §1 | Batería | ⬜ |
-| E12-B5-07 | (S) Cargador mudo | Con la alarma declarada, desconectar el BQ25730 del I2C; arrancar sin él y conectarlo a los 2 min | La alarma se mantiene; a los 30 s log de ceguera; al volver se configura solo con reintentos de 5 s a 5 min | banco §19, `mains_detector.h:85`, `docs/alarms.md` §9 | Acceso al bus | ⬜ |
+| E12-B5-05 | Retorno de la red | Corte de 1 min y de 12 min | Se retira tras 10 lecturas seguidas con red; sin levantadas espurias en el registro | `mains_detector.h:66, 81`, banco §19 | 24 V | ⬜ parcial 2026-12-13, con la red fingida: se retira a las 10 lecturas (1,9 s); falta con red de verdad |
+| E12-B5-06 | Arranque en batería | Arrancar sin red | Nunca avisa hasta ver red en 2 lecturas | `docs/alarms.md` §1 | Batería | ⬜ parcial 2026-12-13: dos arranques por J9 sin red y más de 170 lecturas, ningún aviso; con red fingida se arma a la segunda lectura. Falta con batería y red de verdad |
+| E12-B5-07 | (S) Cargador mudo | Con la alarma declarada, desconectar el BQ25730 del I2C; arrancar sin él y conectarlo a los 2 min | La alarma se mantiene; a los 30 s log de ceguera; al volver se configura solo con reintentos de 5 s a 5 min | banco §19, `mains_detector.h:85`, `docs/alarms.md` §9 | Acceso al bus | ⬜ parcial 2026-12-13, con `mains=fail`: la alarma declarada se mantiene sin lectura válida; falta desconectar el cargador de verdad |
 | E12-B5-08 | Silencio del corte de red | Silenciar durante el aviso | Pausa de 10 min; banner e icono siguen; si sigue sin red, vuelve a sonar | banco §19 | 24 V | ⬜ |
 | E12-B5-09 | (S) Subtensión | Ver A5-13 | Igual que A5-13 | — | Fuente regulable | ⬜ |
 | E12-B5-10 | Quitar y poner la red con carga | Calefactor a tope, quitar y poner 24 V | Sin reinicio; tope del calefactor 255 → 127 → 102 → 255 | `docs/hw19.md` banco 2026-11-19 | 24 V, calefactor | ⬜ |
 | E12-B5-11 | (S) Reserva de energía del aviso | En terapia y sin red, medir cuánto sigue vivo y sonando | ≥ 10 min con la batería a nivel de servicio; zumbador y micro cuelgan de VSYS | banco §20 | Batería, cronómetro | ⬜ |
-| E12-B5-12 | Indicador de batería y batería baja | — | Hoy desactivados (`PROTO_BATT_ENABLED 0`): no hay `CTRL,BATT` ni id 21 | `PROTOCOL.md` CTRL,BATT, `protocol.h:82` | — | ⬜ |
+| E12-B5-12 | Indicador de batería y batería baja | — | Hoy desactivados (`PROTO_BATT_ENABLED 0`): no hay `CTRL,BATT` ni id 21 | `PROTOCOL.md` CTRL,BATT, `protocol.h:82` | — | ✅ 2026-12-13: con el indicador diciendo «batería baja» (6 %, descargando) la id 21 no se declara; `CTRL,BATT` no se manda |
 | E12-B5-13 | Apagado | Pulsación larga del botón; quitar la red con batería | El botón no apaga (deshabilitado); ⚠ sin fuente para el apagado en batería | `src/main.cpp:1435-1440` | Batería | ⬜ |
 
 **B5, estado al 2026-12-13.** Plan aprobado por Alex ese día, con cinco
-decisiones (están en el `README.md` de `Firmware_DC`). Escrito y compilado;
-**nada grabado en ninguna placa todavía**. En el PC, 66 grupos de pruebas
+decisiones (están en el `README.md` de `Firmware_DC`). Escrito, compilado y
+grabado en la V19 del banco ese mismo día (resultados, más abajo). En el PC, 66 grupos de pruebas
 pasan, entre ellos los nuevos del cargador (`test_dc_charger_config`,
 `test_dc_charger_supervisor`, `test_dc_battery_persist`) y los casos nuevos
 del corte de red en `test_dc_alarm_detectors` y `test_dc_alarm_bench`.
@@ -583,6 +583,38 @@ Lo que se puede y lo que no se puede probar con el material que hay:
    -10), la reserva de energía del aviso (E12-B5-11) ni el indicador.
 3. **Precaución:** con el cargador configurado, no conectar nada en J11
    mientras la fuente de 12 V siga en J9.
+
+**Primera vez en la placa, 2026-12-13** (V19 del banco grabada con permiso
+de Alex; fuente de 12 V en J9, nada en J11, todo apagado):
+
+- El cargador queda configurado al primer intento, en la tarea de sensores,
+  unos 1,2 s después del arranque. `ChargeOption0` se relee 0x050E: 800 kHz
+  y el modo de bajo consumo quitado. Sus medidas dejan de salir a 0: VBAT
+  12 096 mV, VSYS 12 160 mV (el INA de la placa lee 12,07 V), VBUS 0.
+- **VINDPM se relee 0x0000** justo después de escribir 0x2480, las dos veces
+  (dos arranques). Sin adaptador en J11 no se puede saber si el valor se
+  queda al enchufarlo; la configuración se repite entera al volver la red,
+  como hoy. Sin explicar: mirarlo el día que haya adaptador.
+- Red: el registro y el pin CHRG_OK dicen «sin red» (válida, ausente), el
+  detector no se arma y la alarma 7 no salta.
+- Indicador: recupera de la memoria un 6 % que había dejado el firmware
+  actual y, con la fuente en el conector de batería, lo da por batería
+  descargándose y baja. Es el caso por el que el indicador y la alarma 21
+  están apagados: la máscara de alarmas sigue en 0.
+- Alarma 7 con la red fingida (`POST /debug/sim`): `mains=1` arma el
+  detector; `mains=0` la declara a los 315 ms (dos lecturas), MEDIA, con
+  sonido y sin cortar nada; la pantalla pinta la banda «!! MAINS
+  INTERRUPTION»; con `mains=fail` se mantiene; `mains=1` la retira a los
+  1,89 s (diez lecturas); al volver a la lectura real (sin red, ya armado)
+  se declara otra vez a los 395 ms. Un reinicio desarma el detector y la
+  máscara vuelve a 0.
+- Pila de la tarea de sensores: quedan libres 4280 de 6144 bytes (usa unos
+  1860), sin haber escrito todavía el indicador en la memoria. Memoria
+  interna libre: 190 711 bytes (antes de B5, 192 575).
+- El calefactor sigue clasificando la fuente como «batería» (tope 102): sin
+  adaptador CHRG_OK no sube, como antes de B5.
+- Sin hacer en este banco: silenciar la alarma 7 (E12-B5-08), el botón
+  (E12-B5-13) y un fallo de escritura del cargador de verdad.
 
 ## C1. Pulsioximetría (`incunest_afe4490`)
 
