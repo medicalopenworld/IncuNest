@@ -448,6 +448,31 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   (IEC 60601-2-19, 201.15.4.2.1 dd y ee). Tras un reinicio que reanuda, no se
   abre. Probado en el PC; sin probar en la placa (pide encender el control
   tras un corte de 12 V).
+- **Perfiles de bebés ante un corte y ficheros dañados** (puntos que la
+  segunda revisión del PR #62 dejó sin comprobar). Se comprobaron uno a uno:
+  - un reinicio a mitad de un alta o de un desalojo dejaba el perfil en su
+    plaza y a la vez como último registro válido del historial, quizá con su
+    curva ya archivada. Ahora el arranque lo devuelve a su plaza: marca el
+    registro como no válido y la curva vuelve con las activas (contador
+    `repaired`);
+  - `nextSeq`, si se perdió su escritura, se pone por encima de las curvas
+    archivadas y del último registro del historial, y no solo de las plazas:
+    el bebé siguiente ya no toma el número de uno archivado;
+  - las cabeceras de los ficheros se comprueban (cuenta e índice dentro del
+    tope): una cabecera dañada no se sigue ni hace crecer el fichero
+    (contador `bad_headers`);
+  - un número de página de la pantalla que desbordaría en 32 bits da una
+    página vacía;
+  - con el índice de 128 curvas archivadas lleno, la más vieja sale antes de
+    archivar otra, y al arrancar el índice se queda con las 128 más nuevas.
+
+  Probado en el PC (4 casos nuevos). En la V19, el 2026-12-14, con líneas
+  inyectadas y sin encender nada: la vuelta más larga del bucle de la
+  comunicación, que era de 68 ms, llega a 116 ms con un peso y a 139 ms con un
+  alta (archivo del perfil), sin errores de NVS ni de ficheros. Es poco frente
+  a los 5 s del aviso de enlace perdido de la pantalla. La reparación tras un
+  corte no se ha provocado en la placa (pide cortar la luz en el momento
+  justo).
 
 Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
 2026-12-13, en la rama `incunest-dc-e1-3`):
