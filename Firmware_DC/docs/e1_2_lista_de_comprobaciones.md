@@ -47,7 +47,7 @@ error activos (anexo B, duda 15).
 | E12-A2-07 | (S) Consigna corrupta en NVS | Escribir `ctrl_temp`=NaN y 45 | Se sustituye por 32 °C (preset de aire) | `EEPROM.cpp:318-322`, `src/main.cpp:182` | Escritura de NVS | ⬜ |
 | E12-A2-08 | (S) Arranque en frío: nada encendido | Con terapia en marcha, quitar y poner la alimentación | Tras POWERON o BROWNOUT no se restaura nada: actuadores apagados | `src/system/initHardware.cpp:989-990`, `docs/state_management.md` §3 | Fuente | ⬜ |
 | E12-A2-09 | (S) Reinicio por fallo: se restaura la terapia | Con control y fototerapia, forzar un reinicio por software o WDT | `restoreState`=1: se restauran `actuation`, modo, consigna y fototerapia; ventana de estabilización 0 min | `initHardware.cpp:989-1000`, `include/main.h:145-146`, `docs/alarms.md` §5 | Comando de crash de banco | ⬜ |
-| E12-A2-10 | (S) Temporizador de fototerapia tras un fallo | Sesión con temporizador; reiniciar a los 30 s, y otra vez tras cancelar a mano | Vuelve con su cuenta atrás; una sesión cancelada no resucita | `docs/known_issues.md` #15, `src/tasks/CommTask.cpp:316-350` | Lámpara | ⬜ |
+| E12-A2-10 | (S) Temporizador de fototerapia tras un fallo | Sesión con temporizador; reiniciar a los 30 s, y otra vez tras cancelar a mano | Vuelve con su cuenta atrás; una sesión cancelada no resucita | `docs/known_issues.md` #15, `src/tasks/CommTask.cpp:316-350` | Lámpara | ⬜ parcial 2026-12-13: reinicio a los 70 s de una sesión de 2 min, vuelve con 1 min (redondeo al minuto); una sesión apagada no resucita; la cancelación a mano no se puede probar (H-77) |
 | E12-A2-11 | Registro de alarmas persistido | Provocar y resolver una alarma; reiniciar | El registro sobrevive (10 entradas, blob v2) | banco §12, `src/modules/control/alarm_history.h:26` | — | ⬜ |
 | E12-A2-12 | Contadores de vida y de servicio | Anotar `heater_t`, `fan_t`, `hum_t`, `photo_t` y `svc_b_*`; usar DC una hora | Siguen sumando desde el valor guardado; nunca se reinician solos | `PROTOCOL.md` CTRL,SERVICE, `preferences_keys.h` | — | ⬜ |
 | E12-A2-13 | Ajustes de la pantalla | Idioma, humedad habilitada, formación, recordatorios | Se conservan en `hmi_cfg` y `hmi_train` | `Display_HMI` (namespaces `HMI_NS_*`), `Display_HMI/test/test_hum_en_policy` | — | ⬜ |
@@ -114,7 +114,7 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | E12-A5-17 | (S) id 17 `HEATER_SENSOR_FAULT` | Desconectar el INA del calefactor (SECUNDARY) en marcha | MEDIA tras 10 fallos de sondeo; corta calefactor; título distinto de `HEATER_FAULT` | `sensors_module.cpp:169-185`, `main.h:132` | Acceso al bus I2C | ⬜ |
 | E12-A5-18 | id 18 `SENSORBOARD_LINK_LOST` | — | ➖ SensorBoard v2 sin decidir | `docs/alarms.md` §1 | SensorBoard | ➖ |
 | E12-A5-19 | id 19 `SENSORBOARD_DOOR_FAULT` | — | ➖ SensorBoard v2 sin decidir | `docs/alarms.md` §1 | SensorBoard | ➖ |
-| E12-A5-20 | id 20 `PHOTO_LAMP_FAULT` | Ver B4-05 | MEDIA (provisional); no corta nada | `docs/alarms.md` §1, `photo_fault.h:36-47` | Lámpara | ⬜ |
+| E12-A5-20 | id 20 `PHOTO_LAMP_FAULT` | Ver B4-05 | MEDIA (provisional); no corta nada | `docs/alarms.md` §1, `photo_fault.h:36-47` | Lámpara | ✅ 2026-12-13: ver B4-05 (lámpara desconectada); MEDIA, no corta nada |
 | E12-A5-21 | id 21 `BATTERY_LOW` | Descargar la batería sin red | Hoy desactivada (`PROTO_BATT_ENABLED 0`): nunca se declara | `shared/include/protocol.h:82`, `security.cpp:1233-1241` | Batería | ⬜ |
 | E12-A5-22 | id 22 `NOISE_HIGH` | — | ➖ depende del micrófono de la SensorBoard | `noise_detector.h:43-48` | SensorBoard | ➖ |
 
@@ -347,10 +347,10 @@ decisiones de seguridad los aprobó Alex el 2026-12-13 (están en el
 `README.md` de `Firmware_DC`). Compila y pasa las pruebas del PC.
 
 **Grabado en la V19 del banco el 2026-12-13** (por WiFi, binario del commit
-491b8202, con permiso de Alex) y comprobado **sin encender la lámpara**; las
-filas de la tabla siguen sin probar y **la lámpara no se ha encendido nunca
-con IncuNest-DC**. La primera activación se hará con Alex delante y con su
-permiso. Lo visto en la placa:
+491b8202, con permiso de Alex). Primero se comprobó **sin encender la
+lámpara**; después, el mismo día y con Alex delante, se encendió por pasos.
+Lo que sigue va en el orden en que se hizo. Lo visto en la placa antes de
+encenderla:
 
 - Antes de grabar, la fototerapia guardada estaba apagada (`photo=false`,
   0 min), así que el reinicio no podía reanudar nada.
@@ -517,13 +517,32 @@ Dos diferencias con lo que dicen las filas, a propósito:
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-B4-01 | Lazo de intensidad | Encender la lámpara y medir la corriente | Objetivo 0,45 A ± 0,02; sube 1 cuenta por segundo como mucho, baja hasta 20; PWM mínimo 10; empieza a regular a los 3 s | `include/config/task_config.h:81-92`, `known_issues.md` #17 y #21 | Lámpara, pinza | ⬜ |
-| E12-B4-02 | (S) Sin destello al arrancar | Arranque en frío tras una sesión | Ningún destello de 1 s | `known_issues.md` #17a | Lámpara | ⬜ |
-| E12-B4-03 | Temporizador | `+`/`−`, iniciar, cancelar, dejar caducar | Pasos de 20 min, de 120 a 600 min; al caducar, la lámpara se apaga | banco §18, `Display_HMI/include/main.h:206-210` | Lámpara | ⬜ |
-| E12-B4-04 | (S) Trama rezagada tras caducar | Dejar caducar con la pantalla mandando `photo=1` sin minutos | Se ignora hasta ver `photo=0`; una sesión nueva con minutos sí se acepta | `photo_expiry_latch.h`, `known_issues.md` #4 | Lámpara | ⬜ |
-| E12-B4-05 | Fallo de lámpara | Desconectar la lámpara encendida; desconectar el INA principal | Tras 3 s y 5 ciclos de 1 s < 0,05 A, id 20 MEDIA; se retira a 0,08 A; sin medida, igual tras 5 ciclos | `docs/alarms.md` §1, `photo_fault.h:36-47` | Lámpara | ⬜ |
-| E12-B4-06 | Minutos por bebé | Sesión de fototerapia con bebé | Suman en `phototherapyMin` del bebé solo con lámpara aplicada y sin fallo | `CommTask.cpp:1201-1215` | Lámpara | ⬜ |
+| E12-B4-01 | Lazo de intensidad | Encender la lámpara y medir la corriente | Objetivo 0,45 A ± 0,02; sube 1 cuenta por segundo como mucho, baja hasta 20; PWM mínimo 10; empieza a regular a los 3 s | `include/config/task_config.h:81-92`, `known_issues.md` #17 y #21 | Lámpara, pinza | ⬜ parcial 2026-12-13: regula con media 0,44 A, sube 1 cuenta/s, empieza a los 3 s; la corriente leída salta ±0,05 A y el PWM hace diente de sierra (H-76); falta medir con pinza |
+| E12-B4-02 | (S) Sin destello al arrancar | Arranque en frío tras una sesión | Ningún destello de 1 s | `known_issues.md` #17a | Lámpara | ⬜ arranque en frío sin probar; 2026-12-13: tras un reinicio por software con la fototerapia apagada, el pin se queda a 0 |
+| E12-B4-03 | Temporizador | `+`/`−`, iniciar, cancelar, dejar caducar | Pasos de 20 min, de 120 a 600 min; al caducar, la lámpara se apaga | banco §18, `Display_HMI/include/main.h:206-210` | Lámpara | ❌ 2026-12-13: la X de cancelar no hace nada (H-77). Bien: pasos de 20 min, START arma el temporizador, caducidad a 60,0 y 120,0 s (línea inyectada), TURN OFF. Sin probar: extremos 120 y 600 min |
+| E12-B4-04 | (S) Trama rezagada tras caducar | Dejar caducar con la pantalla mandando `photo=1` sin minutos | Se ignora hasta ver `photo=0`; una sesión nueva con minutos sí se acepta | `photo_expiry_latch.h`, `known_issues.md` #4 | Lámpara | ⬜ no se dio en el banco: la pantalla retiró la orden en el segundo siguiente a caducar |
+| E12-B4-05 | Fallo de lámpara | Desconectar la lámpara encendida; desconectar el INA principal | Tras 3 s y 5 ciclos de 1 s < 0,05 A, id 20 MEDIA; se retira a 0,08 A; sin medida, igual tras 5 ciclos | `docs/alarms.md` §1, `photo_fault.h:36-47` | Lámpara | ⬜ parcial 2026-12-13: lámpara desconectada, id 20 MEDIA a los 4-5 s, se retira sola al reconectar, PWM quieto; sin hacer el caso sin medida (sensor desconectado) |
+| E12-B4-06 | Minutos por bebé | Sesión de fototerapia con bebé | Suman en `phototherapyMin` del bebé solo con lámpara aplicada y sin fallo | `CommTask.cpp:1201-1215` | Lámpara | ⬜ sin escribir en DC |
 
+**B4 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
+
+1. **Sin probar en el banco:** arranque en frío con una sesión guardada
+   (E12-B4-02), línea rezagada tras caducar (E12-B4-04), corte de la lámpara
+   por una alarma real (solo se ha forzado), reanudación con la humedad
+   encendida antes del reinicio, extremos del temporizador (120 y 600 min),
+   caducidad de un temporizador armado desde la pantalla, y el caso sin
+   medida de corriente (E12-B4-05, segunda mitad).
+2. **Sin medir:** la corriente real de la lámpara con una pinza o un
+   osciloscopio, para saber cuánto del salto de ±0,05 A es ruido (H-76).
+3. **Sin escribir:** minutos de fototerapia por bebé (E12-B4-06), contador
+   de horas de lámpara y su indicación, límite de corriente con la lámpara
+   encendida (H-71).
+4. **Por decidir con Pablo:** promediar la corriente antes del lazo (H-76),
+   la orden de cancelar el temporizador (H-77), las tres cláusulas de la
+   IEC 60601-2-50 (H-75) y qué hace la lámpara si se pierde la pantalla en
+   una sesión sin temporizador (H-70).
+5. **Sin provocar en la placa:** el reinicio por el watchdog de tareas
+   (corrección de la revisión del PR #62).
 ## B5. Alimentación y batería
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |

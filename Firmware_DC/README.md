@@ -219,13 +219,12 @@ Etapa E1.2 «Función clínica», en curso:
   - Sin hacer: la prueba de arranque de 100 ms del firmware actual (H-67),
     reanudar el control de humedad tras un reinicio, la sobrecarga real y la
     regulación en un recinto cerrado.
-- **B4 (integrado el 2026-12-13; grabado en la V19 del banco ese día y
-  comprobado SIN ENCENDER LA LÁMPARA; el detalle, en
+- **B4 (cerrado el 2026-12-13, con pendientes; el detalle y la lista, en
   `docs/e1_2_lista_de_comprobaciones.md`):** la fototerapia y su
-  temporizador. Primera sesión con el lazo el 2026-12-13: 1 min, media de
-  0,44 A para un objetivo de 0,45 A, y el temporizador la apaga a los 60 s.
-  Sin probar: la sesión tocando la pantalla, la alarma 20 real, el corte por
-  alarma con la lámpara encendida y la reanudación.
+  temporizador. Probado en la V19 del banco con la lámpara: lazo de
+  corriente (media 0,44 A para 0,45 A), temporizador, corte por alarma
+  forzada y vuelta sola, reanudación tras un reinicio por software, alarma
+  20 al desconectar la lámpara y sesión ordenada desde la pantalla.
   - Lógica pura en `components/incunest_dc_control`: `phototherapy_control`
     (encendido, 3 s de asentamiento, lazo de corriente a 0,45 A, semilla y
     fallo de lámpara) y `phototherapy_timer` (el temporizador de la placa, el
