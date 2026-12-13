@@ -136,6 +136,70 @@ void test_dead_sensor_stays_failed_when_the_clock_wraps(void)
   TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
 }
 
+// The start of the periodic readings is a fixed stamp. After 24.9 days of
+// uptime it is more than half the range of the 32-bit clock behind every new
+// reading, and must not pass for the later of the two.
+void test_air_sensor_lost_after_25_days_of_uptime(void)
+{
+  const uint32_t day25 = 25u * 24u * 3600u * 1000u; // above 2^31 ms
+  // The unit has been running all that time: the checks ran from the start.
+  AlarmInputs in = alarmInputsAllWell(10000);
+  det.update(in, 10000);
+  in.air_ok_ms = day25;
+  det.update(in, day25);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+  det.update(in, day25 + 5000); // exactly the limit
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+  det.update(in, day25 + 5001);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+  in.air_ok_ms = day25 + 6000;
+  det.update(in, day25 + 6000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
+// The same, for checks that look for the first time that late.
+void test_air_sensor_lost_after_25_days_first_look(void)
+{
+  const uint32_t day25 = 25u * 24u * 3600u * 1000u;
+  AlarmInputs in = alarmInputsAllWell(day25);
+  det.update(in, day25);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+  det.update(in, day25 + 5001);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
+void test_skin_probe_lost_in_skin_mode_after_25_days_of_uptime(void)
+{
+  const uint32_t day25 = 25u * 24u * 3600u * 1000u;
+  // 25 days with the control off, the probe reading all the time.
+  AlarmInputs in = alarmInputsAllWell(10000);
+  in.skin_ok_ms  = 10000;
+  det.update(in, 10000);
+  in.air_ok_ms           = day25;
+  in.skin_ok_ms          = day25;
+  in.temperature_control = true;
+  in.skin_mode           = true;
+  in.skin_c              = 36.0f;
+  det.update(in, day25);
+  TEST_ASSERT_FALSE(present(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE));
+  in.air_ok_ms = day25 + 5001;
+  det.update(in, day25 + 5001); // the probe stopped reading at day25
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+}
+
+// The sensors task may stamp a reading between the moment the alarm task read
+// the clock and the moment it read the stamp: a stamp a few milliseconds
+// after "now" is a fresh reading.
+void test_reading_stamped_just_after_now_is_fresh(void)
+{
+  AlarmInputs in = alarmInputsAllWell(20000);
+  det.update(in, 20000);
+  in.air_ok_ms = 30003;
+  det.update(in, 30000);
+  TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
 void test_skin_probe_missing_in_skin_mode(void)
 {
   AlarmInputs in = alarmInputsAllWell(0);
@@ -383,6 +447,20 @@ void test_display_goes_silent(void)
   det.update(in, 15001);
   TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
   TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+}
+
+// The link task stamps each line of the display with its own reading of the
+// clock. A line that arrives between the moment the alarm task read the clock
+// and the moment it read that stamp is 1 ms "in the future": the display has
+// just spoken, it has not been silent for 49.7 days.
+void test_display_line_stamped_just_after_now_is_not_a_lost_link(void)
+{
+  AlarmInputs in = alarmInputsAllWell(10000);
+  det.update(in, 10000);
+  in.air_ok_ms        = 11000;
+  in.hmi_last_line_ms = 11001;
+  det.update(in, 11000);
+  TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
 }
 
 void test_conditions_of_later_steps_are_left_alone(void)
@@ -637,6 +715,10 @@ int main(void)
   RUN_TEST(test_air_sensor_before_anything_started);
   RUN_TEST(test_air_sensor_lost_and_back);
   RUN_TEST(test_dead_sensor_stays_failed_when_the_clock_wraps);
+  RUN_TEST(test_air_sensor_lost_after_25_days_of_uptime);
+  RUN_TEST(test_air_sensor_lost_after_25_days_first_look);
+  RUN_TEST(test_skin_probe_lost_in_skin_mode_after_25_days_of_uptime);
+  RUN_TEST(test_reading_stamped_just_after_now_is_fresh);
   RUN_TEST(test_skin_probe_missing_in_skin_mode);
   RUN_TEST(test_skin_probe_never_fitted_in_air_mode_is_not_a_fault);
   RUN_TEST(test_skin_probe_that_read_and_stopped_in_air_mode);
@@ -651,6 +733,7 @@ int main(void)
   RUN_TEST(test_undervoltage_needs_a_reading);
   RUN_TEST(test_display_never_seen);
   RUN_TEST(test_display_goes_silent);
+  RUN_TEST(test_display_line_stamped_just_after_now_is_not_a_lost_link);
   RUN_TEST(test_conditions_of_later_steps_are_left_alone);
   return UNITY_END();
 }

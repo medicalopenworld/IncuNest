@@ -97,6 +97,15 @@ inline constexpr double kFanDutyBlockedThreshold    = 220.0;  // FAN_DUTY_BLOCKE
 inline constexpr double kFanDutyBlockedHysteresis   = 20.0;   // FAN_DUTY_BLOCKED_HYSTERESIS
 inline constexpr uint32_t kAirBlockedSustainMs      = 5000;   // AIR_BLOCKED_SUSTAIN_MS
 
+// How far after "now" a stamp of another task is still taken as "just now".
+// Far above any real delay between two tasks, far below the range of the
+// clock.
+inline constexpr uint32_t kAlarmStampAheadMaxMs     = 10000;
+
+// Milliseconds from `stamp_ms` to `now_ms` on the 32-bit clock; 0 for a stamp
+// up to kAlarmStampAheadMaxMs after now_ms.
+uint32_t alarmStampAgeMs(uint32_t stamp_ms, uint32_t now_ms);
+
 class AlarmDetectors {
  public:
   // Start of a session: nothing present, the stabilisation window counting
@@ -127,6 +136,7 @@ class AlarmDetectors {
     uint32_t first_check_ms = 0;
     bool looked             = false;
     bool stale              = false;
+    bool start_past         = false; // the start of the readings is older than the limit
   };
   bool stale(StaleWatch *w, uint32_t ok_ms, uint32_t started_ms, uint32_t limit_ms,
              uint32_t now_ms) const;
