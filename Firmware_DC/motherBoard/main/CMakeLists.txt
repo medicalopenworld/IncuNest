@@ -8,6 +8,7 @@ idf_component_register(
     "drivers/fan_pwm.cpp"
     "drivers/heater_pwm.cpp"
     "drivers/ina3221.cpp"
+    "drivers/lamp_pwm.cpp"
     "drivers/sensirion.cpp"
     "modules/actuators/actuators_module.cpp"
     "modules/alarms/alarms_module.cpp"

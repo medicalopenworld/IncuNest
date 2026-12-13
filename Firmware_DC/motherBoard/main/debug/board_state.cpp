@@ -192,10 +192,13 @@ size_t boardStateJson(char *buf, size_t len)
   }
   // What the board would apply (nothing is applied in block A of E1.2).
   out.add(",\"would_apply\":{\"act\":%d,\"mode\":%d,\"temperature\":%s,\"set_c\":%.2f,"
-          "\"humidity\":%s,\"set_pct\":%d,\"photo\":%s,\"lang\":%d}}",
+          "\"humidity\":%s,\"set_pct\":%d,\"photo\":%s,\"photo_timer\":%s,\"photo_left_s\":%u,"
+          "\"lang\":%d}}",
           hmi.actuation, hmi.control_mode, hmi.temperature_control ? "true" : "false",
           static_cast<double>(hmi.desired_temperature), hmi.humidity_control ? "true" : "false",
-          hmi.desired_humidity, hmi.phototherapy_requested ? "true" : "false", hmi.language);
+          hmi.desired_humidity, hmi.phototherapy_requested ? "true" : "false",
+          hmi.photo_timer_active ? "true" : "false", static_cast<unsigned>(hmi.photo_left_s),
+          hmi.language);
   out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d,\"tzq\":%d,\"tzsrc\":%d}",
           static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()),
           static_cast<int>(tz_source_quarters()), static_cast<int>(tz_source_origin()));

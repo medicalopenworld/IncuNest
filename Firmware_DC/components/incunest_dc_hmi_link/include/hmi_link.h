@@ -115,8 +115,9 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
 // restarts its loops there (initHardware.cpp:1058-1084) but echoes "off" until
 // the first command; the display adopts every CTRL,STATE, so that echo can
 // switch the order off at the display and, with its next command, in the
-// board. Here the echo is the resumed order. Humidity (B3) and phototherapy
-// (B4) are not resumed in this stage. Returns false when nothing is resumed.
+// board. Here the echo is the resumed order. Humidity (B3) is not resumed in
+// this stage; the phototherapy (B4) is resumed by the caller, with its timer.
+// Returns false when nothing is resumed.
 bool hmiResumeCommand(const DeviceSettings &s, HmiCommand *out);
 
 // Fields of CTRL,STATE, in the order of PROTOCOL.md v2.6.0.

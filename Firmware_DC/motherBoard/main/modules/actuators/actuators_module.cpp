@@ -18,6 +18,7 @@
 #include "config/board.h"
 #include "drivers/fan_pwm.h"
 #include "drivers/heater_pwm.h"
+#include "drivers/lamp_pwm.h"
 #include "fan_selftest.h"
 #include "fan_speed.h"
 #include "heater_control.h"
@@ -27,7 +28,9 @@
 #include "modules/control/heater_supply_limit.h"
 #include "modules/sensors/fan_tach_input.h"
 #include "modules/sensors/sensors_module.h"
+#include "phototherapy_control.h"
 #include "protocol/CommTask.h"
+#include "settings.h"
 #include "settings_keys.h"
 #include "system/nvs_kv_store.h"
 #include "system/power_rails.h"
@@ -54,7 +57,18 @@ struct LogLine {
 
 QueueHandle_t s_bench_orders = nullptr;
 QueueHandle_t s_log          = nullptr; // messages of the control task waiting to be written
-QueueHandle_t s_store        = nullptr; // "has tachometer" (uint8_t) waiting to be stored
+// What the control task wants stored: the helper task writes it.
+struct StoreRequest {
+  enum class Kind : uint8_t { Tachometer, LampSeed };
+  Kind kind;
+  uint8_t value;
+};
+constexpr UBaseType_t kStoreQueueLen = 2;
+// A reading of the current of the lamp older than this is no reading (it is
+// taken every 200 ms): five in a row missed.
+constexpr uint32_t kLampReadingMaxAgeMs = 1000;
+
+QueueHandle_t s_store        = nullptr; // StoreRequest waiting to be stored
 FanSetup s_stored            = {};      // read at start-up; the start-up test updates has_feedback
 bool s_cold_start            = false;
 bool s_readback              = false;   // set once at start-up
@@ -69,6 +83,7 @@ FanSelfTest s_test;
 HeaterControl s_heater;
 HeaterSelfTest s_heater_test;
 HumidifierControl s_humidifier;
+PhototherapyControl s_lamp;
 
 portMUX_TYPE s_mux       = portMUX_INITIALIZER_UNLOCKED; // guards what follows
 ActuatorsStatus s_status = {};
@@ -104,30 +119,25 @@ uint32_t nowMs(void)
   return (now != 0) ? now : 1; // 0 means "never" to the fan speed
 }
 
-// The lamp hangs from the same enable as the fan and the heater and nothing
-// drives it yet (B4): its pin must read low for the enable to go up. Read
-// back from the pad, not from what was last written.
-bool lampAtRest(void)
-{
-  return gpio_get_level(PHOTOTHERAPY) == 0;
-}
-
 // gpio_get_level() of a pad whose input is off gives 0 whatever the pin does,
-// and the check above would pass without checking anything.
+// and the checks of the heater pin and the lamp pin would pass without
+// checking anything.
 bool readable(gpio_num_t pin)
 {
   gpio_io_config_t io = {};
   return gpio_get_io_config(pin, &io) == ESP_OK && io.ie;
 }
 
-// `heater_duty` is already 0 unless the enable was up in the cycle before.
-void applyOutputs(uint32_t supply_duty, uint32_t ctl_duty, uint32_t heater_duty, bool enable,
-                  bool was_enabled)
+// `heater_duty` and `lamp_duty` are already 0 unless the enable was up in the
+// cycle before.
+void applyOutputs(uint32_t supply_duty, uint32_t ctl_duty, uint32_t heater_duty,
+                  uint32_t lamp_duty, bool enable, bool was_enabled)
 {
   if (enable && !was_enabled) {
     // Switching on: the fan finds its speed input already set when it gets
-    // its supply, and the heater its switch open.
+    // its supply, the heater its switch open and the lamp its dimming at 0.
     heaterPwmWrite(0);
+    lampPwmWrite(0);
     fanPwmWrite(supply_duty, ctl_duty);
     gpio_set_level(ACTUATORS_EN, 1);
     return;
@@ -135,8 +145,10 @@ void applyOutputs(uint32_t supply_duty, uint32_t ctl_duty, uint32_t heater_duty,
   if (enable) {
     fanPwmWrite(supply_duty, ctl_duty);
     heaterPwmWrite(heater_duty);
+    lampPwmWrite(lamp_duty);
   } else {
     heaterPwmWrite(0);
+    lampPwmWrite(0);
     gpio_set_level(ACTUATORS_EN, 0);
     fanPwmWrite(0, 0);
   }
@@ -164,6 +176,7 @@ void shutdownOutputs(void)
   s_shutting_down = true;
   vTaskDelay(kPeriod * 3); // the control task takes its outputs down itself
   heaterPwmForceOff();
+  lampPwmForceOff();
   humidifierWrite(false);
   gpio_set_level(ACTUATORS_EN, 0);
 }
@@ -257,6 +270,13 @@ void controlTask(void *)
   bool was_hum_written     = false;
   uint32_t hum_switch_ons  = 0;
   uint32_t heater_zero_cycles = 2; // cycles in a row with duty 0 written to the heater
+  uint32_t lamp_zero_cycles   = 2; // the same, of the lamp
+  bool was_lamp_ordered    = false;
+  bool was_lamp_lit        = false;
+  bool was_lamp_cut        = false;
+  bool was_lamp_fault      = false;
+  uint32_t was_bench_lamp  = 0;
+  uint32_t lamp_seeds      = 0;
   TickType_t wake       = xTaskGetTickCount();
   for (;;) {
     const int64_t t0   = esp_timer_get_time();
@@ -272,10 +292,11 @@ void controlTask(void *)
         heater_test_wanted  = true;
         heater_test_is_cold = false;
       }
-      say(ESP_LOG_WARN, "bench: order taken (fan %s%s%s%s), %u s",
+      say(ESP_LOG_WARN, "bench: order taken (fan %s%s%s%s%s), %u s",
           s_bench.fanOn() ? "ON" : "follows the unit", order.selftest ? ", fan test" : "",
           order.heattest ? ", heater test" : "",
           !order.has_hum ? "" : order.hum_on ? ", humidifier ON" : ", humidifier off",
+          !order.has_lamp ? "" : order.lamp_duty != 0 ? ", LAMP ON" : ", lamp off",
           static_cast<unsigned>(s_bench.leftMs(now) / 1000u));
     }
     const bool bench = s_bench.update(now);
@@ -333,7 +354,8 @@ void controlTask(void *)
       reportTest(r);
       if (r.feedback_decided && r.has_feedback != s_stored.has_feedback) {
         s_stored.has_feedback = r.has_feedback;
-        const uint8_t value   = r.has_feedback ? 1 : 0;
+        const StoreRequest value = {StoreRequest::Kind::Tachometer,
+                                    static_cast<uint8_t>(r.has_feedback ? 1 : 0)};
         if (xQueueSend(s_store, &value, 0) != pdTRUE) {
           say(ESP_LOG_ERROR, "fan test: the tachometer result could NOT be queued for storage");
         }
@@ -477,10 +499,12 @@ void controlTask(void *)
 
     // The common enable: up while the fan is ordered (as turnFans() of the
     // current firmware, which does not look at the alarms) or under test, and
-    // only with the lamp at rest and the heater pin low whenever it should be.
+    // only with the heater pin and the lamp pin low whenever they should be:
+    // read back from the pad, not from what was last written.
     const bool heater_pin_stuck = heater_zero_cycles >= 2 && heaterPwmPinLevel() != 0;
+    const bool lamp_pin_stuck   = lamp_zero_cycles >= 2 && lampPwmPinLevel() != 0;
     const bool wanted    = fan.commanded || testing;
-    const bool interlock = wanted && (!lampAtRest() || heater_pin_stuck);
+    const bool interlock = wanted && (lamp_pin_stuck || heater_pin_stuck);
     const bool enable    = wanted && !interlock && fanPwmReady() && s_readback && !s_shutting_down;
     const uint32_t supply_written = !enable ? 0 : testing ? drive.supply_duty : fan.supply_duty;
     const uint32_t ctl_written    = !enable ? 0 : testing ? drive.ctl_duty : fan.ctl_duty;
@@ -525,7 +549,49 @@ void controlTask(void *)
     const bool hum_wanted  = bench_hum ? !hum_cut : hum.on;
     const bool hum_written = hum_wanted && enable && enabled && !testing;
 
-    applyOutputs(supply_written, ctl_written, heater_written, enable, enabled);
+    // --- The phototherapy lamp -----------------------------------------------
+    // Without the alarm task there is nobody to stop it: no light.
+    const bool lamp_cut = !alarms.running || alarms.lamp_must_cut;
+    // The order of the bench is open loop and ends above its current limit.
+    if (s_bench.lampDuty() != 0 && sensors.lamp_a > kLampBenchMaxA) {
+      s_bench.stopLamp();
+      say(ESP_LOG_ERROR, "bench: lamp order STOPPED, %.3f A above the limit of %.2f A",
+          static_cast<double>(sensors.lamp_a), static_cast<double>(kLampBenchMaxA));
+    }
+    const uint32_t bench_lamp = s_bench.lampDuty();
+    // Only with the common enable up since the cycle before: the fan is then
+    // running and the lamp has its supply.
+    const bool lamp_may_run  = enable && enabled && !testing && lampPwmReady();
+    const bool lamp_ordered  = hmi.has_cmd && hmi.phototherapy_requested;
+    PhototherapyInputs lin   = {};
+    lin.ordered_on           = lamp_ordered;
+    lin.must_cut             = lamp_cut;
+    // While the bench holds the lamp the loop does not see it lit: it must
+    // not move on a current it does not command, and when the bench lets go
+    // it starts as from off, with its settling time.
+    lin.may_run              = lamp_may_run && bench_lamp == 0;
+    lin.current_a            = sensors.lamp_a;
+    lin.sample_seq           = sensors.lamp_samples;
+    lin.monitor_answering    = sensors.lamp_ok_ms != 0 &&
+                               alarmStampAgeMs(sensors.lamp_ok_ms, now) < kLampReadingMaxAgeMs;
+    const PhototherapyOutputs lamp = s_lamp.update(lin, now);
+    const uint32_t lamp_duty       = (bench_lamp != 0) ? (lamp_cut ? 0 : bench_lamp) : lamp.duty;
+    const uint32_t lamp_written    = lamp_may_run ? lamp_duty : 0;
+    // A lamp whose output could not be set up never lights, and its control
+    // never sees it lit: without this an ordered phototherapy would stay dark
+    // with no alarm at all.
+    const bool lamp_fault = lamp.fault || (lamp_ordered && !lamp_cut && !lampPwmReady());
+    if (lamp.save_seed) {
+      const StoreRequest seed = {StoreRequest::Kind::LampSeed, lamp.intensity};
+      if (xQueueSend(s_store, &seed, 0) == pdTRUE) {
+        lamp_seeds++;
+      } else {
+        say(ESP_LOG_ERROR, "lamp: the working PWM %u could NOT be queued for storage",
+            static_cast<unsigned>(lamp.intensity));
+      }
+    }
+
+    applyOutputs(supply_written, ctl_written, heater_written, lamp_written, enable, enabled);
     humidifierWrite(hum_written);
     enabled = enable;
     if (heater_written != 0) {
@@ -533,11 +599,45 @@ void controlTask(void *)
     } else if (heater_zero_cycles < 2) {
       heater_zero_cycles++;
     }
+    if (lamp_written != 0) {
+      lamp_zero_cycles = 0;
+    } else if (lamp_zero_cycles < 2) {
+      lamp_zero_cycles++;
+    }
 
     if (interlock && !was_interlock) {
-      say(ESP_LOG_ERROR, "ACTUATORS NOT ENABLED: heater pin %d (duty 0), lamp pin %d (both must read 0)",
-          heaterPwmPinLevel(), gpio_get_level(PHOTOTHERAPY));
+      say(ESP_LOG_ERROR, "ACTUATORS NOT ENABLED: heater pin %d, lamp pin %d (both must read 0 at duty 0)",
+          heaterPwmPinLevel(), lampPwmPinLevel());
     }
+    if (lamp_ordered != was_lamp_ordered) {
+      say(ESP_LOG_INFO, "the display %s the phototherapy", lamp_ordered ? "orders" : "no longer orders");
+    }
+    if ((lamp_written != 0) != was_lamp_lit) {
+      say(ESP_LOG_INFO, "lamp output %s (duty %u)", lamp_written != 0 ? "ON" : "off",
+          static_cast<unsigned>(lamp_written));
+    }
+    if (lamp.cut != was_lamp_cut) {
+      say(ESP_LOG_WARN, "the alarms %s the lamp", lamp.cut ? "STOP" : "no longer stop");
+    }
+    if (lamp_fault != was_lamp_fault) {
+      say(lamp_fault ? ESP_LOG_ERROR : ESP_LOG_INFO, "lamp: %s (%.3f A at duty %u)",
+          !lamp_fault ? "no fault any more"
+                      : lampPwmReady() ? "NO CURRENT, lamp fault" : "OUTPUT NOT USABLE, lamp fault",
+          static_cast<double>(sensors.lamp_a), static_cast<unsigned>(lamp_written));
+    }
+    if (bench_lamp != was_bench_lamp) {
+      if (bench_lamp != 0) {
+        say(ESP_LOG_WARN, "bench: lamp at duty %u for %u s", static_cast<unsigned>(bench_lamp),
+            static_cast<unsigned>((s_bench.lampLeftMs(now) + 999u) / 1000u));
+      } else {
+        say(ESP_LOG_WARN, "bench: lamp order over");
+      }
+    }
+    was_lamp_ordered = lamp_ordered;
+    was_lamp_lit     = (lamp_written != 0);
+    was_lamp_cut     = lamp.cut;
+    was_lamp_fault   = lamp_fault;
+    was_bench_lamp   = bench_lamp;
     if (heater.regulating != was_regulating) {
       if (heater.regulating) {
         say(ESP_LOG_INFO, "temperature control ON: %s, set point %.1f C",
@@ -658,6 +758,14 @@ void controlTask(void *)
     s_status.bench_hum             = bench_hum;
     s_status.bench_hum_left_ms     = s_bench.humLeftMs(now);
     s_status.humidifier_switch_ons = hum_switch_ons;
+    s_status.lamp_pwm_ready        = lampPwmReady();
+    s_status.lamp_ordered          = lamp_ordered;
+    s_status.lamp                  = lamp;
+    s_status.lamp_fault            = lamp_fault;
+    s_status.lamp_written          = lamp_written;
+    s_status.bench_lamp            = bench_lamp;
+    s_status.bench_lamp_left_ms    = s_bench.lampLeftMs(now);
+    s_status.lamp_seeds_stored     = lamp_seeds;
     s_diag.cycles++;
     s_diag.cycle_us_last = cycle_us;
     if (cycle_us > s_diag.cycle_us_max) {
@@ -684,13 +792,31 @@ void auxTask(void *)
     if (xQueueReceive(s_log, &line, kAuxWait) == pdTRUE) {
       ESP_LOG_LEVEL(line.level, TAG, "%s", line.text);
     }
-    uint8_t has_feedback = 0;
-    if (xQueueReceive(s_store, &has_feedback, 0) == pdTRUE) {
-      if (kv.setU8(settings_keys::NS_CFG, settings_keys::KEY_FAN_RPM_FEEDBACK, has_feedback) == KvStatus::Ok) {
-        ESP_LOGW(TAG, "stored: this unit has %s", has_feedback ? "a fan tachometer"
-                                                              : "NO fan tachometer");
+    StoreRequest req = {};
+    if (xQueueReceive(s_store, &req, 0) != pdTRUE) {
+      continue;
+    }
+    if (req.kind == StoreRequest::Kind::Tachometer) {
+      if (kv.setU8(settings_keys::NS_CFG, settings_keys::KEY_FAN_RPM_FEEDBACK, req.value) ==
+          KvStatus::Ok) {
+        ESP_LOGW(TAG, "stored: this unit has %s", req.value ? "a fan tachometer"
+                                                           : "NO fan tachometer");
       } else {
         ESP_LOGE(TAG, "THE TACHOMETER RESULT COULD NOT BE STORED");
+      }
+    } else {
+      // The PWM that gives the target current, with the target it was found
+      // for (photoPwmSeedSave() of the current firmware): a seed found for
+      // another target is thrown away when read.
+      const bool ok =
+          kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_PWM, req.value) ==
+              KvStatus::Ok &&
+          kv.setU16(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_PWM_TGT,
+                    settings_defaults::kPhotoTargetMa) == KvStatus::Ok;
+      if (ok) {
+        ESP_LOGI(TAG, "stored: working PWM of the lamp %u", static_cast<unsigned>(req.value));
+      } else {
+        ESP_LOGE(TAG, "THE WORKING PWM OF THE LAMP COULD NOT BE STORED");
       }
     }
   }
@@ -743,6 +869,9 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
   s_heater_max_amps  = settings.heaterMaxPowerAmps;
 
   const bool heater_pwm = heaterPwmInit();
+  const bool lamp_pwm   = lampPwmInit();
+  // The working PWM of the last session, if it was found for this target.
+  s_lamp.setStoredSeed(settings.phototherapyIntensity);
   if (esp_register_shutdown_handler(shutdownOutputs) != ESP_OK) {
     ESP_LOGE(TAG, "outputs will NOT be taken down before a restart");
   }
@@ -758,7 +887,7 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
   }
   s_bench_orders = xQueueCreate(kBenchQueue, sizeof(ActuatorBenchOrder));
   s_log          = xQueueCreate(kLogQueueLen, sizeof(LogLine));
-  s_store        = xQueueCreate(1, sizeof(uint8_t));
+  s_store        = xQueueCreate(kStoreQueueLen, sizeof(StoreRequest));
   if (s_bench_orders == nullptr || s_log == nullptr || s_store == nullptr ||
       xTaskCreate(auxTask, "act_aux", kAuxStackBytes, nullptr, kAuxPriority, nullptr) != pdPASS ||
       xTaskCreate(controlTask, "control", kStackBytes, nullptr, kPriority, nullptr) != pdPASS) {
@@ -772,6 +901,10 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
            s_cold_start ? "cold start: fan and heater tests follow" : "resumed: no start-up tests");
   ESP_LOGI(TAG, "heater: PWM %s, current limit %.1f A", heater_pwm ? "ready" : "FAILED",
            static_cast<double>(s_heater_max_amps));
+  ESP_LOGI(TAG, "lamp: PWM %s, off, first duty %u (%s)", lamp_pwm ? "ready" : "FAILED",
+           static_cast<unsigned>(settings.phototherapyIntensity != 0 ? settings.phototherapyIntensity
+                                                                     : kPhotoInitialPwm),
+           settings.phototherapyIntensity != 0 ? "stored" : "none stored: 40 %");
   ESP_LOGI(TAG, "humidifier: off, its switch reads %d%s, overload line %s",
            gpio_get_level(USB_EN), readable(USB_EN) ? "" : " (NOT READABLE)",
            humidifierFault() ? "ACTIVE" : "at rest");
@@ -806,7 +939,7 @@ size_t actuatorsJson(char *buf, size_t len)
   out.add("{\"running\":%s,\"enable\":%s,\"interlock\":%s,\"readback\":%s,\"heater_pin\":%d,"
           "\"lamp_pin\":%d,\"unit\":%s,\"bench\":%s,\"bench_left_s\":%u",
           yesNo(st.running), yesNo(st.enable), yesNo(st.interlock), yesNo(s_readback),
-          heaterPwmPinLevel(), gpio_get_level(PHOTOTHERAPY), yesNo(st.unit_orders_fan),
+          heaterPwmPinLevel(), lampPwmPinLevel(), yesNo(st.unit_orders_fan),
           yesNo(st.bench), static_cast<unsigned>((st.bench_left_ms + 999u) / 1000u));
   out.add(",\"fan\":{\"pwm\":\"%s\",\"commanded\":%s,\"energised\":%s,\"rpm\":%.0f,\"ctl\":%u,"
           "\"supply\":%u,\"loop\":%s,\"pid_out\":%.2f,\"tach\":%s,\"pid_en\":%s,\"ctl_pwm\":%u,"
@@ -872,6 +1005,21 @@ size_t actuatorsJson(char *buf, size_t len)
           static_cast<unsigned>(u.window_ms), yesNo(st.bench_hum),
           static_cast<unsigned>((st.bench_hum_left_ms + 999u) / 1000u),
           static_cast<unsigned>(st.humidifier_switch_ons));
+  const PhototherapyOutputs &l = st.lamp;
+  out.add(",\"lamp\":{\"pwm\":\"%s\",\"duty\":%u,\"ordered\":%s,\"lit\":%s,\"settling\":%s,"
+          "\"cut\":%s,\"fault\":%s,\"intensity\":%u,\"bench\":%u,\"bench_left_s\":%u,"
+          "\"seeds_stored\":%u",
+          st.lamp_pwm_ready ? "ok" : "FAILED", static_cast<unsigned>(st.lamp_written),
+          yesNo(st.lamp_ordered), yesNo(l.lit), yesNo(l.settling), yesNo(l.cut), yesNo(st.lamp_fault),
+          static_cast<unsigned>(l.intensity), static_cast<unsigned>(st.bench_lamp),
+          static_cast<unsigned>((st.bench_lamp_left_ms + 999u) / 1000u),
+          static_cast<unsigned>(st.lamp_seeds_stored));
+  if (sensorReadingFresh(sensors.lamp_ok_ms)) {
+    out.add(",\"v\":%.3f,\"a\":%.3f}", static_cast<double>(sensors.lamp_v),
+            static_cast<double>(sensors.lamp_a));
+  } else {
+    out.add(",\"v\":null,\"a\":null}");
+  }
   out.add(",\"cycles\":%u,\"cycle_us\":%u,\"cycle_us_max\":%u,\"interlocks\":%u,"
           "\"logs_dropped\":%u}",
           static_cast<unsigned>(diag.cycles), static_cast<unsigned>(diag.cycle_us_last),

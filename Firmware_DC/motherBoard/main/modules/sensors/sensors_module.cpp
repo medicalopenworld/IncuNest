@@ -173,6 +173,22 @@ void readSystemRail(void)
   xSemaphoreGive(s_lock);
 }
 
+// Every cycle (200 ms): voltage and current of the phototherapy lamp. The
+// current firmware reads it every 110 ms; its loop moves once a second.
+void readLampRail(void)
+{
+  float volts = 0.0f, amps = 0.0f;
+  if (!boardReadRail(Rail::Phototherapy, &volts, &amps)) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_snapshot.lamp_v     = volts;
+  s_snapshot.lamp_a     = amps;
+  s_snapshot.lamp_ok_ms = stamp();
+  s_snapshot.lamp_samples++;
+  xSemaphoreGive(s_lock);
+}
+
 // Every cycle (200 ms): voltage and current of the heater. A monitor that
 // was there at start-up and stops answering is told to the alarm system.
 void readHeaterRail(void)
@@ -268,6 +284,7 @@ void sensorsTask(void *)
     readFanRail();
     readSystemRail();
     readHeaterRail();
+    readLampRail();
     if (s_room_present && cycle == 0) {
       readRoom();
     }

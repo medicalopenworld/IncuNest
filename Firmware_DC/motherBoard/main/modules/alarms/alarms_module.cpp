@@ -169,6 +169,7 @@ AlarmInputs readInputs(uint32_t now)
   in.fan_loop_closed        = act.fan.loop_closed;
   in.fan_rpm                = act.fan_rpm;
   in.fan_pid_output         = static_cast<float>(act.fan.pid_output);
+  in.lamp_fault             = act.lamp_fault;
   return in;
 }
 
@@ -375,6 +376,7 @@ void publish(const AlarmOutputs &out, bool simulated, bool tell_display, uint32_
   s_status.heater_must_cut      = out.heater_must_cut;
   s_status.fan_must_cut         = out.fan_must_cut;
   s_status.humidifier_must_cut  = out.humidifier_must_cut;
+  s_status.lamp_must_cut        = out.lamp_must_cut;
   s_status.blocks_control_start = out.blocks_control_start;
   s_status.audio_required       = out.audio_required;
   s_status.audible_priority     = static_cast<uint8_t>(out.audible_priority);
@@ -661,9 +663,10 @@ size_t alarmsJson(char *buf, size_t len)
           static_cast<unsigned>(st.audible_priority), buzzerReady() ? "ok" : "FAILED",
           static_cast<unsigned>(st.buzzer_duty));
   out.add(",\"would_cut_heater\":%s,\"would_cut_fan\":%s,\"would_cut_humidifier\":%s,"
-          "\"blocks_start\":%s,\"window_left_s\":%u",
+          "\"would_cut_lamp\":%s,\"blocks_start\":%s,\"window_left_s\":%u",
           st.heater_must_cut ? "true" : "false", st.fan_must_cut ? "true" : "false",
-          st.humidifier_must_cut ? "true" : "false", st.blocks_control_start ? "true" : "false",
+          st.humidifier_must_cut ? "true" : "false", st.lamp_must_cut ? "true" : "false",
+          st.blocks_control_start ? "true" : "false",
           static_cast<unsigned>(st.window_left_ms / 1000u));
 
   out.add(",\"sim\":{");

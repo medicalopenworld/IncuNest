@@ -106,7 +106,7 @@ Etapa E1.2 «Función clínica», en curso:
   - Sin hacer en A5, porque dependen de actuadores o de otras etapas: fallo de
     ventilador y salida de aire obstruida (B1), fallo de calefactor y de su
     sensor (B2), lámpara (B4), corte de red (B5); batería baja sigue
-    desactivada, como hoy.
+    desactivada, como hoy. (Las de B1, B2 y B4 ya están: ver cada bloque.)
 
   Se ve en `/debug/state` → `board.alarms`. Probado en el banco con medidas
   fingidas y con la pantalla con el HMI 4.15.2 (banda, silencio con su cuenta
@@ -169,7 +169,8 @@ Etapa E1.2 «Función clínica», en curso:
     `CTRL,DUTY` el duty realmente escrito (H-58). Tras un reinicio que
     recupera (software, pánico, watchdog) el control de temperatura se reanuda
     en su modo y con su consigna, y la pantalla lo ve encendido desde el
-    primer mensaje (H-63). Humedad y fototerapia no se reanudan todavía.
+    primer mensaje (H-63). La humedad no se reanuda todavía; la fototerapia
+    sí, desde B4.
   - Protecciones propias, que el firmware actual no tiene: sin lectura válida
     del sensor del modo en curso no se calienta; un lazo no arranca sin una
     lectura que sea un número; lo que no es un número nunca llega a la salida;
@@ -218,17 +219,55 @@ Etapa E1.2 «Función clínica», en curso:
   - Sin hacer: la prueba de arranque de 100 ms del firmware actual (H-67),
     reanudar el control de humedad tras un reinicio, la sobrecarga real y la
     regulación en un recinto cerrado.
-- **B4 (empezado el 2026-12-13; solo en el PC):** la fototerapia. Escrita y
-  probada en el PC la lógica pura, en `components/incunest_dc_control`:
-  `phototherapy_control` (encendido, 3 s de asentamiento, lazo de corriente a
-  0,45 A, semilla y fallo de lámpara) y `phototherapy_timer` (el temporizador
-  de la placa, con el guardado del tiempo restante y el cerrojo de la línea
-  rezagada). **Nada de esto llega todavía a la placa:** no hay controlador del
-  PWM de la lámpara, la tarea de control no la usa y `CTRL,STATE` sigue
-  diciendo `photo=0`. **La lámpara no se ha encendido nunca con IncuNest-DC.**
-  Lo que la lógica hace distinto del firmware actual está al principio de cada
-  cabecera; qué alarmas la apagan y qué pasa con ella en el arranque está por
-  decidir (plan de B4).
+- **B4 (integrado el 2026-12-13; compila y pasa las pruebas del PC; SIN
+  GRABAR EN LA PLACA y sin probar en el banco):** la fototerapia y su
+  temporizador. **La lámpara no se ha encendido nunca con IncuNest-DC.**
+  - Lógica pura en `components/incunest_dc_control`: `phototherapy_control`
+    (encendido, 3 s de asentamiento, lazo de corriente a 0,45 A, semilla y
+    fallo de lámpara) y `phototherapy_timer` (el temporizador de la placa, el
+    guardado del tiempo restante y el cerrojo de la línea rezagada). Lo que
+    hacen distinto del firmware actual está al principio de cada cabecera.
+  - Salida: `main/drivers/lamp_pwm.*` (IO13, 10 kHz, 8 bits; temporizador
+    LEDC 2, canal 4; sin fundidos). La tarea de control relee el pin: si no
+    lee 0 cuando ha escrito 0, no sube la habilitación común (como con el
+    calefactor). Antes, cualquier nivel alto en ese pin la bloqueaba.
+  - La lámpara se enciende con la orden de la pantalla, y solo con la
+    habilitación común arriba desde el ciclo anterior (o sea, con el
+    ventilador ordenado), la tarea de alarmas en marcha y sin la prueba de
+    arranque del ventilador en curso. La corriente se lee cada 200 ms.
+  - Decisiones de seguridad aprobadas por Alex el 2026-12-13:
+    1. La apagan las mismas alarmas que al humidificador: fallo de
+       ventilador, corte térmico de aire o de piel, y lo que corta el
+       ventilador (subtensión). Vuelve sola al retirarse la alarma. El
+       firmware actual no la apaga con ninguna (H-70).
+    2. Si se pierde la pantalla, la lámpara sigue y suena la alarma de enlace
+       perdido; con temporizador, la placa la apaga al caducar.
+    3. No se enciende en el arranque: no se hace la prueba del firmware
+       actual (10 % unos segundos, con el calefactor al máximo). La primera
+       sesión empieza al 40 % (PWM 102) y el lazo sube.
+    4. Por debajo de 0,05 A el lazo no se mueve. No hay límite de corriente
+       en marcha (pendiente de Pablo).
+    5. La alarma 20 (fallo de lámpara) es MEDIA, no enclava y no corta nada,
+       como hoy. Además se declara si la salida de la lámpara no se pudo
+       configurar y la pantalla la ordena (propio de DC).
+  - Con la pantalla: `CTRL,STATE` lleva en `photo` la orden en vigor (lo que
+    mandó la pantalla, menos una línea rezagada tras caducar, y apagada al
+    caducar) y el tiempo restante en formato MM.SS. Con la lámpara parada por
+    una alarma `photo` sigue en 1: si no, la pantalla retiraría la orden y no
+    volvería sola. El tiempo restante se guarda al armar y cada minuto.
+  - Tras un reinicio que recupera (software, pánico, watchdog) la fototerapia
+    y su temporizador se reanudan; tras un arranque en frío, no (como hoy).
+  - La semilla (el PWM que da 0,45 A) se guarda en la memoria como hoy, con
+    su objetivo, cuando el lazo está en banda y como mucho una vez por minuto.
+  - Orden de banco `lamp=<1..255>` (`POST /debug/act`): potencia fija, 5 s
+    por defecto y 60 s como máximo, con el ventilador encendido; obedece el
+    corte por alarma y se acaba por encima de 0,60 A. `lamp=off` la termina.
+  - De paso: una alarma forzada desde el banco que además tiene detector
+    (corte térmico, lámpara…) se retiraba y se volvía a declarar en cada
+    ciclo, con lo que perdía el silencio y, si tenía retardo de anuncio, no
+    llegaba a sonar. Arreglado en `alarm_detectors` con su prueba.
+  - Sin hacer: minutos de fototerapia por bebé y contador de horas de
+    lámpara; límite de corriente en marcha; todo el banco (filas E12-B4-*).
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las

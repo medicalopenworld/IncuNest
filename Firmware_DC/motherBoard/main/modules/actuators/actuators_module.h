@@ -5,12 +5,11 @@
  * enable ACTUATORS_EN. Every 10 ms it reads the tachometer, decides and
  * writes the outputs. Nobody else writes them.
  *
- * Steps B1 and B2: the fan and the heater. The phototherapy lamp hangs from
- * the same enable and has no control yet (B4), so before raising
- * ACTUATORS_EN, and for as long as it is high, the task checks that its pin
- * reads low. It checks the same of the heater pin whenever the duty written
- * to the heater is 0. If either check fails the enable is refused
- * (`interlock`) and everything is off.
+ * Steps B1 and B2: the fan and the heater. The heater and the phototherapy
+ * lamp hang from the same enable as the fan, so before raising ACTUATORS_EN,
+ * and for as long as it is high, the task checks that the pin of each reads
+ * low whenever the duty written to it is 0. If either check fails the enable
+ * is refused (`interlock`) and everything is off.
  *
  * The fan runs while the display orders a control or the phototherapy on, or
  * while the bench orders it (actuator_bench.h, POST /debug/act).
@@ -37,6 +36,19 @@
  * connector (USB_FAULT) stops it. The bench can order it on for a few
  * seconds, under the same conditions. Its start-up test of the current
  * firmware (100 ms on at every cold start) is not done here yet.
+ *
+ * Step B4: the phototherapy lamp (phototherapy_control.h), a PWM that a loop
+ * moves to hold 0.45 A through the lamp. It is lit while the display orders
+ * the phototherapy on, and only with the common enable up since the cycle
+ * before (so with the fan ordered on), the alarm task running and no alarm
+ * stopping it (the same alarms as the humidifier), and never during the
+ * start-up test of the fan. A lamp that is lit and takes no current declares
+ * the lamp fault through the alarm task, which does not switch it off. The
+ * PWM that gives the target is stored, to start the next session from it.
+ * The bench can order a fixed duty for a few seconds, under the same
+ * conditions and below a current limit. The lamp is NOT lit at start-up: the
+ * start-up test of the current firmware (10 % for some seconds, with the
+ * heater at full power) is not done here.
  */
 #pragma once
 
@@ -48,13 +60,14 @@
 #include "heater_control.h"
 #include "heater_selftest.h"
 #include "humidifier_control.h"
+#include "phototherapy_control.h"
 #include "system/stored_settings.h"
 
 struct ActuatorsStatus {
   bool running;
   bool pwm_ready;
   bool enable;    // level written to ACTUATORS_EN
-  bool interlock; // the enable is refused: heater pin (at duty 0) or lamp pin not low
+  bool interlock; // the enable is refused: heater pin or lamp pin not low at duty 0
 
   FanSetup fan_setup; // in force: stored, or changed by the bench
   FanOutputs fan;     // last decision of the fan control
@@ -86,6 +99,15 @@ struct ActuatorsStatus {
   bool bench_hum;                 // the bench orders it on
   uint32_t bench_hum_left_ms;
   uint32_t humidifier_switch_ons; // since start-up
+
+  bool lamp_pwm_ready;
+  bool lamp_ordered;            // the display orders the phototherapy on
+  PhototherapyOutputs lamp;     // last decision of the control of the lamp
+  bool lamp_fault;              // no current when lit, or ordered with its output not usable
+  uint32_t lamp_written;        // duty really written to the lamp
+  uint32_t bench_lamp;          // duty ordered by the bench, 0 if none
+  uint32_t bench_lamp_left_ms;
+  uint32_t lamp_seeds_stored;   // since start-up
 };
 
 // Sets up the outputs (all off) and starts the control task. Call once, after

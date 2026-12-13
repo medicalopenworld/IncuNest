@@ -16,9 +16,11 @@
 #include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "modules/util/time_protocol.h"
+#include "phototherapy_timer.h"
 #include "protocol.h"
 #include "service_hours_proto.h"
 #include "service_store.h"
+#include "settings_keys.h"
 #include "system/nvs_kv_store.h"
 #include "system/system_clock.h"
 
@@ -57,6 +59,9 @@ ServiceStore s_service;
 int32_t s_serial_number = 0;
 char s_fw_version[20]   = "DC";
 QueueHandle_t s_inject  = nullptr;
+// The timer of the phototherapy (step B4). The board owns it.
+PhototherapyTimer s_photo_timer;
+bool s_photo_timer_stored = false; // a time left is stored (namespace "photo")
 
 void sendLine(const char *line)
 {
@@ -118,14 +123,18 @@ void send_state_to_hmi(void)
   // `act` is the echo of what the display orders, as in the current firmware
   // (the display drops an order that is not confirmed within 10 s): bit 0 is
   // the temperature control (B2) and bit 1 the humidity control (B3). `photo`
-  // stays 0 until B4. The echo says what was ordered, not what is being done:
-  // with a control held off by an alarm its bit is still set.
+  // (B4) is the order of the phototherapy as the board holds it: what the
+  // display sent, minus a late line after its timer was over, and off once
+  // the timer is over. The echo says what was ordered, not what is being
+  // done: with a control or the lamp held off by an alarm it is still set,
+  // or the display would drop the order and nothing would come back by
+  // itself when the alarm goes.
   f.actuation        = cmd.actuation & 3; // bit 0: temperature; bit 1: humidity
   f.controlMode      = cmd.controlMode;
   f.airSetpoint      = cmd.desiredAirTemperature;
   f.skinSetpoint     = cmd.desiredSkinTemperature;
   f.humiditySetpoint = cmd.desiredHumidity;
-  f.phototherapy     = 0;
+  f.phototherapy     = s_applied.phototherapy ? 1 : 0;
   // Alarms: the real state of the alarm system, never the echo of the display.
   const AlarmsStatus alarms = alarmsStatus();
   f.audioSilenced   = hmiAudioSilencedField(alarms.bitmask, alarms.any_silenceable);
@@ -137,7 +146,13 @@ void send_state_to_hmi(void)
   f.skinModeEnabled = cmd.skinModeEnabled;
   // The bench WiFi is a development aid, not the connectivity of the device.
   f.commStatus         = COMM_STATUS_NONE;
-  f.photoTimeRemaining = 0.0;
+  const uint32_t now_ms       = esp_log_timestamp();
+  const long photo_left_s     = s_photo_timer.remainingSeconds(now_ms);
+  f.photoTimeRemaining        = s_photo_timer.remainingField(now_ms); // MM.SS, 0 without a timer
+  portENTER_CRITICAL(&s_mux);
+  s_status.photo_timer_active = s_photo_timer.active();
+  s_status.photo_left_s       = static_cast<uint32_t>(photo_left_s);
+  portEXIT_CRITICAL(&s_mux);
   f.language           = s_applied.language;
   f.skinProbeState =
       sensorReadingFresh(sensors.skin_ok_ms) ? SKIN_PROBE_VALID : SKIN_PROBE_NOT_CONNECTED;
@@ -237,6 +252,72 @@ void publishApplied(void)
   portEXIT_CRITICAL(&s_mux);
 }
 
+// --- the timer of the phototherapy ---------------------------------------------
+
+// photoTimerPersist() of the current firmware: same namespace, keys and types.
+void storePhotoTimer(int minutes)
+{
+  using namespace settings_keys;
+  // Marked first: if the write fails half way, the next "forget" still tries.
+  s_photo_timer_stored = true;
+  if (s_kv.setU8(NS_PHOTO, KEY_PHOTO_TIMER_ACTIVE, 1) != KvStatus::Ok ||
+      s_kv.setI32(NS_PHOTO, KEY_PHOTO_TIMER_MINS, minutes) != KvStatus::Ok) {
+    ESP_LOGE(TAG, "phototherapy timer: the time left (%d min) could NOT be stored", minutes);
+  }
+}
+
+// photoTimerForget(): only when something is stored. It is asked for with
+// every line of the display that says "off", once a second.
+void forgetPhotoTimer(void)
+{
+  if (!s_photo_timer_stored) {
+    return;
+  }
+  if (s_kv.eraseNamespace(settings_keys::NS_PHOTO) == KvStatus::Ok) {
+    s_photo_timer_stored = false;
+  } else {
+    ESP_LOGE(TAG, "phototherapy timer: the stored time left could NOT be cleared");
+  }
+}
+
+void applyPhotoTimerEvents(const PhotoTimerEvents &ev)
+{
+  if (ev.store) {
+    storePhotoTimer(ev.minutes);
+  }
+  if (ev.forget) {
+    forgetPhotoTimer();
+  }
+  if (ev.started) {
+    ESP_LOGI(TAG, "phototherapy timer: %d min", ev.minutes);
+  }
+  if (ev.stopped) {
+    ESP_LOGI(TAG, "phototherapy timer stopped by the display");
+  }
+  if (ev.filtered_log) {
+    ESP_LOGW(TAG, "photo=1 of the display ignored: its timer is over (a late line); "
+                  "waiting for its photo=0");
+  }
+}
+
+// The time is over: the lamp goes off whatever the display says or does not
+// say (it may be lost: the board does not need it to end the session).
+void photoTimerTick(uint32_t now)
+{
+  const PhotoTimerEvents ev = s_photo_timer.tick(now);
+  if (ev.expired) {
+    s_applied.phototherapy = false;
+    if (s_persisted.phototherapy != 0) {
+      s_kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_ACTIVE, 0);
+      s_persisted.phototherapy = 0;
+    }
+    publishApplied();
+    s_state_requested = true;
+    ESP_LOGW(TAG, "phototherapy timer over: phototherapy OFF");
+  }
+  applyPhotoTimerEvents(ev);
+}
+
 void handleCommand(const char *line)
 {
   HmiCommand cmd = {};
@@ -245,12 +326,29 @@ void handleCommand(const char *line)
     ESP_LOGW(TAG, "command line of the display malformed: dropped whole");
     return;
   }
+  // The phototherapy first: its timer may be over in this very pass, and a
+  // line from before the display learned of it must not switch the lamp on
+  // again. What is applied and stored is the order after that filter.
+  const uint32_t now = esp_log_timestamp();
+  photoTimerTick(now);
+  const PhotoTimerEvents photo =
+      s_photo_timer.command(cmd.phototherapyMode != 0, cmd.photoMinutesRemaining, now);
+  applyPhotoTimerEvents(photo);
+  HmiCommand applied       = cmd;
+  applied.phototherapyMode = photo.photo_on ? 1 : 0;
+  const bool photo_was     = s_applied.phototherapy;
+
   // A heater fault, a fan failure or undervoltage being signalled keeps
   // temperature control off (ongoingCriticalWiringAlarm() of the current firmware).
   const HmiApplyResult r =
-      hmiApplyCommand(cmd, alarmsStatus().blocks_control_start, &s_applied, &s_persisted, s_kv);
+      hmiApplyCommand(applied, alarmsStatus().blocks_control_start, &s_applied, &s_persisted, s_kv);
   if (r.actuationTurnedOn) {
     alarmsStartStabilization();
+  }
+  if (s_applied.phototherapy != photo_was) {
+    ESP_LOGI(TAG, "phototherapy ordered %s by the display%s", s_applied.phototherapy ? "ON" : "off",
+             !s_applied.phototherapy ? "" : s_photo_timer.active() ? ", with a timer" : ", no timer");
+    s_state_requested = true;
   }
 
   portENTER_CRITICAL(&s_mux);
@@ -263,11 +361,12 @@ void handleCommand(const char *line)
 
   if (r.actuationTurnedOn || r.modeChanged || r.setpointChanged || r.humidityChanged) {
     ESP_LOGI(TAG, "command: act=%d mode=%d -> temperature=%d (%.2f C) humidity=%d (%u %%), "
-                  "photo=%d (the phototherapy is not driven in this stage)",
+                  "photo=%d",
              cmd.actuation, cmd.controlMode, s_applied.temperatureControl ? 1 : 0,
              static_cast<double>(s_applied.desiredControlTemperature),
              s_applied.humidityControl ? 1 : 0,
-             static_cast<unsigned>(s_applied.desiredControlHumidity), cmd.phototherapyMode);
+             static_cast<unsigned>(s_applied.desiredControlHumidity),
+             s_applied.phototherapy ? 1 : 0);
   }
   // The display keeps `mute` high while its view is muted and repeats the
   // line every second: only the rising edge pauses the audio, or the pause
@@ -529,6 +628,7 @@ void Communication_Task(void *)
     }
 
     const uint32_t now = esp_log_timestamp();
+    photoTimerTick(now);
     const HmiLinkStatus status = CommunicationHost_Status();
     const bool link_alive = status.ever_seen && status.alive;
     if (link_alive != link_was_alive) {
@@ -581,11 +681,11 @@ void CommunicationHost_Init(const DeviceSettings &settings)
 {
   s_applied       = settings;
   // After a reset that restores, the settings say which controls were
-  // running. Only the temperature control is resumed in this stage
-  // (hmiResumeCommand() below, and CTRL,STATE says so with act = 1): the
-  // humidity control stays off until the display orders it. Left as read, it
-  // would run with the temperature control, unannounced, and the humidity
-  // deviation would be watched with nothing regulating.
+  // running. The temperature control is resumed (hmiResumeCommand() below,
+  // and CTRL,STATE says so with act = 1) and so is the phototherapy (B4,
+  // further down): the humidity control stays off until the display orders
+  // it. Left as read, it would run with the temperature control, unannounced,
+  // and the humidity deviation would be watched with nothing regulating.
   s_applied.humidityControl = false;
   s_serial_number = settings.serialNumber;
   s_service.load(s_kv);
@@ -605,6 +705,28 @@ void CommunicationHost_Init(const DeviceSettings &settings)
     ESP_LOGW(TAG, "resume after the reset: temperature control ON, %s, set point %.2f C",
              settings.controlMode ? "air" : "skin",
              static_cast<double>(settings.desiredControlTemperature));
+  }
+  // The phototherapy goes on too, with what was left of its timer. Not after
+  // a cold start: the settings come with it off then (EEPROM.cpp:503-506 of
+  // the current firmware). The lamp itself starts from off, with its settling
+  // time, once the fan is running.
+  uint8_t timer_stored = 0;
+  s_photo_timer_stored =
+      s_kv.getU8(settings_keys::NS_PHOTO, settings_keys::KEY_PHOTO_TIMER_ACTIVE, &timer_stored) ==
+          KvStatus::Ok &&
+      timer_stored != 0;
+  if (settings.phototherapy) {
+    s_status.last_cmd.phototherapyMode      = 1;
+    s_status.last_cmd.photoMinutesRemaining = settings.restorePhotoMinutes;
+    s_status.has_cmd                        = true;
+    s_persisted.phototherapy                = 1; // it is what is stored
+    s_photo_timer.restore(settings.restorePhotoMinutes, esp_log_timestamp());
+    if (settings.restorePhotoMinutes > 0) {
+      ESP_LOGW(TAG, "resume after the reset: phototherapy ON, %d min left of its timer",
+               static_cast<int>(settings.restorePhotoMinutes));
+    } else {
+      ESP_LOGW(TAG, "resume after the reset: phototherapy ON, no timer");
+    }
   }
   publishApplied();
 

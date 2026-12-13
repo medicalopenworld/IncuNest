@@ -81,6 +81,14 @@ struct SensorsSnapshot {
   uint32_t heater_ok_ms;
   uint32_t heater_samples;
 
+  // Phototherapy lamp (main INA3221, channel 2), in every cycle: its intensity
+  // loop and its fault alarm follow this current. `lamp_samples` counts the
+  // readings: the loop only moves on one it has not used yet.
+  float lamp_v;
+  float lamp_a;
+  uint32_t lamp_ok_ms;
+  uint32_t lamp_samples;
+
   // Charger (BQ25730), once a second; charger_ok_ms as above.
   ChargerMeasurements charger;
   uint32_t charger_ok_ms;

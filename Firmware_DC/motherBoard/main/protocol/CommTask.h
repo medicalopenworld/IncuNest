@@ -19,11 +19,16 @@
  * The lines of later stages (profiles, factory test...) are counted and
  * dropped; only their name is kept, never their fields.
  *
- * The command of the display is applied as the current firmware applies it,
- * minus the actuators: what would run and its set points are computed and
- * the settings are stored, but nothing moves in block A. CTRL,STATE therefore
- * reports `act` and `photo` as 0 and CTRL,DUTY as 0,0, so the display never
- * shows a therapy as running when nothing is.
+ * The command of the display is applied as the current firmware applies it:
+ * what runs and its set points are computed, the settings are stored and the
+ * control task (modules/actuators) follows them. CTRL,STATE echoes the order
+ * in force (`act`, `photo`) and CTRL,DUTY what is really written.
+ *
+ * Step B4 adds the phototherapy: the board owns its timer
+ * (phototherapy_timer.h), sends the time left in CTRL,STATE, stores it once a
+ * minute and switches the phototherapy off when it is over, with or without
+ * the display. After a reset that resumes, the phototherapy and its timer go
+ * on; after a cold start they do not.
  */
 #pragma once
 
@@ -56,7 +61,9 @@ struct HmiLinkStatus {
   bool humidity_control;
   float desired_temperature;
   int desired_humidity;
-  bool phototherapy_requested;
+  bool phototherapy_requested; // after the timer: off once its time is over
+  bool photo_timer_active;     // as of the last CTRL,STATE
+  uint32_t photo_left_s;       // seconds left of the timer, 0 without one
   int language;
   char last_unhandled[32]; // name of the last line of a later stage
 };

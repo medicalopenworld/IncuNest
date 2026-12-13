@@ -266,8 +266,8 @@ calefactor, pantalla con el Display_HMI actual. No es una incubadora.
 6. **Reanudar tras un reinicio** (3cec6160): en el firmware actual el eco a la
    pantalla es «apagado» hasta su primera orden, y la pantalla adopta cada eco;
    con DC reproduciéndolo, la pantalla apagó la terapia. DC devuelve la orden
-   reanudada desde el primer `CTRL,STATE` (H-63). Humedad y fototerapia no se
-   reanudan todavía (B3, B4). Como el firmware actual, un reinicio en caliente
+   reanudada desde el primer `CTRL,STATE` (H-63). La humedad no se reanuda
+   todavía (B3); la fototerapia sí, desde B4. Como el firmware actual, un reinicio en caliente
    no repite la prueba de arranque y olvida un fallo de calefactor anterior.
 7. **Hardware:** tras unos 43 s seguidos de calefactor a duty 102, el INA3221
    secundario (calefactor y humidificador) da lecturas imposibles hasta 2-3 s
@@ -340,8 +340,24 @@ agua; ventilador de cuatro hilos en J5):
 Empezado el 2026-12-13. Escrita la lógica pura (`phototherapy_control` y
 `phototherapy_timer`, en `components/incunest_dc_control`) con sus pruebas en
 el PC (`test_dc_phototherapy_control`, 22 casos; `test_dc_phototherapy_timer`,
-15 casos). La placa todavía no la usa: ninguna fila de esta tabla se ha
-probado en el banco y **la lámpara no se ha encendido nunca con IncuNest-DC**.
+15 casos), e integrada el mismo día en la placa base: salida
+(`drivers/lamp_pwm`), tarea de control, alarma 20, enlace con la pantalla,
+guardado y reanudación, y la orden de banco `lamp=`. El plan y sus cinco
+decisiones de seguridad los aprobó Alex el 2026-12-13 (están en el
+`README.md` de `Firmware_DC`). Compila y pasa las pruebas del PC, pero **no se
+ha grabado en la placa**: ninguna fila de esta tabla se ha probado en el banco
+y **la lámpara no se ha encendido nunca con IncuNest-DC**. La primera
+activación se hará con Alex delante y con su permiso.
+
+Dos diferencias con lo que dicen las filas, a propósito:
+
+- **E12-A3-02** dice que `photo` es «lámpara aplicada». En DC es la orden en
+  vigor en la placa: con la lámpara parada por una alarma sigue en 1, para
+  que la pantalla no retire la orden y la lámpara vuelva sola (decisión 1).
+- **E12-B4-02**: en DC la lámpara no se enciende en el arranque en ningún
+  caso (decisión 3), así que no hay destello posible que comprobar; la fila
+  se cierra viendo en el banco que el pin se queda a 0 tras un arranque en
+  frío con una sesión anterior guardada.
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|

@@ -43,6 +43,7 @@ struct AlarmsStatus {
   bool heater_must_cut;
   bool fan_must_cut;
   bool humidifier_must_cut;
+  bool lamp_must_cut;
   bool blocks_control_start;
 
   bool audio_required;
