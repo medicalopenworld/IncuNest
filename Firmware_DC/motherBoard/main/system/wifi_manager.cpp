@@ -306,7 +306,10 @@ bool askTimeZone()
       len += n;
     }
     body[len] = '\0';
-    ok = status == 200 && tzParseWorldTimeOffset(body, &quarters);
+    // Only a whole answer: a read that ends on an error or a timeout leaves
+    // a body cut short, which is not parsed.
+    ok = status == 200 && esp_http_client_is_complete_data_received(client) &&
+         tzParseWorldTimeOffset(body, &quarters);
     memset(body, 0, sizeof(body));
   }
   esp_http_client_cleanup(client);

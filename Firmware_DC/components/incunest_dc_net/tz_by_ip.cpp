@@ -39,8 +39,14 @@ bool jsonInt(const char *json, const char *key, long *out)
   }
   char *end  = nullptr;
   const long v = strtol(p, &end, 10);
-  if (end == p || *end == '.') {
-    return false; // no digits, or not a whole number
+  if (end == p) {
+    return false; // no digits
+  }
+  // The number must end where JSON says it ends: a body cut in the middle of
+  // a number ("-3600" of "-36000") would otherwise give a wrong offset that
+  // looks right. "." and "e" are not whole numbers.
+  if (!(*end == ',' || *end == '}' || *end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')) {
+    return false;
   }
   *out = v;
   return true;
@@ -56,6 +62,12 @@ bool tzParseWorldTimeOffset(const char *json, int *out_quarters)
   long raw = 0;
   long dst = 0;
   if (!jsonInt(json, "raw_offset", &raw) || !jsonInt(json, "dst_offset", &dst)) {
+    return false;
+  }
+  // Each part within a day before they are added: no overflow from a value
+  // that strtol clamped, whatever the service sends.
+  const long kDay = 86400L;
+  if (raw < -kDay || raw > kDay || dst < -kDay || dst > kDay) {
     return false;
   }
   const long total = raw + dst;

@@ -53,6 +53,23 @@ void test_what_is_not_taken(void)
   TEST_ASSERT_EQUAL_INT(7, q); // untouched
 }
 
+// A body cut short in the middle of a number is not taken: "-3600" of
+// "-36000" is a whole number of quarters, UTC-1 instead of UTC-10.
+void test_a_body_cut_in_a_number_is_not_taken(void)
+{
+  int q = 7;
+  TEST_ASSERT_FALSE(tzParseWorldTimeOffset("{\"dst_offset\":0,\"raw_offset\":-3600", &q));
+  TEST_ASSERT_FALSE(tzParseWorldTimeOffset("{\"raw_offset\":3600e0,\"dst_offset\":0}", &q));
+  // Values that strtol would clamp, or beyond a day, are not added.
+  TEST_ASSERT_FALSE(tzParseWorldTimeOffset(
+      "{\"raw_offset\":99999999999999999999,\"dst_offset\":-99999999999999999999}", &q));
+  TEST_ASSERT_FALSE(tzParseWorldTimeOffset("{\"raw_offset\":90000,\"dst_offset\":-86400}", &q));
+  TEST_ASSERT_EQUAL_INT(7, q);
+  // The last field of the object ends with its brace.
+  TEST_ASSERT_TRUE(tzParseWorldTimeOffset("{\"dst_offset\":0,\"raw_offset\":-36000}", &q));
+  TEST_ASSERT_EQUAL_INT(-40, q);
+}
+
 void test_extremes_are_taken(void)
 {
   int q = 0;
@@ -85,6 +102,7 @@ int main(int, char **)
   RUN_TEST(test_summer_time_adds_the_dst_offset);
   RUN_TEST(test_negative_and_quarter_hour_zones);
   RUN_TEST(test_what_is_not_taken);
+  RUN_TEST(test_a_body_cut_in_a_number_is_not_taken);
   RUN_TEST(test_extremes_are_taken);
   RUN_TEST(test_poll_asks_at_once_then_every_5_min_until_answered);
   return UNITY_END();
