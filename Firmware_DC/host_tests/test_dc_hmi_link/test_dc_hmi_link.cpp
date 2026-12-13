@@ -249,6 +249,42 @@ void test_a_wiring_alarm_keeps_temperature_control_off(void)
   TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_TEMP));
 }
 
+// Second review of PR #62: the first command of the display that comes
+// already on after a cold start opens the stabilisation window; after a reset
+// that resumes the temperature control it does not.
+void test_first_command_already_on_after_a_cold_start_opens_the_window(void)
+{
+  FakeKvStore kv;
+  HmiPersisted persisted;
+  HmiCommand on = {};
+  on.actuation  = actuation::kTemperature;
+  on.controlMode = 1;
+  on.desiredAirTemperature = 34.8;
+  on.language = 1;
+
+  // Cold start: the temperature control was stored on, nothing runs.
+  DeviceSettings s     = benchSettings();
+  s.actuation          = actuation::kTemperature;
+  s.temperatureControl = false;
+  TEST_ASSERT_EQUAL_INT(actuation::kOff, hmiResumedActuation(s));
+  s.actuation = static_cast<uint8_t>(hmiResumedActuation(s));
+  TEST_ASSERT_TRUE(hmiApplyCommand(on, false, &s, &persisted, kv).actuationTurnedOn);
+
+  // Humidity alone was running: not resumed, so off as well.
+  DeviceSettings h = benchSettings();
+  h.actuation       = actuation::kHumidity;
+  h.humidityControl = true;
+  TEST_ASSERT_EQUAL_INT(actuation::kOff, hmiResumedActuation(h));
+
+  // A reset that resumes the temperature control: it goes on, no new window.
+  DeviceSettings r     = benchSettings();
+  r.actuation          = actuation::kTempAndHumidity;
+  r.temperatureControl = true;
+  TEST_ASSERT_EQUAL_INT(actuation::kTemperature, hmiResumedActuation(r));
+  r.actuation = static_cast<uint8_t>(hmiResumedActuation(r));
+  TEST_ASSERT_FALSE(hmiApplyCommand(on, false, &r, &persisted, kv).actuationTurnedOn);
+}
+
 void test_resume_command_after_a_reset_that_restores(void)
 {
   HmiCommand c = {};
@@ -442,6 +478,7 @@ int main(void)
   RUN_TEST(test_a_wiring_alarm_keeps_temperature_control_off);
   RUN_TEST(test_phototherapy_order_and_language);
   RUN_TEST(test_resume_command_after_a_reset_that_restores);
+  RUN_TEST(test_first_command_already_on_after_a_cold_start_opens_the_window);
   RUN_TEST(test_state_line);
   RUN_TEST(test_service_hours);
   return UNITY_END();

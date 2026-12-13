@@ -440,6 +440,14 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   su hora; con el ventilador encendido por orden de banco se rechazan las
   cuatro órdenes; vuelta más larga del bucle, 65 ms en reposo (sin medir aún
   con perfiles de bebé escribiéndose).
+- **Ventana de estabilización tras un arranque en frío** (segunda revisión
+  del PR #62): la tarea de comunicación arranca con lo que de verdad funciona
+  (`hmiResumedActuation()`), no con lo guardado. Así, la primera orden de la
+  pantalla que llega ya «encendida» tras un arranque en frío abre la ventana
+  de 30 min, y no suenan las alarmas de desviación durante el calentamiento
+  (IEC 60601-2-19, 201.15.4.2.1 dd y ee). Tras un reinicio que reanuda, no se
+  abre. Probado en el PC; sin probar en la placa (pide encender el control
+  tras un corte de 12 V).
 
 ## Reglas
 

@@ -123,6 +123,16 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
 // Returns false when nothing is resumed.
 bool hmiResumeCommand(const DeviceSettings &s, HmiCommand *out);
 
+// The actuation really running at start-up, to start the communication task
+// with: kTemperature when the temperature control is resumed, else kOff
+// (cold start, a reset that does not restore, or humidity alone, which is
+// not resumed). Not the stored actuation: hmiApplyCommand() opens the 30 min
+// stabilisation window on a change from off, and a first command that comes
+// already on after a cold start must open it (IEC 60601-2-19, 201.15.4.2.1
+// dd and ee: the deviation alarms apply once steady temperature is reached;
+// second review of PR #62).
+int hmiResumedActuation(const DeviceSettings &s);
+
 // Fields of CTRL,STATE, in the order of PROTOCOL.md v2.6.0.
 struct HmiStateFields {
   int actuation;
