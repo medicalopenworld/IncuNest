@@ -580,6 +580,13 @@ void Communication_Task(void *)
 void CommunicationHost_Init(const DeviceSettings &settings)
 {
   s_applied       = settings;
+  // After a reset that restores, the settings say which controls were
+  // running. Only the temperature control is resumed in this stage
+  // (hmiResumeCommand() below, and CTRL,STATE says so with act = 1): the
+  // humidity control stays off until the display orders it. Left as read, it
+  // would run with the temperature control, unannounced, and the humidity
+  // deviation would be watched with nothing regulating.
+  s_applied.humidityControl = false;
   s_serial_number = settings.serialNumber;
   s_service.load(s_kv);
   // Shown by the display as the version of the motherBoard. "DC-" tells it
