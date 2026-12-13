@@ -422,12 +422,24 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   a los actuadores (`fan=on for=60`, `heat=25 for=5`, `heattest`, `selftest`,
   `clear`…); cada orden caduca
   sola y están en el `README.md` de `components/incunest_dc_control`.
-  `POST /debug/act` con `crash=abort 1234`, `crash=task_wdt 1234` o
-  `crash=int_wdt 1234` reinicia la placa a propósito (fallo grave, la tarea
-  de control deja de alimentar el watchdog de tareas, o interrupciones
-  apagadas para el watchdog de interrupciones), para comprobar que los
-  watchdogs reinician y qué sobrevive al reinicio. `task_wdt` se rechaza con
-  los actuadores habilitados.
+  `POST /debug/act` con `crash=abort 1234`, `crash=task_wdt 1234`,
+  `crash=comm_wdt 1234` o `crash=int_wdt 1234` reinicia la placa a propósito
+  (fallo grave; la tarea de control o la de comunicación deja de alimentar el
+  watchdog de tareas; o interrupciones apagadas para el watchdog de
+  interrupciones), para comprobar que los watchdogs reinician y qué sobrevive
+  al reinicio. Las cuatro se rechazan con los actuadores habilitados o el
+  humidificador encendido: mientras el fallo escribe su volcado, las salidas
+  siguen como estaban.
+- **Watchdog de tareas:** vigila la tarea de control, la de alarmas y, desde
+  la segunda revisión del PR #62, la de comunicación, que lleva el
+  temporizador de la fototerapia (si se colgara, la lámpara no se apagaría al
+  acabar el tiempo). Entra en el watchdog después de montar los perfiles,
+  porque un primer formateo puede pasar de 5 s. El estado de banco da la
+  vuelta más larga de su bucle (`hmi.max_turn_ms`). Probado en la V19 el
+  2026-12-13: `crash=comm_wdt` reinicia la placa con el motivo 6 y vuelve con
+  su hora; con el ventilador encendido por orden de banco se rechazan las
+  cuatro órdenes; vuelta más larga del bucle, 65 ms en reposo (sin medir aún
+  con perfiles de bebé escribiéndose).
 
 Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
 2026-12-13, en la rama `incunest-dc-e1-3`):
