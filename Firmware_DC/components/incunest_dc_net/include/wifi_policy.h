@@ -105,6 +105,8 @@ class WifiRetry {
 // it, pending credentials that never join do not block the stored ones for
 // ever (finding of the inventory: the current firmware tries them until a
 // restart): after kPendingTries failed attempts the stored ones come back.
+// With nothing stored to go back to they are kept and tried on (a hotspot
+// typed in before it is switched on would be lost for nothing).
 class WifiCredSelector {
  public:
   static constexpr int kPendingTries = 3;
@@ -115,10 +117,11 @@ class WifiCredSelector {
   // The credentials of the next attempt, or nullptr when there are none.
   // Counts the attempt for pending credentials.
   const WifiCredentials *next();
-  // The link came up with the credentials last handed out. Returns true when
-  // those were pending: the caller stores them in the NVS, and they become
-  // the stored ones.
-  bool joined();
+  // The link came up on the network ap_ssid. Returns true when the credentials
+  // last handed out were pending and are those of that network: the caller
+  // stores them in the NVS, and they become the stored ones. An address of
+  // another network (a late event of the one being left) stores nothing.
+  bool joined(const char *ap_ssid);
   bool hasStored() const { return stored_.ssid[0] != '\0'; }
   const WifiCredentials &stored() const { return stored_; }
   bool pending() const { return pending_.ssid[0] != '\0'; }

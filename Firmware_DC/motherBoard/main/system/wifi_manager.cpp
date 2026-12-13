@@ -344,14 +344,18 @@ void handle(Msg &m)
     case MsgKind::GotIp: {
       s_retry.linkUp();
       const bool was_pending = s_select.lastWasPending();
-      // The SSID joined, for wifi_dwell (the configuration of the driver).
-      wifi_config_t cfg = {};
-      if (esp_wifi_get_config(WIFI_IF_STA, &cfg) == ESP_OK) {
-        snprintf(s_joined_ssid, sizeof(s_joined_ssid), "%.*s", static_cast<int>(sizeof(cfg.sta.ssid)),
-                 reinterpret_cast<const char *>(cfg.sta.ssid));
+      // The SSID really joined, from the access point, for wifi_dwell and to
+      // store the display's credentials: the configuration of the driver may
+      // already be that of a new attempt when a late event of the network
+      // being left is handled.
+      wifi_ap_record_t ap = {};
+      if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+        snprintf(s_joined_ssid, sizeof(s_joined_ssid), "%.*s", static_cast<int>(sizeof(ap.ssid)),
+                 reinterpret_cast<const char *>(ap.ssid));
+      } else {
+        s_joined_ssid[0] = '\0';
       }
-      memset(&cfg, 0, sizeof(cfg));
-      if (s_select.joined()) {
+      if (s_select.joined(s_joined_ssid[0] != '\0' ? s_joined_ssid : nullptr)) {
         // The credentials that joined are the selector's stored ones now.
         const bool ok = writeStored(s_select.stored());
         ESP_LOGI(TAG, "network from the display joined: %s in %s", ok ? "stored" : "NOT stored", kNs);

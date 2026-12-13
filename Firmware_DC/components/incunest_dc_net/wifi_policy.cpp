@@ -206,7 +206,7 @@ void WifiCredSelector::setPending(const WifiCredentials &c)
 
 const WifiCredentials *WifiCredSelector::next()
 {
-  if (pending() && pending_tries_ >= kPendingTries) {
+  if (pending() && pending_tries_ >= kPendingTries && hasStored()) {
     wifiCredentialsWipe(&pending_); // never joined: back to the stored ones
   }
   if (pending()) {
@@ -218,9 +218,12 @@ const WifiCredentials *WifiCredSelector::next()
   return hasStored() ? &stored_ : nullptr;
 }
 
-bool WifiCredSelector::joined()
+bool WifiCredSelector::joined(const char *ap_ssid)
 {
   if (!last_pending_ || !pending()) {
+    return false;
+  }
+  if (ap_ssid == nullptr || strncmp(ap_ssid, pending_.ssid, sizeof(pending_.ssid)) != 0) {
     return false;
   }
   stored_ = pending_;

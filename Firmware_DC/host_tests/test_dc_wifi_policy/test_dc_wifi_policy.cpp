@@ -218,10 +218,10 @@ void test_display_credentials_are_kept_only_once_they_join(void)
   const WifiCredentials *c = s.next();
   TEST_ASSERT_EQUAL_STRING("Ward", c->ssid);
   TEST_ASSERT_TRUE(s.lastWasPending());
-  TEST_ASSERT_TRUE(s.joined());                 // store them now
+  TEST_ASSERT_TRUE(s.joined("Ward"));           // store them now
   TEST_ASSERT_FALSE(s.pending());
   TEST_ASSERT_EQUAL_STRING("Ward", s.next()->ssid); // they are the stored ones
-  TEST_ASSERT_FALSE(s.joined());                // stored already: nothing to store
+  TEST_ASSERT_FALSE(s.joined("Ward"));          // stored already: nothing to store
 }
 
 void test_display_credentials_that_never_join_give_way_to_the_stored_ones(void)
@@ -234,7 +234,22 @@ void test_display_credentials_that_never_join_give_way_to_the_stored_ones(void)
   }
   TEST_ASSERT_EQUAL_STRING("Home", s.next()->ssid);
   TEST_ASSERT_FALSE(s.pending());
-  TEST_ASSERT_FALSE(s.joined());
+  TEST_ASSERT_FALSE(s.joined("Home"));
+}
+
+// A late address of the network being left (the stored one) must not store
+// the display's credentials, which have not joined yet.
+void test_an_address_of_another_network_stores_nothing(void)
+{
+  WifiCredSelector s;
+  s.setStored(creds("Home", "homepassword"));
+  s.setPending(creds("Ward", "wardpassword"));
+  TEST_ASSERT_EQUAL_STRING("Ward", s.next()->ssid);
+  TEST_ASSERT_FALSE(s.joined("Home"));
+  TEST_ASSERT_FALSE(s.joined(nullptr));
+  TEST_ASSERT_TRUE(s.pending());
+  TEST_ASSERT_EQUAL_STRING("Home", s.stored().ssid); // untouched
+  TEST_ASSERT_TRUE(s.joined("Ward"));
 }
 
 void test_new_display_credentials_start_their_tries_again(void)
@@ -247,7 +262,9 @@ void test_new_display_credentials_start_their_tries_again(void)
   for (int i = 0; i < WifiCredSelector::kPendingTries; ++i) {
     TEST_ASSERT_EQUAL_STRING("B", s.next()->ssid);
   }
-  TEST_ASSERT_NULL(s.next()); // nothing stored to go back to
+  // Nothing stored to go back to: they are kept and tried on.
+  TEST_ASSERT_EQUAL_STRING("B", s.next()->ssid);
+  TEST_ASSERT_TRUE(s.pending());
 }
 
 int main(int, char **)
@@ -261,6 +278,7 @@ int main(int, char **)
   RUN_TEST(test_comm_status);
   RUN_TEST(test_one_attempt_every_30_s_without_link);
   RUN_TEST(test_the_retry_survives_the_clock_wrap);
+  RUN_TEST(test_an_address_of_another_network_stores_nothing);
   RUN_TEST(test_the_first_two_failures_are_retried_sooner);
   RUN_TEST(test_a_refusal_storm_settles_at_the_period);
   RUN_TEST(test_new_credentials_have_their_own_quick_retries);
