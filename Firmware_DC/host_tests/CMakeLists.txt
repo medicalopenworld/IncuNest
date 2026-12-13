@@ -136,7 +136,15 @@ file(GLOB CLOCK_SRCS "${CLOCK_ROOT}/*.cpp")
 add_library(incunest_dc_clock STATIC ${CLOCK_SRCS})
 target_include_directories(incunest_dc_clock PUBLIC "${CLOCK_ROOT}/include")
 target_link_libraries(incunest_dc_clock PUBLIC incunest_dc_logic)
+
+# ---- WiFi of the motherBoard (pure part) ------------------------------------
+set(NET_ROOT "${DC_ROOT}/components/incunest_dc_net")
+file(GLOB NET_SRCS "${NET_ROOT}/*.cpp")
+add_library(incunest_dc_net STATIC ${NET_SRCS})
+target_include_directories(incunest_dc_net PUBLIC "${NET_ROOT}/include")
+target_link_libraries(incunest_dc_net PUBLIC incunest_dc_logic)
 target_compile_options(incunest_dc_clock PRIVATE -Wall -Wextra)
+target_compile_options(incunest_dc_net PRIVATE -Wall -Wextra)
 
 # ---- One executable per suite ------------------------------------------------
 enable_testing()
@@ -152,6 +160,6 @@ foreach(dir ${SUITE_DIRS})
   endif()
   add_executable(${suite} ${suite_sources})
   target_include_directories(${suite} PRIVATE "${dir}" "${CMAKE_CURRENT_LIST_DIR}/support")
-  target_link_libraries(${suite} PRIVATE incunest_dc_clock incunest_dc_spo2 incunest_dc_baby incunest_dc_alarms incunest_dc_control incunest_dc_power incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
+  target_link_libraries(${suite} PRIVATE incunest_dc_net incunest_dc_clock incunest_dc_spo2 incunest_dc_baby incunest_dc_alarms incunest_dc_control incunest_dc_power incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
   add_test(NAME ${suite} COMMAND ${suite})
 endforeach()
