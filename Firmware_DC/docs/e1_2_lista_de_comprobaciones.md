@@ -478,12 +478,32 @@ a un PWM de 10 kHz. El firmware actual usa la misma regla, la misma
 configuración del sensor y la misma frecuencia, así que se espera igual
 allí, sin haberlo medido. La fila E12-B4-01 queda abierta por esto.
 
-Sin hacer todavía: sesión ordenada tocando la pantalla, pasos y cancelación
-del temporizador (E12-B4-03), línea rezagada (E12-B4-04, no se dio: la
-pantalla retiró la orden enseguida), corte por una alarma real (no forzada),
-arranque en frío con una sesión guardada (E12-B4-02), reanudación con la
-humedad encendida antes del reinicio y medir la corriente de la lámpara con
-un instrumento externo.
+**Sesión ordenada tocando la pantalla, 2026-12-13** (fila E12-B4-03), con
+Alex delante; los toques se dieron con la orden de banco de la pantalla
+(`POST /debug/touch`) y se comprobó cada paso con una captura.
+
+- PHOTOTHERAPY TURN ON abre el diálogo del bebé (SKIP) y después el aviso de
+  protección ocular (ISO 7010 M025); la orden no sale hasta pulsar su TURN
+  ON. Entonces la placa enciende la lámpara **sin temporizador**
+  («phototherapy ordered ON by the display, no timer»).
+- El panel del temporizador propone 4:00 y los botones − y + lo mueven de
+  20 en 20 min (4:00, 3:40, 4:20). Al pulsar START la placa arma el
+  temporizador con esos minutos («phototherapy timer: 260 min») y la
+  pantalla pasa a «RUNNING».
+- **La X de cancelar no hace nada** (hallazgo H-77): tras dos toques la
+  pantalla sigue en «RUNNING» y la placa sigue descontando. La pantalla
+  manda `photo=1` con 0 minutos, que la placa trata como ambiguo y no para
+  un temporizador en marcha; es lo mismo que hace el firmware actual.
+- TURN OFF apaga la lámpara y para el temporizador en el mismo segundo
+  («phototherapy timer stopped by the display»).
+- No se han probado los extremos del rango (120 y 600 min) ni se ha dejado
+  caducar un temporizador armado desde la pantalla (el mínimo son 2 h).
+
+Sin hacer todavía: línea rezagada (E12-B4-04, no se dio: la pantalla retiró
+la orden enseguida), corte por una alarma real (no forzada), arranque en
+frío con una sesión guardada (E12-B4-02), reanudación con la humedad
+encendida antes del reinicio y medir la corriente de la lámpara con un
+instrumento externo.
 
 Dos diferencias con lo que dicen las filas, a propósito:
 
