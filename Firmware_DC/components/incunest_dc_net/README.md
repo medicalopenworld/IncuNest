@@ -16,6 +16,11 @@ task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
 - A station only, no power save (mobile hotspots drop stations that sleep),
   no automatic reconnection of the driver (refusal storms flood the event
   loop): one attempt every 30 s while there is no link (`TX_WIFI_RECONNECT_MS`).
+  Unlike the current firmware, the first two attempts that fail after the
+  link was last up (or after new credentials) are retried 2 s and 5 s after
+  the failure: right after a restart the first attempt often fails (reason 2,
+  `AUTH_EXPIRE`, seen on the V19) and the unit stayed 30 s without network.
+  A refusal storm still settles at one attempt every 30 s.
 - Bars from the RSSI with the same thresholds (`LinkBarsFromWifiRssi()`):
   >= -55 dBm 4, >= -65 3, >= -75 2, >= -85 1, below 0.
 - `commStatus` 3 with WiFi, 4 with WiFi and server, 0 without a link.

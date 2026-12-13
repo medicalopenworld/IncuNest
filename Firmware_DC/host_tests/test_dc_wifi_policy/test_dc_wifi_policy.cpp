@@ -141,6 +141,68 @@ void test_the_retry_survives_the_clock_wrap(void)
   TEST_ASSERT_TRUE(r.due(0xFFFFF000u + WifiRetry::kPeriodMs));
 }
 
+// Right after a restart the first attempt often fails: the first two
+// failures of an outage are retried after 2 s and 5 s, then every 30 s.
+void test_the_first_two_failures_are_retried_sooner(void)
+{
+  WifiRetry r;
+  TEST_ASSERT_TRUE(r.due(1000)); // first attempt
+  r.failed(3000);                // it fails 2 s later
+  TEST_ASSERT_FALSE(r.due(4999));
+  TEST_ASSERT_TRUE(r.due(5000)); // 2 s after the failure
+  TEST_ASSERT_FALSE(r.due(5001));
+  r.failed(6000);
+  TEST_ASSERT_FALSE(r.due(10999));
+  TEST_ASSERT_TRUE(r.due(11000)); // 5 s after the failure
+  r.failed(12000);
+  // The third failure waits for the period, from the last attempt.
+  TEST_ASSERT_FALSE(r.due(40999));
+  TEST_ASSERT_TRUE(r.due(41000));
+  r.failed(42000);
+  TEST_ASSERT_FALSE(r.due(70999));
+  TEST_ASSERT_TRUE(r.due(71000));
+  TEST_ASSERT_EQUAL_INT(4, r.failures());
+
+  // Once joined, the count starts again: a drop is retried at once, and the
+  // failures that follow get their quick retries again.
+  r.linkUp();
+  TEST_ASSERT_EQUAL_INT(0, r.failures());
+  r.linkDown();
+  TEST_ASSERT_TRUE(r.due(200000));
+  r.failed(201000);
+  TEST_ASSERT_TRUE(r.due(203000));
+}
+
+// A storm of refusals settles at one attempt every 30 s.
+void test_a_refusal_storm_settles_at_the_period(void)
+{
+  WifiRetry r;
+  uint32_t now     = 0;
+  int attempts     = 0;
+  for (; now < 600000; now += 100) {
+    if (r.due(now)) {
+      attempts++;
+      r.failed(now + 100); // refused at once
+    }
+  }
+  // 1 + 2 quick, then one every 30 s over the 10 minutes.
+  TEST_ASSERT_INT_WITHIN(1, 3 + 600000 / 30000 - 1, attempts);
+}
+
+// New credentials: tried now, with their own quick retries; no quick retry
+// left over from the previous network fires during the attempt.
+void test_new_credentials_have_their_own_quick_retries(void)
+{
+  WifiRetry r;
+  TEST_ASSERT_TRUE(r.due(0));
+  r.failed(1000); // a quick retry is waiting
+  r.newNetwork(1500);
+  TEST_ASSERT_EQUAL_INT(0, r.failures());
+  TEST_ASSERT_FALSE(r.due(3000)); // the old quick retry is gone
+  r.failed(4000);
+  TEST_ASSERT_TRUE(r.due(6000));
+}
+
 void test_no_credentials_no_attempt(void)
 {
   WifiCredSelector s;
@@ -199,6 +261,9 @@ int main(int, char **)
   RUN_TEST(test_comm_status);
   RUN_TEST(test_one_attempt_every_30_s_without_link);
   RUN_TEST(test_the_retry_survives_the_clock_wrap);
+  RUN_TEST(test_the_first_two_failures_are_retried_sooner);
+  RUN_TEST(test_a_refusal_storm_settles_at_the_period);
+  RUN_TEST(test_new_credentials_have_their_own_quick_retries);
   RUN_TEST(test_no_credentials_no_attempt);
   RUN_TEST(test_display_credentials_are_kept_only_once_they_join);
   RUN_TEST(test_display_credentials_that_never_join_give_way_to_the_stored_ones);

@@ -338,8 +338,7 @@ void handle(Msg &m)
     case MsgKind::Credentials:
       s_select.setPending(m.creds);
       wifiCredentialsWipe(&m.creds);
-      s_retry.attemptNow(nowMs());
-      s_retry.linkDown(); // a new network: leave the current one
+      s_retry.newNetwork(nowMs()); // a new network: leave the current one
       attempt();
       break;
     case MsgKind::GotIp: {
@@ -399,12 +398,18 @@ void handle(Msg &m)
         }
       });
       if (was_up) {
-        ESP_LOGW(TAG, "wifi down (%s %d), next attempt in %" PRIu32 " s",
-                 m.kind == MsgKind::LostIp ? "IP lost" : "reason", m.reason, WifiRetry::kPeriodMs / 1000);
-      } else if (m.kind == MsgKind::Disconnected) {
-        ESP_LOGI(TAG, "not joined (reason %d)", m.reason);
+        // The last attempt is that of the join: the next one goes at once.
+        ESP_LOGW(TAG, "wifi down (%s %d), trying again",
+                 m.kind == MsgKind::LostIp ? "IP lost" : "reason", m.reason);
+        s_retry.linkDown();
+      } else {
+        // An attempt that failed: the first two are retried sooner.
+        s_retry.failed(nowMs());
+        const int n = s_retry.failures();
+        ESP_LOGI(TAG, "not joined (%s %d), attempt %d failed, next in %" PRIu32 " s",
+                 m.kind == MsgKind::LostIp ? "IP lost" : "reason", m.reason, n,
+                 (n <= WifiRetry::kQuickRetries ? WifiRetry::kQuickMs[n - 1] : WifiRetry::kPeriodMs) / 1000);
       }
-      s_retry.linkDown();
       xEventGroupClearBits(s_events, kGotIpBit);
       break;
     }

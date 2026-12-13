@@ -60,26 +60,44 @@ int wifiCommStatus(bool wifi_up, bool server_up);
 
 // When to try to join the network. One attempt every 30 s while there is no
 // link (TX_WIFI_RECONNECT_MS of the current firmware), the first at once.
-// The library does not reconnect by itself: on a refusal storm (ASSOC_TOOMANY)
-// that floods the event loop.
+// Unlike the current firmware, the first two attempts that fail after the
+// link was last up (or after new credentials) are retried sooner, 2 s and 5 s
+// after the failure: right after a restart the first attempt often fails
+// (reason 2, AUTH_EXPIRE, seen on the V19) and the unit would stay 30 s
+// without network for nothing. Two only, so a refusal storm (ASSOC_TOOMANY)
+// still settles at one attempt every 30 s.
+// The library does not reconnect by itself: on a refusal storm that floods
+// the event loop.
 class WifiRetry {
  public:
-  static constexpr uint32_t kPeriodMs = 30000;
+  static constexpr uint32_t kPeriodMs     = 30000;
+  static constexpr int kQuickRetries      = 2;
+  static constexpr uint32_t kQuickMs[kQuickRetries] = {2000, 5000};
 
-  // The link is up: nothing to try until it drops.
+  // The link is up: nothing to try until it drops; the failures are forgotten.
   void linkUp();
-  // The link dropped, or never came: the next attempt at its time.
+  // The link dropped: the next attempt at its time (at once, as a rule: the
+  // last attempt is that of the join).
   void linkDown();
+  // An attempt ended without a link (the event of its failure).
+  void failed(uint32_t now_ms);
   // Whether an attempt is due now; when it is, it counts as made.
   bool due(uint32_t now_ms);
-  // A forced attempt now (new credentials), and the period counts from here.
+  // A forced attempt now, and the period counts from here.
   void attemptNow(uint32_t now_ms);
+  // New credentials: leave the current network and try the new one now, with
+  // its own quick retries.
+  void newNetwork(uint32_t now_ms);
   bool up() const { return up_; }
+  int failures() const { return fails_; }
 
  private:
   bool up_            = false;
   bool ever_          = false;
-  uint32_t last_ms_   = 0;
+  bool quick_         = false; // a quick retry is waiting for its time
+  int fails_          = 0;     // failed attempts since the link was last up
+  uint32_t last_ms_   = 0;     // the last attempt
+  uint32_t failed_ms_ = 0;     // the last failure
 };
 
 // Which credentials to use. The display's (pending) are tried first, and kept

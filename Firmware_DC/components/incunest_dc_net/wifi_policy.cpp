@@ -137,9 +137,13 @@ int wifiCommStatus(bool wifi_up, bool server_up)
 
 // --- WifiRetry -------------------------------------------------------------
 
+constexpr uint32_t WifiRetry::kQuickMs[WifiRetry::kQuickRetries];
+
 void WifiRetry::linkUp()
 {
-  up_ = true;
+  up_    = true;
+  fails_ = 0;
+  quick_ = false;
 }
 
 void WifiRetry::linkDown()
@@ -147,10 +151,24 @@ void WifiRetry::linkDown()
   up_ = false;
 }
 
+void WifiRetry::failed(uint32_t now_ms)
+{
+  up_ = false;
+  if (fails_ < 1000) {
+    fails_++;
+  }
+  quick_     = fails_ <= kQuickRetries;
+  failed_ms_ = now_ms;
+}
+
 bool WifiRetry::due(uint32_t now_ms)
 {
   if (up_) {
     return false;
+  }
+  if (quick_ && static_cast<uint32_t>(now_ms - failed_ms_) >= kQuickMs[fails_ - 1]) {
+    attemptNow(now_ms);
+    return true;
   }
   if (ever_ && static_cast<uint32_t>(now_ms - last_ms_) < kPeriodMs) {
     return false;
@@ -162,7 +180,15 @@ bool WifiRetry::due(uint32_t now_ms)
 void WifiRetry::attemptNow(uint32_t now_ms)
 {
   ever_    = true;
+  quick_   = false;
   last_ms_ = now_ms;
+}
+
+void WifiRetry::newNetwork(uint32_t now_ms)
+{
+  up_    = false;
+  fails_ = 0;
+  attemptNow(now_ms);
 }
 
 // --- WifiCredSelector ------------------------------------------------------
