@@ -181,6 +181,7 @@ AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t
   }
   release_ = 0;
 
+  detectors_.hold(forced_);
   detectors_.update(in, now_ms);
 
   // Forced after every detector and before the tick: what is forced wins over
@@ -217,6 +218,7 @@ AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t
   out.humidifier_must_cut = out.fan_must_cut || signalling(ALARM_FAN_FAILURE) ||
                             signalling(ALARM_AIR_THERMAL_CUTOUT) ||
                             signalling(ALARM_SKIN_THERMAL_CUTOUT);
+  out.lamp_must_cut        = out.humidifier_must_cut;
   out.blocks_control_start = signalling(ALARM_HEATER_FAULT) || signalling(ALARM_FAN_FAILURE) ||
                              signalling(ALARM_SUPPLY_UNDERVOLTAGE);
 

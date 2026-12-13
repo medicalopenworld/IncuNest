@@ -44,10 +44,11 @@ firmware:
 | 16 | Humidity deviation | humidity control on, more than 10 %RH away, after the window |
 | 13 | Supply undervoltage | system rail between 0 and 8 V, looked at every 2 s |
 | 14 | Link with the display lost | 5 s without a line; 15 s after start-up if never seen |
+| 20 | Phototherapy lamp fault | the control of the lamp says so (`phototherapy_control.h`): lit, past its 3 s of settling, and below 0.05 A or without a new reading for 5 checks a second apart; withdrawn at 0.08 A. Medium priority, not latching, cuts nothing |
 
 Not declared yet, each waits for the step that brings what detects it: fan
 failure and blocked air outlet (B1), heater fault and heater sensor fault
-(B2), phototherapy lamp (B4), mains interruption and low battery (B5),
+(B2), mains interruption and low battery (B5),
 SensorBoard and noise (outside E1.2). The bench can force any of them
 (`AlarmEngine::force`).
 

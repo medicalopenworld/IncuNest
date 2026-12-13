@@ -25,7 +25,12 @@ bool aboveWithHysteresis(bool was_present, float value, float threshold, float h
 
 } // namespace
 
-void AlarmDetectors::reset() { *this = AlarmDetectors(); }
+void AlarmDetectors::reset()
+{
+  const uint32_t held = held_;
+  *this               = AlarmDetectors();
+  held_               = held;
+}
 
 void AlarmDetectors::startStabilization(uint32_t now_ms, uint32_t remaining_min)
 {
@@ -39,6 +44,18 @@ uint32_t AlarmDetectors::stabilizationRemainingMs(uint32_t now_ms) const
   return alarm_window_remaining_ms(window_start_ms_, minutesToMs(kAlarmStabilizationMin), now_ms);
 }
 
+// Every check tells the machine through here. A condition the bench holds
+// present is never withdrawn by its check: withdrawn and declared again in
+// every cycle, the machine saw a new alarm each time, so its audio pause was
+// lost at once and one with an announce delay never got to sound.
+void AlarmDetectors::declare(AlarmId id, bool present, uint32_t now_ms) const
+{
+  if (!present && (held_ & (1u << id)) != 0) {
+    return;
+  }
+  alarm_machine_condition(id, present, now_ms);
+}
+
 void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
 {
   checkThermalCutouts(in, now_ms);
@@ -47,6 +64,7 @@ void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
   checkSupply(in, now_ms);
   checkFanSpeed(in, now_ms);
   checkAirOutlet(in, now_ms);
+  checkLamp(in, now_ms);
   checkHmiLink(in, now_ms);
 }
 
@@ -56,8 +74,8 @@ void AlarmDetectors::checkThermalCutouts(const AlarmInputs &in, uint32_t now_ms)
 {
   air_cutout_  = aboveWithHysteresis(air_cutout_, in.air_c, in.air_cutout_c, kAirCutoutHystC);
   skin_cutout_ = aboveWithHysteresis(skin_cutout_, in.skin_c, in.skin_cutout_c, kSkinCutoutHystC);
-  alarm_machine_condition(ALARM_AIR_THERMAL_CUTOUT, air_cutout_, now_ms);
-  alarm_machine_condition(ALARM_SKIN_THERMAL_CUTOUT, skin_cutout_, now_ms);
+  declare(ALARM_AIR_THERMAL_CUTOUT, air_cutout_, now_ms);
+  declare(ALARM_SKIN_THERMAL_CUTOUT, skin_cutout_, now_ms);
 }
 
 // Four directional conditions (mode x side) and the humidity. The two sides
@@ -97,16 +115,16 @@ void AlarmDetectors::checkDeviations(const AlarmInputs &in, uint32_t now_ms)
     alarm_machine_set_announce_delay(ALARM_SKIN_TEMP_DEVIATION_HIGH,
                                      stabilizationRemainingMs(now_ms));
   }
-  alarm_machine_condition(ALARM_AIR_TEMP_DEVIATION_HIGH, air_high_, now_ms);
-  alarm_machine_condition(ALARM_SKIN_TEMP_DEVIATION_HIGH, skin_high_, now_ms);
-  alarm_machine_condition(ALARM_AIR_TEMP_DEVIATION_LOW, air_low_, now_ms);
-  alarm_machine_condition(ALARM_SKIN_TEMP_DEVIATION_LOW, skin_low_, now_ms);
+  declare(ALARM_AIR_TEMP_DEVIATION_HIGH, air_high_, now_ms);
+  declare(ALARM_SKIN_TEMP_DEVIATION_HIGH, skin_high_, now_ms);
+  declare(ALARM_AIR_TEMP_DEVIATION_LOW, air_low_, now_ms);
+  declare(ALARM_SKIN_TEMP_DEVIATION_LOW, skin_low_, now_ms);
 
   const float humidity_deviation = std::fabs(in.humidity_pct - in.desired_humidity_pct);
   humidity_ = in.humidity_control && steady &&
               aboveWithHysteresis(humidity_, humidity_deviation, kHumidityDeviationLimitPct,
                                   kHumidityDeviationHystPct);
-  alarm_machine_condition(ALARM_HUMIDITY_DEVIATION, humidity_, now_ms);
+  declare(ALARM_HUMIDITY_DEVIATION, humidity_, now_ms);
 }
 
 // Age of a stamp of the 32-bit clock. The stamps come from other tasks, which
@@ -174,7 +192,7 @@ bool AlarmDetectors::stale(StaleWatch *w, uint32_t ok_ms, uint32_t started_ms, u
 
 void AlarmDetectors::checkSensors(const AlarmInputs &in, uint32_t now_ms)
 {
-  alarm_machine_condition(
+  declare(
       ALARM_AIR_SENSOR_FAULT,
       stale(&air_watch_, in.air_ok_ms, in.sensors_started_ms, kAirSensorStaleMs, now_ms), now_ms);
 
@@ -184,8 +202,8 @@ void AlarmDetectors::checkSensors(const AlarmInputs &in, uint32_t now_ms)
       stale(&skin_watch_, in.skin_ok_ms, in.sensors_started_ms, kSkinSensorStaleMs, now_ms);
   if (!in.temperature_control) {
     // Without temperature control the skin probe is not used: nothing to say.
-    alarm_machine_condition(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE, false, now_ms);
-    alarm_machine_condition(ALARM_SKIN_SENSOR_FAULT_AIR_MODE, false, now_ms);
+    declare(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE, false, now_ms);
+    declare(ALARM_SKIN_SENSOR_FAULT_AIR_MODE, false, now_ms);
     return;
   }
   if (in.skin_ok_ms != 0) {
@@ -197,12 +215,12 @@ void AlarmDetectors::checkSensors(const AlarmInputs &in, uint32_t now_ms)
   // LOW priority fault. The condition of the other mode is always withdrawn,
   // or it would stay behind when the mode changes.
   if (in.skin_mode) {
-    alarm_machine_condition(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE, skin_stale, now_ms);
-    alarm_machine_condition(ALARM_SKIN_SENSOR_FAULT_AIR_MODE, false, now_ms);
+    declare(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE, skin_stale, now_ms);
+    declare(ALARM_SKIN_SENSOR_FAULT_AIR_MODE, false, now_ms);
   } else {
-    alarm_machine_condition(ALARM_SKIN_SENSOR_FAULT_AIR_MODE, skin_stale && skin_probe_ever_read_,
+    declare(ALARM_SKIN_SENSOR_FAULT_AIR_MODE, skin_stale && skin_probe_ever_read_,
                             now_ms);
-    alarm_machine_condition(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE, false, now_ms);
+    declare(ALARM_SKIN_SENSOR_FAULT_SKIN_MODE, false, now_ms);
   }
 }
 
@@ -215,7 +233,7 @@ void AlarmDetectors::checkSupply(const AlarmInputs &in, uint32_t now_ms)
   const bool undervoltage = in.supply_monitor_present &&
                             in.system_voltage > kSupplyUndervoltageMinV &&
                             in.system_voltage < kSupplyUndervoltageMaxV;
-  alarm_machine_condition(ALARM_SUPPLY_UNDERVOLTAGE, undervoltage, now_ms);
+  declare(ALARM_SUPPLY_UNDERVOLTAGE, undervoltage, now_ms);
 }
 
 void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)
@@ -223,12 +241,12 @@ void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)
   if (!in.hmi_ever_seen) {
     // The board starts before the display: no link to lose yet. But the wait
     // ends: a board left without a display has to say so.
-    alarm_machine_condition(ALARM_HMI_LINK_LOST, now_ms > kHmiLinkBootGraceMs, now_ms);
+    declare(ALARM_HMI_LINK_LOST, now_ms > kHmiLinkBootGraceMs, now_ms);
     return;
   }
   // The link task stamps each line with its own reading of the clock, which
   // can be a moment after `now_ms`: that line is not 49.7 days old.
-  alarm_machine_condition(ALARM_HMI_LINK_LOST,
+  declare(ALARM_HMI_LINK_LOST,
                           alarmStampAgeMs(in.hmi_last_line_ms, now_ms) > kHmiLinkTimeoutMs, now_ms);
 }
 
@@ -242,15 +260,23 @@ void AlarmDetectors::checkFanSpeed(const AlarmInputs &in, uint32_t now_ms)
   switch (fan_guard_update(&fan_guard_, &cfg, in.fan_has_feedback, in.fan_energised,
                            static_cast<double>(in.fan_rpm), now_ms)) {
     case FAN_GUARD_PRESENT:
-      alarm_machine_condition(ALARM_FAN_FAILURE, true, now_ms);
+      declare(ALARM_FAN_FAILURE, true, now_ms);
       break;
     case FAN_GUARD_ABSENT:
-      alarm_machine_condition(ALARM_FAN_FAILURE, false, now_ms);
+      declare(ALARM_FAN_FAILURE, false, now_ms);
       break;
     case FAN_GUARD_SILENT:
     default:
       break; // spinning up, or no tachometer: nothing to say
   }
+}
+
+// The debounce (5 s) and the hysteresis are in photo_fault, run by the control
+// of the lamp once a second; this only hands its result over, in every cycle.
+// A lamp that is off, settling or held off by an alarm has no fault.
+void AlarmDetectors::checkLamp(const AlarmInputs &in, uint32_t now_ms)
+{
+  declare(ALARM_PHOTO_LAMP_FAULT, in.lamp_fault, now_ms);
 }
 
 // A blocked outlet shows as the speed loop needing far more duty than usual to
@@ -270,7 +296,7 @@ void AlarmDetectors::checkAirOutlet(const AlarmInputs &in, uint32_t now_ms)
   if (!in.fan_loop_closed) {
     duty_high_ = false;
     if (outlet_observed_ || !in.fan_pid_enabled) {
-      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
+      declare(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
     }
     return;
   }
@@ -278,7 +304,7 @@ void AlarmDetectors::checkAirOutlet(const AlarmInputs &in, uint32_t now_ms)
     // A fan that does not turn is already reported: not this as well.
     duty_high_ = false;
     if (outlet_observed_) {
-      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
+      declare(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
     }
     return;
   }
@@ -290,7 +316,7 @@ void AlarmDetectors::checkAirOutlet(const AlarmInputs &in, uint32_t now_ms)
       static_cast<uint32_t>(now_ms - fan_commanded_ms_) < kFanSpinupGraceMs) {
     duty_high_ = false;
     if (outlet_observed_) {
-      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
+      declare(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
     }
     return;
   }
@@ -305,12 +331,12 @@ void AlarmDetectors::checkAirOutlet(const AlarmInputs &in, uint32_t now_ms)
       duty_high_since_ms_ = now_ms;
     }
     if (static_cast<uint32_t>(now_ms - duty_high_since_ms_) >= kAirBlockedSustainMs) {
-      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, true, now_ms);
+      declare(ALARM_AIR_OUTLET_BLOCKED, true, now_ms);
     }
   } else {
     duty_high_ = false;
     if (duty <= kFanDutyBlockedThreshold - kFanDutyBlockedHysteresis) {
-      alarm_machine_condition(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
+      declare(ALARM_AIR_OUTLET_BLOCKED, false, now_ms);
     }
   }
 }

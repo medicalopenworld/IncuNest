@@ -46,6 +46,12 @@ struct AlarmOutputs {
   // alarm at all (finding H-05); which alarms do here is a proposal still to
   // be decided.
   bool humidifier_must_cut;
+  // The phototherapy lamp: the same rule as the humidifier (decided on
+  // 2026-12-13). It is a load to shed with undervoltage, and it is not left
+  // lit over a cabin whose fan has failed or that is in a thermal cut-out. It
+  // comes back by itself when the alarm goes. The current firmware stops the
+  // lamp with no alarm at all (finding H-70).
+  bool lamp_must_cut;
   bool blocks_control_start;   // heater fault, fan failure or undervoltage signalled
 
   // Sound.

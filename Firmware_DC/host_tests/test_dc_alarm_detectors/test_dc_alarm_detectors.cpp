@@ -485,10 +485,10 @@ void test_conditions_of_later_steps_are_left_alone(void)
 {
   // Whoever declares them (the bench today, their detector later) is not
   // overridden by a pass of these checks.
-  const AlarmId later[] = {ALARM_MAINS_INTERRUPTION, ALARM_HEATER_FAULT,
-                           ALARM_HEATER_SENSOR_FAULT, ALARM_PHOTO_LAMP_FAULT,
-                           ALARM_BATTERY_LOW,        ALARM_NOISE_HIGH,
-                           ALARM_SENSORBOARD_LINK_LOST, ALARM_SENSORBOARD_DOOR_FAULT};
+  const AlarmId later[] = {ALARM_MAINS_INTERRUPTION,    ALARM_HEATER_FAULT,
+                           ALARM_HEATER_SENSOR_FAULT,   ALARM_BATTERY_LOW,
+                           ALARM_NOISE_HIGH,            ALARM_SENSORBOARD_LINK_LOST,
+                           ALARM_SENSORBOARD_DOOR_FAULT};
   for (AlarmId id : later) {
     alarm_machine_condition(id, true, 2000);
   }
@@ -496,6 +496,25 @@ void test_conditions_of_later_steps_are_left_alone(void)
   for (AlarmId id : later) {
     TEST_ASSERT_TRUE(present(id));
   }
+}
+
+// --- phototherapy lamp (step B4) ------------------------------------------------
+
+void test_lamp_fault_follows_the_control_of_the_lamp(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_PHOTO_LAMP_FAULT));
+
+  in            = alarmInputsAllWell(2010);
+  in.lamp_fault = true;
+  det.update(in, 2010);
+  TEST_ASSERT_TRUE(present(ALARM_PHOTO_LAMP_FAULT));
+
+  // Withdrawn as soon as the control of the lamp says so: its debounce and
+  // its hysteresis are in photo_fault, not here.
+  det.update(alarmInputsAllWell(2020), 2020);
+  TEST_ASSERT_FALSE(present(ALARM_PHOTO_LAMP_FAULT));
 }
 
 // --- fan (step B1) ------------------------------------------------------------
@@ -754,5 +773,6 @@ int main(void)
   RUN_TEST(test_display_goes_silent);
   RUN_TEST(test_display_line_stamped_just_after_now_is_not_a_lost_link);
   RUN_TEST(test_conditions_of_later_steps_are_left_alone);
+  RUN_TEST(test_lamp_fault_follows_the_control_of_the_lamp);
   return UNITY_END();
 }

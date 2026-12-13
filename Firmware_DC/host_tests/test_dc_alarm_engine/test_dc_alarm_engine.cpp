@@ -41,6 +41,7 @@ void test_quiet_when_all_is_well(void)
     TEST_ASSERT_EQUAL_UINT32(0, o.buzzer_duty);
     TEST_ASSERT_FALSE(o.heater_must_cut || o.fan_must_cut || o.blocks_control_start);
     TEST_ASSERT_FALSE(o.humidifier_must_cut);
+    TEST_ASSERT_FALSE(o.lamp_must_cut);
     TEST_ASSERT_EQUAL_UINT8(ALARM_TEST_IDLE, o.test_priority);
   }
   TEST_ASSERT_EQUAL_size_t(0, alarm_history_count());
@@ -189,6 +190,25 @@ void test_silence_all_and_a_new_alarm_still_sounds(void)
   TEST_ASSERT_EQUAL(ALARM_PRIORITY_LOW, o.audible_priority);
 }
 
+// A forced condition that has a check of its own (the lamp, the air cut-out)
+// is not withdrawn by that check in every cycle: it keeps its audio pause.
+void test_forced_condition_with_detector_keeps_its_pause(void)
+{
+  engine.force(ALARM_AIR_THERMAL_CUTOUT, true);
+  AlarmOutputs o = run(1000);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.bitmask);
+  TEST_ASSERT_EQUAL_INT(1, o.event_count);
+  engine.silence(ALARM_AIR_THERMAL_CUTOUT, true, 1010);
+  for (uint32_t t = 1020; t < 1000 + ALARM_AUDIO_PAUSE_MS; t += 1000) {
+    o = run(t);
+    TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.silenced);
+    TEST_ASSERT_EQUAL_INT(0, o.event_count); // and it is one alarm, not one per cycle
+  }
+  engine.force(ALARM_AIR_THERMAL_CUTOUT, false);
+  o = run(1000 + ALARM_AUDIO_PAUSE_MS);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask); // the check says there is no cut-out
+}
+
 void test_forced_condition_without_detector(void)
 {
   engine.force(ALARM_FAN_FAILURE, true);
@@ -329,6 +349,71 @@ void test_what_stops_the_humidifier(void)
   TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_HEATER_FAULT));
   TEST_ASSERT_TRUE(o.heater_must_cut);
   TEST_ASSERT_FALSE(o.humidifier_must_cut);
+}
+
+// The same rule as the humidifier (decided on 2026-12-13).
+void test_what_stops_the_lamp(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c       = 40.5f;
+  AlarmOutputs o = engine.cycle(in, 2000, 0, kPeak);
+  TEST_ASSERT_TRUE(o.lamp_must_cut);
+  // It comes back by itself when the alarm goes.
+  in.air_c = 30.0f;
+  o        = engine.cycle(in, 2010, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  TEST_ASSERT_FALSE(o.lamp_must_cut);
+  engine.init();
+
+  in            = alarmInputsAllWell(2000);
+  in.skin_c     = 38.0f;
+  in.skin_ok_ms = 2000;
+  o             = engine.cycle(in, 2000, 0, kPeak);
+  TEST_ASSERT_TRUE(o.lamp_must_cut);
+  engine.init();
+
+  run(1000);
+  TEST_ASSERT_TRUE(engine.declare(ALARM_FAN_FAILURE, 1010));
+  o = run(1010);
+  TEST_ASSERT_TRUE(o.lamp_must_cut);
+  engine.init();
+
+  in                = alarmInputsAllWell(3000);
+  in.system_voltage = 7.0f;
+  o                 = engine.cycle(in, 3000, 0, kPeak);
+  TEST_ASSERT_TRUE(o.lamp_must_cut);
+  engine.init();
+
+  // A heater fault on a unit with tachometer leaves the fan, and the lamp.
+  in                  = alarmInputsAllWell(1000);
+  in.fan_has_feedback = true;
+  engine.cycle(in, 1000, 0, kPeak);
+  TEST_ASSERT_TRUE(engine.declare(ALARM_HEATER_FAULT, 1010));
+  in.air_ok_ms = in.hmi_last_line_ms = 1010;
+  o = engine.cycle(in, 1010, 0, kPeak);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_FALSE(o.lamp_must_cut);
+}
+
+// The lamp fault is MEDIUM, as in the current firmware, and cuts nothing: not
+// the heater, not the fan, not the lamp itself (cutting the lamp would hide
+// the very fault it reports, and the alarm would go and come back for ever).
+void test_lamp_fault_is_medium_and_cuts_nothing(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.lamp_fault  = true;
+  AlarmOutputs o = engine.cycle(in, 2000, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_PHOTO_LAMP_FAULT), o.bitmask);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_MEDIUM, o.audible_priority);
+  TEST_ASSERT_FALSE(o.heater_must_cut || o.fan_must_cut || o.humidifier_must_cut);
+  TEST_ASSERT_FALSE(o.lamp_must_cut);
+  TEST_ASSERT_FALSE(o.blocks_control_start);
+
+  // Not latched: it goes when the lamp draws current again.
+  in = alarmInputsAllWell(2010);
+  o  = engine.cycle(in, 2010, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  TEST_ASSERT_EQUAL_HEX32(0, o.latched);
 }
 
 void test_alarm_test_sequence(void)
@@ -525,6 +610,7 @@ int main(void)
   RUN_TEST(test_silence_one_condition);
   RUN_TEST(test_the_pause_ends_by_itself);
   RUN_TEST(test_silence_all_and_a_new_alarm_still_sounds);
+  RUN_TEST(test_forced_condition_with_detector_keeps_its_pause);
   RUN_TEST(test_forced_condition_without_detector);
   RUN_TEST(test_forced_condition_with_detector_goes_back_to_the_truth);
   RUN_TEST(test_releasing_what_was_not_forced_does_nothing);
@@ -532,6 +618,8 @@ int main(void)
   RUN_TEST(test_heater_fault_with_tachometer_leaves_the_fan);
   RUN_TEST(test_undervoltage_cuts_the_fan_and_blocks_the_start);
   RUN_TEST(test_what_stops_the_humidifier);
+  RUN_TEST(test_what_stops_the_lamp);
+  RUN_TEST(test_lamp_fault_is_medium_and_cuts_nothing);
   RUN_TEST(test_alarm_test_sequence);
   RUN_TEST(test_alarm_test_never_plays_over_a_real_alarm);
   RUN_TEST(test_init_forgets_everything_but_the_history);

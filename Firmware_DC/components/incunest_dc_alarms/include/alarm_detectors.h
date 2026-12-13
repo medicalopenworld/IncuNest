@@ -9,13 +9,18 @@
  *
  * Conditions that are NOT declared here, because what detects them belongs to
  * a later step: heater fault and
- * heater sensor fault (B2), phototherapy lamp (B4), mains interruption and
+ * heater sensor fault (B2), mains interruption and
  * low battery (B5), SensorBoard and noise (not in E1.2).
+ *
+ * The phototherapy lamp fault (step B4) is decided by the control of the lamp
+ * (phototherapy_control.h), which has the current and the timing; here it is
+ * only passed on to alarm_machine.
  */
 #pragma once
 
 #include <cstdint>
 
+#include "alarm_ids.h"
 #include "fan_control.h"
 #include "modules/control/fan_guard.h"
 
@@ -52,6 +57,9 @@ struct AlarmInputs {
   bool fan_loop_closed;
   float fan_rpm;
   float fan_pid_output;  // duty the speed loop asks for
+
+  // The lamp, as its control publishes it (phototherapy_control.h).
+  bool lamp_fault; // ordered on, lit, and without current or without a reading
 };
 
 // --- Thresholds and times of the current firmware (security.cpp, board.h) ----
@@ -123,7 +131,12 @@ class AlarmDetectors {
   // One pass of every check, in the order of securityCheck().
   void update(const AlarmInputs &in, uint32_t now_ms);
 
+  // Conditions (one bit per AlarmId) that somebody else holds present, the
+  // bench today: the checks do not withdraw them. Not touched by reset().
+  void hold(uint32_t mask) { held_ = mask; }
+
  private:
+  void declare(AlarmId id, bool present, uint32_t now_ms) const;
   void checkThermalCutouts(const AlarmInputs &in, uint32_t now_ms);
   void checkDeviations(const AlarmInputs &in, uint32_t now_ms);
   void checkSensors(const AlarmInputs &in, uint32_t now_ms);
@@ -131,6 +144,7 @@ class AlarmDetectors {
   void checkHmiLink(const AlarmInputs &in, uint32_t now_ms);
   void checkFanSpeed(const AlarmInputs &in, uint32_t now_ms);
   void checkAirOutlet(const AlarmInputs &in, uint32_t now_ms);
+  void checkLamp(const AlarmInputs &in, uint32_t now_ms);
   struct StaleWatch {
     uint32_t last_ok_ms     = 0;
     uint32_t first_check_ms = 0;
@@ -162,4 +176,5 @@ class AlarmDetectors {
   // The blocked-outlet check has measured with the loop closed at least once:
   // from then on it is the authority on the condition (see checkAirOutlet()).
   bool outlet_observed_         = false;
+  uint32_t held_                = 0;
 };
