@@ -356,8 +356,11 @@ Etapa E1.2 «Función clínica», en curso:
   - Frente a la IEC 60601-2-19, 201.11.8 (un corte de hasta 10 min no cambia
     los ajustes): los perfiles y el bebé al mando están guardados y vuelven;
     los minutos de terapia aún no escritos (hasta 10 por terapia) se pierden.
-  **C1, pulsioximetría: escrito y probado en el PC, sin grabar en la placa
-  todavía.**
+  **C1, pulsioximetría: en la V19 del banco desde el 2026-12-13 y probado
+  con la sonda de Alex (onda y valores en la pantalla, estados de la sonda,
+  reinicio de la pantalla con la sonda puesta); falta comparar con el
+  firmware actual y el dato caducado en la placa.** Cuesta 50 kB de memoria
+  interna.
   - La medida es la librería `incunest_afe4490`, que el proyecto de la placa
     toma de su repositorio en el commit de su etiqueta `v0.124b`
     (`main/idf_component.yml`) y compila tal cual, sin copia ni parches.

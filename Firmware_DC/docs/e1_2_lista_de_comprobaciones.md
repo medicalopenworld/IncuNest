@@ -63,7 +63,7 @@ error activos (anexo B, duda 15).
 | E12-A3-05 | (S) Trama con `photo` o minutos inválidos | Inyectar `photo`=2 y `photoMin`=601 | Se descarta la línea entera; no cambia la lámpara | `CommTask.cpp:1164-1172` | Inyector serie | ⬜ |
 | E12-A3-06 | (S) Consigna fuera de rango por el enlace | Inyectar consigna de aire 45 °C | ⚠ sin fuente (la placa hoy no la recorta; anexo B, duda 17) | `Display_HMI/include/main.h:150-153` | Inyector serie | ⬜ |
 | E12-A3-07 | Latido de la pantalla | Medir la cadencia de tramas `HMI,` | Al menos una por segundo | `PROTOCOL.md` trama periódica, `Display_HMI/include/tasks/CommTask.h:29` | Captura | ⬜ |
-| E12-A3-08 | `HMI,UI_READY` | Reiniciar solo la pantalla con alarma activa y sonda SpO2 puesta | La placa reenvía las alarmas activas, `CTRL,PROBE` y `CTRL,SERVICE` | `PROTOCOL.md` UI_READY, CTRL,PROBE, CTRL,SERVICE | Sonda SpO2 | ⬜ |
+| E12-A3-08 | `HMI,UI_READY` | Reiniciar solo la pantalla con alarma activa y sonda SpO2 puesta | La placa reenvía las alarmas activas, `CTRL,PROBE` y `CTRL,SERVICE` | `PROTOCOL.md` UI_READY, CTRL,PROBE, CTRL,SERVICE | Sonda SpO2 | 🟡 2026-12-13: `CTRL,PROBE` se reenvía con `HMI,UI_READY` y con `HMI,REQ,STATE` (C1, visto reiniciando la pantalla con la sonda puesta). Sin hacer aquí: con una alarma activa a la vez |
 | E12-A3-09 | Hora: `CTRL,TIME`, `HMI,RTC_TIME`, `HMI,SET_TIME` | Arrancar sin red; poner la hora desde la pantalla; fecha de 2020 | `CTRL,TIME` cada 10 s; adopta el RTC de la pantalla; `TIME_ACK,0` y con año < 2021 `TIME_ACK,1` | `PROTOCOL.md` CTRL,TIME, RTC_TIME, SET_TIME | — | ⬜ |
 | E12-A3-10 | `CTRL,ALM` | Provocar una alarma de cada prioridad | `CTRL,ALM,id,título,desc,1,prio`; título con `!!!`/`!!`/`!`; al retirarse, `...,0,prio` | `PROTOCOL.md` CTRL,ALM, `security.cpp:692-726`, `shared/src/alarm_text.cpp:272-280` | — | ⬜ |
 | E12-A3-11 | Alarmas con la pantalla desconectada | Provocar una alarma sin pantalla; conectarla | Al reconectar llega la instantánea completa de lo que señaliza | `docs/alarms.md` §7, `security.cpp:649-690` | — | ⬜ |
@@ -650,16 +650,16 @@ alimentación apaga el equipo (registro de hallazgos, H-53 y H-78).
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-C1-01 | Versión de la librería | Ver la versión enlazada | La misma que el FW actual (v0.124) | `PROTOCOL.md` CTRL,PROBE | — | ⬜ |
-| E12-C1-02 | Estados de sonda | Sin sonda, sonda sin dedo, dedo, bajo la lámpara | `CTRL,PROBE` al cambiar y cada 2 s fuera de `2`; sin dedo suele ser `4`; con la lámpara puede ser `3` | `PROTOCOL.md` CTRL,PROBE | Sonda SpO2, lámpara | ⬜ |
-| E12-C1-03 | Constantes y onda | Sonda aplicada | `CTRL,VIT` cada 1 s y `CTRL,PPG` a 50 Hz solo con estado `2`; `0` = sin valor y la pantalla pinta `--` | `PROTOCOL.md` CTRL,PPG, CTRL,VIT | Sonda SpO2 | ⬜ |
+| E12-C1-01 | Versión de la librería | Ver la versión enlazada | La misma que el FW actual (v0.124) | `PROTOCOL.md` CTRL,PROBE | — | ✅ 2026-12-13: el log de arranque y `board.spo2.lib` dicen `0.124b` (la v0.124 con el arreglo de compilación para ESP-IDF 6) |
+| E12-C1-02 | Estados de sonda | Sin sonda, sonda sin dedo, dedo, bajo la lámpara | `CTRL,PROBE` al cambiar y cada 2 s fuera de `2`; sin dedo suele ser `4`; con la lámpara puede ser `3` | `PROTOCOL.md` CTRL,PROBE | Sonda SpO2, lámpara | 🟡 2026-12-13, con Alex moviendo la sonda: dedo fuera → `4`; sonda desenchufada → `0`; enchufada sin dedo → `4`; dedo → `2`; la pantalla sigue cada cambio. Al desenchufar, la librería dio `2` unos 5 s (canales en −11800, sin valores) antes de pasar a `0`. Sin hacer: bajo la lámpara |
+| E12-C1-03 | Constantes y onda | Sonda aplicada | `CTRL,VIT` cada 1 s y `CTRL,PPG` a 50 Hz solo con estado `2`; `0` = sin valor y la pantalla pinta `--` | `PROTOCOL.md` CTRL,PPG, CTRL,VIT | Sonda SpO2 | ✅ 2026-12-13: con la sonda en un dedo, 10 `CTRL,VIT` y 500 `CTRL,PPG` en 10,2 s (509 muestras: se salta más o menos una por segundo, cuando el bucle manda las líneas largas); la pantalla pinta la onda, PR, SpO2 y PI. Sin valores (recién aplicada), `0` y la pantalla pinta `--`: probado en el PC |
 | E12-C1-04 | Valores frente al FW actual | Misma persona, misma sonda, los dos firmwares | Mismos HR, SpO2 y PI (rango HR 30–260, PI con dos decimales bajo 1 %) | `PROTOCOL.md` CTRL,VIT | Sonda, simulador si hay | ⬜ |
 | E12-C1-05 | (S) Dato caducado | Enmascarar DRDY unos 15 s | En 1–3 s deja de llegar `CTRL,VIT` y llega `CTRL,PROBE,0`; a los 10 s un log de parada; sin reinicio de la librería; vuelve sola | `docs/hw19.md` §AFE4490 y checklist 13, `afe_watchdog.h:49-51` | Acceso a IO17 | ⬜ |
-| E12-C1-06 | Pantalla arrancada con sonda puesta | Reiniciar la pantalla con la sonda aplicada | El panel de pulsioximetría aparece sin quitar la sonda | `PROTOCOL.md` CTRL,PROBE | Sonda SpO2 | ⬜ |
+| E12-C1-06 | Pantalla arrancada con sonda puesta | Reiniciar la pantalla con la sonda aplicada | El panel de pulsioximetría aparece sin quitar la sonda | `PROTOCOL.md` CTRL,PROBE | Sonda SpO2 | ✅ 2026-12-13: pantalla reiniciada (pánico forzado) con la sonda en el dedo: la placa reenvía `CTRL,PROBE,2` y el panel de pulsioximetría vuelve solo, con onda y valores |
 | E12-C1-07 | Picos tras un arranque en frío | Arranque en frío y onda durante 5 min | Igual que el FW actual (defecto de hardware conocido) | `known_issues.md` #28 | Sonda SpO2 | ⬜ |
 
-**C1, estado al 2026-12-13.** Escrito y probado en el PC; **sin grabar en la
-placa todavía**. Alex tiene una sonda de SpO2 para la V19 del banco. Qué hay:
+**C1, estado al 2026-12-13.** Escrito, probado en el PC y **grabado en la V19
+del banco** ese día con permiso de Alex; probado con su sonda de SpO2. Qué hay:
 
 - La librería `incunest_afe4490` viene de su repositorio, fijada al commit de
   su etiqueta `v0.124b` (`motherBoard/main/idf_component.yml`), y se compila
@@ -684,6 +684,29 @@ placa todavía**. Alex tiene una sonda de SpO2 para la V19 del banco. Qué hay:
 
 Decisiones de Alex (2026-12-13): ninguna alarma de SpO2 ni de pulso, como hoy;
 los valores se muestran y se ocultan como hoy.
+
+**Primera vez en la placa, 2026-12-13** (V19 del banco, todo apagado, sonda de
+Alex):
+
+- El chip arranca a la primera («Started: PRF=500 Hz, NUMAV=8») 2,4 s después
+  del reinicio; la tarea lee 50 muestras por segundo, sin paradas.
+- Con la sonda en un dedo la pantalla muestra la onda y valores creíbles (PR
+  60-66, SpO2 99-100, PI 3-10 %).
+- Estados de la sonda y reinicio de la pantalla con la sonda puesta: filas
+  E12-C1-02 y E12-C1-06.
+- **Memoria interna:** 131,9 kB libres en marcha (181,5 kB antes de C1), mayor
+  bloque 55 kB, mínimo 127,7 kB. Los 50 kB son la librería: sus cuatro tareas,
+  sus memorias de trabajo y la cola.
+- Pila libre: tarea de pulsioximetría 3044 de 4096 bytes; tarea de
+  comunicación 5016 de 8192.
+- El log de arranque lleva dos líneas de error de ESP-IDF, «GPIO isr service
+  already installed», una por la llamada propia y otra por la de la librería.
+  No son un fallo: el servicio lo instala antes el tacómetro.
+- Ningún fallo en el enlace con la pantalla ni alarmas.
+
+**Sin hacer:** comparar valores con el firmware actual (E12-C1-04), dato
+caducado en la placa (E12-C1-05, pide acceso a IO17; probado en el PC), picos
+tras un arranque en frío (E12-C1-07) y la sonda bajo la lámpara.
 
 ## C2. Perfiles de bebé e historial
 
