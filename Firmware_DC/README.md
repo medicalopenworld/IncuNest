@@ -276,8 +276,11 @@ Etapa E1.2 «Función clínica», en curso:
     se excede más de 30 s con un fallo (201.13.2.101), indicación de las
     horas de lámpara (201.15.4.4.101) y qué hacer tras un corte de
     alimentación de hasta 10 min (201.11.8). Registro de hallazgos, H-75.
-- **B5 (en curso; plan aprobado por Alex el 2026-12-13; en la V19 del banco
-  desde ese día, sin adaptador ni batería):** alimentación y batería.
+- **B5 (cerrado el 2026-12-13, con pendientes; el detalle y la lista, en
+  `docs/e1_2_lista_de_comprobaciones.md`; en la V19 del banco desde ese
+  día, sin adaptador ni batería):** alimentación y batería. Lo que pide
+  adaptador en J11 o batería queda aplazado por decisión de Alex: de momento
+  las incubadoras se alimentan por J9.
   Probado en el banco: el cargador se configura y mide, la alarma 7 no salta
   sin haber visto red y se declara y se retira con la red fingida.
   - Lógica pura en `components/incunest_dc_power`: `charger_config` (qué se

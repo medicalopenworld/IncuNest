@@ -625,6 +625,27 @@ sin batería, el equipo se comporta como este banco: el detector de red no se
 arma nunca, el calefactor queda con el tope de «batería» y un corte de
 alimentación apaga el equipo (registro de hallazgos, H-53 y H-78).
 
+**B5 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
+
+1. **Aplazado hasta que se aborde la alimentación por J11** (decisión de
+   Alex): todo lo que pide adaptador o batería. La configuración con 24 V
+   (E12-B5-01), la política de carga (-02), el corte de red de verdad y sus
+   cortes breves, su retorno y su silencio con red real (-03, -04, -05,
+   -08), quitar y poner la red con carga (-10), la reserva de energía del
+   aviso (-11), el paso de absorción a flotación, el indicador de batería
+   con una batería, y el VINDPM que se relee 0x0000 sin adaptador.
+2. **Sin probar en este banco:** silenciar la alarma 7 (E12-B5-08, con la
+   red fingida), el botón de apagado (E12-B5-13), un cargador que deja de
+   contestar de verdad (E12-B5-07: reintentos de 5 s a 5 min y aviso de
+   ceguera a los 30 s) y la escritura del indicador en la memoria (solo se
+   ha visto la lectura).
+3. **Apagado tras su bandera, como hoy:** indicador de batería
+   (`CTRL,BATT`) y alarma de batería baja (21). Se encienden con
+   `PROTO_BATT_ENABLED` en la placa y en la pantalla a la vez.
+4. **Por decidir con Pablo:** qué hace el equipo tras un corte de
+   alimentación sin batería (H-78), el tope del calefactor con la fuente en
+   J9 (H-53) y la corrección de la flotación en el firmware actual (H-79).
+
 ## C1. Pulsioximetría (`incunest_afe4490`)
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
