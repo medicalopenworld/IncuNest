@@ -152,3 +152,26 @@ struct HmiStateFields {
 // display takes a missing field as "unknown", whereas 0 would make it forget
 // its own baby. Returns the length, 0 if it does not fit.
 size_t hmiFormatState(char *buf, size_t len, const HmiStateFields &f);
+
+// --- CTRL,BATT: the battery gauge (block B5) ---------------------------------
+//
+// `report` is battery_gauge_pack(): state in bits 16..23, bars in 8..15 and
+// percentage in 0..7. Sent only with PROTO_BATT_ENABLED (protocol.h), which
+// is 0 today.
+
+// What was last sent. Start with {}.
+struct HmiBattSent {
+  uint32_t report;
+  uint32_t ms;
+  bool once;
+};
+
+// true if a line must go out now: never while the state is unknown (no
+// charger: the display draws no indicator); at once if the state or the bars
+// changed (a point of percentage up or down is not worth a line); when the
+// display asks for the state; and every PROTO_BATT_PERIOD_MS otherwise.
+bool hmiBattDue(const HmiBattSent &sent, uint32_t report, bool state_requested, uint32_t now_ms);
+
+// Writes "CTRL,BATT,<state>,<bars>,<percent>\n". Returns the length, 0 if it
+// does not fit.
+size_t hmiFormatBatt(char *buf, size_t len, uint32_t report);

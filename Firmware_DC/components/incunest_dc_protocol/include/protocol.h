@@ -28,6 +28,19 @@
  * takes the link as lost and stops showing its figures. */
 #define PROTO_BOARD_LINK_TIMEOUT_MS 5000u
 
+/* CTRL,BATT,<state>,<bars>,<percent>: the battery gauge, and with it the low
+ * battery alarm. Switched off, as in the current firmware (PROTO_BATT_ENABLED
+ * of its shared/include/protocol.h): there are units fed with a 12 V adapter
+ * on the battery terminals, where the charger sees a "battery" without mains
+ * that would be drawn discharging and could raise LOW BATTERY in false. With
+ * 0 the board sends no CTRL,BATT and never declares the alarm, and the
+ * display does not create its indicator; the gauge keeps running. */
+#define PROTO_BATT_ENABLED 0
+#define PROTO_BATT_STATE_UNKNOWN 0
+#define PROTO_BATT_PERIOD_MS 5000u
+/* "CTRL,BATT,3,4,100" without the end of line. */
+#define PROTO_BATT_LINE_MAX 24
+
 /* CTRL,STATE, field probeState. */
 #define SKIN_PROBE_NOT_CONNECTED 0
 #define SKIN_PROBE_VALID         2

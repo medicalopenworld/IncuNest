@@ -9,6 +9,9 @@
 #include "modules/control/photo_expiry_latch.h" // photo_hmi_fields_valid
 #include "service_hours_proto.h"                // service_proto_is_req
 #include "settings_keys.h"
+// Last: its COMM_STATUS_* macros have the names of the enumerators of
+// control_types.h, which must be read before.
+#include "protocol.h"
 
 using namespace settings_keys;
 
@@ -253,5 +256,24 @@ size_t hmiFormatState(char *buf, size_t len, const HmiStateFields &f)
       f.alarmCount, f.skinModeEnabled, f.commStatus, f.photoTimeRemaining, f.language,
       f.skinProbeState, f.alarmBitmask, f.silencedBitmask, f.alarmTest, f.silenceLeftS, f.linkBars,
       f.latchedBitmask);
+  return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
+}
+
+bool hmiBattDue(const HmiBattSent &sent, uint32_t report, bool state_requested, uint32_t now_ms)
+{
+  if (((report >> 16) & 0xFFu) == PROTO_BATT_STATE_UNKNOWN) {
+    return false;
+  }
+  const bool changed = !sent.once || ((report ^ sent.report) & 0xFFFF00u) != 0;
+  return changed || state_requested ||
+         static_cast<uint32_t>(now_ms - sent.ms) >= PROTO_BATT_PERIOD_MS;
+}
+
+size_t hmiFormatBatt(char *buf, size_t len, uint32_t report)
+{
+  const int n = snprintf(buf, len, "CTRL,BATT,%u,%u,%u\n",
+                         static_cast<unsigned>((report >> 16) & 0xFFu),
+                         static_cast<unsigned>((report >> 8) & 0xFFu),
+                         static_cast<unsigned>(report & 0xFFu));
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }

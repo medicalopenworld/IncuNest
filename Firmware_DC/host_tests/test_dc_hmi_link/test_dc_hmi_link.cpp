@@ -374,9 +374,39 @@ void test_service_hours(void)
   TEST_ASSERT_EQUAL_INT(before, kv.writes);
 }
 
+// CTRL,BATT (block B5): the line and when it goes out. state 1 = discharging,
+// 2 = charging, 3 = full.
+void test_battery_line(void)
+{
+  const uint32_t r = (2u << 16) | (3u << 8) | 62u; // charging, 3 bars, 62 %
+  char line[32];
+  TEST_ASSERT_EQUAL_size_t(17, hmiFormatBatt(line, sizeof(line), r));
+  TEST_ASSERT_EQUAL_STRING("CTRL,BATT,2,3,62\n", line);
+  TEST_ASSERT_EQUAL_size_t(0, hmiFormatBatt(line, 10, r));
+  char longest[26];
+  TEST_ASSERT_EQUAL_size_t(18, hmiFormatBatt(longest, sizeof(longest), (3u << 16) | (4u << 8) | 100u));
+  TEST_ASSERT_EQUAL_STRING("CTRL,BATT,3,4,100\n", longest);
+
+  HmiBattSent sent = {};
+  // Unknown state: nothing, ever.
+  TEST_ASSERT_FALSE(hmiBattDue(sent, 0, true, 100000));
+  // The first known one at once.
+  TEST_ASSERT_TRUE(hmiBattDue(sent, r, false, 1000));
+  sent = HmiBattSent{r, 1000, true};
+  // The same, or one point less: not until the period is over.
+  TEST_ASSERT_FALSE(hmiBattDue(sent, r, false, 5999));
+  TEST_ASSERT_FALSE(hmiBattDue(sent, r - 1, false, 2000));
+  TEST_ASSERT_TRUE(hmiBattDue(sent, r, false, 6000));
+  // Bars or state changed, or the display asks: at once.
+  TEST_ASSERT_TRUE(hmiBattDue(sent, (2u << 16) | (2u << 8) | 49u, false, 1200));
+  TEST_ASSERT_TRUE(hmiBattDue(sent, (1u << 16) | (3u << 8) | 62u, false, 1200));
+  TEST_ASSERT_TRUE(hmiBattDue(sent, r, true, 1200));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
+  RUN_TEST(test_battery_line);
   RUN_TEST(test_classify);
   RUN_TEST(test_command_with_and_without_minutes);
   RUN_TEST(test_malformed_command_is_dropped_whole);
