@@ -225,6 +225,12 @@ size_t boardStateJson(char *buf, size_t len)
           hmi.desired_humidity, hmi.phototherapy_requested ? "true" : "false",
           hmi.photo_timer_active ? "true" : "false", static_cast<unsigned>(hmi.photo_left_s),
           hmi.language);
+  out.add(",\"usage_h\":{\"standby\":%.3f,\"ctrl\":%.3f,\"heater\":%.3f,\"fan\":%.3f,"
+          "\"hum\":%.3f,\"photo\":%.3f,\"saves\":%u,\"save_errors\":%u}",
+          static_cast<double>(hmi.usage_h[0]), static_cast<double>(hmi.usage_h[1]),
+          static_cast<double>(hmi.usage_h[2]), static_cast<double>(hmi.usage_h[3]),
+          static_cast<double>(hmi.usage_h[4]), static_cast<double>(hmi.usage_h[5]),
+          static_cast<unsigned>(hmi.usage_saves), static_cast<unsigned>(hmi.usage_save_errors));
   out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d,\"tzq\":%d,\"tzsrc\":%d,\"kept\":\"%s\",\"kept_age_ms\":%lu}",
           static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()),
           static_cast<int>(tz_source_quarters()), static_cast<int>(tz_source_origin()),

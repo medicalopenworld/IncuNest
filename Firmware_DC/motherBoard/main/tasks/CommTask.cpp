@@ -23,6 +23,7 @@
 #include "protocol.h"
 #include "service_hours_proto.h"
 #include "service_store.h"
+#include "usage_hours.h"
 #include "settings_keys.h"
 #include "system/nvs_kv_store.h"
 #include "system/system_clock.h"
@@ -63,6 +64,8 @@ DeviceSettings s_applied = {};
 HmiPersisted s_persisted;
 NvsKvStore s_kv;
 ServiceStore s_service;
+UsageHours s_usage; // hours of use; written to s_applied and NVS every 15 min
+void usageSave(); // below, with usageTick()
 int32_t s_serial_number = 0;
 char s_fw_version[20]   = "DC";
 QueueHandle_t s_inject  = nullptr;
@@ -441,6 +444,9 @@ void handleServiceDone(const char *line)
     ESP_LOGW(TAG, "HMI,SERVICE_DONE malformed: dropped");
     return;
   }
+  // The base of the service is the lifetime hours of now: write first what
+  // was counted since the last write.
+  usageSave();
   if (s_service.markDone(s_kv, id, s_applied, systemClockNowEpoch())) {
     ESP_LOGI(TAG, "service %u registered: base %.1f h", static_cast<unsigned>(id),
              static_cast<double>(s_service.base(id)));
@@ -505,6 +511,40 @@ void handleProfileLine(const char *line)
 }
 
 // Once a second: the minutes of each therapy of the baby in charge.
+// Hours of use (UsageHours): counted every second with the state of the
+// therapies, as the minutes of each baby are.
+void usageTick(bool photo_exposure, uint32_t now)
+{
+  static uint32_t last_ms = 0;
+  const uint32_t elapsed  = (last_ms == 0) ? 0 : now - last_ms;
+  last_ms                 = (now != 0) ? now : 1;
+  const UsageInputs in    = {s_applied.temperatureControl, s_applied.humidityControl,
+                             s_applied.phototherapy, photo_exposure};
+  s_usage.count(in, elapsed);
+  float hours[USAGE_COUNT];
+  for (uint8_t c = 0; c < USAGE_COUNT; c++) {
+    hours[c] = s_usage.hours(s_applied, static_cast<UsageCounter>(c));
+  }
+  portENTER_CRITICAL(&s_mux);
+  memcpy(s_status.usage_h, hours, sizeof(s_status.usage_h));
+  portEXIT_CRITICAL(&s_mux);
+}
+
+void usageSave()
+{
+  const bool ok = s_usage.save(s_kv, s_applied);
+  portENTER_CRITICAL(&s_mux);
+  if (ok) {
+    s_status.usage_saves++;
+  } else {
+    s_status.usage_save_errors++;
+  }
+  portEXIT_CRITICAL(&s_mux);
+  if (!ok) {
+    ESP_LOGE(TAG, "hours of use: a write failed, kept for the next try");
+  }
+}
+
 void babyTick(uint32_t now)
 {
   const ActuatorsStatus act = actuatorsStatus();
@@ -517,6 +557,7 @@ void babyTick(uint32_t now)
   // Temperature and humidity: while their control is on. A control that a
   // wiring alarm did not let start is not on.
   babyModuleTick(photo_exposure, s_applied.temperatureControl, s_applied.humidityControl, now);
+  usageTick(photo_exposure, now);
 }
 
 void handleUnhandled(const char *line)
@@ -667,6 +708,7 @@ void Communication_Task(void *)
   uint32_t next_time    = start; // the first CTRL,TIME goes out at once
   uint32_t next_service = start + kServicePeriodMs;
   uint32_t next_baby    = start + kBabyPeriodMs;
+  uint32_t next_usage   = start + UsageHours::kSavePeriodMs;
   bool link_was_alive   = false;
   uint32_t alarm_seq_sent = 0;
   HmiBattSent batt_sent   = {};
@@ -755,6 +797,9 @@ void Communication_Task(void *)
     }
     if (due(now, &next_baby, kBabyPeriodMs)) {
       babyTick(now);
+    }
+    if (due(now, &next_usage, UsageHours::kSavePeriodMs)) {
+      usageSave();
     }
     const bool service_due = due(now, &next_service, kServicePeriodMs);
     if (s_service_requested || service_due) {

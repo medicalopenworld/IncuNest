@@ -66,6 +66,11 @@ struct HmiLinkStatus {
   uint32_t photo_left_s;       // seconds left of the timer, 0 without one
   int language;
   char last_unhandled[32]; // name of the last line of a later stage
+  // Hours of use (UsageHours), including what is not yet written, in the
+  // order of UsageCounter: standby, control, heater, fan, humidifier, photo.
+  float usage_h[6];
+  uint32_t usage_saves;        // writes every 15 min that went well
+  uint32_t usage_save_errors;  // writes that failed (the time is kept)
 };
 
 // Installs the UART and starts the communication task.
