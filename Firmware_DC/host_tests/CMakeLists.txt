@@ -122,6 +122,14 @@ target_include_directories(incunest_dc_baby PUBLIC "${BABY_ROOT}/include")
 target_link_libraries(incunest_dc_baby PUBLIC incunest_dc_logic incunest_dc_settings)
 target_compile_options(incunest_dc_baby PRIVATE -Wall -Wextra)
 
+# ---- Pulse oximetry: what goes to the display (pure part) ----------------------
+set(SPO2_ROOT "${DC_ROOT}/components/incunest_dc_spo2")
+file(GLOB SPO2_SRCS "${SPO2_ROOT}/*.cpp")
+add_library(incunest_dc_spo2 STATIC ${SPO2_SRCS})
+target_include_directories(incunest_dc_spo2 PUBLIC "${SPO2_ROOT}/include")
+target_link_libraries(incunest_dc_spo2 PUBLIC incunest_dc_logic)
+target_compile_options(incunest_dc_spo2 PRIVATE -Wall -Wextra)
+
 # ---- One executable per suite ------------------------------------------------
 enable_testing()
 file(GLOB SUITE_DIRS LIST_DIRECTORIES true "${CMAKE_CURRENT_LIST_DIR}/test_*")
@@ -136,6 +144,6 @@ foreach(dir ${SUITE_DIRS})
   endif()
   add_executable(${suite} ${suite_sources})
   target_include_directories(${suite} PRIVATE "${dir}" "${CMAKE_CURRENT_LIST_DIR}/support")
-  target_link_libraries(${suite} PRIVATE incunest_dc_baby incunest_dc_alarms incunest_dc_control incunest_dc_power incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
+  target_link_libraries(${suite} PRIVATE incunest_dc_spo2 incunest_dc_baby incunest_dc_alarms incunest_dc_control incunest_dc_power incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
   add_test(NAME ${suite} COMMAND ${suite})
 endforeach()
