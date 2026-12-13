@@ -49,6 +49,9 @@ public:
   virtual KvStatus setBlob(const char *ns, const char *key, const void *buf, size_t len) = 0;
   virtual KvStatus setStr(const char *ns, const char *key, const char *v) = 0;
 
+  // Removes one key (Preferences::remove). Ok also when it was not there.
+  virtual KvStatus eraseKey(const char *ns, const char *key) = 0;
+
   // Removes every key of the namespace (Preferences::clear).
   virtual KvStatus eraseNamespace(const char *ns) = 0;
 };

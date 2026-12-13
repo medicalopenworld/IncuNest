@@ -24,6 +24,7 @@ public:
   KvStatus setBlob(const char *ns, const char *key, const void *buf, size_t len) override;
   KvStatus setStr(const char *ns, const char *key, const char *v) override;
 
+  KvStatus eraseKey(const char *ns, const char *key) override;
   KvStatus eraseNamespace(const char *ns) override;
 
   // Writes done since boot: a normal boot must leave it at 0.

@@ -123,6 +123,14 @@ KvStatus NvsKvStore::setStr(const char *ns, const char *key, const char *v)
   return write(ns, key, &writes_, [&](nvs_handle_t h) { return nvs_set_str(h, key, v); });
 }
 
+KvStatus NvsKvStore::eraseKey(const char *ns, const char *key)
+{
+  return write(ns, key, &writes_, [&](nvs_handle_t h) {
+    const esp_err_t err = nvs_erase_key(h, key);
+    return (err == ESP_ERR_NVS_NOT_FOUND) ? ESP_OK : err; // nothing to remove
+  });
+}
+
 KvStatus NvsKvStore::eraseNamespace(const char *ns)
 {
   return write(ns, "*", &writes_, [&](nvs_handle_t h) { return nvs_erase_all(h); });

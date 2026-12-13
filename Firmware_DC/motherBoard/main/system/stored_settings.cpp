@@ -95,6 +95,7 @@ const DeviceSettings &storedSettingsLoad(void)
       KvStatus setU32(const char *, const char *, uint32_t) override { return KvStatus::Error; }
       KvStatus setBlob(const char *, const char *, const void *, size_t) override { return KvStatus::Error; }
       KvStatus setStr(const char *, const char *, const char *) override { return KvStatus::Error; }
+      KvStatus eraseKey(const char *, const char *) override { return KvStatus::Error; }
       KvStatus eraseNamespace(const char *) override { return KvStatus::Error; }
     } empty;
     s_report = settingsLoad(empty, restore, &s_settings);

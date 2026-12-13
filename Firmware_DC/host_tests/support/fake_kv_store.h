@@ -26,6 +26,7 @@ public:
 
   std::map<Key, Entry> entries;
   int writes = 0;
+  bool fail_writes = false; // every write answers Error and stores nothing
 
   // ---- Seeding, without counting writes ----
   void putU8(const char *ns, const char *key, uint8_t v) { put(ns, key, Type::U8, &v, sizeof(v)); }
@@ -82,9 +83,22 @@ public:
   KvStatus setBlob(const char *ns, const char *key, const void *b, size_t n) override { return set(ns, key, Type::Blob, b, n); }
   KvStatus setStr(const char *ns, const char *key, const char *s) override { return set(ns, key, Type::Str, s, std::strlen(s) + 1); }
 
+  KvStatus eraseKey(const char *ns, const char *key) override
+  {
+    ++writes;
+    if (fail_writes) {
+      return KvStatus::Error;
+    }
+    entries.erase({ns, key});
+    return KvStatus::Ok;
+  }
+
   KvStatus eraseNamespace(const char *ns) override
   {
     ++writes;
+    if (fail_writes) {
+      return KvStatus::Error;
+    }
     for (auto it = entries.begin(); it != entries.end();) {
       it = (it->first.first == ns) ? entries.erase(it) : std::next(it);
     }
@@ -100,6 +114,9 @@ private:
   KvStatus set(const char *ns, const char *key, Type type, const void *b, size_t n)
   {
     ++writes;
+    if (fail_writes) {
+      return KvStatus::Error;
+    }
     put(ns, key, type, b, n);
     return KvStatus::Ok;
   }
