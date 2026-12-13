@@ -429,6 +429,28 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   watchdogs reinician y qué sobrevive al reinicio. `task_wdt` se rechaza con
   los actuadores habilitados.
 
+Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
+2026-12-13, en la rama `incunest-dc-e1-3`):
+
+- **Paso 1, la WiFi de la placa base (hecho y probado en la V19 el
+  2026-12-13):** una tarea de red dueña del controlador WiFi
+  (`main/system/wifi_manager`, lógica pura en `components/incunest_dc_net`,
+  con sus diferencias con el firmware actual en su README). Red guardada en
+  `mb_wifi` o la que manda la pantalla (`HMI,WIFI`, la contraseña nunca va al
+  registro), un intento cada 30 s, `commStatus` y barras en `CTRL,STATE` y
+  `CTRL,TEL`, días en la misma red (`wifi_dwell`) y hora por SNTP a través de
+  `time_source`. En el banco: se une a la zona WiFi en 1,3 s con 4 barras y
+  la pantalla enseña el icono; la hora NTP llega a los 2,5 s del arranque y
+  coincide con la del PC; con una red falsa inyectada como si viniera de la
+  pantalla hace tres intentos y a los 91 s vuelve sola a la red guardada, sin
+  la contraseña en el registro. Memoria interna libre tras el arranque:
+  125,3 kB (131,9 kB antes). Sin probar: una red nueva de verdad desde el
+  teclado de la pantalla (se guarda al unirse) y una caída larga de la zona
+  WiFi.
+- **Siguientes:** huso por IP (con HTTPS), cliente de ThingsBoard, RPC y
+  atributos, OTA firmada, informe de fallos. Esperan los datos de Pablo
+  (servidor, claves de alta, TLS, número de serie de pruebas).
+
 ## Reglas
 
 - Solo ESP-IDF, con `idf.py` y CMake. Sin Arduino, sin PlatformIO y sin una capa
@@ -501,8 +523,10 @@ Componente `components/incunest_dc_bench`, tras la opción
 `CONFIG_INCUNEST_DC_BENCH_NET`. No forma parte del producto y tiene que quedar
 apagada en las compilaciones de liberación.
 
-La placa se une a la red WiFi que el firmware actual dejó guardada en la NVS
-(espacio `mb_wifi`, solo lectura) y sirve, con autenticación básica HTTP:
+En la placa base la red la pone el producto desde E1.3 (`wifi_manager`): el
+banco solo sirve HTTP sobre ella. En la pantalla de DC el banco se une a la
+red guardada en su NVS (espacio `hmi_wifi`, solo lectura). Sirve, con
+autenticación básica HTTP:
 
 | Petición | Qué hace |
 |---|---|
@@ -521,7 +545,8 @@ curl -u incunest:changeme -X POST -H "Content-Type: application/octet-stream" --
 Protecciones de la actualización: solo acepta una imagen del mismo proyecto
 (la de la pantalla se rechaza en la placa base y al revés) y, si la imagen
 nueva no consigue dirección IP en 120 s en su primer arranque, el cargador
-vuelve a la anterior (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`).
+vuelve a la anterior (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). En la placa
+base esa comprobación la hace ahora la tarea de red.
 
 Probado en la V19 el 2026-12-11: actualización por WiFi (unos 7 s), rechazo de
 la imagen de la pantalla y vuelta atrás con una imagen hecha a propósito para
