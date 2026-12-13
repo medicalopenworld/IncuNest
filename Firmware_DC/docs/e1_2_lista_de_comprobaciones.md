@@ -902,8 +902,21 @@ registro de hallazgos con el sí de Alex (2026-12-13) como H-80 y H-81:
    queda en «No time» y los registros sin fecha. **Arreglo en la placa de DC
    aprobado por Alex el 2026-12-13** (`components/incunest_dc_clock`, ver el
    README de `Firmware_DC`): la hora se guarda en memoria RTC y vuelve tras
-   un reinicio que no sea un corte de alimentación. Probado en el PC; falta
-   el banco.
+   un reinicio que no sea un corte de alimentación. En la V19 el mismo día,
+   con el sí de Alex («Sí, graba»), por WiFi:
+   - tras la grabación, `kept` = `no_record` (el firmware anterior no
+     dejaba registro) y la placa sin hora;
+   - la pantalla, reiniciada, le ofrece su reloj: `src` 2, `tzq` 0,
+     `tzsrc` 3;
+   - `POST /restart`: la hora vuelve en el primer segundo («kept time
+     restored … record 1626 ms old»), con `src` 2 y el mismo huso, sin
+     salto frente al reloj del PC;
+   - hora puesta a mano (`HMI,SET_TIME` por `/debug/inject`, `src` 4) y
+     `POST /restart`: vuelve con `src` 2 y el huso manual, salto de 1 s
+     (el redondeo de la medida);
+   - memoria interna libre 131,9 kB, como antes.
+   Falta un corte de alimentación (no debe volver nada) y un reinicio por
+   watchdog o por pánico.
 2. **Encender la humedad con otra terapia ya en marcha y la ventana de
    estabilización cerrada declara al instante la id 16** (humedad baja,
    prioridad baja): la ventana solo se reinicia al pasar de todo apagado a

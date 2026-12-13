@@ -380,7 +380,8 @@ Etapa E1.2 «Función clínica», en curso:
     ocultan como hoy (decisiones de Alex, 2026-12-13).
   - Banco: `/debug/state` → `board.spo2`.
   **Hora conservada tras un reinicio (hallazgo H-80, aprobado por Alex el
-  2026-12-13): escrito y probado en el PC, sin probar en la placa.** Una
+  2026-12-13): en la V19 del banco desde el 2026-12-13 y probado con
+  reinicios; falta ver un corte de alimentación.** Una
   placa que se reiniciaba sola (un fallo, un watchdog, una actualización) se
   quedaba sin hora: el rango de la fuente vive en RAM, y la pantalla actual
   solo le ofrece su reloj una vez por arranque.
