@@ -22,6 +22,7 @@
 #include "fan_speed.h"
 #include "heater_control.h"
 #include "heater_selftest.h"
+#include "humidifier_control.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/control/heater_supply_limit.h"
 #include "modules/sensors/fan_tach_input.h"
@@ -67,6 +68,7 @@ ActuatorBench s_bench;
 FanSelfTest s_test;
 HeaterControl s_heater;
 HeaterSelfTest s_heater_test;
+HumidifierControl s_humidifier;
 
 portMUX_TYPE s_mux       = portMUX_INITIALIZER_UNLOCKED; // guards what follows
 ActuatorsStatus s_status = {};
@@ -140,6 +142,18 @@ void applyOutputs(uint32_t supply_duty, uint32_t ctl_duty, uint32_t heater_duty,
   }
 }
 
+// The supply switch of the humidifier (TPS2553), active high.
+void humidifierWrite(bool on)
+{
+  gpio_set_level(USB_EN, on ? 1 : 0);
+}
+
+// The overload line of that switch: open drain, active low.
+bool humidifierFault(void)
+{
+  return gpio_get_level(USB_FAULT) == 0;
+}
+
 // Before a restart by software (esp_restart: a firmware update, the bench).
 // A software reset does not reset the PWM peripheral nor the pins: without
 // this the heater would keep its duty, with the enable up, until the next
@@ -150,6 +164,7 @@ void shutdownOutputs(void)
   s_shutting_down = true;
   vTaskDelay(kPeriod * 3); // the control task takes its outputs down itself
   heaterPwmForceOff();
+  humidifierWrite(false);
   gpio_set_level(ACTUATORS_EN, 0);
 }
 
@@ -235,6 +250,12 @@ void controlTask(void *)
   bool monitor_lost_told   = false;
   uint32_t was_bench_heat  = 0;
   int was_supply           = -1;
+  bool was_hum_regulating  = false;
+  bool was_hum_no_reading  = false;
+  bool was_hum_cut         = false;
+  bool was_bench_hum       = false;
+  bool was_hum_written     = false;
+  uint32_t hum_switch_ons  = 0;
   uint32_t heater_zero_cycles = 2; // cycles in a row with duty 0 written to the heater
   TickType_t wake       = xTaskGetTickCount();
   for (;;) {
@@ -251,9 +272,9 @@ void controlTask(void *)
         heater_test_wanted  = true;
         heater_test_is_cold = false;
       }
-      say(ESP_LOG_WARN, "bench: order taken (fan %s%s%s), %u s",
+      say(ESP_LOG_WARN, "bench: order taken (fan %s%s%s%s), %u s",
           s_bench.fanOn() ? "ON" : "follows the unit", order.selftest ? ", fan test" : "",
-          order.heattest ? ", heater test" : "",
+          order.heattest ? ", heater test" : "", order.has_hum ? ", humidifier" : "",
           static_cast<unsigned>(s_bench.leftMs(now) / 1000u));
     }
     const bool bench = s_bench.update(now);
@@ -473,7 +494,34 @@ void controlTask(void *)
     }
     const bool heater_may_run     = enable && enabled && !testing && heaterPwmReady();
     const uint32_t heater_written = heater_may_run ? heater_duty : 0;
+
+    // --- The humidifier ----------------------------------------------------
+    // Without the alarm task there is nobody to stop it: no mist.
+    const bool hum_cut   = !alarms.running || alarms.humidifier_must_cut;
+    const bool usb_fault = humidifierFault();
+    HumidifierInputs uin = {};
+    uin.control_on       = hmi.has_cmd && hmi.humidity_control;
+    uin.setpoint_pct     = static_cast<double>(hmi.desired_humidity);
+    uin.humidity_pct     = static_cast<double>(sensors.humidity_pct);
+    // The humidity comes with the air temperature: the same age limit.
+    uin.reading_valid = sensors.humidity_ok_ms != 0 &&
+                        static_cast<uint32_t>(now - sensors.humidity_ok_ms) < kAirSensorStaleMs;
+    uin.must_cut      = hum_cut;
+    // The line only speaks of the humidifier while its switch is closed.
+    uin.usb_fault               = usb_fault && was_hum_written;
+    const HumidifierOutputs hum = s_humidifier.update(uin, now);
+    if (s_bench.humOn() && usb_fault && was_hum_written) {
+      s_bench.stopHum();
+      say(ESP_LOG_ERROR, "bench: humidifier order STOPPED, overload of its connector (USB_FAULT)");
+    }
+    const bool bench_hum = s_bench.humOn();
+    // The order of the bench, or what the control says. Only with the common
+    // enable up since the cycle before: the fan is then running.
+    const bool hum_wanted  = bench_hum ? !hum_cut : hum.on;
+    const bool hum_written = hum_wanted && enable && enabled && !testing;
+
     applyOutputs(supply_written, ctl_written, heater_written, enable, enabled);
+    humidifierWrite(hum_written);
     enabled = enable;
     if (heater_written != 0) {
       heater_zero_cycles = 0;
@@ -514,6 +562,43 @@ void controlTask(void *)
           heater_written != 0 ? "ON" : "off", static_cast<unsigned>(heater_written),
           heater.ramp_max);
     }
+    if (hum.regulating != was_hum_regulating) {
+      if (hum.regulating) {
+        say(ESP_LOG_INFO, "humidity control ON: set point %.0f %%RH, now %.1f %%RH",
+            uin.setpoint_pct, uin.humidity_pct);
+      } else {
+        say(ESP_LOG_INFO, "humidity control off");
+      }
+    }
+    if (hum.trip_now) {
+      say(ESP_LOG_ERROR, "HUMIDIFIER OVERLOAD (USB_FAULT): humidity control stopped until it is "
+                         "switched off and on");
+    }
+    if (hum.no_reading != was_hum_no_reading) {
+      say(hum.no_reading ? ESP_LOG_ERROR : ESP_LOG_INFO, "humidity control: %s",
+          hum.no_reading ? "NO HUMIDITY TO REGULATE WITH, humidifier off" : "humidity back");
+    }
+    if (hum.cut != was_hum_cut) {
+      say(ESP_LOG_WARN, "the alarms %s the humidifier", hum.cut ? "STOP" : "no longer stop");
+    }
+    if (bench_hum != was_bench_hum) {
+      if (bench_hum) {
+        say(ESP_LOG_WARN, "bench: humidifier on for %u s",
+            static_cast<unsigned>((s_bench.humLeftMs(now) + 999u) / 1000u));
+      } else {
+        say(ESP_LOG_WARN, "bench: humidifier order over");
+      }
+    }
+    // Its switch closes and opens every 5 s while it regulates: counted, not
+    // written to the log.
+    if (hum_written && !was_hum_written) {
+      hum_switch_ons++;
+    }
+    was_hum_regulating = hum.regulating;
+    was_hum_no_reading = hum.no_reading;
+    was_hum_cut        = hum.cut;
+    was_bench_hum      = bench_hum;
+    was_hum_written    = hum_written;
     was_regulating = heater.regulating;
     was_air_loop   = heater.air_loop;
     was_skin_loop  = heater.skin_loop;
@@ -562,6 +647,12 @@ void controlTask(void *)
     s_status.bench_heat_left_ms = s_bench.heatLeftMs(now);
     s_status.heater_test_phase  = s_heater_test.phase();
     s_status.heater_test        = s_heater_test.report();
+    s_status.humidifier            = hum;
+    s_status.humidifier_written    = hum_written;
+    s_status.usb_fault             = usb_fault;
+    s_status.bench_hum             = bench_hum;
+    s_status.bench_hum_left_ms     = s_bench.humLeftMs(now);
+    s_status.humidifier_switch_ons = hum_switch_ons;
     s_diag.cycles++;
     s_diag.cycle_us_last = cycle_us;
     if (cycle_us > s_diag.cycle_us_max) {
@@ -650,6 +741,7 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
   if (esp_register_shutdown_handler(shutdownOutputs) != ESP_OK) {
     ESP_LOGE(TAG, "outputs will NOT be taken down before a restart");
   }
+  humidifierWrite(false);
   s_readback            = readable(HEATER) && readable(PHOTOTHERAPY);
   if (!s_readback) {
     ESP_LOGE(TAG, "HEATER AND LAMP PINS CANNOT BE READ BACK: THE ACTUATORS WILL NOT BE ENABLED");
@@ -675,6 +767,9 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
            s_cold_start ? "cold start: fan and heater tests follow" : "resumed: no start-up tests");
   ESP_LOGI(TAG, "heater: PWM %s, current limit %.1f A", heater_pwm ? "ready" : "FAILED",
            static_cast<double>(s_heater_max_amps));
+  ESP_LOGI(TAG, "humidifier: off, its switch reads %d%s, overload line %s",
+           gpio_get_level(USB_EN), readable(USB_EN) ? "" : " (NOT READABLE)",
+           humidifierFault() ? "ACTIVE" : "at rest");
 }
 
 ActuatorsStatus actuatorsStatus(void)
@@ -763,6 +858,15 @@ size_t actuatorsJson(char *buf, size_t len)
           yesNo(ht.done), yesNo(ht.stopped), yesNo(ht.heaterFault()), yesNo(ht.no_monitor),
           yesNo(ht.current_low), yesNo(ht.current_high), static_cast<double>(ht.offset_a),
           static_cast<double>(ht.amps), static_cast<unsigned>(ht.on_ms));
+  const HumidifierOutputs &u = st.humidifier;
+  out.add(",\"humidifier\":{\"pin\":%d,\"on\":%s,\"regulating\":%s,\"cut\":%s,\"no_reading\":%s,"
+          "\"tripped\":%s,\"fault_line\":%s,\"pid_ms\":%.0f,\"window_ms\":%u,\"bench\":%s,"
+          "\"bench_left_s\":%u,\"switch_ons\":%u}",
+          gpio_get_level(USB_EN), yesNo(st.humidifier_written), yesNo(u.regulating), yesNo(u.cut),
+          yesNo(u.no_reading), yesNo(u.tripped), yesNo(st.usb_fault), u.pid_output_ms,
+          static_cast<unsigned>(u.window_ms), yesNo(st.bench_hum),
+          static_cast<unsigned>((st.bench_hum_left_ms + 999u) / 1000u),
+          static_cast<unsigned>(st.humidifier_switch_ons));
   out.add(",\"cycles\":%u,\"cycle_us\":%u,\"cycle_us_max\":%u,\"interlocks\":%u,"
           "\"logs_dropped\":%u}",
           static_cast<unsigned>(diag.cycles), static_cast<unsigned>(diag.cycle_us_last),

@@ -14,7 +14,9 @@ void initGPIO(void)
   boardGpioOutputReadable(HEATER, false);
   boardGpioOutput(FAN, false);
   boardGpioOutputReadable(PHOTOTHERAPY, false);
-  boardGpioOutput(USB_EN, false); // humidifier off before the 5 V rail comes up
+  // Humidifier off before the 5 V rail comes up. Readable, for the bench to
+  // see the real level of its supply switch.
+  boardGpioOutputReadable(USB_EN, false);
   boardGpioOutput(BUZZER, false);
   // FAN_CTL (fan PWM input) is left untouched here: the fan has no supply
   // while ACTUATORS_EN is LOW, and the line is pulled up to 5 V inside the

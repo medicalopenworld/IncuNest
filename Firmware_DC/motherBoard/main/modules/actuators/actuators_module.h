@@ -28,6 +28,15 @@
  * the heater follows with the fan running (heater_selftest.h): a heater that
  * takes too little or too much current declares the heater fault. The bench
  * can ask for either test again.
+ *
+ * Step B3: the humidifier (humidifier_control.h), a supply switch that is on
+ * or off (USB_EN). It regulates while the display has the humidity control
+ * on. It is only switched on with the common enable up since the cycle before
+ * (so with the fan ordered on), the alarm task running and no alarm stopping
+ * it, and never during the start-up test of the fan. The overload line of its
+ * connector (USB_FAULT) stops it. The bench can order it on for a few
+ * seconds, under the same conditions. Its start-up test of the current
+ * firmware (100 ms on at every cold start) is not done here yet.
  */
 #pragma once
 
@@ -38,6 +47,7 @@
 #include "fan_selftest.h"
 #include "heater_control.h"
 #include "heater_selftest.h"
+#include "humidifier_control.h"
 #include "system/stored_settings.h"
 
 struct ActuatorsStatus {
@@ -69,6 +79,13 @@ struct ActuatorsStatus {
   uint32_t bench_heat_left_ms;
   HeaterTestPhase heater_test_phase; // of the start-up test of the heater
   HeaterTestReport heater_test;      // its last result
+
+  HumidifierOutputs humidifier;   // last decision of the humidity control
+  bool humidifier_written;        // level written to its supply switch
+  bool usb_fault;                 // the overload line of its connector is active
+  bool bench_hum;                 // the bench orders it on
+  uint32_t bench_hum_left_ms;
+  uint32_t humidifier_switch_ons; // since start-up
 };
 
 // Sets up the outputs (all off) and starts the control task. Call once, after

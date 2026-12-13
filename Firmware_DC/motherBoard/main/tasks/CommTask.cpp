@@ -178,9 +178,18 @@ void send_tel_to_hmi(void)
   // Heater duty: the one really written to the heater, 0..255, after the
   // supply cap and the alarm cut. The current firmware sends the output of the
   // loop instead, which the supply cap can leave far above what is applied
-  // (finding H-58). Humidifier: nothing drives it yet (B3).
-  snprintf(msg, sizeof(msg), "CTRL,DUTY,%u,0\n",
-           static_cast<unsigned>(actuatorsStatus().heater_written));
+  // (finding H-58). Humidifier: its on-time in the window of 5 s, on the same
+  // 0..255 scale, and 0 whenever it is not allowed to run; the current
+  // firmware sends the output of its loop whatever happens.
+  const ActuatorsStatus act     = actuatorsStatus();
+  const HumidifierOutputs &hum  = act.humidifier;
+  const bool hum_runs           = hum.regulating && !hum.cut && !hum.no_reading;
+  const double hum_share        = hum_runs ? hum.pid_output_ms / kHumidifierWindowMs : 0.0;
+  const unsigned hum_duty       = (hum_share <= 0.0)   ? 0u
+                                  : (hum_share >= 1.0) ? 255u
+                                                       : static_cast<unsigned>(hum_share * 255.0 + 0.5);
+  snprintf(msg, sizeof(msg), "CTRL,DUTY,%u,%u\n", static_cast<unsigned>(act.heater_written),
+           hum_duty);
   sendLine(msg);
 }
 

@@ -8,8 +8,9 @@
  * in a queue (functions below) and read alarmsStatus().
  *
  * This task moves no actuator: it publishes what the alarms cut
- * (heater_must_cut, fan_must_cut) and the control task applies it
- * (modules/actuators; the fan from step B1, the heater from B2). The buzzer is
+ * (heater_must_cut, fan_must_cut, humidifier_must_cut) and the control task
+ * applies it (modules/actuators; the fan from step B1, the heater from B2,
+ * the humidifier from B3). The buzzer is
  * the one output this task drives (drivers/buzzer.h): the alarm signals, the
  * alarm test and the beep of a cold start.
  *
@@ -41,6 +42,7 @@ struct AlarmsStatus {
 
   bool heater_must_cut;
   bool fan_must_cut;
+  bool humidifier_must_cut;
   bool blocks_control_start;
 
   bool audio_required;
