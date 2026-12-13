@@ -687,6 +687,99 @@ void test_bench_hum_clock_wrap(void)
   TEST_ASSERT_FALSE(bench.update(start + 5000u));
 }
 
+void test_bench_lamp_parse(void)
+{
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=25", &o));
+  TEST_ASSERT_TRUE(o.has_lamp);
+  TEST_ASSERT_EQUAL_UINT32(25, o.lamp_duty);
+  TEST_ASSERT_FALSE(o.has_for);
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=255 for=20", &o));
+  TEST_ASSERT_EQUAL_UINT32(255, o.lamp_duty);
+  TEST_ASSERT_TRUE(o.has_for);
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=off", &o));
+  TEST_ASSERT_TRUE(o.has_lamp);
+  TEST_ASSERT_EQUAL_UINT32(0, o.lamp_duty);
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=0", &o));
+  TEST_ASSERT_EQUAL_UINT32(0, o.lamp_duty);
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on", &o));
+  TEST_ASSERT_FALSE(o.has_lamp);
+
+  TEST_ASSERT_FALSE(actuatorBenchParse("lamp=256", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("lamp=on", &o)); // a duty, on purpose
+  TEST_ASSERT_FALSE(actuatorBenchParse("lamp=", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("lamp", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("lamp=-1", &o));
+}
+
+void test_bench_lamp_lasts_five_seconds_and_brings_the_fan(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_EQUAL_UINT32(0, bench.lampDuty());
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=25", &o));
+  bench.apply(o, 1000);
+  TEST_ASSERT_TRUE(bench.update(1000));
+  TEST_ASSERT_EQUAL_UINT32(25, bench.lampDuty());
+  TEST_ASSERT_TRUE(bench.fanOn());
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+  TEST_ASSERT_FALSE(bench.humOn());
+  TEST_ASSERT_EQUAL_UINT32(kLampBenchDefaultMs, bench.lampLeftMs(1000));
+  TEST_ASSERT_TRUE(bench.update(1000 + kLampBenchDefaultMs - 1));
+  TEST_ASSERT_EQUAL_UINT32(25, bench.lampDuty());
+  TEST_ASSERT_FALSE(bench.update(1000 + kLampBenchDefaultMs));
+  TEST_ASSERT_EQUAL_UINT32(0, bench.lampDuty());
+  TEST_ASSERT_FALSE(bench.fanOn());
+  TEST_ASSERT_EQUAL_UINT32(0, bench.lampLeftMs(1000 + kLampBenchDefaultMs));
+}
+
+void test_bench_lamp_time_is_capped_and_only_lamp_renews_it(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=40 for=3600", &o));
+  bench.apply(o, 1000);
+  TEST_ASSERT_EQUAL_UINT32(kLampBenchMaxMs, bench.lampLeftMs(1000));
+
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on for=600", &o));
+  bench.apply(o, 31000);
+  TEST_ASSERT_EQUAL_UINT32(kLampBenchMaxMs - 30000u, bench.lampLeftMs(31000));
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=60 for=10", &o));
+  bench.apply(o, 41000);
+  TEST_ASSERT_EQUAL_UINT32(60, bench.lampDuty());
+  TEST_ASSERT_EQUAL_UINT32(10000, bench.lampLeftMs(41000));
+  TEST_ASSERT_EQUAL_UINT32(590000, bench.leftMs(41000));
+  TEST_ASSERT_TRUE(bench.update(51000)); // the fan order is still there
+  TEST_ASSERT_EQUAL_UINT32(0, bench.lampDuty());
+  TEST_ASSERT_TRUE(bench.fanOn());
+}
+
+void test_bench_lamp_off_stop_and_clear(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=25 for=30", &o));
+  bench.apply(o, 1000);
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=off", &o));
+  bench.apply(o, 2000);
+  TEST_ASSERT_EQUAL_UINT32(0, bench.lampDuty());
+  TEST_ASSERT_FALSE(bench.update(2000));
+
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=25 for=30 fan=on", &o));
+  bench.apply(o, 3000);
+  bench.stopLamp(); // too much current
+  TEST_ASSERT_EQUAL_UINT32(0, bench.lampDuty());
+  TEST_ASSERT_TRUE(bench.fanOn());
+  TEST_ASSERT_TRUE(bench.update(3010));
+
+  TEST_ASSERT_TRUE(actuatorBenchParse("lamp=25 for=30", &o));
+  bench.apply(o, 4000);
+  TEST_ASSERT_TRUE(actuatorBenchParse("clear", &o));
+  bench.apply(o, 5000);
+  TEST_ASSERT_EQUAL_UINT32(0, bench.lampDuty());
+  TEST_ASSERT_FALSE(bench.update(5000));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -724,5 +817,9 @@ int main(void)
   RUN_TEST(test_bench_hum_time_is_capped_and_only_hum_renews_it);
   RUN_TEST(test_bench_hum_off_stop_and_clear);
   RUN_TEST(test_bench_hum_clock_wrap);
+  RUN_TEST(test_bench_lamp_parse);
+  RUN_TEST(test_bench_lamp_lasts_five_seconds_and_brings_the_fan);
+  RUN_TEST(test_bench_lamp_time_is_capped_and_only_lamp_renews_it);
+  RUN_TEST(test_bench_lamp_off_stop_and_clear);
   return UNITY_END();
 }
