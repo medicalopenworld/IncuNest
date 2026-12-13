@@ -7,6 +7,7 @@
 #include "driver/uart.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -57,6 +58,7 @@ constexpr int HW_NUM       = 19;
 constexpr char HW_REVISION = 'A';
 
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED; // guards s_status and s_last_line_ms
+volatile bool s_bench_stall = false; // bench: stop feeding the task watchdog
 HmiLinkStatus s_status = {};
 uint32_t s_last_line_ms = 0;
 
@@ -736,7 +738,31 @@ void Communication_Task(void *)
   // its baby.
   babyModuleInit(sendLine, s_applied.temperatureControl || s_applied.phototherapy);
 
+  // In the task watchdog from here (mounting the filesystem above may take
+  // longer than its 5 s on a first format): this task runs the phototherapy
+  // timer, and a stuck task must not leave the lamp on past its time. The
+  // watchdog restarts the board, which starts with every output off.
+  const bool in_wdt = esp_task_wdt_add(nullptr) == ESP_OK;
+  if (!in_wdt) {
+    ESP_LOGE(TAG, "not in the task watchdog");
+  }
+  uint32_t turn_start = esp_log_timestamp();
+
   for (;;) {
+    if (in_wdt && !s_bench_stall) {
+      esp_task_wdt_reset();
+    }
+    // The longest turn of the loop (10 ms of it waiting for the UART), for the
+    // bench: how far it is from the 5 s of the watchdog.
+    const uint32_t turn_now = esp_log_timestamp();
+    const uint32_t turn_ms  = turn_now - turn_start;
+    turn_start              = turn_now;
+    portENTER_CRITICAL(&s_mux);
+    if (turn_ms > s_status.max_turn_ms) {
+      s_status.max_turn_ms = turn_ms;
+    }
+    portEXIT_CRITICAL(&s_mux);
+
     uint8_t chunk[128];
     const int len = uart_read_bytes(kUart, chunk, sizeof(chunk), kRxWait);
     if (len > 0) {
@@ -945,6 +971,13 @@ bool CommunicationHost_HmiAlive(uint32_t max_silence_ms)
 {
   const HmiLinkStatus status = CommunicationHost_Status();
   return !status.ever_seen || status.silence_ms <= max_silence_ms;
+}
+
+bool CommunicationHost_BenchStall(void)
+{
+  ESP_LOGW(TAG, "bench: the communication task stops feeding the task watchdog");
+  s_bench_stall = true;
+  return true;
 }
 
 bool CommunicationHost_InjectLine(const char *line)

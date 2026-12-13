@@ -48,6 +48,7 @@ struct HmiLinkStatus {
   uint32_t rx_unhandled; // lines of a later stage
   uint32_t wifi_lines;   // HMI,WIFI handed to the network task
   uint32_t wifi_refused; // HMI,WIFI refused (bad line or credentials, task busy)
+  uint32_t max_turn_ms;  // longest turn of the task loop since start-up
   // Lines not starting with "HMI,", or too long. Not an error by itself: the
   // log output of the display travels on the same wire as the protocol.
   uint32_t rx_noise;
@@ -83,6 +84,11 @@ void CommunicationHost_Init(const DeviceSettings &settings);
 bool CommunicationHost_HmiAlive(uint32_t max_silence_ms);
 
 HmiLinkStatus CommunicationHost_Status(void);
+
+// Bench only: the communication task keeps running but stops feeding the
+// task watchdog, which must restart the board within 5 s. The caller refuses
+// it while an output may be energised (app_main, benchCrash()).
+bool CommunicationHost_BenchStall(void);
 
 // Bench aid: handles `line` as if the display had sent it, in the
 // communication task. false if it is too long or the queue is full.
