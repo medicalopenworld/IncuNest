@@ -915,8 +915,12 @@ registro de hallazgos con el sí de Alex (2026-12-13) como H-80 y H-81:
      `POST /restart`: vuelve con `src` 2 y el huso manual, salto de 1 s
      (el redondeo de la medida);
    - memoria interna libre 131,9 kB, como antes.
-   Falta un corte de alimentación (no debe volver nada) y un reinicio por
-   watchdog o por pánico.
+   - corte de los 12 V de J9 por Alex, unos segundos: `kept` =
+     `power_lost` («kept time not restored: power_lost (reset reason 1)»)
+     y la hora llega del reloj de la pantalla a los 1,6 s del arranque
+     («clock seeded from the RTC of the display»), `src` 2.
+   Falta un reinicio por watchdog o por pánico (no hay orden de banco que
+   lo provoque; la lógica está cubierta por las pruebas del PC).
 2. **Encender la humedad con otra terapia ya en marcha y la ventana de
    estabilización cerrada declara al instante la id 16** (humedad baja,
    prioridad baja): la ventana solo se reinicia al pasar de todo apagado a
