@@ -116,6 +116,14 @@ void logStats(void)
     ESP_LOGW(TAG, "baby events for the cloud dropped, queue full (%lu since start-up)",
              static_cast<unsigned long>(now.cloud_dropped));
   }
+  if (now.bad_headers != s_logged.bad_headers) {
+    ESP_LOGE(TAG, "a baby file with a damaged header was not used (%lu since start-up)",
+             static_cast<unsigned long>(now.bad_headers));
+  }
+  if (now.repaired != s_logged.repaired) {
+    ESP_LOGW(TAG, "%lu baby profile(s) left half archived by a reset: put back in their slot",
+             static_cast<unsigned long>(now.repaired));
+  }
   s_logged = now;
 }
 
@@ -259,7 +267,8 @@ size_t babyModuleJson(char *buf, size_t len)
       "\"slots\":[%lu,%lu,%lu],\"archived_curves\":%d,\"archived_bytes\":%lu,"
       "\"lines\":%lu,\"malformed\":%lu,\"minutes_credited\":%lu,\"minutes_lost\":%lu,"
       "\"errors\":{\"kv\":%lu,\"fs\":%lu,\"slots_reset\":%lu,\"history_resets\":%lu,"
-      "\"budget_evictions\":%lu,\"cloud_dropped\":%lu},\"archived\":%lu,\"wipes\":%lu,"
+      "\"budget_evictions\":%lu,\"cloud_dropped\":%lu,\"bad_headers\":%lu,\"repaired\":%lu},"
+      "\"archived\":%lu,\"wipes\":%lu,"
       "\"comm_stack_free\":%lu}",
       st.ready ? "true" : "false", st.files.mounted ? "true" : "false",
       st.files.formatted ? "true" : "false", static_cast<unsigned long>(st.files.total_bytes),
@@ -274,7 +283,9 @@ size_t babyModuleJson(char *buf, size_t len)
       static_cast<unsigned long>(st.stats.slots_reset),
       static_cast<unsigned long>(st.stats.history_resets),
       static_cast<unsigned long>(st.stats.budget_evictions),
-      static_cast<unsigned long>(st.stats.cloud_dropped), static_cast<unsigned long>(st.stats.archived),
+      static_cast<unsigned long>(st.stats.cloud_dropped),
+      static_cast<unsigned long>(st.stats.bad_headers), static_cast<unsigned long>(st.stats.repaired),
+      static_cast<unsigned long>(st.stats.archived),
       static_cast<unsigned long>(st.wipes), static_cast<unsigned long>(st.stack_free));
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }
