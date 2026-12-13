@@ -122,5 +122,11 @@ ActuatorsStatus actuatorsStatus(void);
 // understood, and then nothing of it is applied.
 bool actuatorsBenchCommand(const char *text);
 
+// Bench only: the control task stops feeding the task watchdog, which must
+// then restart the board within 5 s (CONFIG_ESP_TASK_WDT_PANIC). Refused
+// (false) while the actuators are enabled: a control task stuck with the
+// heater on is the case the watchdog is there for, not one to cause.
+bool actuatorsBenchStall(void);
+
 // JSON object for /debug/state. Returns the length written, 0 if it does not fit.
 size_t actuatorsJson(char *buf, size_t len);

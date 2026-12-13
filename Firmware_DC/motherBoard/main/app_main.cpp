@@ -9,11 +9,13 @@
  */
 #include <cinttypes>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
+#include "esp_timer.h"
 #include "esp_flash.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
@@ -82,14 +84,68 @@ int wait_analog_rail()
   }
 }
 
-// POST /debug/act: the bench orders of the actuators, and one that is not of
+// The restarts the bench can cause on purpose ("crash=..." below), to check
+// what survives them (the kept clock, H-80) and that the watchdogs restart.
+// Run 200 ms later from an esp_timer, so that the HTTP answer goes out first.
+void benchCrashAbort(void *)
+{
+  ESP_LOGW(TAG, "bench: abort()");
+  abort();
+}
+
+void benchCrashIntWdt(void *)
+{
+  ESP_LOGW(TAG, "bench: interrupts off and spinning: the interrupt watchdog");
+  portDISABLE_INTERRUPTS();
+  for (;;) {
+  }
+}
+
+bool benchCrashLater(esp_timer_cb_t cb)
+{
+  static esp_timer_handle_t timer = nullptr;
+  if (timer != nullptr) {
+    return false; // one is already on its way
+  }
+  const esp_timer_create_args_t args = {cb, nullptr, ESP_TIMER_TASK, "bench_crash", false};
+  return esp_timer_create(&args, &timer) == ESP_OK && esp_timer_start_once(timer, 200000) == ESP_OK;
+}
+
+// "crash=<kind> 1234": abort (a panic), task_wdt (the control task stops
+// feeding the task watchdog; refused with the actuators enabled) or int_wdt.
+// The code is there so that no stray line restarts the board.
+bool benchCrash(const char *arg)
+{
+  char kind[12] = {};
+  int code      = 0;
+  if (sscanf(arg, "%11s %d", kind, &code) != 2 || code != 1234) {
+    return false;
+  }
+  if (strcmp(kind, "abort") == 0) {
+    return benchCrashLater(benchCrashAbort);
+  }
+  if (strcmp(kind, "task_wdt") == 0) {
+    return actuatorsBenchStall();
+  }
+  if (strcmp(kind, "int_wdt") == 0) {
+    return benchCrashLater(benchCrashIntWdt);
+  }
+  return false;
+}
+
+// POST /debug/act: the bench orders of the actuators, and two that are not of
 // an actuator: "baby_wipe=1234" wipes every baby profile, history and weight
-// curve (to leave the bench clean after a test).
+// curve (to leave the bench clean after a test), and "crash=<kind> 1234"
+// restarts the board on purpose (benchCrash()).
 bool benchActLine(const char *line)
 {
-  static const char kWipe[] = "baby_wipe=";
+  static const char kWipe[]  = "baby_wipe=";
+  static const char kCrash[] = "crash=";
   if (strncmp(line, kWipe, sizeof(kWipe) - 1) == 0) {
     return babyModuleRequestWipe(atoi(line + sizeof(kWipe) - 1));
+  }
+  if (strncmp(line, kCrash, sizeof(kCrash) - 1) == 0) {
+    return benchCrash(line + sizeof(kCrash) - 1);
   }
   return actuatorsBenchCommand(line);
 }

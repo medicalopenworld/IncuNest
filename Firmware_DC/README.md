@@ -411,6 +411,12 @@ Etapa E1.2 «Función clínica», en curso:
   a los actuadores (`fan=on for=60`, `heat=25 for=5`, `heattest`, `selftest`,
   `clear`…); cada orden caduca
   sola y están en el `README.md` de `components/incunest_dc_control`.
+  `POST /debug/act` con `crash=abort 1234`, `crash=task_wdt 1234` o
+  `crash=int_wdt 1234` reinicia la placa a propósito (fallo grave, la tarea
+  de control deja de alimentar el watchdog de tareas, o interrupciones
+  apagadas para el watchdog de interrupciones), para comprobar que los
+  watchdogs reinician y qué sobrevive al reinicio. `task_wdt` se rechaza con
+  los actuadores habilitados.
 
 ## Reglas
 

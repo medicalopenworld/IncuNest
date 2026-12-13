@@ -1,5 +1,6 @@
 #include "modules/actuators/actuators_module.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -36,6 +37,8 @@
 #include "system/power_rails.h"
 
 namespace {
+
+std::atomic<bool> s_bench_stall{false}; // actuatorsBenchStall()
 
 const char *TAG = "ACT";
 
@@ -777,6 +780,12 @@ void controlTask(void *)
     portEXIT_CRITICAL(&s_mux);
     was_interlock = interlock;
 
+    if (s_bench_stall.load()) {
+      // Stuck on purpose (actuatorsBenchStall): no more feeding.
+      for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+      }
+    }
     esp_task_wdt_reset();
     vTaskDelayUntil(&wake, kPeriod);
   }
@@ -916,6 +925,17 @@ ActuatorsStatus actuatorsStatus(void)
   const ActuatorsStatus copy = s_status;
   portEXIT_CRITICAL(&s_mux);
   return copy;
+}
+
+bool actuatorsBenchStall(void)
+{
+  if (actuatorsStatus().enable) {
+    ESP_LOGW(TAG, "bench: stall refused, the actuators are enabled");
+    return false;
+  }
+  ESP_LOGW(TAG, "bench: the control task stops feeding the task watchdog");
+  s_bench_stall.store(true);
+  return true;
 }
 
 bool actuatorsBenchCommand(const char *text)
