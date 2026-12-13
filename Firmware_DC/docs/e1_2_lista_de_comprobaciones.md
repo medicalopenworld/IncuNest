@@ -431,10 +431,33 @@ ventilador forzado desde el banco (`force=5`) durante 10 s.
 - La placa guardó el PWM de trabajo tres veces entre las dos sesiones (92,
   90 y 88): conviene mirar cada cuánto escribe en la memoria.
 
+**Reanudación tras un reinicio, 2026-12-13**, con permiso de Alex: sesión de
+2 min ordenada igual y `POST /restart` a los 70 s (reinicio por software,
+`reset reason 3`).
+
+- A los 60 s la placa había guardado «queda 1 min» (redondeo hacia arriba).
+  Tras el reinicio: «resume after the reset: phototherapy ON, 1 min left of
+  its timer», y la lámpara se enciende sola 1,16 s después de arrancar, en
+  PWM 87 (el último valor de trabajo guardado), con sus 3 s de asentamiento.
+  Sin prueba de arranque, sin alarmas, la pantalla sigue enlazada.
+- Durante los primeros 70 ms del arranque la lámpara está retenida («the
+  alarms STOP the lamp») hasta que la tarea de alarmas corre.
+- **Quien acabó la sesión fue la pantalla**, no el temporizador de la placa:
+  mandó `photo=0` a los 120 s del comienzo original, cuando al temporizador
+  reanudado le quedaban 12 s (por el redondeo a minutos enteros). La placa
+  obedeció: «phototherapy timer stopped by the display». Es el orden
+  correcto, pero quiere decir que la pantalla lleva su propia cuenta.
+- La humedad y la temperatura, que estaban apagadas, siguieron apagadas.
+- Segundo reinicio con la fototerapia ya apagada: la lámpara no se enciende,
+  lo guardado dice `photo=0` y 0 min, y el PWM inicial leído es 91, el
+  último que la placa había guardado. Queda así comprobado que el PWM de
+  trabajo guardado es el que se lee al arrancar.
+
 Sin hacer todavía: sesión ordenada tocando la pantalla, pasos y cancelación
 del temporizador (E12-B4-03), línea rezagada (E12-B4-04, no se dio: la
 pantalla retiró la orden enseguida), fallo de lámpara (E12-B4-05), corte por
-una alarma real (no forzada) y reanudación tras un reinicio.
+una alarma real (no forzada), arranque en frío con una sesión guardada
+(E12-B4-02) y reanudación con la humedad encendida antes del reinicio.
 
 Dos diferencias con lo que dicen las filas, a propósito:
 
