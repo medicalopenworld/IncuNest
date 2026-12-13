@@ -344,10 +344,32 @@ el PC (`test_dc_phototherapy_control`, 22 casos; `test_dc_phototherapy_timer`,
 (`drivers/lamp_pwm`), tarea de control, alarma 20, enlace con la pantalla,
 guardado y reanudación, y la orden de banco `lamp=`. El plan y sus cinco
 decisiones de seguridad los aprobó Alex el 2026-12-13 (están en el
-`README.md` de `Firmware_DC`). Compila y pasa las pruebas del PC, pero **no se
-ha grabado en la placa**: ninguna fila de esta tabla se ha probado en el banco
-y **la lámpara no se ha encendido nunca con IncuNest-DC**. La primera
-activación se hará con Alex delante y con su permiso.
+`README.md` de `Firmware_DC`). Compila y pasa las pruebas del PC.
+
+**Grabado en la V19 del banco el 2026-12-13** (por WiFi, binario del commit
+491b8202, con permiso de Alex) y comprobado **sin encender la lámpara**; las
+filas de la tabla siguen sin probar y **la lámpara no se ha encendido nunca
+con IncuNest-DC**. La primera activación se hará con Alex delante y con su
+permiso. Lo visto en la placa:
+
+- Antes de grabar, la fototerapia guardada estaba apagada (`photo=false`,
+  0 min), así que el reinicio no podía reanudar nada.
+- Arranque: «lamp: PWM ready, off, first duty 91 (stored)»; pin de la lámpara
+  a 0, sin enclavamiento, pantalla enlazada y `photo=0` en `CTRL,STATE`.
+  Memoria interna libre 192 943 bytes (mínimo 188 531), como antes de B4.
+  `/debug/state` cabe con la sección `lamp` nueva.
+- Con el ventilador encendido 8 s por orden de banco, la habilitación común
+  sube y la lámpara sigue a 0: carril de la lámpara 12,07 V y 0,00 A, ningún
+  enclavamiento, ninguna alarma.
+- Qué cortaría la lámpara (`would_cut_lamp`, forzando cada alarma): sí con
+  la 1 (corte térmico de aire), la 2 (de piel), la 5 (ventilador) y la 13
+  (subtensión); no con la 3, la 6 ni la 12. Es la regla de la decisión 1.
+- La alarma 20 forzada desde el banco conserva su silencio (599 s al segundo,
+  595 s a los 5 s): el arreglo de `alarm_detectors` funciona en la placa.
+- `lamp=off` se acepta; `lamp=256` y `lamp=on` se rechazan.
+- La grabación por WiFi funciona con el watchdog de tareas de 5 s que
+  reinicia (corrección de la revisión del PR #62). El reinicio por watchdog
+  en sí sigue sin provocarse en la placa.
 
 Dos diferencias con lo que dicen las filas, a propósito:
 

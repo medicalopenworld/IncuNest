@@ -219,8 +219,9 @@ Etapa E1.2 «Función clínica», en curso:
   - Sin hacer: la prueba de arranque de 100 ms del firmware actual (H-67),
     reanudar el control de humedad tras un reinicio, la sobrecarga real y la
     regulación en un recinto cerrado.
-- **B4 (integrado el 2026-12-13; compila y pasa las pruebas del PC; SIN
-  GRABAR EN LA PLACA y sin probar en el banco):** la fototerapia y su
+- **B4 (integrado el 2026-12-13; grabado en la V19 del banco ese día y
+  comprobado SIN ENCENDER LA LÁMPARA; el detalle, en
+  `docs/e1_2_lista_de_comprobaciones.md`):** la fototerapia y su
   temporizador. **La lámpara no se ha encendido nunca con IncuNest-DC.**
   - Lógica pura en `components/incunest_dc_control`: `phototherapy_control`
     (encendido, 3 s de asentamiento, lazo de corriente a 0,45 A, semilla y
@@ -268,6 +269,11 @@ Etapa E1.2 «Función clínica», en curso:
     llegaba a sonar. Arreglado en `alarm_detectors` con su prueba.
   - Sin hacer: minutos de fototerapia por bebé y contador de horas de
     lámpara; límite de corriente en marcha; todo el banco (filas E12-B4-*).
+  - Frente a la IEC 60601-2-50 (ed. 3.0, 2020) quedan sin cubrir tres puntos,
+    que también faltan en el firmware actual: apagado automático si la salida
+    se excede más de 30 s con un fallo (201.13.2.101), indicación de las
+    horas de lámpara (201.15.4.4.101) y qué hacer tras un corte de
+    alimentación de hasta 10 min (201.11.8). Registro de hallazgos, H-75.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
