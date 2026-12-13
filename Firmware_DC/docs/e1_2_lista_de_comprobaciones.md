@@ -616,6 +616,15 @@ de Alex; fuente de 12 V en J9, nada en J11, todo apagado):
 - Sin hacer en este banco: silenciar la alarma 7 (E12-B5-08), el botón
   (E12-B5-13) y un fallo de escritura del cargador de verdad.
 
+**Decisión de Alex, 2026-12-13:** la alimentación por J11 (adaptador) se
+abordará más adelante; de momento las incubadoras se alimentan por J9. Las
+comprobaciones que piden adaptador o batería (E12-B5-01 con 24 V, -02, -03,
+-04, -05, -08, -10 y -11, el paso a flotación y el VINDPM que se relee a 0)
+quedan aplazadas hasta entonces, no olvidadas. Con la alimentación por J9 y
+sin batería, el equipo se comporta como este banco: el detector de red no se
+arma nunca, el calefactor queda con el tope de «batería» y un corte de
+alimentación apaga el equipo (registro de hallazgos, H-53 y H-78).
+
 ## C1. Pulsioximetría (`incunest_afe4490`)
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
