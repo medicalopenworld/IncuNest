@@ -561,6 +561,29 @@ Dos diferencias con lo que dicen las filas, a propósito:
 | E12-B5-12 | Indicador de batería y batería baja | — | Hoy desactivados (`PROTO_BATT_ENABLED 0`): no hay `CTRL,BATT` ni id 21 | `PROTOCOL.md` CTRL,BATT, `protocol.h:82` | — | ⬜ |
 | E12-B5-13 | Apagado | Pulsación larga del botón; quitar la red con batería | El botón no apaga (deshabilitado); ⚠ sin fuente para el apagado en batería | `src/main.cpp:1435-1440` | Batería | ⬜ |
 
+**B5, estado al 2026-12-13.** Plan aprobado por Alex ese día, con cinco
+decisiones (están en el `README.md` de `Firmware_DC`). Escrito y compilado;
+**nada grabado en ninguna placa todavía**. En el PC, 66 grupos de pruebas
+pasan, entre ellos los nuevos del cargador (`test_dc_charger_config`,
+`test_dc_charger_supervisor`, `test_dc_battery_persist`) y los casos nuevos
+del corte de red en `test_dc_alarm_detectors` y `test_dc_alarm_bench`.
+
+Lo que se puede y lo que no se puede probar con el material que hay:
+
+1. **Banco como está** (fuente de 12 V en J9, nada en J11): configuración
+   del cargador y relectura (E12-B5-01, sin el adaptador), medidas del
+   cargador distintas de cero, alarma 7 que no salta nunca sin haber visto
+   red (E12-B5-06), indicador y batería baja apagados (E12-B5-12), botón sin
+   función (E12-B5-13) y la alarma 7 con la red fingida (`mains=1`,
+   `mains=0`), que prueba el detector, el aviso y el silencio (E12-B5-03 y
+   -08 a medias).
+2. **Sin batería de plomo de 12 V** (Alex no tiene, 2026-12-13) no se puede
+   probar la carga (absorción, flotación, política de carga, E12-B5-02), el
+   corte de red de verdad con la terapia en marcha (E12-B5-03, -04, -05,
+   -10), la reserva de energía del aviso (E12-B5-11) ni el indicador.
+3. **Precaución:** con el cargador configurado, no conectar nada en J11
+   mientras la fuente de 12 V siga en J9.
+
 ## C1. Pulsioximetría (`incunest_afe4490`)
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |

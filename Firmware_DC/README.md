@@ -276,6 +276,49 @@ Etapa E1.2 «Función clínica», en curso:
     se excede más de 30 s con un fallo (201.13.2.101), indicación de las
     horas de lámpara (201.15.4.4.101) y qué hacer tras un corte de
     alimentación de hasta 10 min (201.11.8). Registro de hallazgos, H-75.
+- **B5 (en curso; plan aprobado por Alex el 2026-12-13; escrito y compilado,
+  SIN GRABAR en ninguna placa):** alimentación y batería.
+  - Lógica pura en `components/incunest_dc_power`: `charger_config` (qué se
+    escribe en cada registro del cargador BQ25730 de una V19, en orden),
+    `charger_supervisor` (cuándo se configura y se reintenta, la
+    configuración al volver la red, la política de carga y el paso de
+    absorción a flotación) y `battery_persist` (cuándo se guarda el
+    porcentaje del indicador). Lo que hace distinto del firmware actual está
+    en su `README.md`.
+  - `main/drivers/bq25730.*` escribe la configuración y relee cada registro.
+    Las diferencias se anotan en el log y en `/debug/state`
+    (`charging.diff`); solo la frecuencia del convertidor (800 kHz) impide
+    dar el cargador por configurado, como hoy.
+  - La tarea de sensores lleva el supervisor, lee la red cinco veces por
+    segundo (el bit AC_STAT del cargador y el pin CHRG_OK, combinados como
+    hoy) y guarda el porcentaje del indicador en la memoria (`batt`/`soc`,
+    cada 5 puntos). Su pila pasa de 4096 a 6144 bytes.
+  - La alarma 7 (corte de red) la decide el `mains_detector` del firmware
+    actual dentro de `alarm_detectors`: dos lecturas seguidas sin red la
+    declaran, diez con red la retiran, y no se declara nunca si no se ha
+    visto red desde el arranque (un equipo alimentado por el conector de
+    batería, como el banco, no avisa). No corta nada.
+  - Decisiones aprobadas por Alex el 2026-12-13:
+    1. Alarma 7 MEDIA, silenciable y sin retención, como hoy.
+    2. Indicador de batería (`CTRL,BATT`) y alarma de batería baja (21)
+       portados y apagados tras `PROTO_BATT_ENABLED 0`, como hoy.
+    3. Un cargador que deja de contestar no tiene alarma propia: log y
+       `/debug/state` (`charging.comm_fault`).
+    4. Se relee todo lo escrito y se registran las diferencias.
+    5. Apagado: como hoy (botón sin función; sin apagado por batería
+       agotada).
+  - Banco: `POST /debug/sim` con `mains=1`, `mains=0`, `mains=fail` o
+    `mains=real` finge lo que lee el detector de red (no su resultado).
+  - **Precaución:** con el cargador configurado, no conectar nada en J11
+    mientras la fuente de 12 V siga en J9: el cargador intentaría cargarla a
+    14,4 V.
+  - Sin hacer: todo el banco (filas E12-B5-*). Con red y batería de verdad
+    no se puede probar por ahora: no hay batería de plomo de 12 V.
+  - Frente a la IEC 60601-2-19: 201.12.3.103 (aviso del corte de
+    alimentación durante 10 min) depende de la reserva de energía, que es
+    hardware; 201.11.8 (un corte de hasta 10 min no cambia la consigna) no
+    se cumple sin batería: el equipo vuelve con la terapia apagada (registro
+    de hallazgos, H-78).
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
