@@ -883,6 +883,9 @@ void CommunicationHost_Init(const DeviceSettings &settings)
   // it. Left as read, it would run with the temperature control, unannounced,
   // and the humidity deviation would be watched with nothing regulating.
   s_applied.humidityControl = false;
+  // What really runs, not what is stored: the first command of the display
+  // that comes already on after a cold start opens the stabilisation window.
+  s_applied.actuation = static_cast<uint8_t>(hmiResumedActuation(settings));
   s_serial_number = settings.serialNumber;
   s_service.load(s_kv);
   // Shown by the display as the version of the motherBoard. "DC-" tells it

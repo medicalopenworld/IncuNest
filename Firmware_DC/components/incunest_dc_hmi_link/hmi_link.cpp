@@ -175,6 +175,11 @@ bool hmiResumeCommand(const DeviceSettings &s, HmiCommand *out)
   return true;
 }
 
+int hmiResumedActuation(const DeviceSettings &s)
+{
+  return s.temperatureControl ? actuation::kTemperature : actuation::kOff;
+}
+
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv)
 {
