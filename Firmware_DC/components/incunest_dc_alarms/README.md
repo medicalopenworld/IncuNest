@@ -45,11 +45,12 @@ firmware:
 | 13 | Supply undervoltage | system rail between 0 and 8 V, looked at every 2 s |
 | 14 | Link with the display lost | 5 s without a line; 15 s after start-up if never seen |
 | 20 | Phototherapy lamp fault | the control of the lamp says so (`phototherapy_control.h`): lit, past its 3 s of settling, and below 0.05 A or without a new reading for 5 checks a second apart; withdrawn at 0.08 A. Medium priority, not latching, cuts nothing |
+| 7 | Mains interruption | the mains detector of the current firmware (`mains_detector.h`), one sample for every reading of the mains (200 ms apart): two in a row without mains declare it, ten in a row with mains withdraw it, and never before the mains have been seen twice since start-up. A reading that is not valid changes nothing. Medium priority, not latching, cuts nothing |
+| 21 | Low battery | the battery gauge says discharging and at 10 % or less. Switched off with `PROTO_BATT_ENABLED 0`, as in the current firmware |
 
-Not declared yet, each waits for the step that brings what detects it: fan
-failure and blocked air outlet (B1), heater fault and heater sensor fault
-(B2), mains interruption and low battery (B5),
-SensorBoard and noise (outside E1.2). The bench can force any of them
+Not declared here: fan failure at start-up, heater fault and heater sensor
+fault (the start-up tests and the control declare them, B1 and B2),
+SensorBoard and noise (outside E1.2). The bench can force any condition
 (`AlarmEngine::force`).
 
 ## Differences with the current firmware
@@ -76,7 +77,8 @@ spaces (`alarm_bench.h`). A line with one wrong word is not applied at all.
 |---|---|
 | `air=41.5` `skin=38` `hum=20` `volt=7.5` | The alarm checks see that value instead of the measurement |
 | `air=fail` `skin=fail` | The alarm checks see a sensor that read once and stopped reading |
-| `air=real` … | That measurement is the real one again |
+| `mains=1` `mains=0` `mains=fail` | What the detector of the mains samples: mains present, absent, or no valid reading. Its counts still apply (two readings to declare, ten to withdraw, mains seen first) |
+| `air=real` `mains=real` … | That measurement is the real one again |
 | `for=<seconds>` | How long the made-up values of this line last (default 600, at most 3600) |
 | `clear` | Every measurement is the real one again |
 | `force=<id>` `release=<id>` `release=all` | Declares a condition as its detector would, and stops declaring it |

@@ -13,7 +13,9 @@
  * Command text, words separated by spaces:
  *   air=41.5   skin=38   hum=20   volt=7.5   made-up measurement
  *   air=fail   skin=fail                     the sensor stops giving readings
- *   air=real   skin=real  hum=real volt=real back to the real one
+ *   mains=1    mains=0                       the mains read as present / absent
+ *   mains=fail                               no valid reading of the mains
+ *   air=real   skin=real  hum=real volt=real mains=real   back to the real one
  *   for=120                                  seconds the made-up ones last
  *   clear                                    every measurement back to real
  *   force=12   release=12   release=all      condition declared present
@@ -27,8 +29,8 @@
 #include "alarm_detectors.h"
 #include "alarm_ids.h"
 
-enum class SimChannel : uint8_t { Air, Skin, Humidity, Voltage };
-inline constexpr int kSimChannels = 4;
+enum class SimChannel : uint8_t { Air, Skin, Humidity, Voltage, Mains };
+inline constexpr int kSimChannels = 5;
 
 enum class SimMode : uint8_t { Real, Value, Fail };
 

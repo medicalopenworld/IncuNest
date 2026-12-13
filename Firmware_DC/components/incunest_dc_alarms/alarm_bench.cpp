@@ -23,6 +23,7 @@ const ChannelName kChannels[] = {
     {"skin", SimChannel::Skin, true, -20.0f, 80.0f},
     {"hum", SimChannel::Humidity, false, 0.0f, 100.0f},
     {"volt", SimChannel::Voltage, false, 0.0f, 30.0f},
+    {"mains", SimChannel::Mains, true, 0.0f, 1.0f},
 };
 
 // The whole of `s` as a number. No "nan", "inf", hexadecimal or trailing text.
@@ -273,6 +274,12 @@ bool AlarmSim::apply(AlarmInputs *in, uint32_t now_ms)
       case SimChannel::Voltage:
         in->system_voltage         = s.value;
         in->supply_monitor_present = true;
+        break;
+      case SimChannel::Mains:
+        // What the detector samples, not its result: it still needs its two
+        // readings to declare, ten to withdraw and to have seen the mains.
+        in->mains_valid   = (s.mode == SimMode::Value);
+        in->mains_present = (s.mode == SimMode::Value) && s.value >= 0.5f;
         break;
     }
   }

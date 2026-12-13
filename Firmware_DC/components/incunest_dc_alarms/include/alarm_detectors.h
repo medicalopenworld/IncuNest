@@ -7,10 +7,13 @@
  * thresholds and times, as pure logic: the caller gives the measurements and
  * the time, and the detectors declare each condition to alarm_machine.
  *
- * Conditions that are NOT declared here, because what detects them belongs to
- * a later step: heater fault and
- * heater sensor fault (B2), mains interruption and
- * low battery (B5), SensorBoard and noise (not in E1.2).
+ * Mains interruption and low battery (block B5): the mains detector of the
+ * current firmware (mains_detector.h) takes one sample for every reading the
+ * sensors task hands over, and the low battery comes from the battery gauge.
+ *
+ * Conditions that are NOT declared here: heater fault and heater sensor fault
+ * (the start-up test and the control of the heater declare them, B2),
+ * SensorBoard and noise (not in E1.2).
  *
  * The phototherapy lamp fault (step B4) is decided by the control of the lamp
  * (phototherapy_control.h), which has the current and the timing; here it is
@@ -23,6 +26,7 @@
 #include "alarm_ids.h"
 #include "fan_control.h"
 #include "modules/control/fan_guard.h"
+#include "modules/control/mains_detector.h"
 
 // What the checks look at. The temperatures and the humidity are "as the
 // alarm checks of the current firmware see them": a sensor whose last reading
@@ -60,6 +64,15 @@ struct AlarmInputs {
 
   // The lamp, as its control publishes it (phototherapy_control.h).
   bool lamp_fault; // ordered on, lit, and without current or without a reading
+
+  // The mains, as the sensors task last read them (every 200 ms): the bit of
+  // the charger and its CHRG_OK pin already combined. mains_samples counts
+  // the readings; the detector takes one sample each time it changes.
+  uint32_t mains_samples;
+  bool mains_valid;   // some source answered
+  bool mains_present;
+  // The battery gauge says: discharging and at 10 % or less.
+  bool battery_low;
 };
 
 // --- Thresholds and times of the current firmware (security.cpp, board.h) ----
@@ -135,6 +148,10 @@ class AlarmDetectors {
   // bench today: the checks do not withdraw them. Not touched by reset().
   void hold(uint32_t mask) { held_ = mask; }
 
+  // The detector of the mains, for the bench: whether it is armed (mains seen
+  // since start-up) and what it has confirmed.
+  const MainsDetector &mainsDetector() const { return mains_; }
+
  private:
   void declare(AlarmId id, bool present, uint32_t now_ms) const;
   void checkThermalCutouts(const AlarmInputs &in, uint32_t now_ms);
@@ -145,6 +162,8 @@ class AlarmDetectors {
   void checkFanSpeed(const AlarmInputs &in, uint32_t now_ms);
   void checkAirOutlet(const AlarmInputs &in, uint32_t now_ms);
   void checkLamp(const AlarmInputs &in, uint32_t now_ms);
+  void checkMains(const AlarmInputs &in, uint32_t now_ms);
+  void checkBattery(const AlarmInputs &in, uint32_t now_ms);
   struct StaleWatch {
     uint32_t last_ok_ms     = 0;
     uint32_t first_check_ms = 0;
@@ -176,5 +195,7 @@ class AlarmDetectors {
   // The blocked-outlet check has measured with the loop closed at least once:
   // from then on it is the authority on the condition (see checkAirOutlet()).
   bool outlet_observed_         = false;
+  MainsDetector mains_          = MAINS_DETECTOR_INITIALIZER;
+  uint32_t mains_samples_       = 0;     // the last reading sampled
   uint32_t held_                = 0;
 };

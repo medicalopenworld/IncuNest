@@ -181,6 +181,55 @@ void test_made_up_skin_probe_that_stops_in_air_mode(void)
   TEST_ASSERT_TRUE(present(ALARM_SKIN_SENSOR_FAULT_AIR_MODE));
 }
 
+void test_made_up_mains(void)
+{
+  // The bench has no mains input at all: `mains=1` and `mains=0` are the only
+  // way to walk the detector through an interruption there.
+  TEST_ASSERT_TRUE(parse("mains=1 for=30"));
+  TEST_ASSERT_EQUAL_INT(1, count);
+  TEST_ASSERT_TRUE(cmds[0].channel == SimChannel::Mains);
+  TEST_ASSERT_TRUE(cmds[0].mode == SimMode::Value);
+  TEST_ASSERT_TRUE(parse("mains=fail"));
+  TEST_ASSERT_TRUE(cmds[0].mode == SimMode::Fail);
+  TEST_ASSERT_FALSE(parse("mains=2"));
+  TEST_ASSERT_FALSE(parse("mains=on"));
+
+  AlarmEngine engine;
+  engine.init();
+  AlarmSim sim;
+  uint32_t t       = 10000;
+  uint32_t samples = 0;
+  const auto readings = [&](int n) {
+    for (int i = 0; i < n; i++, t += 200) {
+      AlarmInputs in   = alarmInputsAllWell(t);
+      in.mains_samples = ++samples;
+      in.mains_valid   = true; // the real charger: answering, no input
+      in.mains_present = false;
+      sim.apply(&in, t);
+      engine.cycle(in, t, 0, 127);
+    }
+  };
+  readings(20);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+  sim.set(SimChannel::Mains, SimMode::Value, 1.0f, t, 600000);
+  readings(5);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+  sim.set(SimChannel::Mains, SimMode::Value, 0.0f, t, 600000);
+  readings(1);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+  readings(1);
+  TEST_ASSERT_TRUE(present(ALARM_MAINS_INTERRUPTION));
+  // No valid reading: the alarm stays.
+  sim.set(SimChannel::Mains, SimMode::Fail, 0.0f, t, 600000);
+  readings(20);
+  TEST_ASSERT_TRUE(present(ALARM_MAINS_INTERRUPTION));
+  sim.set(SimChannel::Mains, SimMode::Value, 1.0f, t, 600000);
+  readings(9);
+  TEST_ASSERT_TRUE(present(ALARM_MAINS_INTERRUPTION));
+  readings(1);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+}
+
 void test_made_up_voltage_and_clear(void)
 {
   AlarmSim sim;
@@ -211,5 +260,6 @@ int main(void)
   RUN_TEST(test_made_up_air_failure);
   RUN_TEST(test_made_up_skin_probe_that_stops_in_air_mode);
   RUN_TEST(test_made_up_voltage_and_clear);
+  RUN_TEST(test_made_up_mains);
   return UNITY_END();
 }

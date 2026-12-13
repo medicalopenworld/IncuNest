@@ -5,6 +5,9 @@
 #include "modules/control/alarm_machine.h"
 #include "modules/control/alarm_window.h"
 #include "fan_selftest.h"
+// Last: its COMM_STATUS_* macros have the names of the enumerators of
+// control_types.h, which must be read before.
+#include "protocol.h"
 
 // The start-up test of the fan judges with the same two limits.
 static_assert(kFanTestMinRpm == kFanMinRpm, "fan_selftest.h and alarm_detectors.h disagree");
@@ -66,6 +69,34 @@ void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
   checkAirOutlet(in, now_ms);
   checkLamp(in, now_ms);
   checkHmiLink(in, now_ms);
+  checkMains(in, now_ms);
+  checkBattery(in, now_ms);
+}
+
+// The decision lives in mains_detector (incunest_dc_logic), with its own
+// tests: two readings in a row without mains declare the interruption, ten in
+// a row with mains withdraw it, and nothing is declared until the mains have
+// been seen twice since start-up (a unit started on battery, or fed through
+// the battery terminals, never alarms). A reading that is not valid changes
+// nothing: an alarm already declared stays while the charger is blind.
+//
+// One sample per reading of the sensors task, not per cycle of the alarms:
+// the counts above are readings 200 ms apart.
+void AlarmDetectors::checkMains(const AlarmInputs &in, uint32_t now_ms)
+{
+  if (in.mains_samples != mains_samples_) {
+    mains_samples_ = in.mains_samples;
+    mains_detector_sample(&mains_, in.mains_valid, in.mains_present, now_ms);
+  }
+  declare(ALARM_MAINS_INTERRUPTION, mains_detector_condition(&mains_, now_ms), now_ms);
+}
+
+// Switched off with PROTO_BATT_ENABLED = 0, as in the current firmware: there
+// are units fed with a 12 V adapter on the battery terminals, where the gauge
+// sees a battery discharging without mains and would raise this in false.
+void AlarmDetectors::checkBattery(const AlarmInputs &in, uint32_t now_ms)
+{
+  declare(ALARM_BATTERY_LOW, PROTO_BATT_ENABLED && in.battery_low, now_ms);
 }
 
 // Not gated by the state of the control nor by how old the reading is: a

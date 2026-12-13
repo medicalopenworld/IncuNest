@@ -5,6 +5,7 @@
 #include "alarm_detectors.h"
 #include "alarm_inputs_fixture.h"
 #include "modules/control/alarm_machine.h"
+#include "protocol.h" // last: see alarm_detectors.cpp
 
 namespace {
 
@@ -485,8 +486,7 @@ void test_conditions_of_later_steps_are_left_alone(void)
 {
   // Whoever declares them (the bench today, their detector later) is not
   // overridden by a pass of these checks.
-  const AlarmId later[] = {ALARM_MAINS_INTERRUPTION,    ALARM_HEATER_FAULT,
-                           ALARM_HEATER_SENSOR_FAULT,   ALARM_BATTERY_LOW,
+  const AlarmId later[] = {ALARM_HEATER_FAULT,          ALARM_HEATER_SENSOR_FAULT,
                            ALARM_NOISE_HIGH,            ALARM_SENSORBOARD_LINK_LOST,
                            ALARM_SENSORBOARD_DOOR_FAULT};
   for (AlarmId id : later) {
@@ -496,6 +496,124 @@ void test_conditions_of_later_steps_are_left_alone(void)
   for (AlarmId id : later) {
     TEST_ASSERT_TRUE(present(id));
   }
+}
+
+// --- mains and battery (block B5) -----------------------------------------------
+
+namespace {
+
+// One reading of the mains every 200 ms, as the sensors task hands them over;
+// the alarms look every 5 ms in between.
+struct MainsFeed {
+  uint32_t t       = 2000;
+  uint32_t samples = 0;
+
+  void reading(bool valid, bool present_now)
+  {
+    samples++;
+    for (int i = 0; i < 40; i++, t += 5) {
+      AlarmInputs in   = alarmInputsAllWell(t);
+      in.mains_samples = samples;
+      in.mains_valid   = valid;
+      in.mains_present = present_now;
+      det.update(in, t);
+    }
+  }
+  void readings(int n, bool valid, bool present_now)
+  {
+    for (int i = 0; i < n; i++) {
+      reading(valid, present_now);
+    }
+  }
+};
+
+} // namespace
+
+void test_mains_never_seen_never_alarms(void)
+{
+  // The bench and the units fed through the battery terminals: the charger
+  // answers "no input" from the first reading to the last.
+  MainsFeed feed;
+  feed.readings(300, true, false);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+  TEST_ASSERT_FALSE(det.mainsDetector().mains_seen);
+}
+
+void test_mains_lost_after_two_readings_and_back_after_ten(void)
+{
+  MainsFeed feed;
+  feed.reading(true, true);
+  TEST_ASSERT_FALSE(det.mainsDetector().mains_seen); // one reading does not arm it
+  feed.reading(true, true);
+  TEST_ASSERT_TRUE(det.mainsDetector().mains_seen);
+
+  feed.reading(true, false);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+  feed.reading(true, false);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_MAINS_INTERRUPTION));
+  // It stops nothing: the incubator keeps working on its battery.
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+
+  feed.readings(9, true, true);
+  TEST_ASSERT_TRUE(present(ALARM_MAINS_INTERRUPTION));
+  feed.reading(true, true);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+}
+
+void test_mains_one_bad_reading_is_not_an_interruption(void)
+{
+  MainsFeed feed;
+  feed.readings(5, true, true);
+  feed.reading(true, false);
+  feed.reading(true, true);
+  feed.reading(true, false);
+  feed.reading(true, true);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+}
+
+void test_mains_a_blind_charger_changes_nothing(void)
+{
+  MainsFeed feed;
+  feed.readings(5, true, true);
+  // Blind with the mains present: no alarm, however long.
+  feed.readings(200, false, false);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+  // Blind with the alarm declared: it stays.
+  feed.readings(2, true, false);
+  TEST_ASSERT_TRUE(present(ALARM_MAINS_INTERRUPTION));
+  feed.readings(200, false, false);
+  TEST_ASSERT_TRUE(present(ALARM_MAINS_INTERRUPTION));
+}
+
+void test_mains_one_sample_per_reading_not_per_cycle(void)
+{
+  // The same "no mains" reading looked at 40 times by the alarms is one
+  // sample: the second one is what declares.
+  MainsFeed feed;
+  feed.readings(2, true, true);
+  feed.reading(true, false);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+  TEST_ASSERT_EQUAL_UINT8(1, det.mainsDetector().absent_streak);
+}
+
+void test_mains_alarm_held_by_the_bench_is_not_withdrawn(void)
+{
+  alarm_machine_condition(ALARM_MAINS_INTERRUPTION, true, 2000);
+  det.hold(1u << ALARM_MAINS_INTERRUPTION);
+  MainsFeed feed;
+  feed.readings(20, true, true);
+  TEST_ASSERT_TRUE(present(ALARM_MAINS_INTERRUPTION));
+  det.hold(0);
+  feed.reading(true, true);
+  TEST_ASSERT_FALSE(present(ALARM_MAINS_INTERRUPTION));
+}
+
+void test_low_battery_is_switched_off_with_the_gauge(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.battery_low = true;
+  det.update(in, 2000);
+  TEST_ASSERT_EQUAL(PROTO_BATT_ENABLED != 0, present(ALARM_BATTERY_LOW));
 }
 
 // --- phototherapy lamp (step B4) ------------------------------------------------
@@ -774,5 +892,12 @@ int main(void)
   RUN_TEST(test_display_line_stamped_just_after_now_is_not_a_lost_link);
   RUN_TEST(test_conditions_of_later_steps_are_left_alone);
   RUN_TEST(test_lamp_fault_follows_the_control_of_the_lamp);
+  RUN_TEST(test_mains_never_seen_never_alarms);
+  RUN_TEST(test_mains_lost_after_two_readings_and_back_after_ten);
+  RUN_TEST(test_mains_one_bad_reading_is_not_an_interruption);
+  RUN_TEST(test_mains_a_blind_charger_changes_nothing);
+  RUN_TEST(test_mains_one_sample_per_reading_not_per_cycle);
+  RUN_TEST(test_mains_alarm_held_by_the_bench_is_not_withdrawn);
+  RUN_TEST(test_low_battery_is_switched_off_with_the_gauge);
   return UNITY_END();
 }
