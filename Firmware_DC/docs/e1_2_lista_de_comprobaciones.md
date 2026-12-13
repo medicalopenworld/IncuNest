@@ -708,6 +708,20 @@ Alex):
 caducado en la placa (E12-C1-05, pide acceso a IO17; probado en el PC), picos
 tras un arranque en frío (E12-C1-07) y la sonda bajo la lámpara.
 
+**C1 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
+
+1. Comparar HR, SpO2 y PI con el firmware actual, misma persona y misma sonda
+   (E12-C1-04).
+2. Dato caducado en la placa, enmascarando DRDY (E12-C1-05; probado en el PC).
+3. Picos tras un arranque en frío (E12-C1-07) y la sonda bajo la lámpara
+   (E12-C1-02).
+4. Por decidir: dar un búfer de transmisión al enlace con la pantalla, para
+   que la onda no pierda una muestra por segundo cuando salen las líneas
+   largas (E12-C1-03).
+5. Para la librería, no para DC: al desenchufar la sonda da «aplicada» unos
+   5 s antes de «desconectada» (E12-C1-02).
+6. Vigilar la memoria interna en E1.3: la librería cuesta 50 kB.
+
 ## C2. Perfiles de bebé e historial
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
@@ -814,6 +828,19 @@ E12-C2-01 y -02; reinicio de la placa con el control de temperatura, E12-C2-06),
 apagar una terapia de dos (E12-C2-07), tres plazas y desalojo en la placa
 (E12-C2-03, probado en el PC), paginar el historial y el borrado por orden de
 banco.
+
+**C2 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
+
+1. Lo que pide el calefactor: el alta nueva dentro del asistente con el rango
+   de temperatura que aplica, peso omitido y edad a mano (E12-C2-01, -02), y
+   el reinicio de la placa con el control de temperatura en marcha
+   (E12-C2-06).
+2. Apagar una terapia de dos (E12-C2-07).
+3. Tres plazas y desalojo en la placa (E12-C2-03; probado en el PC), paginar
+   el historial y una curva de peso larga (E12-C2-05).
+4. El borrado de todos los bebés por orden de banco.
+5. Minutos de fototerapia con un fallo de lámpara declarado (E12-B4-06;
+   probado en el PC).
 
 ## C3. Interfaz real de la pantalla
 

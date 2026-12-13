@@ -325,7 +325,9 @@ Etapa E1.2 «Función clínica», en curso:
     hardware; 201.11.8 (un corte de hasta 10 min no cambia la consigna) no
     se cumple sin batería: el equipo vuelve con la terapia apagada (registro
     de hallazgos, H-78).
-- **Bloque C (plan aprobado por Alex el 2026-12-13; orden C2, C1, C3).**
+- **Bloque C (plan aprobado por Alex el 2026-12-13; orden C2, C1, C3). C2 y
+  C1 cerrados por Alex ese día, con pendientes anotados en la lista de
+  comprobaciones.**
   **C2, perfiles de bebé: en la V19 del banco desde el 2026-12-13 y probado
   con Alex (el sistema de ficheros del firmware actual monta sin formatear;
   lista, alta, alta clínica, canguro e historial desde la pantalla; asistente,
