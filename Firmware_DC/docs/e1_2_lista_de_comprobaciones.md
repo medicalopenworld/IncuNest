@@ -337,6 +337,12 @@ agua; ventilador de cuatro hilos en J5):
 
 ## B4. Fototerapia y su temporizador
 
+Empezado el 2026-12-13. Escrita la lógica pura (`phototherapy_control` y
+`phototherapy_timer`, en `components/incunest_dc_control`) con sus pruebas en
+el PC (`test_dc_phototherapy_control`, 22 casos; `test_dc_phototherapy_timer`,
+15 casos). La placa todavía no la usa: ninguna fila de esta tabla se ha
+probado en el banco y **la lámpara no se ha encendido nunca con IncuNest-DC**.
+
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
 | E12-B4-01 | Lazo de intensidad | Encender la lámpara y medir la corriente | Objetivo 0,45 A ± 0,02; sube 1 cuenta por segundo como mucho, baja hasta 20; PWM mínimo 10; empieza a regular a los 3 s | `include/config/task_config.h:81-92`, `known_issues.md` #17 y #21 | Lámpara, pinza | ⬜ |

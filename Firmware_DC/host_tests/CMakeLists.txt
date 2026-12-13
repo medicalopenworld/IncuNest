@@ -95,6 +95,7 @@ set(CONTROL_ROOT "${DC_ROOT}/components/incunest_dc_control")
 file(GLOB CONTROL_SRCS "${CONTROL_ROOT}/*.cpp")
 add_library(incunest_dc_control STATIC ${CONTROL_SRCS})
 target_include_directories(incunest_dc_control PUBLIC "${CONTROL_ROOT}/include")
+target_link_libraries(incunest_dc_control PUBLIC incunest_dc_logic)
 target_compile_options(incunest_dc_control PRIVATE -Wall -Wextra)
 
 # ---- Alarm system: detectors, buzzer, engine (pure part) ----------------------

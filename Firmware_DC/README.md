@@ -218,6 +218,17 @@ Etapa E1.2 «Función clínica», en curso:
   - Sin hacer: la prueba de arranque de 100 ms del firmware actual (H-67),
     reanudar el control de humedad tras un reinicio, la sobrecarga real y la
     regulación en un recinto cerrado.
+- **B4 (empezado el 2026-12-13; solo en el PC):** la fototerapia. Escrita y
+  probada en el PC la lógica pura, en `components/incunest_dc_control`:
+  `phototherapy_control` (encendido, 3 s de asentamiento, lazo de corriente a
+  0,45 A, semilla y fallo de lámpara) y `phototherapy_timer` (el temporizador
+  de la placa, con el guardado del tiempo restante y el cerrojo de la línea
+  rezagada). **Nada de esto llega todavía a la placa:** no hay controlador del
+  PWM de la lámpara, la tarea de control no la usa y `CTRL,STATE` sigue
+  diciendo `photo=0`. **La lámpara no se ha encendido nunca con IncuNest-DC.**
+  Lo que la lógica hace distinto del firmware actual está al principio de cada
+  cabecera; qué alarmas la apagan y qué pasa con ella en el arranque está por
+  decidir (plan de B4).
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
