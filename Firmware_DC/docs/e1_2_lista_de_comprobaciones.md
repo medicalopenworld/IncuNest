@@ -69,7 +69,7 @@ error activos (anexo B, duda 15).
 | E12-A3-11 | Alarmas con la pantalla desconectada | Provocar una alarma sin pantalla; conectarla | Al reconectar llega la instantánea completa de lo que señaliza | `docs/alarms.md` §7, `security.cpp:649-690` | — | ⬜ |
 | E12-A3-12 | `HMI,ALM_SILENCE`, `HMI,ALM_RESET`, `HMI,ALM_TEST` | Pulsar SILENCIAR, REANUDAR, PROBAR y reset | Efecto visible en `silencedBitmask`, `silenceLeftS`, `almTest`, `latchedBitmask` | `PROTOCOL.md` §2 | — | ⬜ |
 | E12-A3-13 | `ALM_HISTORY_REQ` y `ALM_DESC_REQ` | Abrir el registro y una fila | Hasta 10 entradas con `resolved`; descripción completa, con comas | `PROTOCOL.md` CTRL,ALM_HISTORY, CTRL,ALM_DESC | — | ⬜ |
-| E12-A3-14 | `SERVICE_REQ` y `SERVICE_DONE` | Abrir la vista de servicio; registrar un servicio; id 7 | Responde `CTRL,SERVICE`; tras DONE, horas a 0; id fuera de rango se ignora | `PROTOCOL.md` SERVICE | — | ⬜ |
+| E12-A3-14 | `SERVICE_REQ` y `SERVICE_DONE` | Abrir la vista de servicio; registrar un servicio; id 7 | Responde `CTRL,SERVICE`; tras DONE, horas a 0; id fuera de rango se ignora | `PROTOCOL.md` SERVICE | — | 🟡 2026-12-13: al abrir la vista de servicio la placa responde `CTRL,SERVICE` (C3-16). Sin hacer: registrar un servicio e id fuera de rango |
 | E12-A3-15 | Líneas desconocidas o mal formadas | Inyectar basura y líneas truncadas | Se descartan con log; nada cambia | `PROTOCOL.md` Validación | Inyector serie | ⬜ |
 | E12-A3-16 | Textos de alarma en los 4 idiomas | Cambiar a ES, EN, FR y PT y provocar alarmas | Todas aparecen en pantalla, en su idioma, sin cortar la línea | banco §3, `shared/include/alarm_ids.h:117-118`, `shared/include/control_types.h:19-25` | — | ⬜ |
 
@@ -847,24 +847,45 @@ banco.
 Una comprobación por pantalla o diálogo de `Display_HMI/src/ui/`. Repetir en
 los cuatro idiomas lo que tenga texto nuevo, y vigilar la fluidez (banco §18).
 
+**C3, estado al 2026-12-13.** Repaso hecho en el banco con toques simulados y
+capturas, todo apagado, pantalla en 4.15.2 y placa con C1:
+
+- **Nada que escribir en la placa.** En todo el repaso, ninguna línea de la
+  pantalla quedó sin atender (`hmi.unhandled` 0). Lo único que la placa no
+  aplica todavía es de otra etapa: credenciales WiFi y conectividad (E1.3) y
+  el test de hardware (E1.5).
+- Una línea de órdenes de la pantalla llegó rota y se descartó entera (1 de
+  1499 en 22 minutos). La orden se repite cada periodo, así que no se pierde
+  nada; la causa no está buscada.
+- Dos pantallas de la lista no se pueden abrir en la pantalla actual
+  (`ui_ScreenCharts`, `ui_ScreenPulseOxi`): sus funciones viven hoy en las
+  tendencias del centro de alarmas y en el panel de la pantalla de bloqueo.
+- Memoria interna de la placa sin cambios durante el repaso (131,9 kB libres,
+  mínimo 127,7 kB).
+
+**Queda, con Alex delante:** control de temperatura por el asistente (aire y
+piel), una lección de formación (enciende de verdad calefactor y lámpara) y
+apagar una terapia de dos. **Queda, sin él:** francés y portugués, tendencias
+de 12 y 24 h, registrar un servicio, un arranque en frío.
+
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-C3-01 | Arranque (`ui_ScreenIntro`, `ElementsCreation.cpp`) | Encender | Splash y paso a la principal; el botón de test de hardware queda para E1.5 | `ElementsCreation.cpp:828` | — | ⬜ |
-| E12-C3-02 | Principal (`ui_ScreenMain`) | Ver medidas, consignas, interruptores, heading | Aire, piel y humedad con sus consignas; activar control, humedad y fototerapia; icono de batería solo con corte de red | banco §18 y §19, `ElementsCreation.cpp:1115` | — | ⬜ |
-| E12-C3-03 | Bloqueo (`ui_ScreenLock`) | Esperar el autobloqueo; deslizar | Bloquea a los 20 s sin toques; banner de alarma solo aquí | `Display_HMI/include/ui/MaintenanceDialog.h:24-28`, banco §14 | — | ⬜ |
-| E12-C3-04 | Ajustes (`ui_ScreenSettings`) | Abrir y cambiar idioma; ver Información | Idioma aplicado en todo; versión con marca de compilación | banco «Antes de empezar», `ElementsCreation.cpp:2753` | — | ⬜ |
-| E12-C3-05 | Gráficas (`ui_ScreenCharts`, `TelemetryHistory.cpp`) | Abrir tendencias 4, 12 y 24 h | Aire, piel y humedad con «ahora» a la derecha; hora local o «-h:mm» | `Display_HMI/include/ui/TelemetryHistory.h` | — | ⬜ |
-| E12-C3-06 | Pulsioxímetro (`ui_ScreenPulseOxi`) | Sonda aplicada | Onda de 5 s a 25 mm/s, PR, SpO2, PI | `PROTOCOL.md` CTRL,PPG, `ElementsCreation.cpp:2661` | Sonda SpO2 | ⬜ |
-| E12-C3-07 | Centro de alarmas (`AlarmCenter.cpp`) | Abrir desde la barra y desde el check | Activas y Registro; SILENCIAR/REANUDAR por fila; PROBAR | banco §11 a §14 | — | ⬜ |
-| E12-C3-08 | Pantalla de alarmas antigua (`ui_ScreenAlarms`) | Buscar cómo se llega | ⚠ sin fuente (anexo B, duda 12) | `ElementsCreation.cpp:2207`, `UITask.cpp:3364-3376` | — | ⬜ |
-| E12-C3-09 | Menú (`MenuDialog.cpp`) | Abrir desde el heading | Cuatro tarjetas: fecha y hora, bebés, ajustes, ayuda | `MenuDialog.cpp` | — | ⬜ |
-| E12-C3-10 | Fecha y hora (`TimeDialog.cpp`) | Teclear fecha y hora | Manda `HMI,SET_TIME`; la cabecera cambia | `Display_HMI/include/ui/TimeDialog.h` | — | ⬜ |
-| E12-C3-11 | Asistente de bebé (`BabyWizard.cpp`, `SexPicker.cpp`, `InputKeypad.cpp`) | Activar aire, piel, fototerapia y humedad por el asistente | Pide los datos, no deja teclear comas, lleva al modo pedido | `Display_HMI/include/ui/InputKeypad.h`, `SexPicker.h` | — | ⬜ |
-| E12-C3-12 | Bebés (`BabyHistory.cpp`) | Abrir sin control activo | Activos con alta, registro nuevo, archivados y gráfica de peso | `Display_HMI/include/ui/BabyHistory.h` | — | ⬜ |
-| E12-C3-13 | Diálogo de salida del bebé (`BabyExitDialog.cpp`) | Ver C2-07 | Ver C2-07 | — | — | ⬜ |
-| E12-C3-14 | Ayuda (`HelpDialog.cpp`) | Abrir las tres vías | Tutorial guiado, QR de vídeo, informe | `Display_HMI/include/ui/HelpDialog.h` | — | ⬜ |
-| E12-C3-15 | Formación (`training/*`) | Abrir el selector y hacer una lección | Corre sin tocar la placa (sin `SERVICE_DONE`, sin `PROFILE_SEX`) | `PROTOCOL.md` PROFILE_SEX, SERVICE_DONE | — | ⬜ |
-| E12-C3-16 | Mantenimiento y pesada (`MaintenanceDialog.cpp`) | Forzar el aviso desde Ajustes | Dos salidas (HECHO, MÁS TARDE); MÁS TARDE calla 24 h | `Display_HMI/include/ui/MaintenanceDialog.h` | — | ⬜ |
+| E12-C3-01 | Arranque (`ui_ScreenIntro`, `ElementsCreation.cpp`) | Encender | Splash y paso a la principal; el botón de test de hardware queda para E1.5 | `ElementsCreation.cpp:828` | — | 🟡 2026-12-13: pantalla reiniciada (pánico forzado): vuelve sola a la de bloqueo con las medidas. Sin capturar el splash ni un arranque en frío |
+| E12-C3-02 | Principal (`ui_ScreenMain`) | Ver medidas, consignas, interruptores, heading | Aire, piel y humedad con sus consignas; activar control, humedad y fototerapia; icono de batería solo con corte de red | banco §18 y §19, `ElementsCreation.cpp:1115` | — | 🟡 2026-12-13: principal con todo apagado, con humedad y con fototerapia (C2), cabecera con hora y bebé. Sin hacer: control de temperatura (pide a Alex) e icono de batería (J11 aplazado) |
+| E12-C3-03 | Bloqueo (`ui_ScreenLock`) | Esperar el autobloqueo; deslizar | Bloquea a los 20 s sin toques; banner de alarma solo aquí | `Display_HMI/include/ui/MaintenanceDialog.h:24-28`, banco §14 | — | ✅ 2026-12-13: se bloquea sola a los 20 s; se desbloquea con la pulsación larga; el panel de pulsioximetría solo aparece con la sonda aplicada. El banner de alarma no se repitió aquí (A5) |
+| E12-C3-04 | Ajustes (`ui_ScreenSettings`) | Abrir y cambiar idioma; ver Información | Idioma aplicado en todo; versión con marca de compilación | banco «Antes de empezar», `ElementsCreation.cpp:2753` | — | 🟡 2026-12-13: INFO (pantalla 4.15.2 con fecha de compilación, placa `DC-0.1.0`, S/N 0, conectividad DISCONNECTED hasta E1.3), WIFI (la placa no aplica las credenciales hasta E1.3), MODES y MAINTENANCE abren. Idioma: español e inglés; la placa recibe `lang` 0 y 1 y sus textos de alarma cambian. Sin hacer: francés y portugués. HARDWARE TEST sin abrir (E1.5) |
+| E12-C3-05 | Gráficas (`ui_ScreenCharts`, `TelemetryHistory.cpp`) | Abrir tendencias 4, 12 y 24 h | Aire, piel y humedad con «ahora» a la derecha; hora local o «-h:mm» | `Display_HMI/include/ui/TelemetryHistory.h` | — | 🟡 2026-12-13: `ui_ScreenCharts` no se puede abrir (su botón nace oculto y nadie lo muestra). Las tendencias son `TelemetryHistory`, botón TREND del centro de alarmas: 4 h visto, con hora local, marcas de alarma y consigna de humedad. Sin abrir: 12 y 24 h |
+| E12-C3-06 | Pulsioxímetro (`ui_ScreenPulseOxi`) | Sonda aplicada | Onda de 5 s a 25 mm/s, PR, SpO2, PI | `PROTOCOL.md` CTRL,PPG, `ElementsCreation.cpp:2661` | Sonda SpO2 | 🟡 2026-12-13: `ui_ScreenPulseOxi` no se puede abrir (`UITask.cpp:5084` oculta su botón). La pulsioximetría es el panel de la pantalla de bloqueo: onda, PR, SpO2 y PI vistos (C1). Sin medir la velocidad de barrido |
+| E12-C3-07 | Centro de alarmas (`AlarmCenter.cpp`) | Abrir desde la barra y desde el check | Activas y Registro; SILENCIAR/REANUDAR por fila; PROBAR | banco §11 a §14 | — | 🟡 2026-12-13: abre desde la barra; Activas, Registro (10), TEST y TREND, en inglés y en español. SILENCIAR, REANUDAR y PROBAR: A5, sin repetir |
+| E12-C3-08 | Pantalla de alarmas antigua (`ui_ScreenAlarms`) | Buscar cómo se llega | ⚠ sin fuente (anexo B, duda 12) | `ElementsCreation.cpp:2207`, `UITask.cpp:3364-3376` | — | 🟡 2026-12-13, leído: solo se llega tocando el aviso de error de calefactor o ventilador (`UITask.cpp:3785`), con esa alarma activa. Sin probar |
+| E12-C3-09 | Menú (`MenuDialog.cpp`) | Abrir desde el heading | Cuatro tarjetas: fecha y hora, bebés, ajustes, ayuda | `MenuDialog.cpp` | — | ✅ 2026-12-13: cuatro tarjetas; las cuatro abren |
+| E12-C3-10 | Fecha y hora (`TimeDialog.cpp`) | Teclear fecha y hora | Manda `HMI,SET_TIME`; la cabecera cambia | `Display_HMI/include/ui/TimeDialog.h` | — | ✅ 2026-12-13: tecleada la hora; la placa pasa `clock.src` de 2 a 4 con la hora tecleada y la cabecera cambia |
+| E12-C3-11 | Asistente de bebé (`BabyWizard.cpp`, `SexPicker.cpp`, `InputKeypad.cpp`) | Activar aire, piel, fototerapia y humedad por el asistente | Pide los datos, no deja teclear comas, lleva al modo pedido | `Display_HMI/include/ui/InputKeypad.h`, `SexPicker.h` | — | 🟡 2026-12-13: humedad y fototerapia por el asistente, con teclados y selector de sexo (C2). Sin hacer: aire y piel (pide a Alex) |
+| E12-C3-12 | Bebés (`BabyHistory.cpp`) | Abrir sin control activo | Activos con alta, registro nuevo, archivados y gráfica de peso | `Display_HMI/include/ui/BabyHistory.h` | — | ✅ 2026-12-13 (C2): activos con alta, registro nuevo, archivados y curva de peso |
+| E12-C3-13 | Diálogo de salida del bebé (`BabyExitDialog.cpp`) | Ver C2-07 | Ver C2-07 | — | — | 🟡 2026-12-13 (C2-07): sale al apagar la última terapia. Sin hacer: apagar una de dos |
+| E12-C3-14 | Ayuda (`HelpDialog.cpp`) | Abrir las tres vías | Tutorial guiado, QR de vídeo, informe | `Display_HMI/include/ui/HelpDialog.h` | — | ✅ 2026-12-13: las tres vías abren (selector de formación, QR de vídeo, QR de soporte). El asunto del correo dice SN 0001 e INFO dice 0: la pantalla recuerda el último número de serie distinto de 0 que recibió (de otra placa); DC manda el guardado, 0 en esta V19 |
+| E12-C3-15 | Formación (`training/*`) | Abrir el selector y hacer una lección | El bebé y su registro son virtuales (sin `SERVICE_DONE`, sin `PROFILE_SEX`); **la actuación es real** (`Display_HMI/src/tasks/CommTask.cpp:760`) | `PROTOCOL.md` PROFILE_SEX, SERVICE_DONE | — | 🟡 2026-12-13: el selector abre (dos cursos). Una lección enciende de verdad calefactor y lámpara: se hace con Alex delante |
+| E12-C3-16 | Mantenimiento y pesada (`MaintenanceDialog.cpp`) | Forzar el aviso desde Ajustes | Dos salidas (HECHO, MÁS TARDE); MÁS TARDE calla 24 h | `Display_HMI/include/ui/MaintenanceDialog.h` | — | 🟡 2026-12-13: el aviso abre desde Ajustes (tres niveles de limpieza con DONE, SERVICE, CLOSE); la vista de servicio pide `HMI,SERVICE_REQ` y la placa responde (0 h de cada actuador). Sin hacer: DONE, el aviso saltando solo y la pesada |
 | E12-C3-17 | Aviso a la familia (`FamilyNotice.cpp`) | — | ➖ depende de ThingsBoard (E1.3) | `PROTOCOL.md` CTRL,FAMILY | — | ➖ |
 | E12-C3-18 | Test de fábrica (`FactoryTest.cpp`) | — | ➖ E1.5 | `docs/hardware.md` §5 | — | ➖ |
 

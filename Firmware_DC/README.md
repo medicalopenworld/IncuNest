@@ -328,6 +328,9 @@ Etapa E1.2 «Función clínica», en curso:
 - **Bloque C (plan aprobado por Alex el 2026-12-13; orden C2, C1, C3). C2 y
   C1 cerrados por Alex ese día, con pendientes anotados en la lista de
   comprobaciones.**
+  **C3, repaso pantalla a pantalla: hecho el 2026-12-13 lo que no enciende
+  nada; la placa atiende todo lo que la pantalla manda, salvo lo que es de
+  E1.3 y E1.5. Falta lo que pide a Alex delante (lista de comprobaciones).**
   **C2, perfiles de bebé: en la V19 del banco desde el 2026-12-13 y probado
   con Alex (el sistema de ficheros del firmware actual monta sin formatear;
   lista, alta, alta clínica, canguro e historial desde la pantalla; asistente,
