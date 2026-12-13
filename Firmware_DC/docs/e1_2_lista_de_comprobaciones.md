@@ -522,7 +522,7 @@ Dos diferencias con lo que dicen las filas, a propósito:
 | E12-B4-03 | Temporizador | `+`/`−`, iniciar, cancelar, dejar caducar | Pasos de 20 min, de 120 a 600 min; al caducar, la lámpara se apaga | banco §18, `Display_HMI/include/main.h:206-210` | Lámpara | ❌ 2026-12-13: la X de cancelar no hace nada (H-77). Bien: pasos de 20 min, START arma el temporizador, caducidad a 60,0 y 120,0 s (línea inyectada), TURN OFF. Sin probar: extremos 120 y 600 min |
 | E12-B4-04 | (S) Trama rezagada tras caducar | Dejar caducar con la pantalla mandando `photo=1` sin minutos | Se ignora hasta ver `photo=0`; una sesión nueva con minutos sí se acepta | `photo_expiry_latch.h`, `known_issues.md` #4 | Lámpara | ⬜ no se dio en el banco: la pantalla retiró la orden en el segundo siguiente a caducar |
 | E12-B4-05 | Fallo de lámpara | Desconectar la lámpara encendida; desconectar el INA principal | Tras 3 s y 5 ciclos de 1 s < 0,05 A, id 20 MEDIA; se retira a 0,08 A; sin medida, igual tras 5 ciclos | `docs/alarms.md` §1, `photo_fault.h:36-47` | Lámpara | ⬜ parcial 2026-12-13: lámpara desconectada, id 20 MEDIA a los 4-5 s, se retira sola al reconectar, PWM quieto; sin hacer el caso sin medida (sensor desconectado) |
-| E12-B4-06 | Minutos por bebé | Sesión de fototerapia con bebé | Suman en `phototherapyMin` del bebé solo con lámpara aplicada y sin fallo | `CommTask.cpp:1201-1215` | Lámpara | ⬜ escrito en DC con C2 y probado en el PC; sin probar en la placa (pide encender la lámpara) |
+| E12-B4-06 | Minutos por bebé | Sesión de fototerapia con bebé | Suman en `phototherapyMin` del bebé solo con lámpara aplicada y sin fallo | `CommTask.cpp:1201-1215` | Lámpara | ✅ 2026-12-13: sesión desde la pantalla con bebé, lámpara encendida 137 s (0,42-0,44 A): 2 minutos en `phototherapyMin` del bebé, escritos al apagar; la lista muestra «Photo 2m». Sin hacer: con fallo de lámpara declarado (probado en el PC) |
 
 **B4 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
 
@@ -662,13 +662,13 @@ alimentación apaga el equipo (registro de hallazgos, H-53 y H-78).
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-C2-01 | Alta por el asistente | Nombre, semanas, sexo, peso | `PROFILE_NEW` persiste al instante (nombre ≤ 23); `PROFILE_SEX`; `PROFILE_RANGE` con el rango NTE | `PROTOCOL.md` PROFILE_NEW, PROFILE_SEX, PROFILE_RANGE | — | 🟡 2026-12-13: alta desde la pantalla Bebés (nombre, sexo, semanas y peso con sus teclados), ✅: la placa guarda el perfil, el sexo y el peso y la lista lo muestra. Sin hacer: el asistente que sale al encender una terapia y el rango que aplica (pide encender, con Alex) |
+| E12-C2-01 | Alta por el asistente | Nombre, semanas, sexo, peso | `PROFILE_NEW` persiste al instante (nombre ≤ 23); `PROFILE_SEX`; `PROFILE_RANGE` con el rango NTE | `PROTOCOL.md` PROFILE_NEW, PROFILE_SEX, PROFILE_RANGE | — | 🟡 2026-12-13: alta desde la pantalla Bebés (nombre, sexo, semanas y peso con sus teclados), ✅: la placa guarda el perfil, el sexo y el peso y la lista lo muestra. Asistente al encender humedad y fototerapia eligiendo un bebé existente, ✅: `PROFILE_SELECT`, la terapia arranca y la pantalla muestra el nombre. Sin hacer: alta nueva dentro del asistente y el rango de temperatura que aplica (pide el calefactor) |
 | E12-C2-02 | Sin peso o sin edad | Peso SKIP; arrancar sin hora | SKIP: aire en manual y piel bloqueada; `ageKnown=0`: pide la edad a mano | `PROTOCOL.md` CTRL,PROFILE_RANGE | — | ⬜ |
 | E12-C2-03 | Tres plazas y desalojo | Crear un cuarto bebé con uno controlando | Desaloja por FIFO el que no controla; si no hay elegible, `seq=0` | `PROTOCOL.md` PROFILE_NEW, `baby_profile_core.h:12` | — | ⬜ |
 | E12-C2-04 | Alta clínica y canguro | Dar de alta con resultado y causa; canguro | Archiva y libera la plaza sin apagar el control; canguro suma sin alta; línea de 4 campos se descarta | `PROTOCOL.md` PROFILE_DISCHARGE, PROFILE_KANGAROO | — | 🟡 2026-12-13: alta clínica desde la pantalla (dos bebés de prueba, con resultado), ✅: libera la plaza, el historial pasa de 7 a 8 y su curva de peso pasa al archivo. Canguro por línea de banco, ✅ (la pantalla muestra «Kangaroo 1»). Línea malformada, ✅: descartada y contada. Sin hacer: con el control en marcha |
 | E12-C2-05 | Historial y peso | Abrir Bebés, paginar, gráfica de peso | 10 por página; curva de ≤ 50 puntos | `PROTOCOL.md` PROFILE_HISTORY, WEIGHT_HISTORY | Bebés de prueba | 🟡 2026-12-13: la pantalla Bebés muestra los activos y el historial que dejó el FW actual, y la curva de peso de un bebé archivado (dos puntos), ✅. Sin hacer: paginar (hay menos de 10) y una curva larga |
-| E12-C2-06 | (S) Identidad del bebé al mando | Reiniciar placa y pantalla por separado con terapia | `activeSeq` sobrevive; la pantalla contrasta la identidad; reiniciar la pantalla no cuenta como alta | `PROTOCOL.md` CTRL,STATE `activeSeq`, `known_issues.md` #23 y #24 | — | ⬜ |
-| E12-C2-07 | Diálogo de salida | Apagar una terapia de dos; apagar todas | Solo pregunta al apagar todas | `Display_HMI/include/ui/BabyExitDialog.h` | — | ⬜ |
+| E12-C2-06 | (S) Identidad del bebé al mando | Reiniciar placa y pantalla por separado con terapia | `activeSeq` sobrevive; la pantalla contrasta la identidad; reiniciar la pantalla no cuenta como alta | `PROTOCOL.md` CTRL,STATE `activeSeq`, `known_issues.md` #23 y #24 | — | 🟡 2026-12-13, con humedad: reiniciando la placa, `activeSeq` sobrevive (7), pero la humedad no se reanuda (como hoy) y la pantalla saca el diálogo de salida; reiniciando la pantalla (pánico forzado), ✅: la placa sigue con la terapia y con el bebé, y la pantalla vuelve con la humedad encendida y el nombre del bebé, sin diálogo de salida. Sin hacer: con el control de temperatura, que sí se reanuda |
+| E12-C2-07 | Diálogo de salida | Apagar una terapia de dos; apagar todas | Solo pregunta al apagar todas | `Display_HMI/include/ui/BabyExitDialog.h` | — | 🟡 2026-12-13: al apagar la única terapia en marcha sale «Incubator idle… has come out» (con la madre / alta), ✅ con humedad y con fototerapia; «con la madre» suma un canguro en la placa. Sin hacer: apagar una de dos |
 
 **Bloque C, plan aprobado por Alex el 2026-12-13** («Sí, apruebo C»), con el
 orden C2, C1, C3 y cinco decisiones:
@@ -730,11 +730,40 @@ en marcha, no mientras la pantalla lo ordena.
 El banco queda como estaba (un bebé activo, todo apagado), con dos altas de
 prueba más en el historial.
 
-**Sin hacer, y pide encender una terapia con Alex delante:** el asistente al
-encender (E12-C2-01, -02), el bebé al mando y el campo 24 con valor (E12-A3-01,
-E12-C2-06), los minutos por bebé (E12-B4-06) y el diálogo de salida
-(E12-C2-07). Sin hacer tampoco: tres plazas y desalojo en la placa (E12-C2-03,
-probado en el PC) y el borrado por orden de banco.
+**Con una terapia encendida, 2026-12-13, con Alex delante** (humedad con
+consigna 50 % y 52 % en el banco; después la lámpara, con su permiso):
+
+- Al encender, la pantalla saca el asistente; elegido el bebé existente, la
+  placa lo pone al mando (`baby in charge: 7`) en el flanco de encendido y la
+  pantalla muestra su nombre en la cabecera.
+- **Minutos:** humedad encendida 229 s, 3 minutos escritos al apagar;
+  fototerapia 137 s, 2 minutos. La lista de la pantalla muestra «Hum 3m» y
+  «Photo 2m». Los segundos sueltos no se guardan (como hoy).
+- **Reinicio de la placa con la humedad en marcha:** el bebé al mando vuelve
+  de la memoria; la humedad no se reanuda (solo se reanudan temperatura y
+  fototerapia) y la pantalla saca el diálogo de salida. Los minutos aún no
+  escritos (unos dos) se pierden, como hoy. El bebé sigue «al mando» en la
+  placa con todo apagado hasta el siguiente apagado de una terapia: es lo que
+  hace el firmware actual (no hay flanco de bajada tras el arranque).
+- **Reinicio de la pantalla con la humedad en marcha** (pánico forzado por su
+  orden de banco): la placa no cambia nada; la pantalla vuelve con la humedad
+  encendida y con el nombre del bebé, que solo puede saber por el campo 24 de
+  `CTRL,STATE` y la lista. Es la comprobación del campo 24 con valor
+  (E12-A3-01), sin captura de la UART.
+- Al apagar la última terapia, el bebé deja de estar al mando y sale el
+  diálogo de salida.
+- Sin alarmas ni fallos de escritura en toda la sesión. Memoria interna libre:
+  181,5 kB (mínimo 177,3 kB).
+
+El banco queda apagado, con el bebé de prueba que había (ahora con un canguro,
+3 minutos de humedad y 2 de fototerapia) y dos altas de prueba más en el
+historial.
+
+**Sin hacer:** lo que pide el calefactor (asistente con alta nueva y su rango,
+E12-C2-01 y -02; reinicio de la placa con el control de temperatura, E12-C2-06),
+apagar una terapia de dos (E12-C2-07), tres plazas y desalojo en la placa
+(E12-C2-03, probado en el PC), paginar el historial y el borrado por orden de
+banco.
 
 ## C3. Interfaz real de la pantalla
 

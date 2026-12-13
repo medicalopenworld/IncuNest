@@ -326,11 +326,12 @@ Etapa E1.2 «Función clínica», en curso:
     se cumple sin batería: el equipo vuelve con la terapia apagada (registro
     de hallazgos, H-78).
 - **Bloque C (plan aprobado por Alex el 2026-12-13; orden C2, C1, C3).**
-  **C2, perfiles de bebé: en la V19 del banco desde el 2026-12-13; probado
-  lo que no enciende nada (el sistema de ficheros del firmware actual monta
-  sin formatear; lista, alta, alta clínica, canguro e historial desde la
-  pantalla); falta lo que pide una terapia en marcha.** El detalle y las
-  decisiones, en
+  **C2, perfiles de bebé: en la V19 del banco desde el 2026-12-13 y probado
+  con Alex (el sistema de ficheros del firmware actual monta sin formatear;
+  lista, alta, alta clínica, canguro e historial desde la pantalla; asistente,
+  bebé al mando, minutos de humedad y de fototerapia, reinicio de la placa y
+  de la pantalla con la humedad en marcha); falta lo que pide el
+  calefactor.** El detalle y las decisiones, en
   `docs/e1_2_lista_de_comprobaciones.md`.
   - Lógica pura en `components/incunest_dc_baby`: `baby_store` (tres perfiles
     activos en la memoria NVS `mb_baby`; historial y curvas de peso en
