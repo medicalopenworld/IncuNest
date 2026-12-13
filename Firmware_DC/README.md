@@ -325,6 +325,33 @@ Etapa E1.2 «Función clínica», en curso:
     hardware; 201.11.8 (un corte de hasta 10 min no cambia la consigna) no
     se cumple sin batería: el equipo vuelve con la terapia apagada (registro
     de hallazgos, H-78).
+- **Bloque C (plan aprobado por Alex el 2026-12-13; orden C2, C1, C3).**
+  **C2, perfiles de bebé: escrito y probado en el PC, sin grabar en la placa
+  todavía.** El detalle y las decisiones, en
+  `docs/e1_2_lista_de_comprobaciones.md`.
+  - Lógica pura en `components/incunest_dc_baby`: `baby_store` (tres perfiles
+    activos en la memoria NVS `mb_baby`; historial y curvas de peso en
+    ficheros) y `baby_session` (las órdenes del asistente de bebé de la
+    pantalla y sus respuestas, el bebé al mando y los minutos de terapia de
+    cada bebé). Mismos datos, mismos sitios y misma disposición que el
+    firmware actual: un equipo conserva sus bebés al cambiar de firmware, en
+    los dos sentidos. Lo que hace distinto está en su `README.md`.
+  - `main/modules/baby`: los ficheros van en LittleFS, en la partición
+    `spiffs`, con el componente `joltwallet/littlefs` 1.23.4 (el mismo
+    `esp_littlefs` que lleva el núcleo de Arduino del firmware actual) y la
+    versión de disco fijada a la 2.1 en `sdkconfig.defaults`. Si no se puede
+    montar se formatea, como hoy, y el log lo dice a nivel de error.
+  - Todo lo de perfiles ocurre en la tarea de comunicación (pila de 6144 a
+    8192 bytes); el montaje se hace al empezar esa tarea, antes del primer
+    `CTRL,STATE`.
+  - `CTRL,STATE` lleva el campo 24, `activeSeq`: el bebé al mando.
+  - Los minutos de fototerapia solo cuentan con la lámpara encendida de
+    verdad por su control (ni orden de banco, ni fallo de lámpara declarado).
+  - Banco: `/debug/state` → `board.baby` (sin nombres); `POST /debug/act`
+    con `baby_wipe=1234` borra todos los bebés.
+  - Frente a la IEC 60601-2-19, 201.11.8 (un corte de hasta 10 min no cambia
+    los ajustes): los perfiles y el bebé al mando están guardados y vuelven;
+    los minutos de terapia aún no escritos (hasta 10 por terapia) se pierden.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las

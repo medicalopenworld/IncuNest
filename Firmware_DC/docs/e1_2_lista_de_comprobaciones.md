@@ -670,6 +670,45 @@ alimentación apaga el equipo (registro de hallazgos, H-53 y H-78).
 | E12-C2-06 | (S) Identidad del bebé al mando | Reiniciar placa y pantalla por separado con terapia | `activeSeq` sobrevive; la pantalla contrasta la identidad; reiniciar la pantalla no cuenta como alta | `PROTOCOL.md` CTRL,STATE `activeSeq`, `known_issues.md` #23 y #24 | — | ⬜ |
 | E12-C2-07 | Diálogo de salida | Apagar una terapia de dos; apagar todas | Solo pregunta al apagar todas | `Display_HMI/include/ui/BabyExitDialog.h` | — | ⬜ |
 
+**Bloque C, plan aprobado por Alex el 2026-12-13** («Sí, apruebo C»), con el
+orden C2, C1, C3 y cinco decisiones:
+
+1. Si el sistema de ficheros no se puede montar, se formatea, como hace hoy el
+   firmware actual (`LittleFS.begin(true)`); el log lo dice a nivel de error.
+2. La librería del pulsioxímetro se trae de su repositorio, fijada a la
+   etiqueta `v0.124b` (C1).
+3. Ninguna alarma de SpO2 ni de pulso, como hoy (C1).
+4. Los valores se muestran y se ocultan en pantalla como hoy (C1).
+5. La identidad del bebé tras un reinicio de la placa se porta tal cual; si el
+   caso raro visto en la lectura se confirma al probarlo, va al registro de
+   hallazgos.
+
+**C2, estado al 2026-12-13.** Escrito y probado en el PC; **sin grabar en la
+placa todavía**. Qué hay:
+
+- Componente `incunest_dc_baby` (lógica pura, con su `README.md`): el guardado
+  (`baby_store`), con los mismos datos, sitios y disposición que el firmware
+  actual, y la sesión (`baby_session`): las diez órdenes `HMI,PROFILE_*` y
+  `HMI,WEIGHT_HISTORY_REQ` con sus respuestas, el bebé al mando y los minutos
+  de terapia de cada bebé (lo que quedó pendiente en B4, fila E12-B4-06).
+- En la placa (`motherBoard/main/modules/baby`): LittleFS en la partición
+  `spiffs` (componente `joltwallet/littlefs` 1.23.4, versión de disco fijada
+  a la 2.1, la del firmware actual) y el módulo que une guardado y sesión.
+  Todo ocurre en la tarea de comunicación, cuya pila pasa de 6144 a 8192.
+- `CTRL,STATE` lleva ya el campo 24 (`activeSeq`), con el valor real desde la
+  primera línea.
+- En `/debug/state`, objeto `board.baby`: sistema de ficheros, plazas, bebé al
+  mando, contadores de fallos y pila libre de la tarea. Sin nombres.
+- Orden de banco `POST /debug/act` con `baby_wipe=1234`: borra todos los bebés,
+  para dejar el banco limpio tras una prueba.
+- Pruebas en el PC: 68 grupos de 68 (los 66 de antes, `test_dc_baby_store` con
+  23 pruebas y `test_dc_baby_session` con 21).
+
+Lo que cambia respecto al firmware actual está en el `README.md` del
+componente; lo principal: los fallos de escritura se cuentan y se dicen en el
+log, y los minutos de temperatura y humedad cuentan mientras el control está
+en marcha, no mientras la pantalla lo ordena.
+
 ## C3. Interfaz real de la pantalla
 
 Una comprobación por pantalla o diálogo de `Display_HMI/src/ui/`. Repetir en
