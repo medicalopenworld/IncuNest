@@ -392,6 +392,33 @@ conector flojo la corriente es 0,00 A exactos, por debajo de los 0,05 A en
 los que el lazo deja de subir el PWM. Con el lazo en marcha eso habría dado
 la alarma 20 a los pocos segundos; falta verlo (fila E12-B4-05).
 
+**Primera sesión con el lazo, 2026-12-13**, con permiso de Alex: una línea
+`HMI,…,photo=1,…,1` por `/debug/inject` (fototerapia con temporizador de
+1 min, sin control de temperatura), leyendo el estado cada segundo.
+
+- Arranca en PWM 91 (la semilla guardada), 3 s de asentamiento y después
+  regula. Corriente leída entre 0,38 y 0,49 A, **media 0,44 A** en los 56 s
+  de lazo (objetivo 0,45 A); PWM entre 82 y 92.
+- El PWM sube 1 cuenta por segundo como mucho y hubo dos bajadas bruscas, de
+  90 a 82 y de 89 a 82, tras lecturas de 0,49 y 0,45 A. La corriente leída
+  salta ±0,05 A de un segundo a otro con el PWM quieto: no cumple el
+  «± 0,02» de la fila E12-B4-01 muestra a muestra. No sé si es la lámpara o
+  la medida (PWM de 10 kHz frente al tiempo de conversión del sensor); hay
+  que mirarlo antes de dar la fila por buena.
+- A los 9 s la placa guardó el PWM de trabajo («stored: working PWM of the
+  lamp 92»). No he comprobado todavía que sea lo que se lee tras reiniciar.
+- **Temporizador:** caduca a los 60,0 s exactos por el registro de la placa;
+  la lámpara se apaga, se retira la orden y la pantalla pasa a mandar
+  `photo=0` en el segundo siguiente. La pantalla devolvió `photo=1` con 1 min
+  y después con 0 min, y la placa no rearmó el temporizador.
+- Corriente del sistema 0,72 a 0,80 A con lámpara y ventilador; ventilador a
+  4 000 rpm; calefactor a 0; ningún enclavamiento, ninguna alarma.
+
+Sin hacer todavía: sesión ordenada tocando la pantalla, pasos y cancelación
+del temporizador (E12-B4-03), línea rezagada (E12-B4-04, no se dio: la
+pantalla retiró la orden enseguida), fallo de lámpara (E12-B4-05), corte por
+alarma con la lámpara encendida y reanudación tras un reinicio.
+
 Dos diferencias con lo que dicen las filas, a propósito:
 
 - **E12-A3-02** dice que `photo` es «lámpara aplicada». En DC es la orden en
