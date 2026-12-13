@@ -33,6 +33,15 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
 # ESP-IDF default is 100 Hz.
 CONFIG_FREERTOS_HZ=1000
 
+# --- Task watchdog: a watched task that stops running restarts the board.
+# The ESP-IDF default only prints a warning and goes on: a control task stuck
+# with the heater on would leave its duty and its enable as they were, and an
+# alarm task stuck would cut nothing. The current firmware restarts too
+# (esp_task_wdt_init(timeout, true)). After the restart the outputs start off
+# and the temperature control resumes (README, H-63). Timeout: the ESP-IDF
+# default, 5 s; the control and alarm tasks feed it every 10 and 5 ms.
+CONFIG_ESP_TASK_WDT_PANIC=y
+
 # --- Core dump to the "coredump" partition (ELF, the only format in
 # ESP-IDF 6). A dedicated 4096-byte stack: with 1024 the dump of the
 # September 2026 port crashed while being written and left 96 unusable bytes
