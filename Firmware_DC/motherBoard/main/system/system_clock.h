@@ -30,3 +30,19 @@ Proto_TimeSource systemClockSource(void);
 
 // Unix time, UTC; 0 while nothing has set the clock.
 uint32_t systemClockNowEpoch(void);
+
+// The clock kept across a restart (finding H-80, component incunest_dc_clock).
+//
+// systemClockKeepRestore() runs once at start-up, before anything reads or
+// sets the clock: after a restart that is not a loss of power it gives back
+// the time, its rank and the time zone the motherBoard had. Returns true if
+// it did. systemClockKeepSave() writes the record; the communication task
+// calls it with every CTRL,TIME broadcast (10 s), and the setters call it
+// when the clock changes.
+bool systemClockKeepRestore(void);
+void systemClockKeepSave(void);
+
+// What the restore at start-up found ("restored", "power_lost", ...) and how
+// old the record was, for the log and /debug/state.
+const char *systemClockKeepResult(void);
+uint32_t systemClockKeepAgeMs(void);

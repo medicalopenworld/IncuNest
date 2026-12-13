@@ -40,6 +40,7 @@ idf_component_register(
     incunest_dc_control
     incunest_dc_baby
     incunest_dc_spo2
+    incunest_dc_clock
     incunest_afe4490
     esp_timer
     esp_driver_gpio

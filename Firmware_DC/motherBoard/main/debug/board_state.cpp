@@ -225,9 +225,10 @@ size_t boardStateJson(char *buf, size_t len)
           hmi.desired_humidity, hmi.phototherapy_requested ? "true" : "false",
           hmi.photo_timer_active ? "true" : "false", static_cast<unsigned>(hmi.photo_left_s),
           hmi.language);
-  out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d,\"tzq\":%d,\"tzsrc\":%d}",
+  out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d,\"tzq\":%d,\"tzsrc\":%d,\"kept\":\"%s\",\"kept_age_ms\":%lu}",
           static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()),
-          static_cast<int>(tz_source_quarters()), static_cast<int>(tz_source_origin()));
+          static_cast<int>(tz_source_quarters()), static_cast<int>(tz_source_origin()),
+          systemClockKeepResult(), static_cast<unsigned long>(systemClockKeepAgeMs()));
   out.add(",\"alarms\":");
   const size_t alarms_len = (out.used < out.len) ? alarmsJson(out.buf + out.used, out.len - out.used) : 0;
   if (alarms_len > 0) {

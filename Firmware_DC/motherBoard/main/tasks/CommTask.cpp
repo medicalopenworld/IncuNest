@@ -750,6 +750,7 @@ void Communication_Task(void *)
       spo2NoteLink(s_spo2.counters());
     }
     if (due(now, &next_time, kTimePeriodMs)) {
+      systemClockKeepSave(); // survives a restart (H-80)
       send_time_to_hmi();
     }
     if (due(now, &next_baby, kBabyPeriodMs)) {

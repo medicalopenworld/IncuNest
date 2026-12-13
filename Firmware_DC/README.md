@@ -379,6 +379,28 @@ Etapa E1.2 «Función clínica», en curso:
   - Ninguna alarma de SpO2 ni de pulso, y los valores se muestran y se
     ocultan como hoy (decisiones de Alex, 2026-12-13).
   - Banco: `/debug/state` → `board.spo2`.
+  **Hora conservada tras un reinicio (hallazgo H-80, aprobado por Alex el
+  2026-12-13): escrito y probado en el PC, sin probar en la placa.** Una
+  placa que se reiniciaba sola (un fallo, un watchdog, una actualización) se
+  quedaba sin hora: el rango de la fuente vive en RAM, y la pantalla actual
+  solo le ofrece su reloj una vez por arranque.
+  - Lógica pura en `components/incunest_dc_clock` (`clock_keep`): cada 10 s,
+    con `CTRL,TIME`, y cada vez que se pone la hora, la placa guarda en
+    memoria RTC que el arranque no borra (`RTC_NOINIT_ATTR`) la hora, su
+    fuente, el huso y el contador RTC del chip, con un CRC-32.
+  - Al arrancar, antes que nada que lea la hora
+    (`system/system_clock.cpp`, `systemClockKeepRestore()`): si el reinicio
+    conserva el contador RTC (software, pánico, watchdog, USB) y el registro
+    es válido, tiene menos de 10 min y da una fecha posible, la hora vuelve
+    con lo que el contador contó desde entonces y con el rango que tenía.
+    Una hora puesta a mano vuelve con el rango del reloj de la pantalla: por
+    el protocolo, lo manual solo manda hasta el siguiente reinicio.
+  - Tras un corte de alimentación, el pin de reset o una caída de tensión
+    no vuelve nada; la hora llega, como hasta ahora, del reloj de la
+    pantalla.
+  - Banco: `/debug/state` → `board.clock.kept` («restored», «power_lost»,
+    «no_record»…) y `kept_age_ms`; el log dice «kept time restored» o por
+    qué no.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
@@ -408,7 +430,7 @@ Etapa E1.2 «Función clínica», en curso:
 |---|---|
 | `motherBoard/` | Proyecto ESP-IDF de la placa base (V19: ESP32-S3-WROOM-1-N8R2) |
 | `Display_HMI/` | Proyecto ESP-IDF de la pantalla (CrowPanel 7.0, ESP32-S3) |
-| `components/` | Código común a las dos placas, lógica pura (`incunest_dc_logic`), configuración guardada (`incunest_dc_settings`), protocolo con la pantalla (`incunest_dc_hmi_link`) y procesado de sensores (`incunest_dc_sensing`) |
+| `components/` | Código común a las dos placas, lógica pura (`incunest_dc_logic`), configuración guardada (`incunest_dc_settings`), protocolo con la pantalla (`incunest_dc_hmi_link`), procesado de sensores (`incunest_dc_sensing`) y hora conservada tras un reinicio (`incunest_dc_clock`), entre otros |
 | `host_tests/` | Pruebas de la lógica pura en el PC (CMake y Unity) |
 | `cmake/` | Ajustes de CMake comunes |
 | `tools/` | Comprobaciones que usa la CI |

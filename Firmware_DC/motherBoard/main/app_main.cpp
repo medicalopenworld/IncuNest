@@ -36,6 +36,7 @@
 #include "system/initHardware.h"
 #include "system/power_rails.h"
 #include "system/stored_settings.h"
+#include "system/system_clock.h"
 
 namespace {
 
@@ -137,6 +138,9 @@ extern "C" void app_main(void)
   if (boardSensorsInit()) {
     ESP_LOGI(TAG, "supply monitors ready");
   }
+  // Before anything reads the clock: the baby profiles and the alarm log
+  // stamp with it from their start (finding H-80).
+  systemClockKeepRestore();
   const DeviceSettings &settings = storedSettingsLoad();
   sensorsStart(settings);
   CommunicationHost_Init(settings);

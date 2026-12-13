@@ -899,7 +899,11 @@ registro de hallazgos con el sí de Alex (2026-12-13) como H-80 y H-81:
    ofrece su hora solo hasta que la placa la ha tenido una vez; después no
    vuelve a ofrecerla hasta su propio reinicio
    (`Display_HMI/src/tasks/CommTask.cpp:1152-1165`). Sin red, la cabecera
-   queda en «No time» y los registros sin fecha.
+   queda en «No time» y los registros sin fecha. **Arreglo en la placa de DC
+   aprobado por Alex el 2026-12-13** (`components/incunest_dc_clock`, ver el
+   README de `Firmware_DC`): la hora se guarda en memoria RTC y vuelve tras
+   un reinicio que no sea un corte de alimentación. Probado en el PC; falta
+   el banco.
 2. **Encender la humedad con otra terapia ya en marcha y la ventana de
    estabilización cerrada declara al instante la id 16** (humedad baja,
    prioridad baja): la ventana solo se reinicia al pasar de todo apagado a
