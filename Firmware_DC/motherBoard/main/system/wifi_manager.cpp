@@ -382,6 +382,14 @@ void handle(Msg &m)
         ESP_LOGI(TAG, "left the network to join another");
         break;
       }
+      if (m.kind == MsgKind::Disconnected && m.reason == WIFI_REASON_STA_LEAVING &&
+          !wifiManagerStatus().up) {
+        // The echo of the esp_wifi_disconnect() that opens every attempt,
+        // while not joined: it arrives after the attempt has started and is
+        // not its failure (that one comes later, e.g. 201 NO_AP_FOUND).
+        // Counted as one, it would spend the quick retries at once.
+        break;
+      }
       s_leaving   = false;
       bool was_up = false;
       withStatus([&](WifiManagerStatus &s) {
