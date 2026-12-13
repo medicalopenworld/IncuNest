@@ -49,7 +49,7 @@ error activos (anexo B, duda 15).
 | E12-A2-09 | (S) Reinicio por fallo: se restaura la terapia | Con control y fototerapia, forzar un reinicio por software o WDT | `restoreState`=1: se restauran `actuation`, modo, consigna y fototerapia; ventana de estabilización 0 min | `initHardware.cpp:989-1000`, `include/main.h:145-146`, `docs/alarms.md` §5 | Comando de crash de banco | ⬜ |
 | E12-A2-10 | (S) Temporizador de fototerapia tras un fallo | Sesión con temporizador; reiniciar a los 30 s, y otra vez tras cancelar a mano | Vuelve con su cuenta atrás; una sesión cancelada no resucita | `docs/known_issues.md` #15, `src/tasks/CommTask.cpp:316-350` | Lámpara | ⬜ parcial 2026-12-13: reinicio a los 70 s de una sesión de 2 min, vuelve con 1 min (redondeo al minuto); una sesión apagada no resucita; la cancelación a mano no se puede probar (H-77) |
 | E12-A2-11 | Registro de alarmas persistido | Provocar y resolver una alarma; reiniciar | El registro sobrevive (10 entradas, blob v2) | banco §12, `src/modules/control/alarm_history.h:26` | — | ⬜ |
-| E12-A2-12 | Contadores de vida y de servicio | Anotar `heater_t`, `fan_t`, `hum_t`, `photo_t` y `svc_b_*`; usar DC una hora | Siguen sumando desde el valor guardado; nunca se reinician solos | `PROTOCOL.md` CTRL,SERVICE, `preferences_keys.h` | — | 🟡 2026-12-13: escrito (`UsageHours`, `components/incunest_dc_settings`, aprobado por Alex), 10 pruebas en el PC; cuenta cada segundo y escribe cada 15 min solo lo que creció. Diferencias con el firmware actual en el README del componente. Sin probar en la placa |
+| E12-A2-12 | Contadores de vida y de servicio | Anotar `heater_t`, `fan_t`, `hum_t`, `photo_t` y `svc_b_*`; usar DC una hora | Siguen sumando desde el valor guardado; nunca se reinician solos | `PROTOCOL.md` CTRL,SERVICE, `preferences_keys.h` | — | 🟡 2026-12-13: escrito (`UsageHours`, `components/incunest_dc_settings`, aprobado por Alex), 10 pruebas en el PC; cuenta cada segundo y escribe cada 15 min solo lo que creció. Diferencias con el firmware actual en el README del componente. En la V19 el mismo día, con el sí de Alex: el reposo cuenta cada segundo desde el valor que dejó el firmware actual (104,25 h); a los 15 min, una escritura (104,50 h) que sigue ahí tras un reinicio. Sin probar con terapias (calefactor, humedad, lámpara) |
 | E12-A2-13 | Ajustes de la pantalla | Idioma, humedad habilitada, formación, recordatorios | Se conservan en `hmi_cfg` y `hmi_train` | `Display_HMI` (namespaces `HMI_NS_*`), `Display_HMI/test/test_hum_en_policy` | — | ⬜ |
 
 ## A3. Protocolo completo con la pantalla
@@ -541,8 +541,10 @@ Dos diferencias con lo que dicen las filas, a propósito:
    la orden de cancelar el temporizador (H-77), las tres cláusulas de la
    IEC 60601-2-50 (H-75) y qué hace la lámpara si se pierde la pantalla en
    una sesión sin temporizador (H-70).
-5. **Sin provocar en la placa:** el reinicio por el watchdog de tareas
-   (corrección de la revisión del PR #62).
+5. **Provocado en la placa el 2026-12-13** (orden de banco
+   `crash=task_wdt 1234`): la tarea de control deja de alimentar el
+   watchdog de tareas y la placa se reinicia a los 5 s (motivo 6), con
+   `restoreState=1` (reanuda, H-63). Corrección de la revisión del PR #62.
 ## B5. Alimentación y batería
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
@@ -919,8 +921,10 @@ registro de hallazgos con el sí de Alex (2026-12-13) como H-80 y H-81:
      `power_lost` («kept time not restored: power_lost (reset reason 1)»)
      y la hora llega del reloj de la pantalla a los 1,6 s del arranque
      («clock seeded from the RTC of the display»), `src` 2.
-   Falta un reinicio por watchdog o por pánico (no hay orden de banco que
-   lo provoque; la lógica está cubierta por las pruebas del PC).
+   - con las órdenes de banco `crash=… 1234`, el mismo día: fallo grave
+     (motivo 4), watchdog de tareas (motivo 6, a los 5 s de dejar de
+     alimentarlo) y watchdog de interrupciones (motivo 5): en los tres la
+     placa vuelve sola y la hora vuelve sin salto con su rango.
 2. **Encender la humedad con otra terapia ya en marcha y la ventana de
    estabilización cerrada declara al instante la id 16** (humedad baja,
    prioridad baja): la ventana solo se reinicia al pasar de todo apagado a
