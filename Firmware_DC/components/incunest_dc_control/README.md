@@ -3,17 +3,19 @@
 Control of the actuators of the motherBoard (block B of E1.2), as pure logic:
 no hardware and no RTOS, so it builds and is tested on a PC
 (`Firmware_DC/host_tests`: `test_dc_pid_v1`, `test_dc_fan_control`,
-`test_dc_fan_selftest`).
+`test_dc_fan_selftest`, `test_dc_heater_control`, `test_dc_heater_selftest`).
 
 | File | What it is |
 |---|---|
 | `pid_v1.h` | The PID regulator. Reproduces the arithmetic of Arduino-PID-Library 1.2.1 (`PID_v1`, MIT), the one the four loops of the current firmware regulate with and were tuned on. A test compares it with that arithmetic over 80 000 steps, bit for bit. It replaces `pid_wrapper` of the current firmware, which is tested there but regulates nothing (finding H-33). |
 | `fan_control.h` | The fan (step B1): open loop at the stored duty while it spins up, then a speed loop at 4000 rpm. Port of `turnFans()`, `fanPidApplyRam()` and the fan block of `PIDHandler()`. |
 | `fan_selftest.h` | The start-up test of the fan, run once after a cold start: current between 0.03 and 0.8 A, whether there is a tachometer (stored when it changes), and, with one, the speed and the duty the loop settles at. Port of the fan part of `actuatorsTest()`. What it finds is declared to the alarms (fan failure, blocked air outlet). |
-| `actuator_bench.h` | Bench orders (`POST /debug/act`, one line: `fan=on for=60`, `fan=auto`, `loop=open\|closed\|stored`, `tach=yes\|no\|stored`, `ctl=<1..255>\|stored`, `selftest`, `clear`). Each one ends by itself. Development aid, not part of the product. |
+| `heater_control.h` | The heater (step B2): the air loop and the skin loop, the current ramp, the supply cap and the alarm gate. Port of `startPID()`, `PIDHandler()` and `heaterPowerConsumptionCheck()`. Its header lists, one by one, what is reproduced and what is different. |
+| `heater_selftest.h` | The start-up test of the heater, run after that of the fan on a cold start: full duty for 1.5 to 8 s, current between 1.5 and 13 A. A failure is declared to the alarms (heater fault: medium priority, latching, blocks the start of the control). |
+| `actuator_bench.h` | Bench orders (`POST /debug/act`, one line: `fan=on for=60`, `fan=auto`, `loop=open\|closed\|stored`, `tach=yes\|no\|stored`, `ctl=<1..255>\|stored`, `selftest`, `heat=<1..255> for=<s>` (10 s by default, 120 at most; it brings the fan, obeys the alarm cut and stops above the stored current limit; no ramp and no supply cap), `heat=off`, `heattest`, `clear`). Each one ends by itself. Development aid, not part of the product. |
 
-What moves the pins is in the motherBoard: `main/drivers/fan_pwm.*` and
-`main/modules/actuators/actuators_module.*`. The alarms of the fan (fan
+What moves the pins is in the motherBoard: `main/drivers/fan_pwm.*`,
+`main/drivers/heater_pwm.*` and `main/modules/actuators/actuators_module.*`. The alarms of the fan (fan
 failure and blocked air outlet) are detectors of `incunest_dc_alarms`.
 
 ## Differences with the current firmware
@@ -68,5 +70,73 @@ function in flash (see `fan_tach_input.cpp` and `tools/check_isr_iram.py`).
 Fixed, and 180 flash writes with the fan at 4000 rpm went by without a
 restart.
 
-Not verified yet: the blocked air outlet and everything that needs the heater
-(B2).
+Not verified yet: the blocked air outlet with a real stimulus (see below).
+
+## The heater (B2)
+
+Differences with the current firmware, on purpose:
+
+- **One temperature loop at a time** (H-54, decided by Alex on 2026-12-14).
+  There, a change of mode with the control on leaves both loops computing
+  towards the same set point, each with its own temperature, and the heater
+  gets the output of the last one to compute. Here the other loop is stopped
+  and the new one comes in as after switching the control on.
+- `CTRL,DUTY` carries the duty really written (H-58).
+- After a reset that restores, the echo to the display is the resumed order
+  from the first `CTRL,STATE` (H-63); there it is "off" until the first
+  command of the display, and the display adopts every echo.
+- The current ramp takes 51 s from 1 to 255 instead of 28 s: the current is
+  sampled every 200 ms.
+- Protections added: no heat without a valid reading of the sensor of the mode
+  in force (the last good reading is used for up to 5 s, the time its alarm
+  takes); a loop never starts on a reading that is not a number, and an output
+  that is not a number is zero; the control task never writes more than the
+  supply cap; no heat without the alarms task; the heater test runs only if
+  the fan passed its own; the heater and the common enable are brought down
+  before a restart by software, which does not reset the PWM peripheral
+  (H-59).
+
+Kept as it is today, each with its finding: the integral gain of the skin
+loop is never removed once it is on (H-56); an alarm of heater fault, fan
+failure or undervoltage stops the control on the next line of the display and
+the control starts again by itself when the alarm goes (H-55); on the V19 fed
+with 12 V through J9 the supply is classified as "battery" and the heater is
+capped at 40 % (H-53); a warm restart does not repeat the start-up test and
+forgets an earlier heater fault.
+
+## Bench of 2026-12-13 and 2026-12-14 (heater)
+
+Heater of the new kits on J3-1 and J3-2, 12 V and 20 A on J9, air sensor
+about 5 cm from the heater outlet. Not an incubator.
+
+- Current in open loop: 0.22 A at duty 10, 0.54 A at 25, 1.40 A at 60, 2.6 A
+  at 102, 4.9 A at 180, 7.9 A at 255. At 255 held for 30 s it rose from 7.5 A
+  to 12 A and was still rising (H-62): full power has not been held since.
+- Start-up test: passes with 7.0 to 7.5 A in 3 s; without the heater it fails
+  at 16 s and the heater fault is announced, cuts and blocks the start.
+- Forced alarms 1, 2, 3, 4, 5, 6, 8, 10, 12 and 17 cut the heater; 7, 9, 11,
+  13, 14, 15 and 16 do not. With a real stimulus: skin probe unplugged in skin
+  mode (4.8 s; then the display changes to air mode by itself, H-60), fan
+  stopped (5 s, heater at 0 within 11 ms), air above the set point (alarm 8),
+  and both thermal cut-outs after the full-power test.
+- Air mode: 22 to 34.8 degC in about 4 min at the cap (duty 102), then within
+  0.15 degC at duty 76 to 100. Skin mode, probe in the air stream: 36.0 to
+  36.6 degC for a set point of 36.5, period about 50 s.
+- Change of mode with the control on (air, skin, air): one loop each time and
+  the duty back at 1 and up with the ramp.
+- Control resumed 1.2 s after a restart by software, and kept on by the
+  display.
+- After about 43 s of heater at duty 102 the secondary INA3221 (heater and
+  humidifier) reads 0 V and about -60 mV of shunt on both channels until 2 to
+  3 s after the heater stops (H-61). Not at duty 25 nor at 255.
+
+Two defects of DC were found and fixed in these tests: a failed heater test
+was not announced (the alarm engine refused the declaration), and a loop
+started before the first reading of the sensor gave an output that was not a
+number, which the PWM driver turned into full duty for 4 s.
+
+Not verified: the blocked air outlet with a real stimulus (on this bench the
+fan duty goes from 136 to 154 with the outlet covered, and the threshold is
+220; to be done in the complete incubator), full power held, the fall of the
+ramp above the current limit (host tests only), supplies of 24 V and under
+16 V, and a long regulation compared with the current firmware.

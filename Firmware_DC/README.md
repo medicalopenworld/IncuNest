@@ -132,8 +132,8 @@ Etapa E1.2 «Función clínica», en curso:
     obstruida al sistema de alarmas. A diferencia del firmware actual, no
     enciende el calefactor ni la lámpara: sus pruebas llegan con B2 y B4.
   - Lo que cortan las alarmas se aplica ya al ventilador (subtensión).
-  - La placa sigue contestando a la pantalla «control apagado», porque todavía
-    no calienta; la pantalla retira por eso su orden a los 10 s. Cambia en B2.
+  - Hasta B2 la placa contestaba a la pantalla «control apagado» y la pantalla
+    retiraba por eso su orden a los 10 s. Desde B2 contesta la orden aplicada.
 
   Se ve en `/debug/state` → `board.actuators`. Probado en el banco el
   2026-12-13, primero con un ventilador de dos hilos en las bornas FAN AUX de
@@ -142,16 +142,62 @@ Etapa E1.2 «Función clínica», en curso:
   y después con uno de cuatro hilos en J5 (tacómetro encontrado y guardado,
   lazo a 4000 ± 15 rpm, la salida `FAN_CTL` gobierna la velocidad de 1040 a
   6340 rpm, fallo de ventilador a los 5 s de desenchufarlo en marcha y
-  retirada sola al volver). **Sin verificar:** la salida de aire obstruida y
-  lo que necesita el calefactor, que llega con B2. El detalle está en el
-  `README.md` del componente y en la lista de comprobaciones.
+  retirada sola al volver). **Sin verificar:** la salida de aire obstruida con
+  estímulo real, que en este banco no puede saltar (ver B2). El detalle está
+  en el `README.md` del componente y en la lista de comprobaciones.
+- **B2 (cerrado el 2026-12-14):** el calefactor (`heater_control` y
+  `heater_selftest` en `components/incunest_dc_control`, lógica pura con sus
+  pruebas; la salida está en `main/drivers/heater_pwm.*`, IO45 a 400 Hz).
+  - Dos lazos PID con las ganancias del firmware actual (aire y piel), el del
+    aire con la integral solo cerca de la consigna, y una sola salida.
+    **Solo funciona el lazo del modo en vigor** (decisión de Alex del
+    2026-12-14, hallazgo H-54): al cambiar de modo con el control encendido el
+    otro lazo se para y el nuevo entra como al encender.
+  - Límites, por este orden: rampa de corriente (entra en 1 y sube 3 cuentas
+    cada 3 muestras mientras la corriente del sistema esté 1 A por debajo del
+    límite guardado, 9,5 A), tope por fuente (100 %, 50 % o 40 %; con 12 V por
+    J9 la V19 se clasifica como «batería»: 40 %, H-53) y corte por alarma.
+  - Los cortes los decide el sistema de alarmas (corte térmico de aire y de
+    piel, fallo de sensor, fallo de ventilador, salida obstruida, desviación
+    caliente, fallo de calefactor y de su sensor). Al acabar un corte la rampa
+    vuelve a empezar desde 1.
+  - Prueba de arranque del calefactor en cada arranque en frío, después de la
+    del ventilador y solo si esta pasó: plena potencia entre 1,5 y 8 s,
+    corriente entre 1,5 y 13 A. Si falla, alarma de fallo de calefactor
+    (media, enclavada), que impide encender el control.
+  - Con la pantalla: `CTRL,STATE` devuelve la orden de temperatura aplicada y
+    `CTRL,DUTY` el duty realmente escrito (H-58). Tras un reinicio que
+    recupera (software, pánico, watchdog) el control de temperatura se reanuda
+    en su modo y con su consigna, y la pantalla lo ve encendido desde el
+    primer mensaje (H-63). Humedad y fototerapia no se reanudan todavía.
+  - Protecciones propias, que el firmware actual no tiene: sin lectura válida
+    del sensor del modo en curso no se calienta; un lazo no arranca sin una
+    lectura que sea un número; lo que no es un número nunca llega a la salida;
+    la tarea no escribe más que el tope de la fuente; antes de un reinicio por
+    software se bajan el calefactor y la habilitación (H-59).
+
+  Probado en el banco con el calefactor de los kits nuevos (unos 8 A a 12 V):
+  primera activación, cortes con alarma forzada y con estímulo real (sonda de
+  piel desenchufada, ventilador parado, desviación caliente, cortes térmicos),
+  arranques en frío con y sin calefactor, silencio, bloqueo del arranque,
+  regulación en modo aire (±0,15 °C a 34,8 °C) y en modo piel (36,0-36,6 °C
+  para 36,5 °C), cambio de modo con el control encendido y reanudación tras
+  un reinicio. **Sin verificar:** la salida de aire obstruida con estímulo
+  real (en este banco el duty del ventilador sube de 136 a 154 y el umbral es
+  220: se hará en la incubadora completa), el calefactor a plena potencia
+  sostenida (su corriente sube al calentarse, H-62), las fuentes de 24 V y de
+  menos de 16 V, y la regulación larga comparada con el firmware actual. Dos
+  hallazgos de hardware abiertos: H-61 (el INA3221 del calefactor y del
+  humidificador da lecturas imposibles tras 43 s al 40 %) y H-62. El detalle,
+  fila por fila, en la lista de comprobaciones.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
   comprobaciones de alarma o fuerza una alarma; las órdenes están en el
   `README.md` de `components/incunest_dc_alarms`. Una medida fingida caduca
   sola (10 min por defecto). `POST /debug/act` (cuerpo: una línea) da órdenes
-  a los actuadores (`fan=on for=60`, `selftest`, `clear`…); cada orden caduca
+  a los actuadores (`fan=on for=60`, `heat=25 for=5`, `heattest`, `selftest`,
+  `clear`…); cada orden caduca
   sola y están en el `README.md` de `components/incunest_dc_control`.
 
 ## Reglas
