@@ -138,19 +138,36 @@ void BabyStore::closeFile(int f)
   }
 }
 
+// A header out of range (a damaged file) is not followed: with a count above
+// the cap a reading loop would run for billions of turns, and a write index
+// past the cap would grow the file without end.
+bool BabyStore::headerValid(const FileHeader &h, uint32_t cap)
+{
+  return h.count <= cap && h.writeIndex < cap && (h.count == cap || h.writeIndex == h.count);
+}
+
 // ---------------- Index of the archived weight curves ----------------
 
 bool BabyStore::archiveVisit(void *ctx, const char *name, uint32_t bytes)
 {
-  auto *self = static_cast<BabyStore *>(ctx);
-  if (self->archiveCount_ >= kArchiveMax) {
-    return false;
-  }
+  auto *self         = static_cast<BabyStore *>(ctx);
   const uint32_t seq = static_cast<uint32_t>(strtoul(name, nullptr, 10));
-  if (seq != 0) {
+  if (seq == 0) {
+    return true;
+  }
+  if (self->archiveCount_ < kArchiveMax) {
     self->archive_[self->archiveCount_].seq   = seq;
     self->archive_[self->archiveCount_].bytes = bytes;
     self->archiveCount_++;
+    return true;
+  }
+  // More curves than the index holds (left by the current firmware, which has
+  // the same index of 128 but an audit log of 1000): the index keeps the
+  // newest, so that the budget always works on the curves archived last.
+  const int oldest = baby_archive_pick_eviction(self->archive_, self->archiveCount_);
+  if (oldest >= 0 && self->archive_[oldest].seq < seq) {
+    self->archive_[oldest].seq   = seq;
+    self->archive_[oldest].bytes = bytes;
   }
   return true;
 }
@@ -196,7 +213,7 @@ void BabyStore::historyTombstone(uint32_t seq)
     return;
   }
   FileHeader h;
-  if (!readHeader(f, &h)) {
+  if (!readHeader(f, &h) || !headerValid(h, BABY_HISTORY_CAP)) {
     closeFile(f);
     return;
   }
@@ -247,6 +264,11 @@ void BabyStore::historyAppend(const BabyProfile *p)
   FileHeader h;
   if (!readHeader(f, &h)) {
     h = {0, 0};
+  }
+  if (!headerValid(h, BABY_HISTORY_CAP)) {
+    stats_.bad_headers++; // the next start-up drops this log (another layout)
+    closeFile(f);
+    return;
   }
   CircularCursor c = {h.writeIndex, h.count};
   if (c.count >= BABY_HISTORY_CAP) {
@@ -329,6 +351,11 @@ void BabyStore::weightAppend(uint32_t seq, uint32_t timestamp, uint16_t grams)
   if (!readHeader(f, &h)) {
     h = {0, 0};
   }
+  if (!headerValid(h, BABY_WEIGHT_POINT_CAP)) {
+    // Damaged: the curve starts again rather than grow the file without end.
+    stats_.bad_headers++;
+    h = {0, 0};
+  }
 
   // A weight equal to the last stored point is not stored again.
   if (h.count > 0) {
@@ -391,7 +418,20 @@ void BabyStore::archiveProfile(int slotIdx)
       break; // nothing left to free
     }
   }
+  // The index of curves is full: the oldest curve goes, as with the budget.
+  // Without this the new curve would be on disk but out of the index, and
+  // the budget would never count it nor free it.
+  while (hasWeightFile && archiveCount_ >= kArchiveMax) {
+    const int before = archiveCount_;
+    evictOldestArchived();
+    if (archiveCount_ == before) {
+      break;
+    }
+  }
 
+  // The order below (record, curve, slot) is not atomic: a reset in between
+  // leaves the profile in its slot and also in the history, or its curve in
+  // the archive. The next start-up puts it back (repairInterruptedArchive()).
   historyAppend(p);
 
   if (hasWeightFile) {
@@ -414,6 +454,80 @@ void BabyStore::archiveProfile(int slotIdx)
     setActiveSeq(0);
   }
   stats_.archived++;
+}
+
+// The seq of the newest record of the audit log (valid or not), 0 if none;
+// *valid says whether it is valid. One record is read: the newest is the
+// last one appended.
+uint32_t BabyStore::newestHistorySeq(bool *valid)
+{
+  if (valid != nullptr) {
+    *valid = false;
+  }
+  if (!fs_.exists(HISTORY_PATH)) {
+    return 0;
+  }
+  const int f = fs_.open(HISTORY_PATH, BabyFs::Mode::Read);
+  if (f < 0) {
+    return 0;
+  }
+  uint32_t seq = 0;
+  FileHeader h;
+  if (readHeader(f, &h) && headerValid(h, BABY_HISTORY_CAP) && h.count > 0) {
+    const uint32_t pos = (h.writeIndex + BABY_HISTORY_CAP - 1) % BABY_HISTORY_CAP;
+    uint8_t rec[BABY_HISTORY_RECORD_SIZE];
+    if (fs_.readAt(f, sizeof(FileHeader) + pos * BABY_HISTORY_RECORD_SIZE, rec, sizeof(rec))) {
+      // decode fills the profile whether the record is valid or not.
+      BabyProfile p;
+      const bool ok = baby_history_decode(rec, &p);
+      seq           = p.seq;
+      if (valid != nullptr) {
+        *valid = ok;
+      }
+    }
+  }
+  closeFile(f);
+  return seq;
+}
+
+// A reset in the middle of archiveProfile() leaves the profile in its slot
+// and also as the newest record of the history, and maybe its curve in the
+// archive. The slot is what counts (the stay goes on): the record is marked as
+// not valid and the curve goes back to the active ones. Only the newest
+// record and the curves of the three slots are looked at.
+void BabyStore::repairInterruptedArchive()
+{
+  bool newestValid      = false;
+  const uint32_t newest = newestHistorySeq(&newestValid);
+  for (int i = 0; i < BABY_ACTIVE_SLOTS; i++) {
+    if (!slots_[i].slotUsed) {
+      continue;
+    }
+    const uint32_t seq = slots_[i].seq;
+    bool repaired      = false;
+    if (newestValid && newest == seq) {
+      historyTombstone(seq);
+      repaired = true;
+    }
+    char archPath[kPathMax];
+    weightPath(archPath, WEIGHT_ARCHIVE_DIR, seq);
+    if (fs_.exists(archPath)) {
+      char activePath[kPathMax];
+      weightPath(activePath, WEIGHT_ACTIVE_DIR, seq);
+      if (!fs_.exists(activePath)) {
+        fs_.mkdir(WEIGHT_ACTIVE_DIR);
+        if (fs_.rename(archPath, activePath)) {
+          archiveIndexRemove(seq);
+          repaired = true;
+        } else {
+          stats_.fs_errors++;
+        }
+      }
+    }
+    if (repaired) {
+      stats_.repaired++;
+    }
+  }
 }
 
 // ---------------- Public ----------------
@@ -446,15 +560,27 @@ void BabyStore::init()
   }
   historyResetIfIncompatible();
   archiveIndexRebuild();
+  repairInterruptedArchive();
   // createProfile() goes on when the write of nextSeq fails: if the slot was
   // stored, the nextSeq read back here is that of before, and the next new
   // baby would get the seq of one that is kept (its slot, its weight curve).
-  // Never below the seq of a profile in a slot. (The archive of curves is not
-  // looked at: the budget takes its lowest seq as its oldest curve.)
+  // Never below the seq of a profile in a slot, of an archived curve or of
+  // the newest record of the history: a profile archived after such a lost
+  // write would otherwise share its seq with the next new baby (its curve
+  // overwritten at that baby's discharge, two records with one seq).
   for (int i = 0; i < BABY_ACTIVE_SLOTS; i++) {
     if (slots_[i].slotUsed && slots_[i].seq >= nextSeq_) {
       nextSeq_ = slots_[i].seq + 1;
     }
+  }
+  for (int i = 0; i < archiveCount_; i++) {
+    if (archive_[i].seq >= nextSeq_) {
+      nextSeq_ = archive_[i].seq + 1;
+    }
+  }
+  const uint32_t newest = newestHistorySeq();
+  if (newest >= nextSeq_) {
+    nextSeq_ = newest + 1;
   }
 }
 
@@ -715,7 +841,13 @@ uint32_t BabyStore::readHistoryPage(uint32_t page, uint32_t pageSize, BabyProfil
     return 0;
   }
   FileHeader h;
-  if (!readHeader(f, &h)) {
+  if (!readHeader(f, &h) || !headerValid(h, BABY_HISTORY_CAP)) {
+    closeFile(f);
+    return 0;
+  }
+  // A page beyond any record (the page number comes from the display): none,
+  // instead of a product that wraps round to an early page.
+  if (pageSize == 0 || page > BABY_HISTORY_CAP / pageSize) {
     closeFile(f);
     return 0;
   }
@@ -780,6 +912,11 @@ uint32_t BabyStore::readWeightHistory(uint32_t seq, BabyWeightPoint *out, uint32
   }
   FileHeader h;
   if (!readHeader(f, &h) || h.count == 0) {
+    closeFile(f);
+    return 0;
+  }
+  if (!headerValid(h, BABY_WEIGHT_POINT_CAP)) {
+    stats_.bad_headers++;
     closeFile(f);
     return 0;
   }

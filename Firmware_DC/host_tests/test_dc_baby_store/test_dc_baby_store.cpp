@@ -318,16 +318,20 @@ void test_a_full_audit_log_overwrites_the_oldest_with_its_curve(void)
 void test_the_archive_makes_room_by_dropping_the_oldest_curve(void)
 {
   Rig r;
-  // Two curves archived by an earlier life of the unit, near the budget.
-  r.fs.mkdir("/weight_archive");
-  r.fs.files["/weight_archive/100.bin"].assign(400u * 1024u, 0);
-  r.fs.files["/weight_archive/101.bin"].assign(199u * 1024u, 0);
+  // Baby 1, archived with its record and a small curve.
+  const uint32_t one = r.s().createProfile("Uno", 30);
+  r.s().recordWeight(one, 1500);
+  r.s().discharge(one, BABY_OUTCOME_SURVIVED, 0);
+  // A curve archived by an earlier life of the unit (seq 2, no record), that
+  // brings the archive near the budget.
+  r.fs.files["/weight_archive/2.bin"].assign(599u * 1024u, 0);
   r.restart();
   TEST_ASSERT_EQUAL(2, r.s().archivedCurves());
-  TEST_ASSERT_EQUAL_UINT32(599u * 1024u, r.s().archivedBytes());
+  TEST_ASSERT_EQUAL_UINT32(3, r.s().nextSeq()); // above the archived curve
 
   // A curve of 100 points (608 bytes) still fits.
   uint32_t seq = r.s().createProfile("Cabe", 30);
+  TEST_ASSERT_EQUAL_UINT32(3, seq);
   for (uint16_t g = 0; g < 100; g++) {
     r.s().recordWeight(seq, static_cast<uint16_t>(1500 + g));
   }
@@ -335,23 +339,136 @@ void test_the_archive_makes_room_by_dropping_the_oldest_curve(void)
   TEST_ASSERT_EQUAL_UINT32(0, r.s().stats().budget_evictions);
   TEST_ASSERT_EQUAL(3, r.s().archivedCurves());
 
-  // A second one does not: the oldest curve (the lowest seq) goes, and that
-  // is enough.
+  // A second one does not: the oldest curves (the lowest seq) go until it
+  // fits, 1 and then 2.
   seq = r.s().createProfile("No cabe", 30);
   for (uint16_t g = 0; g < 100; g++) {
     r.s().recordWeight(seq, static_cast<uint16_t>(1500 + g));
   }
   r.s().discharge(seq, BABY_OUTCOME_SURVIVED, 0);
-  TEST_ASSERT_EQUAL_UINT32(1, r.s().stats().budget_evictions);
+  TEST_ASSERT_EQUAL_UINT32(2, r.s().stats().budget_evictions);
   TEST_ASSERT_FALSE(r.fs.has("/weight_archive/1.bin"));
-  TEST_ASSERT_TRUE(r.fs.has("/weight_archive/100.bin"));
-  TEST_ASSERT_TRUE(r.fs.has("/weight_archive/2.bin"));
-  // Its audit record is marked as not valid: it no longer shows.
+  TEST_ASSERT_FALSE(r.fs.has("/weight_archive/2.bin"));
+  TEST_ASSERT_TRUE(r.fs.has("/weight_archive/3.bin"));
+  TEST_ASSERT_TRUE(r.fs.has("/weight_archive/4.bin"));
+  // The audit record of baby 1 is marked as not valid: it no longer shows.
+  BabyProfile page[10];
+  uint32_t total = 0;
+  TEST_ASSERT_EQUAL_UINT32(2, r.s().readHistoryPage(0, 10, page, &total));
+  TEST_ASSERT_EQUAL_UINT32(2, total);
+  TEST_ASSERT_EQUAL_UINT32(4, page[0].seq);
+  TEST_ASSERT_EQUAL_UINT32(3, page[1].seq);
+}
+
+// A reset in the middle of a discharge: the record and the curve are in the
+// history, the slot still holds the baby. The stay goes on, whole.
+void test_a_discharge_cut_by_a_reset_is_put_back(void)
+{
+  for (int variant = 0; variant < 2; variant++) {
+    Rig r;
+    const uint32_t seq = r.s().createProfile("Corte", 32);
+    r.s().recordWeight(seq, 1500);
+    r.s().recordWeight(seq, 1520);
+    r.s().setActiveSeq(seq);
+    const auto nvs_before = r.kv.entries; // what NVS held before the discharge
+    r.s().discharge(seq, BABY_OUTCOME_SURVIVED, 0);
+    r.kv.entries = nvs_before; // the slot was never freed
+    if (variant == 1) {
+      // Cut before the curve was moved: it is still among the active ones.
+      r.fs.rename("/weight_archive/1.bin", "/weight_active/1.bin");
+    }
+    r.restart();
+    TEST_ASSERT_EQUAL_UINT32(1, r.s().stats().repaired);
+    TEST_ASSERT_NOT_NULL(r.s().findBySeq(seq));
+    TEST_ASSERT_EQUAL_UINT32(seq, r.s().activeSeq());
+    TEST_ASSERT_TRUE(r.fs.has("/weight_active/1.bin"));
+    TEST_ASSERT_FALSE(r.fs.has("/weight_archive/1.bin"));
+    TEST_ASSERT_EQUAL(0, r.s().archivedCurves());
+    BabyProfile page[10];
+    uint32_t total = 0;
+    TEST_ASSERT_EQUAL_UINT32(0, r.s().readHistoryPage(0, 10, page, &total));
+    TEST_ASSERT_EQUAL_UINT32(2, r.s().nextSeq());
+
+    // The stay goes on and ends with one record and the whole curve.
+    r.s().recordWeight(seq, 1540);
+    r.s().discharge(seq, BABY_OUTCOME_SURVIVED, 0);
+    TEST_ASSERT_EQUAL_UINT32(1, r.s().readHistoryPage(0, 10, page, &total));
+    TEST_ASSERT_EQUAL_UINT32(1, total);
+    BabyWeightPoint pts[BABY_WEIGHT_HISTORY_MAX_OUT];
+    TEST_ASSERT_EQUAL_UINT32(3, r.s().readWeightHistory(seq, pts, BABY_WEIGHT_HISTORY_MAX_OUT));
+    // A later start-up repairs nothing more.
+    r.restart();
+    TEST_ASSERT_EQUAL_UINT32(0, r.s().stats().repaired);
+  }
+}
+
+// nextSeq lost and the profile archived before the restart: the next baby
+// does not take its seq.
+void test_a_lost_write_of_next_seq_never_repeats_an_archived_seq(void)
+{
+  Rig r;
+  const uint32_t one = r.s().createProfile("Uno", 30);
+  r.s().recordWeight(one, 1500);
+  r.s().discharge(one, BABY_OUTCOME_SURVIVED, 0);
+  r.kv.setU32(NS, "nextSeq", one); // as if its write had failed
+  r.restart();
+  TEST_ASSERT_EQUAL_UINT32(one + 1, r.s().createProfile("Dos", 30));
+  // Without a curve, the newest record of the history is enough.
+  Rig q;
+  const uint32_t a = q.s().createProfile("A", 30);
+  q.s().discharge(a, BABY_OUTCOME_SURVIVED, 0);
+  q.kv.setU32(NS, "nextSeq", a);
+  q.restart();
+  TEST_ASSERT_EQUAL_UINT32(a + 1, q.s().nextSeq());
+}
+
+// A damaged header is not followed; a page beyond any record is empty.
+void test_damaged_headers_and_absurd_pages(void)
+{
+  Rig r;
+  const uint32_t seq = r.s().createProfile("Bebe", 30);
+  r.s().recordWeight(seq, 1500);
+  // The curve says 5000 points: more than it may hold.
+  Header bad = {7, 5000};
+  std::memcpy(r.fs.files["/weight_active/1.bin"].data(), &bad, sizeof(bad));
+  BabyWeightPoint pts[BABY_WEIGHT_HISTORY_MAX_OUT];
+  TEST_ASSERT_EQUAL_UINT32(0, r.s().readWeightHistory(seq, pts, BABY_WEIGHT_HISTORY_MAX_OUT));
+  TEST_ASSERT_EQUAL_UINT32(1, r.s().stats().bad_headers);
+  // A new weight starts the curve again instead of growing the file.
+  r.s().recordWeight(seq, 1600);
+  Header h = headerOf(r.fs, "/weight_active/1.bin");
+  TEST_ASSERT_EQUAL_UINT32(1, h.count);
+  TEST_ASSERT_EQUAL_UINT32(1, r.s().readWeightHistory(seq, pts, BABY_WEIGHT_HISTORY_MAX_OUT));
+
+  r.s().discharge(seq, BABY_OUTCOME_SURVIVED, 0);
   BabyProfile page[10];
   uint32_t total = 0;
   TEST_ASSERT_EQUAL_UINT32(1, r.s().readHistoryPage(0, 10, page, &total));
-  TEST_ASSERT_EQUAL_UINT32(1, total);
-  TEST_ASSERT_EQUAL_UINT32(2, page[0].seq);
+  // 429496730 * 10 wraps round to page 0 in 32 bits.
+  TEST_ASSERT_EQUAL_UINT32(0, r.s().readHistoryPage(429496730u, 10, page, &total));
+  TEST_ASSERT_EQUAL_UINT32(0, r.s().readHistoryPage(0, 0, page, &total));
+}
+
+// The index of archived curves holds 128: the oldest curve goes before a
+// new one would be left out of it.
+void test_a_full_index_of_curves_drops_the_oldest(void)
+{
+  Rig r;
+  for (int i = 0; i < 129; i++) {
+    const uint32_t seq = r.s().createProfile("N", 30);
+    r.s().recordWeight(seq, 1500);
+    r.s().discharge(seq, BABY_OUTCOME_SURVIVED, 0);
+  }
+  TEST_ASSERT_EQUAL(128, r.s().archivedCurves());
+  TEST_ASSERT_FALSE(r.fs.has("/weight_archive/1.bin"));
+  TEST_ASSERT_TRUE(r.fs.has("/weight_archive/2.bin"));
+  TEST_ASSERT_TRUE(r.fs.has("/weight_archive/129.bin"));
+  TEST_ASSERT_EQUAL_UINT32(1, r.s().stats().budget_evictions);
+  // More files than the index (an earlier life): it keeps the newest.
+  r.fs.files["/weight_archive/1.bin"].assign(14, 0);
+  r.restart();
+  TEST_ASSERT_EQUAL(128, r.s().archivedCurves());
+  TEST_ASSERT_EQUAL_UINT32(14u * 128u, r.s().archivedBytes());
 }
 
 void test_an_audit_log_of_another_layout_is_dropped(void)
@@ -589,6 +706,10 @@ int main(void)
   RUN_TEST(test_the_history_is_read_by_pages_newest_first);
   RUN_TEST(test_a_full_audit_log_overwrites_the_oldest_with_its_curve);
   RUN_TEST(test_the_archive_makes_room_by_dropping_the_oldest_curve);
+  RUN_TEST(test_a_discharge_cut_by_a_reset_is_put_back);
+  RUN_TEST(test_a_lost_write_of_next_seq_never_repeats_an_archived_seq);
+  RUN_TEST(test_damaged_headers_and_absurd_pages);
+  RUN_TEST(test_a_full_index_of_curves_drops_the_oldest);
   RUN_TEST(test_an_audit_log_of_another_layout_is_dropped);
   RUN_TEST(test_the_weight_curve_counts_days_from_the_admission);
   RUN_TEST(test_a_point_without_a_clock_is_not_the_base_of_the_days);

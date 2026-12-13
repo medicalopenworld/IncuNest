@@ -37,6 +37,8 @@ struct BabyStoreStats {
   uint32_t archived;         // profiles moved to the history
   uint32_t budget_evictions; // oldest archived weight curve deleted to make room
   uint32_t cloud_dropped;    // event dropped: the queue was full
+  uint32_t bad_headers;      // a file header out of range: the file is not used
+  uint32_t repaired;         // a profile left half archived by a reset, put back
 };
 
 class BabyStore {
@@ -127,6 +129,9 @@ private:
   void writeHeader(int f, const FileHeader &h);
   void closeFile(int f);
   void archiveIndexRebuild();
+  void repairInterruptedArchive();
+  uint32_t newestHistorySeq(bool *valid = nullptr);
+  static bool headerValid(const FileHeader &h, uint32_t cap);
   void archiveIndexRemove(uint32_t seq);
   int historyOpen();
   void historyTombstone(uint32_t seq);
