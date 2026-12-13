@@ -414,10 +414,27 @@ la alarma 20 a los pocos segundos; falta verlo (fila E12-B4-05).
 - Corriente del sistema 0,72 a 0,80 A con lámpara y ventilador; ventilador a
   4 000 rpm; calefactor a 0; ningún enclavamiento, ninguna alarma.
 
+**Corte por alarma con la lámpara encendida, 2026-12-13** (decisión 1), con
+permiso de Alex: sesión de 2 min ordenada igual; a los 20 s, fallo de
+ventilador forzado desde el banco (`force=5`) durante 10 s.
+
+- La lámpara se apaga 11 ms después de declararse la alarma («the alarms
+  STOP the lamp») y la corriente cae a 0,00 A en 3 s. El ventilador sigue
+  girando (la alarma era forzada) y suena la alarma.
+- Durante el corte la orden sigue en vigor (`photo=1` en `CTRL,STATE`), la
+  pantalla la sigue mandando y **no se declara la alarma 20**: una lámpara
+  parada por una alarma no tiene fallo.
+- Al retirar la alarma la lámpara vuelve sola 11 ms después, en PWM 88, con
+  sus 3 s de asentamiento, y el lazo sigue (0,42 a 0,50 A).
+- El temporizador no se para con el corte: la sesión acaba a los 120,0 s
+  del arranque y la lámpara se apaga.
+- La placa guardó el PWM de trabajo tres veces entre las dos sesiones (92,
+  90 y 88): conviene mirar cada cuánto escribe en la memoria.
+
 Sin hacer todavía: sesión ordenada tocando la pantalla, pasos y cancelación
 del temporizador (E12-B4-03), línea rezagada (E12-B4-04, no se dio: la
 pantalla retiró la orden enseguida), fallo de lámpara (E12-B4-05), corte por
-alarma con la lámpara encendida y reanudación tras un reinicio.
+una alarma real (no forzada) y reanudación tras un reinicio.
 
 Dos diferencias con lo que dicen las filas, a propósito:
 
