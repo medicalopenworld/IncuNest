@@ -354,6 +354,83 @@ void test_a_loop_left_from_another_mode_without_reading_does_not_stop_the_heater
   TEST_ASSERT_EQUAL_UINT32(0, out.duty);
 }
 
+// Every output of `ms` of running: a number, and under the ramp and the cap.
+static void assertSaneFor(Rig &rig, uint32_t ms)
+{
+  for (const uint32_t end = rig.t + ms; rig.t != end;) {
+    const HeaterOutputs out = rig.step();
+    TEST_ASSERT_TRUE(std::isfinite(out.pid_output));
+    TEST_ASSERT_TRUE(out.duty <= static_cast<uint32_t>(out.ramp_max));
+    TEST_ASSERT_TRUE(out.duty <= rig.in.supply_cap);
+  }
+}
+
+void test_a_start_without_a_reading_waits_for_it_and_then_comes_in_at_duty_one(void)
+{
+  // Bench, 2026-12-14: the control resumed after a reset before the sensor had
+  // read. The loop started on "not a number" and its first output reached the
+  // pin as full duty for 4 s.
+  Rig rig;
+  rig.in.supply_cap = 102;
+  rig.in.air_c      = NAN;
+  rig.in.control_on = true;
+  HeaterOutputs out = rig.run(5000);
+  TEST_ASSERT_FALSE(out.air_loop);
+  TEST_ASSERT_FALSE(out.regulating);
+  TEST_ASSERT_TRUE(out.no_reading);
+  TEST_ASSERT_EQUAL_UINT32(0, out.duty);
+
+  rig.in.air_c = 24.3;
+  out          = rig.step();
+  TEST_ASSERT_TRUE(out.air_loop);
+  TEST_ASSERT_FALSE(out.no_reading);
+  TEST_ASSERT_EQUAL_INT(kHeaterStartPwm, out.ramp_max);
+  assertSaneFor(rig, 120000);
+  out = rig.run(10);
+  TEST_ASSERT_EQUAL_UINT32(102, out.duty); // far from the set point: at the cap
+}
+
+void test_a_start_in_skin_mode_without_the_probe_waits_too(void)
+{
+  Rig rig;
+  rig.in.air_mode   = false;
+  rig.in.skin_c     = NAN;
+  rig.in.control_on = true;
+  HeaterOutputs out = rig.run(5000);
+  TEST_ASSERT_FALSE(out.skin_loop);
+  TEST_ASSERT_TRUE(out.no_reading);
+  TEST_ASSERT_EQUAL_UINT32(0, out.duty);
+
+  rig.in.skin_c = 30.0;
+  assertSaneFor(rig, 60000);
+  out = rig.run(10);
+  TEST_ASSERT_TRUE(out.skin_loop);
+  TEST_ASSERT_FALSE(out.no_reading);
+}
+
+void test_a_change_of_mode_without_the_new_reading_stops_the_heater_until_it_comes(void)
+{
+  // H-54 leaves the skin loop running after the change to air mode. Without
+  // an air reading the air loop does not start and nothing is heated.
+  Rig rig;
+  rig.in.air_mode   = false;
+  rig.in.control_on = true;
+  rig.run(30000);
+  rig.in.air_mode   = true;
+  rig.in.air_c      = NAN;
+  HeaterOutputs out = rig.run(10000);
+  TEST_ASSERT_TRUE(out.skin_loop);
+  TEST_ASSERT_FALSE(out.air_loop);
+  TEST_ASSERT_TRUE(out.no_reading);
+  TEST_ASSERT_EQUAL_UINT32(0, out.duty);
+
+  rig.in.air_c = 25.0;
+  assertSaneFor(rig, 60000);
+  out = rig.run(10);
+  TEST_ASSERT_TRUE(out.air_loop);
+  TEST_ASSERT_FALSE(out.no_reading);
+}
+
 void test_a_set_point_that_is_not_a_number_heats_nothing(void)
 {
   Rig rig;
@@ -394,6 +471,9 @@ int main(void)
   RUN_TEST(test_change_of_mode_leaves_both_loops_running);
   RUN_TEST(test_without_a_temperature_the_duty_is_zero_and_the_loop_is_not_poisoned);
   RUN_TEST(test_a_loop_left_from_another_mode_without_reading_does_not_stop_the_heater);
+  RUN_TEST(test_a_start_without_a_reading_waits_for_it_and_then_comes_in_at_duty_one);
+  RUN_TEST(test_a_start_in_skin_mode_without_the_probe_waits_too);
+  RUN_TEST(test_a_change_of_mode_without_the_new_reading_stops_the_heater_until_it_comes);
   RUN_TEST(test_a_set_point_that_is_not_a_number_heats_nothing);
   RUN_TEST(test_above_the_set_point_the_heater_is_off);
   return UNITY_END();

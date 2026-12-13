@@ -468,7 +468,8 @@ void controlTask(void *)
     } else if (bench_heat != 0) {
       heater_duty = heater_cut ? 0 : bench_heat;
     } else {
-      heater_duty = heater.duty;
+      // The control never goes past the cap of the supply, whatever it says.
+      heater_duty = (heater.duty > supply_cap) ? supply_cap : heater.duty;
     }
     const bool heater_may_run     = enable && enabled && !testing && heaterPwmReady();
     const uint32_t heater_written = heater_may_run ? heater_duty : 0;

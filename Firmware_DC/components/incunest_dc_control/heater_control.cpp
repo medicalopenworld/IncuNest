@@ -88,7 +88,15 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
 {
   // --- main loop: what every line of the display does -----------------------
   if (in.control_on) {
-    startLoop(in.air_mode, in.air_mode ? in.air_c : in.skin_c);
+    // A loop is never started on a reading that is not a number. It would
+    // keep it as its last input, and its first output would not be a number
+    // either: on the bench (2026-12-14, control resumed after a reset, before
+    // the first reading of the sensor) that output reached the pin as full
+    // duty for one sample of the loop, 4 s, past the ramp and the supply cap.
+    const double input = in.air_mode ? in.air_c : in.skin_c;
+    if (std::isfinite(input)) {
+      startLoop(in.air_mode, input);
+    }
   } else {
     air_.setAutomatic(false, in.air_c);
     skin_.setAutomatic(false, in.skin_c);
@@ -105,7 +113,9 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
   }
   was_cut_ = in.must_cut;
 
-  bool no_reading = false;
+  // The loop of the mode in force is not running: it is waiting for its
+  // first reading.
+  bool no_reading = in.control_on && !(in.air_mode ? air_ : skin_).automatic();
   if (air_.automatic()) {
     if (std::isfinite(in.air_c) && std::isfinite(in.setpoint_c)) {
       const bool near = std::fabs(in.air_c - in.setpoint_c) < kHeaterIntegralBandC;
@@ -136,15 +146,27 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
     }
   }
 
+  // Whatever the loops did, what is not a number heats nothing and does not
+  // stay in the shared output.
+  if (!std::isfinite(output_)) {
+    output_ = 0.0;
+  }
+
   HeaterOutputs out = {};
   out.air_loop      = air_.automatic();
   out.skin_loop     = skin_.automatic();
   out.regulating    = out.air_loop || out.skin_loop;
   out.pid_output    = output_;
   out.ramp_max      = ramp_max_;
+  out.no_reading    = no_reading;
   if (out.regulating) {
     // heaterDutyForSupply(HeaterPIDOutput) * !ongoingCriticalAlarm()
-    double duty      = (output_ < 0.0) ? 0.0 : output_;
+    double duty = (output_ < 0.0) ? 0.0 : output_;
+    // The limits of the loops already keep it under the top of the ramp; this
+    // holds it there whatever they gave.
+    if (duty > static_cast<double>(ramp_max_)) {
+      duty = static_cast<double>(ramp_max_);
+    }
     const double cap = static_cast<double>(in.supply_cap);
     out.capped       = duty > cap;
     if (out.capped) {
