@@ -199,13 +199,13 @@ size_t boardStateJson(char *buf, size_t len)
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
           "\"malformed\":%u,\"unhandled\":%u,\"noise\":%u,\"injected\":%u,\"last_unhandled\":\"%s\","
-          "\"display_boots\":%d,\"display_last_reset\":%d",
+          "\"display_boots\":%d,\"display_last_reset\":%d,\"max_turn_ms\":%u",
           hmi.ever_seen ? "true" : "false", hmi.alive ? "true" : "false",
           static_cast<unsigned>(hmi.silence_ms), static_cast<unsigned>(hmi.rx_lines),
           static_cast<unsigned>(hmi.rx_commands), static_cast<unsigned>(hmi.rx_malformed),
           static_cast<unsigned>(hmi.rx_unhandled), static_cast<unsigned>(hmi.rx_noise),
           static_cast<unsigned>(hmi.rx_injected), hmi.last_unhandled, hmi.display_boots,
-          hmi.display_last_reset);
+          hmi.display_last_reset, static_cast<unsigned>(hmi.max_turn_ms));
   if (hmi.has_cmd) {
     out.add(",\"cmd\":{\"act\":%d,\"mode\":%d,\"skin_mode\":%d,\"air_set\":%.2f,\"skin_set\":%.2f,"
             "\"hum_set\":%.0f,\"photo\":%d,\"photo_min\":%d,\"mute\":%d,\"lang\":%d}",
