@@ -190,6 +190,30 @@ Etapa E1.2 «Función clínica», en curso:
   hallazgos de hardware abiertos: H-61 (el INA3221 del calefactor y del
   humidificador da lecturas imposibles tras 43 s al 40 %) y H-62. El detalle,
   fila por fila, en la lista de comprobaciones.
+- **B3 (en curso, escrito el 2026-12-14 y SIN PROBAR en el banco):** el
+  humidificador (`humidifier_control` en `components/incunest_dc_control`,
+  lógica pura con sus pruebas; la salida es `USB_EN`, IO5, todo o nada, que
+  escribe la tarea de control). **No se ha grabado en la placa ni se ha
+  encendido nunca el humidificador con este firmware.**
+  - Lazo PID de humedad con las ganancias del firmware actual: cada ventana
+    de 5 s está encendido de 0 a 4750 ms (0 a 95 %).
+  - Solo se enciende con la habilitación común arriba desde el ciclo anterior
+    (o sea, con el ventilador ordenado), la tarea de alarmas en marcha y sin
+    corte de alarma, y nunca durante la prueba de arranque del ventilador.
+  - Distinto del firmware actual a propósito, las tres cosas **pendientes de
+    que Alex las apruebe**: sin lectura reciente de humedad, apagado (H-65);
+    se para con el fallo de ventilador, con un corte térmico y con todo lo que
+    corta el ventilador (H-05); tras una sobrecarga de su conector
+    (`USB_FAULT`) el control queda parado hasta apagarlo y encenderlo (H-66).
+  - Reproducido tal cual: la integral del lazo, que se activa por un solo lado
+    y no se quita (H-68).
+  - Orden de banco `hum=on` (`POST /debug/act`): 5 s por defecto, 60 s como
+    máximo, con el ventilador encendido. Corta a propósito: nada detecta el
+    depósito vacío (H-69).
+  - `CTRL,DUTY` lleva el tiempo de encendido del humidificador en la escala
+    0..255, y 0 cuando no puede funcionar.
+  - Sin hacer: la prueba de arranque de 100 ms del firmware actual (H-67),
+    reanudar el control de humedad tras un reinicio, y todo el banco.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las

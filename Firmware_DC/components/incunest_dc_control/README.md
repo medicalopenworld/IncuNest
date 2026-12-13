@@ -3,7 +3,8 @@
 Control of the actuators of the motherBoard (block B of E1.2), as pure logic:
 no hardware and no RTOS, so it builds and is tested on a PC
 (`Firmware_DC/host_tests`: `test_dc_pid_v1`, `test_dc_fan_control`,
-`test_dc_fan_selftest`, `test_dc_heater_control`, `test_dc_heater_selftest`).
+`test_dc_fan_selftest`, `test_dc_heater_control`, `test_dc_heater_selftest`,
+`test_dc_humidifier_control`).
 
 | File | What it is |
 |---|---|
@@ -12,10 +13,13 @@ no hardware and no RTOS, so it builds and is tested on a PC
 | `fan_selftest.h` | The start-up test of the fan, run once after a cold start: current between 0.03 and 0.8 A, whether there is a tachometer (stored when it changes), and, with one, the speed and the duty the loop settles at. Port of the fan part of `actuatorsTest()`. What it finds is declared to the alarms (fan failure, blocked air outlet). |
 | `heater_control.h` | The heater (step B2): the air loop and the skin loop, the current ramp, the supply cap and the alarm gate. Port of `startPID()`, `PIDHandler()` and `heaterPowerConsumptionCheck()`. Its header lists, one by one, what is reproduced and what is different. |
 | `heater_selftest.h` | The start-up test of the heater, run after that of the fan on a cold start: full duty for 1.5 to 8 s, current between 1.5 and 13 A. A failure is declared to the alarms (heater fault: medium priority, latching, blocks the start of the control). |
+| `humidifier_control.h` | The humidifier (step B3, written on 2026-12-14 and NOT yet tried on the bench): the humidity loop (on-time from 0 to 95 % of a window of 5 s) and the overload of its connector. Port of `startPID(humidityPID)`, the humidity block of `PIDHandler()` and `checkUsbFault()`. The differences with the current firmware are at the top of the file. |
 | `actuator_bench.h` | Bench orders (`POST /debug/act`, one line: `fan=on for=60`, `fan=auto`, `loop=open\|closed\|stored`, `tach=yes\|no\|stored`, `ctl=<1..255>\|stored`, `selftest`, `heat=<1..255> for=<s>` (10 s by default, 120 at most; it brings the fan, obeys the alarm cut and stops above the stored current limit; no ramp and no supply cap), `heat=off`, `heattest`, `clear`). Each one ends by itself. Development aid, not part of the product. |
 
 What moves the pins is in the motherBoard: `main/drivers/fan_pwm.*`,
-`main/drivers/heater_pwm.*` and `main/modules/actuators/actuators_module.*`. The alarms of the fan (fan
+`main/drivers/heater_pwm.*` and `main/modules/actuators/actuators_module.*`
+(which also writes the supply switch of the humidifier, and takes the bench
+order `hum=on`, 5 s unless `for=` says otherwise and 60 s at most). The alarms of the fan (fan
 failure and blocked air outlet) are detectors of `incunest_dc_alarms`.
 
 ## Differences with the current firmware

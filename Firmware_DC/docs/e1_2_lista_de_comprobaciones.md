@@ -283,6 +283,19 @@ calefactor, pantalla con el Display_HMI actual. No es una incubadora.
 
 ## B3. Humidificador
 
+Estado al 2026-12-14: la lógica y la salida están escritas y compilan, con
+sus pruebas en el PC, pero **no se han grabado en la placa**. Ninguna fila de
+este apartado se ha comprobado. El humidificador no se ha encendido nunca con
+este firmware. Tres comportamientos se apartan del firmware actual y esperan
+la decisión de Alex, así que las filas E12-B3-04 y E12-B3-05 describen todavía
+lo que hace el firmware actual, no lo que hace DC:
+
+- E12-B3-04: en DC, tras la sobrecarga el control queda parado hasta apagarlo
+  y encenderlo (H-66); en el firmware actual se reintenta cada segundo.
+- E12-B3-05: en DC, el humidificador se para con un corte térmico y con el
+  fallo de ventilador (H-05).
+- Sin lectura reciente de humedad, en DC el humidificador se apaga (H-65).
+
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
 | E12-B3-01 | (S) Humidificador apagado al arrancar | Osciloscopio en `USB_EN` y en 5 V | `USB_EN` en bajo antes de levantar los 5 V | `docs/hw19.md` §Secuencia de arranque | Osciloscopio | ⬜ |
