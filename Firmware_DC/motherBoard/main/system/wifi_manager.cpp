@@ -91,6 +91,7 @@ WifiDwell s_dwell     = {};
 bool s_dwell_loaded   = false;
 bool s_sntp_started   = false;
 bool s_told_no_creds  = false;
+bool s_leaving        = false; // we left the network on purpose, to join another
 char s_joined_ssid[kWifiSsidMax + 1] = "";
 
 uint32_t nowMs()
@@ -234,6 +235,9 @@ void attempt()
     return;
   }
   s_told_no_creds = false;
+  // Leaving a network on purpose is not a drop (the disconnection event of
+  // esp_wifi_disconnect() comes after the new attempt has started).
+  s_leaving = wifiManagerStatus().up;
   wifi_config_t cfg = {};
   memcpy(cfg.sta.ssid, c->ssid, strnlen(c->ssid, sizeof(cfg.sta.ssid)));
   memcpy(cfg.sta.password, c->password, strnlen(c->password, sizeof(cfg.sta.password)));
@@ -368,6 +372,18 @@ void handle(Msg &m)
     }
     case MsgKind::LostIp:
     case MsgKind::Disconnected: {
+      if (m.kind == MsgKind::Disconnected && s_leaving && m.reason == WIFI_REASON_ASSOC_LEAVE) {
+        s_leaving = false;
+        withStatus([](WifiManagerStatus &s) {
+          s.up   = false;
+          s.ip   = 0;
+          s.rssi = 0;
+          s.bars = -1;
+        });
+        ESP_LOGI(TAG, "left the network to join another");
+        break;
+      }
+      s_leaving   = false;
       bool was_up = false;
       withStatus([&](WifiManagerStatus &s) {
         was_up = s.up;
