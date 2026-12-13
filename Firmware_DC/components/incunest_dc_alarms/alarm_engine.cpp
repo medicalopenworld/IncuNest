@@ -212,9 +212,13 @@ AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t
   out.any_silenceable = alarm_machine_any_silenceable();
   out.silence_left_ms = alarm_machine_silence_remaining_ms(now_ms);
 
-  out.heater_must_cut = alarm_machine_heater_must_cut();
   out.fan_must_cut    = signalling(ALARM_SUPPLY_UNDERVOLTAGE) ||
                         (signalling(ALARM_HEATER_FAULT) && !in.fan_has_feedback);
+  // Whatever takes the fan down takes the heater down too: no heat without
+  // air moving (IEC 60601-2-19, 201.12.3.101). The current firmware cuts the
+  // fan on undervoltage and leaves the heater on (finding H-01); with the
+  // fan cut on purpose, the fan-failure alarm does not come either.
+  out.heater_must_cut = alarm_machine_heater_must_cut() || out.fan_must_cut;
   out.humidifier_must_cut = out.fan_must_cut || signalling(ALARM_FAN_FAILURE) ||
                             signalling(ALARM_AIR_THERMAL_CUTOUT) ||
                             signalling(ALARM_SKIN_THERMAL_CUTOUT);

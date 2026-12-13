@@ -524,7 +524,10 @@ void controlTask(void *)
       // The control never goes past the cap of the supply, whatever it says.
       heater_duty = (heater.duty > supply_cap) ? supply_cap : heater.duty;
     }
-    const bool heater_may_run     = enable && enabled && !testing && heaterPwmReady();
+    // A second barrier for H-01: the heater gets power only while the fan
+    // does (IEC 60601-2-19, 201.12.3.101). The alarms already cut it whenever
+    // they cut the fan; this holds even if that list changes.
+    const bool heater_may_run = enable && enabled && !testing && heaterPwmReady() && fan.energised;
     const uint32_t heater_written = heater_may_run ? heater_duty : 0;
 
     // --- The humidifier ----------------------------------------------------

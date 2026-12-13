@@ -36,7 +36,9 @@ struct AlarmOutputs {
 
   // Cut-offs the conditions PRESENT call for. Step A5 only publishes them:
   // the actuators arrive in block B.
-  bool heater_must_cut;        // alarm_cuts_heater() of a present condition
+  // alarm_cuts_heater() of a present condition, and whenever the fan is cut
+  // (H-01: the current firmware leaves the heater on with the fan cut).
+  bool heater_must_cut;
   // undervoltage, or heater fault on a unit without tachometer: there is no
   // way to check that fan (ongoingFanCriticalAlarm() of the current firmware)
   bool fan_must_cut;

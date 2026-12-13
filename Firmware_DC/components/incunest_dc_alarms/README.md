@@ -65,8 +65,12 @@ SensorBoard and noise (outside E1.2). The bench can force any condition
   alive for 5 s when the clock wraps.
 - **One owner** of the alarm state (see above).
 
-Kept as it is, although it is in the register: undervoltage cuts the fan and
-not the heater (H-01); what DC does with the heater is decided in block B.
+- **Whatever cuts the fan cuts the heater** (undervoltage, or a heater fault
+  without tachometer), as IEC 60601-2-19, 201.12.3.101 asks: no heat without
+  air moving. The current firmware cuts the fan on undervoltage and leaves the
+  heater on (H-01); with the fan cut on purpose the fan-failure alarm does not
+  come either. Found by the second review of PR #62, approved by Alex on
+  2026-12-13.
 
 ## Bench orders
 

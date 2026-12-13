@@ -268,8 +268,11 @@ void test_heater_fault_latches_until_reset(void)
   o = run(1010);
   TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_FAULT), o.bitmask); // still signalled
   TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_FAULT), o.latched);
-  TEST_ASSERT_FALSE(o.heater_must_cut);       // the cut follows the condition...
-  TEST_ASSERT_TRUE(o.blocks_control_start);   // ... the block follows the signal
+  // On a unit without tachometer the fan stays cut while the fault is
+  // signalled, and so does the heater with it (H-01): no heat without air.
+  TEST_ASSERT_TRUE(o.fan_must_cut);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.blocks_control_start);   // the block follows the signal
   TEST_ASSERT_EQUAL_INT(0, o.event_count);
 
   TEST_ASSERT_EQUAL_INT(0, engine.resetLatched(ALARM_FAN_FAILURE, 1015, &refused)); // another id
@@ -286,23 +289,32 @@ void test_heater_fault_with_tachometer_leaves_the_fan(void)
   engine.force(ALARM_HEATER_FAULT, true);
   AlarmInputs in = alarmInputsAllWell(1000);
   in.fan_has_feedback = true;
-  const AlarmOutputs o = engine.cycle(in, 1000, 0, kPeak);
+  AlarmOutputs o = engine.cycle(in, 1000, 0, kPeak);
   TEST_ASSERT_TRUE(o.heater_must_cut);
   TEST_ASSERT_FALSE(o.fan_must_cut);
+
+  // The condition gone, the fault still latched: with the fan running the
+  // heater cut follows the condition, as before H-01.
+  engine.force(ALARM_HEATER_FAULT, false);
+  in                  = alarmInputsAllWell(1010);
+  in.fan_has_feedback = true;
+  o                   = engine.cycle(in, 1010, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_FAULT), o.latched);
+  TEST_ASSERT_FALSE(o.fan_must_cut);
+  TEST_ASSERT_FALSE(o.heater_must_cut);
 }
 
 void test_undervoltage_cuts_the_fan_and_blocks_the_start(void)
 {
-  // As the current firmware: undervoltage takes the fan down and does NOT cut
-  // the heater (finding H-01 of the register; what DC does with the heater is
-  // decided in block B, with the actuators).
+  // Undervoltage takes the fan down and, unlike the current firmware, the
+  // heater with it (finding H-01; IEC 60601-2-19, 201.12.3.101).
   AlarmInputs in = alarmInputsAllWell(3000);
   in.system_voltage = 7.0f;
   const AlarmOutputs o = engine.cycle(in, 3000, 0, kPeak);
   TEST_ASSERT_EQUAL_HEX32(bit(ALARM_SUPPLY_UNDERVOLTAGE), o.bitmask);
   TEST_ASSERT_TRUE(o.fan_must_cut);
   TEST_ASSERT_TRUE(o.blocks_control_start);
-  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
   TEST_ASSERT_EQUAL(ALARM_PRIORITY_MEDIUM, o.audible_priority);
 }
 
