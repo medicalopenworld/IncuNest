@@ -9,3 +9,10 @@ dependencies:
   ## there): same on-disk format, so a unit keeps its history either way.
   joltwallet/littlefs:
     version: "==1.23.4"
+  ## The pulse oximeter library of the project (its own repository), at the
+  ## commit of its tag v0.124b. A commit, not the tag: a tag can be moved.
+  ## It carries its own build for ESP-IDF and is compiled as it is, with no
+  ## copy and no patch here.
+  incunest_afe4490:
+    git: https://github.com/medicalopenworld/incunest_afe4490.git
+    version: "88c41562b3e5f586863974d8ce567f03fbbcc21a"

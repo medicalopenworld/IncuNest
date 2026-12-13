@@ -15,6 +15,7 @@
 #include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/baby/baby_module.h"
+#include "modules/spo2/spo2_module.h"
 #include "modules/control/alarm_machine.h"
 #include "modules/sensors/sensors_module.h"
 #include "modules/util/time_protocol.h"
@@ -73,6 +74,10 @@ void sendLine(const char *line)
 {
   uart_write_bytes(kUart, line, strlen(line));
 }
+
+// The pulse oximeter on the link: CTRL,PROBE, CTRL,VIT and CTRL,PPG. Only the
+// communication task touches it.
+Spo2Link s_spo2(sendLine);
 
 // --- transmission -----------------------------------------------------------
 
@@ -554,9 +559,11 @@ void parse_line(const char *line)
     ESP_LOGI(TAG, "display ready (HMI,UI_READY)");
     s_state_requested   = true;
     s_service_requested = true;
+    s_spo2.requestProbe(); // a display that starts with the probe applied must hear of it
     break;
   case HmiLine::ReqState:
     s_state_requested = true;
+    s_spo2.requestProbe();
     break;
   case HmiLine::Boot: {
     int rst = 0, cnt = 0;
@@ -686,6 +693,13 @@ void Communication_Task(void *)
 
     const uint32_t now = esp_log_timestamp();
     photoTimerTick(now);
+    // One whole copy of the reading of the pulse oximeter for this turn: the
+    // state of the probe, the waveform and the vitals below belong to the
+    // same instant. A turn that lasts more than 20 ms (a baby profile being
+    // written) skips a sample of the waveform, as in the current firmware.
+    uint32_t spo2_seq      = 0;
+    const Spo2Reading spo2 = spo2Reading(&spo2_seq);
+    s_spo2.poll(spo2, spo2_seq, now);
     const HmiLinkStatus status = CommunicationHost_Status();
     const bool link_alive = status.ever_seen && status.alive;
     if (link_alive != link_was_alive) {
@@ -732,6 +746,8 @@ void Communication_Task(void *)
     }
     if (due(now, &next_tel, kTelPeriodMs)) {
       send_tel_to_hmi();
+      s_spo2.second(spo2, now);
+      spo2NoteLink(s_spo2.counters());
     }
     if (due(now, &next_time, kTimePeriodMs)) {
       send_time_to_hmi();

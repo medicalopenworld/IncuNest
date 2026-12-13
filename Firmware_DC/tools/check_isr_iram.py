@@ -25,7 +25,7 @@ import sys
 # Handlers registered as IRAM-safe, per project (name as it appears in the
 # symbol, without namespace or arguments). A project with none is not checked.
 HANDLERS = {
-    "motherBoard": ["fanTachIsr"],
+    "motherBoard": ["fanTachIsr", "_drdy_isr_static", "isr_trampoline"],
     "Display_HMI": [],
 }
 

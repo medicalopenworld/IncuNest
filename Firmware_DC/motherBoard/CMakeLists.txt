@@ -17,4 +17,12 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # the list of third-party code (SBOM) down to what the firmware really uses.
 idf_build_set_property(MINIMAL_BUILD ON)
 
+# Task priorities of the pulse oximeter library (incunest_afe4490), the ones of
+# the current firmware (platformio.ini there): acquisition above everything of
+# the firmware, HR2/HR3 and the diagnostics below the link with the display.
+# Global, because the header of the library reads them wherever it is included.
+idf_build_set_property(COMPILE_DEFINITIONS "INCUNEST_AFE4490_TASK_PRIORITY=11" APPEND)
+idf_build_set_property(COMPILE_DEFINITIONS "INCUNEST_AFE4490_HR23_TASK_PRIORITY=4" APPEND)
+idf_build_set_property(COMPILE_DEFINITIONS "INCUNEST_AFE4490_DIAG_TASK_PRIORITY=3" APPEND)
+
 project(incunest_dc_motherboard)

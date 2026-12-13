@@ -11,6 +11,7 @@
 #include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/baby/baby_module.h"
+#include "modules/spo2/spo2_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "skin_probe.h"
 #include "protocol/CommTask.h"
@@ -238,6 +239,13 @@ size_t boardStateJson(char *buf, size_t len)
   const size_t baby_len = (out.used < out.len) ? babyModuleJson(out.buf + out.used, out.len - out.used) : 0;
   if (baby_len > 0) {
     out.used += baby_len;
+  } else {
+    out.add("null"); // did not fit
+  }
+  out.add(",\"spo2\":");
+  const size_t spo2_len = (out.used < out.len) ? spo2Json(out.buf + out.used, out.len - out.used) : 0;
+  if (spo2_len > 0) {
+    out.used += spo2_len;
   } else {
     out.add("null"); // did not fit
   }

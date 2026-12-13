@@ -14,6 +14,7 @@ idf_component_register(
     "modules/alarms/alarms_module.cpp"
     "modules/baby/baby_files.cpp"
     "modules/baby/baby_module.cpp"
+    "modules/spo2/spo2_module.cpp"
     "modules/sensors/room_sensor.cpp"
     "modules/sensors/sensors_module.cpp"
     "modules/sensors/fan_tach_input.cpp"
@@ -38,10 +39,13 @@ idf_component_register(
     incunest_dc_alarms
     incunest_dc_control
     incunest_dc_baby
+    incunest_dc_spo2
+    incunest_afe4490
     esp_timer
     esp_driver_gpio
     esp_driver_i2c
     esp_driver_ledc
+    esp_driver_spi
     esp_driver_uart
     nvs_flash
     esp_hal_usb

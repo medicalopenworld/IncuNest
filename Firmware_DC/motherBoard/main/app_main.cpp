@@ -28,6 +28,7 @@
 #include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/baby/baby_module.h"
+#include "modules/spo2/spo2_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
 #include "system/board_sensors.h"
@@ -141,6 +142,9 @@ extern "C" void app_main(void)
   CommunicationHost_Init(settings);
   actuatorsStart(settings, storedSettingsReport().restoreState);
   alarmsStart(settings, storedSettingsReport().restoreState);
+  // The pulse oximeter last: its interrupt joins the GPIO interrupt service
+  // the tachometer installed, and nothing above waits for it.
+  spo2Start();
   incunest_dc_mem_log("boot");
 
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.
