@@ -1,8 +1,10 @@
 name: CI IncuNest-DC
 
 # Builds the IncuNest-DC firmware (Firmware_DC/) with ESP-IDF on every pull
-# request to dev, and fails if Arduino or PlatformIO appears there
-# (MASTERPLAN, deliverable E2). The current firmware (Firmware/) keeps its own
+# request to incunest-dc or to dev, and fails if Arduino or PlatformIO appears
+# there (MASTERPLAN, deliverable E2). incunest-dc is the integration branch of
+# IncuNest-DC: its blocks are merged there, reviewed, and dev is not touched
+# until IncuNest-DC is finished. The current firmware (Firmware/) keeps its own
 # workflow, ci.yml.
 #
 # No path filter on purpose: a job that does not run cannot be a required
@@ -11,9 +13,11 @@ name: CI IncuNest-DC
 on:
   pull_request:
     branches:
+      - incunest-dc
       - dev
   push:
     branches:
+      - incunest-dc
       - dev
 
 permissions:
