@@ -868,6 +868,46 @@ piel), una lección de formación (enciende de verdad calefactor y lámpara) y
 apagar una terapia de dos. **Queda, sin él:** francés y portugués, tendencias
 de 12 y 24 h, registrar un servicio, un arranque en frío.
 
+**C3 con Alex delante, 2026-12-13 (control de temperatura por el asistente).**
+Completa filas de C2 que pedían el calefactor:
+
+- **Alta nueva dentro del asistente** (E12-C2-01): TEMPERATURE TURN ON abre
+  «New or existing baby»; NEW BABY, nombre, sexo, semanas y peso con sus
+  teclados. La placa guarda el alta y el sexo, y el bebé nuevo queda al mando.
+- **Peso omitido** (E12-C2-02): con SKIP en el peso el control arranca en modo
+  aire con la consigna a mano (32,0 °C y flechas). Sin comprobar: que el modo
+  piel quede bloqueado, y la edad a mano.
+- **Reinicio de la placa con el control de temperatura** (E12-C2-06): el
+  control se reanuda 1,3 s después con el mismo bebé al mando; la pantalla
+  conserva el nombre y no saca ni el asistente ni el diálogo de salida. Salta
+  la id 9 (aire frío), como en B2, porque la ventana vuelve cerrada y el aire
+  estaba 8 °C por debajo.
+- **Apagar una terapia de dos** (E12-C2-07): con temperatura y humedad
+  encendidas, apagar la humedad no pregunta nada. Al apagar después la
+  temperatura tampoco salió el diálogo: en ese momento estaba activa la id 8
+  (aire 1,9 °C por encima de la consigna, artefacto de este banco, con el
+  sensor a 5 cm del calefactor) y la pantalla no abre ese diálogo con una
+  alarma crítica (`BabyExitDialog.cpp:310`). Causa leída, no demostrada.
+- Calefactor: rampa hasta el tope de duty 102 (2,7 A), nunca a plena
+  potencia. Una lectura de corriente imposible (−30,7 A) durante un instante:
+  es el H-61.
+
+Dos comportamientos que DC hereda del firmware actual y que conviene que
+Pablo vea (candidatos al registro de hallazgos, sin anotar todavía):
+
+1. **La placa se queda sin hora tras reiniciarse ella sola.** La pantalla le
+   ofrece su hora solo hasta que la placa la ha tenido una vez; después no
+   vuelve a ofrecerla hasta su propio reinicio
+   (`Display_HMI/src/tasks/CommTask.cpp:1152-1165`). Sin red, la cabecera
+   queda en «No time» y los registros sin fecha.
+2. **Encender la humedad con otra terapia ya en marcha y la ventana de
+   estabilización cerrada declara al instante la id 16** (humedad baja,
+   prioridad baja): la ventana solo se reinicia al pasar de todo apagado a
+   algo encendido (`src/main.cpp:1255-1266` del firmware actual).
+
+**Sin hacer con Alex:** modo piel por el asistente con un bebé con peso (y su
+rango), y una lección de formación.
+
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
 | E12-C3-01 | Arranque (`ui_ScreenIntro`, `ElementsCreation.cpp`) | Encender | Splash y paso a la principal; el botón de test de hardware queda para E1.5 | `ElementsCreation.cpp:828` | — | 🟡 2026-12-13: pantalla reiniciada (pánico forzado): vuelve sola a la de bloqueo con las medidas. Sin capturar el splash ni un arranque en frío |
