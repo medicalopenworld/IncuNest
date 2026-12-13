@@ -190,18 +190,19 @@ Etapa E1.2 «Función clínica», en curso:
   hallazgos de hardware abiertos: H-61 (el INA3221 del calefactor y del
   humidificador da lecturas imposibles tras 43 s al 40 %) y H-62. El detalle,
   fila por fila, en la lista de comprobaciones.
-- **B3 (en curso, escrito el 2026-12-14 y SIN PROBAR en el banco):** el
-  humidificador (`humidifier_control` en `components/incunest_dc_control`,
-  lógica pura con sus pruebas; la salida es `USB_EN`, IO5, todo o nada, que
-  escribe la tarea de control). **No se ha grabado en la placa ni se ha
-  encendido nunca el humidificador con este firmware.**
+- **B3 (en curso; en el banco desde el 2026-12-13):** el humidificador
+  (`humidifier_control` en `components/incunest_dc_control`, lógica pura con
+  sus pruebas; la salida es `USB_EN`, IO5, todo o nada, que escribe la tarea
+  de control). Encendido por primera vez el 2026-12-13, con agua: 0,34 A en el
+  conector, sin sobrecarga, y el lazo gobernado desde la pantalla. El detalle,
+  en la lista de comprobaciones.
   - Lazo PID de humedad con las ganancias del firmware actual: cada ventana
     de 5 s está encendido de 0 a 4750 ms (0 a 95 %).
   - Solo se enciende con la habilitación común arriba desde el ciclo anterior
     (o sea, con el ventilador ordenado), la tarea de alarmas en marcha y sin
     corte de alarma, y nunca durante la prueba de arranque del ventilador.
-  - Distinto del firmware actual a propósito, las tres cosas **pendientes de
-    que Alex las apruebe**: sin lectura reciente de humedad, apagado (H-65);
+  - Distinto del firmware actual a propósito, las tres cosas **aprobadas por
+    Alex el 2026-12-13**: sin lectura reciente de humedad, apagado (H-65);
     se para con el fallo de ventilador, con un corte térmico y con todo lo que
     corta el ventilador (H-05); tras una sobrecarga de su conector
     (`USB_FAULT`) el control queda parado hasta apagarlo y encenderlo (H-66).
@@ -211,9 +212,12 @@ Etapa E1.2 «Función clínica», en curso:
     máximo, con el ventilador encendido. Corta a propósito: nada detecta el
     depósito vacío (H-69).
   - `CTRL,DUTY` lleva el tiempo de encendido del humidificador en la escala
-    0..255, y 0 cuando no puede funcionar.
+    0..255, y 0 cuando no puede funcionar. `CTRL,STATE` confirma a la pantalla
+    el control de humedad (bit 1 de `act`); sin esa confirmación la pantalla
+    retira la orden a los 10 s.
   - Sin hacer: la prueba de arranque de 100 ms del firmware actual (H-67),
-    reanudar el control de humedad tras un reinicio, y todo el banco.
+    reanudar el control de humedad tras un reinicio, la sobrecarga real y la
+    regulación en un recinto cerrado.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las

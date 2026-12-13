@@ -283,26 +283,49 @@ calefactor, pantalla con el Display_HMI actual. No es una incubadora.
 
 ## B3. Humidificador
 
-Estado al 2026-12-14: la lógica y la salida están escritas y compilan, con
-sus pruebas en el PC, pero **no se han grabado en la placa**. Ninguna fila de
-este apartado se ha comprobado. El humidificador no se ha encendido nunca con
-este firmware. Tres comportamientos se apartan del firmware actual y esperan
-la decisión de Alex, así que las filas E12-B3-04 y E12-B3-05 describen todavía
-lo que hace el firmware actual, no lo que hace DC:
+Estado al 2026-12-13: grabado en la V19 del banco y encendido por primera vez,
+con agua y con Alex delante (salió niebla). Tres comportamientos se apartan del
+firmware actual, **aprobados por Alex el 2026-12-13** con el plan de B3; las
+filas E12-B3-04 y E12-B3-05 dicen ya lo que hace DC:
 
-- E12-B3-04: en DC, tras la sobrecarga el control queda parado hasta apagarlo
-  y encenderlo (H-66); en el firmware actual se reintenta cada segundo.
-- E12-B3-05: en DC, el humidificador se para con un corte térmico y con el
-  fallo de ventilador (H-05).
-- Sin lectura reciente de humedad, en DC el humidificador se apaga (H-65).
+- E12-B3-04: tras la sobrecarga el control queda parado hasta apagarlo y
+  encenderlo (H-66); en el firmware actual se reintenta cada segundo.
+- E12-B3-05: el humidificador se para con un corte térmico, con el fallo de
+  ventilador y con todo lo que corta el ventilador (H-05); en el firmware
+  actual nada lo para.
+- Sin lectura reciente de humedad, el humidificador se apaga (H-65). Solo en
+  las pruebas del PC: en el banco no se ha quitado el sensor.
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-B3-01 | (S) Humidificador apagado al arrancar | Osciloscopio en `USB_EN` y en 5 V | `USB_EN` en bajo antes de levantar los 5 V | `docs/hw19.md` §Secuencia de arranque | Osciloscopio | ⬜ |
-| E12-B3-02 | Control de humedad | Consignas 40, 60 y 80 %RH | Ventana de 5 s, duty de 0 a 95 %; consigna de 20 a 90 % en pasos de 5 | `PID.cpp:40, 288-300, 405-409`, `main.h:362-371` | Humidificador | ⬜ |
+| E12-B3-01 | (S) Humidificador apagado al arrancar | Osciloscopio en `USB_EN` y en 5 V | `USB_EN` en bajo antes de levantar los 5 V | `docs/hw19.md` §Secuencia de arranque | Osciloscopio | 🟡 2026-12-13: sin osciloscopio. En cada arranque el registro dice que el interruptor lee 0 y que la línea de sobrecarga está en reposo; conector a 4,99 V y 0 A |
+| E12-B3-02 | Control de humedad | Consignas 40, 60 y 80 %RH | Ventana de 5 s, duty de 0 a 95 %; consigna de 20 a 90 % en pasos de 5 | `PID.cpp:40, 288-300, 405-409`, `main.h:362-371` | Humidificador | 🟡 2026-12-13: desde la pantalla, con 52-54 %RH en el banco abierto: consigna 50, apagado; 55, encendido el 13 % del tiempo (621-703 ms por ventana); 60, el 37 % (1703-2027 ms); seis encendidos en 30 s. La humedad no sigue a la consigna en el banco abierto: la regulación hasta la consigna, las consignas 40 y 80 y el tope del 95 % quedan sin hacer (nota 2) |
 | E12-B3-03 | Alarma de desviación de humedad | Tras 30 min, desviar más de 10 %RH | BAJA; se retira por debajo de 5 %RH de desviación | `security.cpp:210-214, 864-874` | Humidificador | ⬜ |
-| E12-B3-04 | (S) Cortocircuito del humidificador | Provocar `USB_FAULT` (sobrecarga en J13) | Humidificador apagado, control de humedad desactivado, sin `AlarmId` | `security.cpp:1042-1055`, `docs/alarms.md` §3 | Carga de prueba | ⬜ |
-| E12-B3-05 | Humidificador frente a alarmas | Corte térmico con humidificador en marcha | Sigue funcionando (no lo gobierna ninguna puerta); mismo comportamiento que el FW actual | `docs/alarms.md` §3 | Humidificador | ⬜ |
+| E12-B3-04 | (S) Cortocircuito del humidificador | Provocar `USB_FAULT` (sobrecarga en J13) | Humidificador apagado y control de humedad parado hasta apagarlo y encenderlo, sin `AlarmId` (H-66; el FW actual lo reintenta cada segundo) | `security.cpp:1042-1055`, `docs/alarms.md` §3 | Carga de prueba | ⬜ Solo en las pruebas del PC |
+| E12-B3-05 | Humidificador frente a alarmas | Corte térmico con humidificador en marcha | Se para y vuelve solo al retirarse la alarma (H-05; en el FW actual sigue funcionando) | `docs/alarms.md` §3 | Humidificador | 🟡 2026-12-13: con la id 5 forzada y el lazo al 37 %, apagado los 12 s que duró y vuelve al soltarla. Sin hacer con las ids 1 y 2 ni con el estímulo real |
+
+**Notas del banco de B3** (2026-12-13; humidificador USB de 5 V en J13, con
+agua; ventilador de cuatro hilos en J5):
+
+1. **Primera activación** (`hum=on` por `POST /debug/act`): pulsos de 5 s y de
+   30 s con el ventilador a 4000 rpm. Corriente del conector 0,34 a 0,37 A
+   (las notas de la V19 dicen 0,264 A), tensión de 4,99 a 4,95 V, línea de
+   sobrecarga en reposo, sin alarmas. Niebla vista por Alex. La corriente leída
+   tarda de 1,5 a 2 s en subir y en bajar; sin aclarar si es el promediado del
+   INA3221 o el consumo real.
+2. **El banco es abierto:** la niebla no llega al sensor de aire y la humedad
+   medida apenas cambia (52 a 54 %RH). La regulación hasta la consigna necesita
+   un recinto cerrado o la incubadora completa.
+3. **Fallo propio encontrado y corregido:** `CTRL,STATE` confirmaba solo el
+   control de temperatura, y la pantalla retira a los 10 s una orden que no se
+   le confirma. El control de humedad se apagaba solo a los 10 s de encenderlo.
+   Ahora se confirma también el bit de humedad.
+4. **La integral (H-68), vista:** al bajar la consigna de 60 a 50 con 53,8 %RH
+   medidos, el lazo siguió pidiendo 876 ms por ventana. Es el comportamiento
+   del firmware actual, reproducido a propósito.
+5. **Sin hacer:** sobrecarga real, lectura de humedad perdida, depósito vacío
+   (H-69), prueba de arranque de 100 ms (H-67), alarma de desviación de
+   humedad y reanudar la humedad tras un reinicio.
 
 ## B4. Fototerapia y su temporizador
 
