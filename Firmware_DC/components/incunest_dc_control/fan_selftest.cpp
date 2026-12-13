@@ -1,5 +1,7 @@
 #include "fan_selftest.h"
 
+#include <cmath>
+
 FanSelfTest::FanSelfTest()
     : pid_(kFanKp, kFanKi, kFanKd, PidV1::Proportional::OnError, PidV1::Direction::Direct)
 {
@@ -83,6 +85,13 @@ FanTestDrive FanSelfTest::update(const FanTestInputs &in, uint32_t now_ms)
       if (fresh && in_phase >= kFanTestSettleMs) {
         const float amps = in.amps - report_.offset_a;
         report_.amps     = amps;
+        if (!std::isfinite(amps)) {
+          // Not a number: every comparison below would be false and the
+          // test would pass. No usable reading: a fault.
+          report_.no_monitor = true;
+          finish();
+          break;
+        }
         window_[samples_ % kFanTestWindow] = amps;
         ++samples_;
         // Two readings in a row above the maximum: no need to wait further.

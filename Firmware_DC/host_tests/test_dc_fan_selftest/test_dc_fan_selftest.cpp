@@ -1,5 +1,6 @@
 // The start-up test of the fan (fan_selftest.h), stepped as the control task
 // does: every 10 ms, with a new current sample every 200 ms.
+#include <cmath>
 #include <unity.h>
 
 #include "fan_selftest.h"
@@ -289,6 +290,20 @@ void test_clock_wrap_during_the_test(void)
   TEST_ASSERT_TRUE(r.report.loop_checked);
 }
 
+// A current that is not a number is no reading: a failure, not a pass
+// (review of PR #62, B-3).
+void test_a_current_that_is_not_a_number_is_a_failure(void)
+{
+  Bench bench;
+  bench.fan_a = NAN;
+  const Run r = runTest(bench, storedSetup());
+  TEST_ASSERT_TRUE(r.report.done);
+  TEST_ASSERT_TRUE(r.report.no_monitor);
+  TEST_ASSERT_TRUE(r.report.fanFailure());
+  TEST_ASSERT_FALSE(r.report.feedback_decided);
+  TEST_ASSERT_FALSE(r.on_at_the_end);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -296,6 +311,7 @@ int main(void)
   RUN_TEST(test_fan_with_tachometer_passes_and_checks_the_loop);
   RUN_TEST(test_two_wire_fan_passes_and_is_stored_as_without_tachometer);
   RUN_TEST(test_no_fan_declares_the_failure_and_decides_nothing_about_the_tachometer);
+  RUN_TEST(test_a_current_that_is_not_a_number_is_a_failure);
   RUN_TEST(test_current_just_inside_the_limits_passes);
   RUN_TEST(test_overcurrent_ends_at_the_second_reading);
   RUN_TEST(test_the_offset_of_the_monitor_is_taken_off);
