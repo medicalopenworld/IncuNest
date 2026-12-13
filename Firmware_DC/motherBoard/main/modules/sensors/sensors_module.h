@@ -10,6 +10,7 @@
 #include <cstdint>
 
 #include "charger_adc.h"
+#include "charger_supervisor.h"
 #include "skin_chain.h"
 #include "system/stored_settings.h"
 
@@ -92,12 +93,42 @@ struct SensorsSnapshot {
   // Charger (BQ25730), once a second; charger_ok_ms as above.
   ChargerMeasurements charger;
   uint32_t charger_ok_ms;
+  // What the supervisor of the charger has done (charger_supervisor.h, block
+  // B5): configuration, charge policy and float.
+  ChargerSupervisorStatus charger_sup;
+  // Registers that read back different from what the last configuration
+  // wrote (bit i: register i of charger_config.h). 0 if none.
+  uint16_t charger_config_diff;
+  // The charger gives no valid reading of the mains for 30 s, or its
+  // configuration at the return of the mains is failing. No alarm of its
+  // own, as in the current firmware (known issue 25 there): log and bench.
+  bool charger_comm_fault;
   // Battery gauge of the current firmware, fed by the charger readings. Its
-  // last percentage is not stored nor restored yet (B5): it starts unknown.
+  // percentage is stored every 5 points (battery_persist.h) and restored at
+  // start-up.
   uint8_t battery_state; // BattGaugeState
   uint8_t battery_level; // 0..4 bars
   uint8_t battery_pct;
   bool battery_known;
+  bool battery_low;      // discharging and at 10 % or less (battery_gauge_report_low)
+  uint32_t battery_report; // battery_gauge_pack(): what CTRL,BATT carries
+
+  // Mains (block B5), in every cycle (5 a second): the AC_STAT bit of the
+  // charger and its CHRG_OK pin, combined as the current firmware does
+  // (mains_reading_combine: present only if every source that answers says
+  // so). `mains_samples` counts the readings: the detector of the mains alarm
+  // takes one sample per reading.
+  bool mains_valid;       // some source answered
+  bool mains_present;
+  bool mains_reg_valid;   // the charger answered its status register
+  bool mains_reg_present; // AC_STAT
+  bool mains_pin_usable;  // false for 1.5 s after a write to the charger
+  bool mains_pin;         // CHRG_OK
+  uint32_t mains_samples;
+  uint32_t mains_valid_ms; // time of the last valid reading, 0 if none
+
+  // Least stack the sensors task has had free, in bytes.
+  uint32_t stack_free;
 };
 
 // HEATER_SENSOR_DROPOUT_ALARM_CYCLES of the current firmware. There a reading

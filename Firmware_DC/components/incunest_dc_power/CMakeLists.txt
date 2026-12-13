@@ -2,7 +2,7 @@
 # BQ25730 charger and the supervisor that decides when. Pure logic, no
 # hardware and no RTOS: it also builds and is tested on a PC (host_tests).
 idf_component_register(
-  SRCS "charger_config.cpp" "charger_supervisor.cpp"
+  SRCS "charger_config.cpp" "charger_supervisor.cpp" "battery_persist.cpp"
   INCLUDE_DIRS "include"
   REQUIRES incunest_dc_logic incunest_dc_sensing
 )

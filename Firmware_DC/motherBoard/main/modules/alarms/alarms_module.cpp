@@ -170,6 +170,11 @@ AlarmInputs readInputs(uint32_t now)
   in.fan_rpm                = act.fan_rpm;
   in.fan_pid_output         = static_cast<float>(act.fan.pid_output);
   in.lamp_fault             = act.lamp_fault;
+
+  in.mains_samples = s.mains_samples;
+  in.mains_valid   = s.mains_valid;
+  in.mains_present = s.mains_present;
+  in.battery_low   = s.battery_low;
   return in;
 }
 
@@ -360,6 +365,7 @@ void publish(const AlarmOutputs &out, bool simulated, bool tell_display, uint32_
     sim[i]             = SimView{s_sim.mode(c), s_sim.value(c), s_sim.leftMs(c, now)};
   }
   const uint32_t window_left = s_engine.detectors().stabilizationRemainingMs(now);
+  const MainsDetector mains  = s_engine.detectors().mainsDetector();
   const uint32_t forced      = s_engine.forcedMask();
 
   portENTER_CRITICAL(&s_mux);
@@ -382,6 +388,10 @@ void publish(const AlarmOutputs &out, bool simulated, bool tell_display, uint32_
   s_status.audible_priority     = static_cast<uint8_t>(out.audible_priority);
   s_status.buzzer_duty          = out.buzzer_duty;
   s_status.window_left_ms       = window_left;
+  s_status.mains_seen           = mains.mains_seen;
+  s_status.mains_absent         = mains.absent_confirmed;
+  s_status.mains_absent_streak  = mains.absent_streak;
+  s_status.mains_present_streak = mains.present_streak;
   s_status.simulated            = simulated;
   if (tell_display || out.event_count > 0) {
     s_status.change_seq++;
@@ -486,7 +496,7 @@ struct Writer {
   }
 };
 
-const char *const kSimNames[kSimChannels] = {"air", "skin", "hum", "volt"};
+const char *const kSimNames[kSimChannels] = {"air", "skin", "hum", "volt", "mains"};
 
 } // namespace
 
@@ -668,6 +678,10 @@ size_t alarmsJson(char *buf, size_t len)
           st.humidifier_must_cut ? "true" : "false", st.lamp_must_cut ? "true" : "false",
           st.blocks_control_start ? "true" : "false",
           static_cast<unsigned>(st.window_left_ms / 1000u));
+  out.add(",\"mains\":{\"seen\":%s,\"absent\":%s,\"streak\":[%u,%u]}",
+          st.mains_seen ? "true" : "false", st.mains_absent ? "true" : "false",
+          static_cast<unsigned>(st.mains_absent_streak),
+          static_cast<unsigned>(st.mains_present_streak));
 
   out.add(",\"sim\":{");
   first = true;

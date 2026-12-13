@@ -612,6 +612,7 @@ void Communication_Task(void *)
   uint32_t next_service = start + kServicePeriodMs;
   bool link_was_alive   = false;
   uint32_t alarm_seq_sent = 0;
+  HmiBattSent batt_sent   = {};
   ESP_LOGI(TAG, "link with the display started (UART%d, TX=IO%d RX=IO%d)", static_cast<int>(kUart),
            static_cast<int>(UART_MB_TX_PIN), static_cast<int>(UART_MB_RX_PIN));
 
@@ -656,10 +657,22 @@ void Communication_Task(void *)
       s_state_requested = true; // the display repaints without waiting for the next second
     }
 
-    const bool state_due = due(now, &next_state, kStatePeriodMs);
+    const bool state_due       = due(now, &next_state, kStatePeriodMs);
+    const bool state_requested = s_state_requested;
     if (s_state_requested || state_due) {
       s_state_requested = false;
       send_state_to_hmi();
+    }
+    // The battery gauge. Switched off today (PROTO_BATT_ENABLED = 0, see
+    // protocol.h): without the line the display draws no indicator.
+    if (PROTO_BATT_ENABLED) {
+      const uint32_t report = sensorsSnapshot().battery_report;
+      char batt[PROTO_BATT_LINE_MAX + 2];
+      if (hmiBattDue(batt_sent, report, state_requested, now) &&
+          hmiFormatBatt(batt, sizeof(batt), report) != 0) {
+        sendLine(batt);
+        batt_sent = HmiBattSent{report, now, true};
+      }
     }
     if (due(now, &next_tel, kTelPeriodMs)) {
       send_tel_to_hmi();

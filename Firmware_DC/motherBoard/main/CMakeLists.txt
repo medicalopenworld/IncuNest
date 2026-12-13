@@ -32,6 +32,7 @@ idf_component_register(
     incunest_dc_settings
     incunest_dc_hmi_link
     incunest_dc_sensing
+    incunest_dc_power
     incunest_dc_alarms
     incunest_dc_control
     esp_timer

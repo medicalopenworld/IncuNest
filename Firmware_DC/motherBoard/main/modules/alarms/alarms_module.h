@@ -51,6 +51,12 @@ struct AlarmsStatus {
   uint32_t buzzer_duty; // what is written to the buzzer now (0 = silent)
 
   uint32_t window_left_ms; // of the stabilisation window
+  // The detector of the mains (block B5): armed once the mains have been
+  // seen, and what it has confirmed.
+  bool mains_seen;
+  bool mains_absent;
+  uint8_t mains_absent_streak;
+  uint8_t mains_present_streak;
   bool simulated;          // the checks see at least one made-up measurement
 
   // Counts every change the display must be told at once (a request of the

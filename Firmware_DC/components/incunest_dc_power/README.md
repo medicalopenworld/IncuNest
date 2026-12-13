@@ -8,6 +8,7 @@ and no RTOS, so it builds as an ESP-IDF component and on a PC, where
 | --- | --- |
 | `charger_config.h` | What is written to which register of the BQ25730 charger on a V19, in order, with the constants of the current firmware (`Firmware/motherBoard/src/drivers/BQ25730.h`): 800 kHz, input limit 8 A, VINDPM 12.544 V, minimum system voltage 11 V, charge 1.92 A, absorption 14.4 V, float 13.648 V. Tested by `test_dc_charger_config`. |
 | `charger_supervisor.h` | When the charger is configured and tried again (5 s to 5 min), the configuration written again when the mains come back, the charge policy by battery voltage and the step from absorption to float. Port of the charger part of `sensors_Task()` of the current firmware (`src/main.cpp`), where it had no tests. The writes go through `ChargerPort`. Tested by `test_dc_charger_supervisor`. |
+| `battery_persist.h` | When the percentage of the battery gauge is stored (every 5 points and on reaching 100), as `batt_gauge_persist()` of the current firmware. |
 
 The detection of the mains (`mains_detector`), the charge policy
 (`charge_policy`), the battery gauge (`battery_gauge`) and the retry wait

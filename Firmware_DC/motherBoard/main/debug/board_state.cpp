@@ -166,9 +166,33 @@ size_t boardStateJson(char *buf, size_t len)
   } else {
     out.add(",\"charger\":null");
   }
-  out.add(",\"battery\":{\"state\":%u,\"bars\":%u,\"pct\":%u,\"known\":%s}",
+  // What the supervisor of the charger has done (block B5).
+  {
+    const ChargerSupervisorStatus &cs = sensors.charger_sup;
+    out.add(",\"charging\":{\"configured\":%s,\"attempts\":%u,\"failures\":%u,\"retry_s\":%u,"
+            "\"diff\":\"0x%X\",\"policy\":\"%s\",\"applied\":\"%s\",\"float\":%s,"
+            "\"reconfig_failing\":%s,\"comm_fault\":%s,\"stack_free\":%u}",
+            cs.configured ? "true" : "false", static_cast<unsigned>(cs.config_attempts),
+            static_cast<unsigned>(cs.config_failures),
+            static_cast<unsigned>(cs.retry_wait_ms / 1000u),
+            static_cast<unsigned>(sensors.charger_config_diff),
+            charge_policy_name(cs.policy_wanted), charge_policy_name(cs.policy_applied),
+            cs.in_float ? "true" : "false", cs.reconfig_failing ? "true" : "false",
+            sensors.charger_comm_fault ? "true" : "false",
+            static_cast<unsigned>(sensors.stack_free));
+  }
+  // The mains, as read 5 times a second for the detector of the alarm
+  // (its state is in "alarms").
+  out.add(",\"mains\":{\"valid\":%s,\"present\":%s,\"reg\":%d,\"pin\":%d,\"pin_usable\":%s,"
+          "\"samples\":%u}",
+          sensors.mains_valid ? "true" : "false", sensors.mains_present ? "true" : "false",
+          sensors.mains_reg_valid ? (sensors.mains_reg_present ? 1 : 0) : -1,
+          sensors.mains_pin ? 1 : 0, sensors.mains_pin_usable ? "true" : "false",
+          static_cast<unsigned>(sensors.mains_samples));
+  out.add(",\"battery\":{\"state\":%u,\"bars\":%u,\"pct\":%u,\"known\":%s,\"low\":%s}",
           static_cast<unsigned>(sensors.battery_state), static_cast<unsigned>(sensors.battery_level),
-          static_cast<unsigned>(sensors.battery_pct), sensors.battery_known ? "true" : "false");
+          static_cast<unsigned>(sensors.battery_pct), sensors.battery_known ? "true" : "false",
+          sensors.battery_low ? "true" : "false");
 
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
