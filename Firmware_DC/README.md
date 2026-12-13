@@ -8,6 +8,13 @@ El firmware actual vive en `Firmware/` y no se toca desde aquí.
 
 ## Estado
 
+Este apartado es un diario por etapas: cada párrafo dice lo que había al
+cerrar su etapa, y una etapa posterior puede haberlo cambiado. En particular,
+desde E1.2 la placa base sí configura los PWM y mueve los actuadores (bloque
+B), aplica las órdenes de la pantalla y `CTRL,STATE` dice lo que está en
+marcha; las frases de E1.1 y de los pasos A1-A3 que dicen lo contrario valen
+solo para aquellas etapas.
+
 Fase DC1, entregable E1, etapa E1.1 «Arranque y enlaces». Solo se cubre la
 placa base V19.
 
