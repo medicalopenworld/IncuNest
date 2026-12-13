@@ -111,14 +111,22 @@ bool benchCrashLater(esp_timer_cb_t cb)
   return esp_timer_create(&args, &timer) == ESP_OK && esp_timer_start_once(timer, 200000) == ESP_OK;
 }
 
-// "crash=<kind> 1234": abort (a panic), task_wdt (the control task stops
-// feeding the task watchdog; refused with the actuators enabled) or int_wdt.
-// The code is there so that no stray line restarts the board.
+// "crash=<kind> 1234": abort (a panic), task_wdt or comm_wdt (the control or
+// the communication task stops feeding the task watchdog) or int_wdt. The code is there so that no stray
+// line restarts the board. All refused while an output may be energised (the
+// actuators enabled or the humidifier on): the outputs keep their state while
+// the panic handler writes the core dump, until the restart.
 bool benchCrash(const char *arg)
 {
   char kind[12] = {};
   int code      = 0;
   if (sscanf(arg, "%11s %d", kind, &code) != 2 || code != 1234) {
+    return false;
+  }
+  const ActuatorsStatus act = actuatorsStatus();
+  if (act.enable || act.humidifier_written) {
+    ESP_LOGW(TAG, "bench: crash refused, an output may be energised (enable %d, humidifier %d)",
+             act.enable ? 1 : 0, act.humidifier_written ? 1 : 0);
     return false;
   }
   if (strcmp(kind, "abort") == 0) {
@@ -129,6 +137,9 @@ bool benchCrash(const char *arg)
   }
   if (strcmp(kind, "int_wdt") == 0) {
     return benchCrashLater(benchCrashIntWdt);
+  }
+  if (strcmp(kind, "comm_wdt") == 0) {
+    return CommunicationHost_BenchStall();
   }
   return false;
 }
