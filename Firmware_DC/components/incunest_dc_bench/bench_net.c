@@ -118,6 +118,18 @@ static bool read_credentials(const char *nvs_namespace, wifi_config_t *wifi)
 void incunest_dc_bench_start(const incunest_dc_bench_config_t *config)
 {
   s_config = *config;
+
+  /* The product owns the WiFi (the motherBoard's network task): only the
+   * HTTP server here, on the network it brings up. The product also decides
+   * whether a new image is good. */
+  if (s_config.wifi_nvs_namespace == NULL) {
+    ESP_LOGI(TAG, "bench HTTP server on the product's network");
+    if (!bench_http_start(&s_config)) {
+      ESP_LOGE(TAG, "HTTP server not started");
+    }
+    return;
+  }
+
   s_events = xEventGroupCreate();
   if (s_events == NULL) {
     return;

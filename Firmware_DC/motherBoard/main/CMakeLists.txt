@@ -26,6 +26,7 @@ idf_component_register(
     "system/nvs_kv_store.cpp"
     "system/stored_settings.cpp"
     "system/system_clock.cpp"
+    "system/wifi_manager.cpp"
     "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
@@ -41,6 +42,12 @@ idf_component_register(
     incunest_dc_baby
     incunest_dc_spo2
     incunest_dc_clock
+    incunest_dc_net
+    esp_wifi
+    esp_netif
+    esp_event
+    lwip
+    app_update
     incunest_afe4490
     esp_timer
     esp_driver_gpio

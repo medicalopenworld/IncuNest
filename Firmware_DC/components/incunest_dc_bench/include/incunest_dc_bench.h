@@ -2,7 +2,8 @@
  * Bench network: a development aid, not part of the product.
  *
  * With CONFIG_INCUNEST_DC_BENCH_NET the board joins the WiFi network stored in
- * the NVS and serves, behind HTTP basic authentication:
+ * the NVS (or uses the one the product brought up) and serves, behind HTTP
+ * basic authentication:
  *
  *   POST /update       new firmware image as the raw request body; restarts
  *   GET  /debug/state  JSON: version, memory, WiFi, plus what the board adds
@@ -28,9 +29,12 @@ extern "C" {
 #endif
 
 typedef struct {
-  /* DHCP host name; the last two bytes of the MAC are appended ("-7450"). */
+  /* DHCP host name; the last two bytes of the MAC are appended ("-7450").
+   * Not used without wifi_nvs_namespace. */
   const char *hostname_prefix;
-  /* NVS namespace holding the strings "ssid" and "password". It is only read. */
+  /* NVS namespace holding the strings "ssid" and "password". It is only read.
+   * NULL when the product brings up the WiFi itself: then the bench only
+   * serves HTTP on that network, and the product checks a new image. */
   const char *wifi_nvs_namespace;
   /* Optional. Appends members to the /debug/state object, each one starting
    * with a comma (,"key":value), and returns the number of characters written. */

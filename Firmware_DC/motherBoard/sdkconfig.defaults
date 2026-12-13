@@ -69,3 +69,7 @@ CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
 # lose its baby history.
 CONFIG_LITTLEFS_MULTIVERSION=y
 CONFIG_LITTLEFS_DISK_VERSION_2_1=y
+
+# SNTP with the two servers of the current firmware (pool.ntp.org and
+# time.nist.gov, E1.3): ESP-IDF keeps one by default.
+CONFIG_LWIP_SNTP_MAX_SERVERS=2

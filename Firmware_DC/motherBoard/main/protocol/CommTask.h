@@ -46,6 +46,8 @@ struct HmiLinkStatus {
   uint32_t rx_commands;  // of those, valid command lines
   uint32_t rx_malformed; // lines of a handled kind dropped as malformed
   uint32_t rx_unhandled; // lines of a later stage
+  uint32_t wifi_lines;   // HMI,WIFI handed to the network task
+  uint32_t wifi_refused; // HMI,WIFI refused (bad line or credentials, task busy)
   // Lines not starting with "HMI,", or too long. Not an error by itself: the
   // log output of the display travels on the same wire as the protocol.
   uint32_t rx_noise;

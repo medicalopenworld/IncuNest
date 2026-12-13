@@ -39,6 +39,7 @@
 #include "system/power_rails.h"
 #include "system/stored_settings.h"
 #include "system/system_clock.h"
+#include "system/wifi_manager.h"
 
 namespace {
 
@@ -150,10 +151,11 @@ bool benchActLine(const char *line)
   return actuatorsBenchCommand(line);
 }
 
-// The network is the one the current firmware stored: same NVS namespace.
+// The network is the product's own (system/wifi_manager): the bench only
+// serves HTTP on it.
 constexpr incunest_dc_bench_config_t kBench = {
-    "incunest-dc",  // hostname_prefix
-    "mb_wifi",      // wifi_nvs_namespace
+    nullptr,        // hostname_prefix: the network task names the station
+    nullptr,        // wifi_nvs_namespace: the network task owns the WiFi
     boardStateJson, // state_extra
     CommunicationHost_InjectLine, // inject_line: a line "of the display"
     alarmsBenchCommand,           // sim_line: made-up measurements and forced alarms
@@ -207,6 +209,8 @@ extern "C" void app_main(void)
   spo2Start();
   incunest_dc_mem_log("boot");
 
+  // The WiFi of the product (E1.3), then the bench HTTP server on it.
+  wifiManagerStart(settings.serialNumber);
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.
   incunest_dc_bench_start(&kBench);
 

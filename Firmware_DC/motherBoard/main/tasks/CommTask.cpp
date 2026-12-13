@@ -1,5 +1,6 @@
 #include "protocol/CommTask.h"
 
+#include <cinttypes>
 #include <cstdio>
 #include <cstring>
 
@@ -27,6 +28,8 @@
 #include "settings_keys.h"
 #include "system/nvs_kv_store.h"
 #include "system/system_clock.h"
+#include "system/wifi_manager.h"
+#include "wifi_policy.h"
 
 namespace {
 
@@ -158,8 +161,9 @@ void send_state_to_hmi(void)
   f.fwVersion       = s_fw_version;
   f.alarmCount      = alarms.count;
   f.skinModeEnabled = cmd.skinModeEnabled;
-  // The bench WiFi is a development aid, not the connectivity of the device.
-  f.commStatus         = COMM_STATUS_NONE;
+  // The WiFi of the product (E1.3); no 2G yet (E1.4).
+  const WifiManagerStatus wifi = wifiManagerStatus();
+  f.commStatus                 = wifi.comm_status;
   const uint32_t now_ms       = esp_log_timestamp();
   const long photo_left_s     = s_photo_timer.remainingSeconds(now_ms);
   f.photoTimeRemaining        = s_photo_timer.remainingField(now_ms); // MM.SS, 0 without a timer
@@ -175,7 +179,7 @@ void send_state_to_hmi(void)
   f.alarmTest       = alarms.running ? alarms.test_priority : ALARM_TEST_IDLE;
   f.silenceLeftS    = hmiSilenceLeftField(alarms.silence_left_ms);
   f.latchedBitmask  = alarms.latched;
-  f.linkBars  = -1;
+  f.linkBars  = (wifi.comm_status != COMM_STATUS_NONE) ? wifi.bars : -1;
   f.activeSeq = babyModuleActiveSeq();
 
   char msg[256];
@@ -203,7 +207,7 @@ void send_tel_to_hmi(void)
                          : PROTO_TEL_HUM_UNAVAILABLE;
   char msg[64];
   snprintf(msg, sizeof(msg), "CTRL,TEL,%.1f,%.1f,%d,%d\n", telAir, telSkin, telHum,
-           COMM_STATUS_NONE);
+           wifiManagerStatus().comm_status);
   sendLine(msg);
   // Heater duty: the one really written to the heater, 0..255, after the
   // supply cap and the alarm cut. The current firmware sends the output of the
@@ -635,13 +639,24 @@ void parse_line(const char *line)
   case HmiLine::ServiceDone:
     handleServiceDone(line);
     break;
-  case HmiLine::Wifi:
-    // Network credentials: applied with the connectivity stage (E1.3). The
-    // line holds a password, so nothing of it is logged or kept. (The current
-    // firmware logs it: finding H-37.)
-    count(&HmiLinkStatus::rx_unhandled);
-    ESP_LOGW(TAG, "WiFi credentials from the display: not applied in this stage");
+  case HmiLine::Wifi: {
+    // Network credentials. The line holds a password: nothing of it is logged
+    // (the current firmware logs it: finding H-37), and the only copy goes to
+    // the network task, the one that owns the WiFi driver (the current
+    // firmware calls the driver from this task).
+    WifiCredentials creds;
+    const WifiCredCheck check = wifiParseHmiLine(line, &creds);
+    if (check == WifiCredCheck::Ok && wifiManagerSetCredentials(creds.ssid, creds.password)) {
+      count(&HmiLinkStatus::wifi_lines);
+      ESP_LOGI(TAG, "WiFi network from the display: '%s', handed to the network task", creds.ssid);
+    } else {
+      count(&HmiLinkStatus::wifi_refused);
+      ESP_LOGW(TAG, "WiFi network from the display refused: %s",
+               check == WifiCredCheck::Ok ? "network task busy" : wifiCredCheckName(check));
+    }
+    wifiCredentialsWipe(&creds);
     break;
+  }
   case HmiLine::AlmSilence:
   case HmiLine::AlmReset:
   case HmiLine::AlmTest:
@@ -790,6 +805,19 @@ void Communication_Task(void *)
       send_tel_to_hmi();
       s_spo2.second(spo2, now);
       spo2NoteLink(s_spo2.counters());
+    }
+    // The time SNTP brought (E1.3): through time_source like any source, so
+    // a manual time keeps its rank. Sent to the display at once when taken.
+    uint32_t ntp_epoch = 0;
+    if (wifiManagerTakeNtpTime(&ntp_epoch)) {
+      const Proto_TimeSource was = systemClockSource();
+      if (systemClockSet(ntp_epoch, PROTO_TIME_SOURCE_NTP)) {
+        ESP_LOGI(TAG, "time from NTP: epoch %" PRIu32 " (source was %d)", ntp_epoch, static_cast<int>(was));
+        next_time = now;
+      } else {
+        ESP_LOGI(TAG, "time from NTP not taken: epoch %" PRIu32 ", source %d ranks higher",
+                 ntp_epoch, static_cast<int>(was));
+      }
     }
     if (due(now, &next_time, kTimePeriodMs)) {
       systemClockKeepSave(); // survives a restart (H-80)

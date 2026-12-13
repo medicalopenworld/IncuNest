@@ -102,6 +102,7 @@ class WifiCredSelector {
   // the stored ones.
   bool joined();
   bool hasStored() const { return stored_.ssid[0] != '\0'; }
+  const WifiCredentials &stored() const { return stored_; }
   bool pending() const { return pending_.ssid[0] != '\0'; }
   bool lastWasPending() const { return last_pending_; }
   void wipe();
