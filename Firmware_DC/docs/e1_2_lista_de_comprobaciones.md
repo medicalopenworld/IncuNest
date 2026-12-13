@@ -377,8 +377,20 @@ activa 5,0 s exactos según el registro, ventilador a 3 837 rpm, línea de la
 lámpara a 12,07 V, sin enclavamiento ni alarmas, y apagada sola al acabar.
 **La corriente leída fue 0,00 A durante toda la orden**: a ese PWM se
 esperan unas pocas decenas de miliamperios de media, así que la lectura no
-dice si la lámpara lució. Falta que Alex diga lo que vio y repetir a un PWM
-mayor para tener una corriente medible.
+dice si la lámpara lució.
+
+Repetida a `lamp=25 for=5` (un 10 %, el nivel de la prueba de arranque del
+firmware actual): otra vez 0,00 A, cuando el firmware actual exige ahí al
+menos 0,049 A. El sensor sí medía en su canal del ventilador (0,06 A). Alex
+encontró **flojo el conector de la lámpara** y lo apretó. Tercera orden,
+`lamp=25 for=5`: **0,10 a 0,13 A en la lámpara** con 12,06 V, y la corriente
+del sistema sube de 0,32 a 0,44 A; 5,0 s y apagado solo, sin enclavamiento
+ni alarmas. Es la primera vez que la lámpara conduce con IncuNest-DC.
+
+De paso queda visto el caso del mal contacto (decisión 4, H-71): con el
+conector flojo la corriente es 0,00 A exactos, por debajo de los 0,05 A en
+los que el lazo deja de subir el PWM. Con el lazo en marcha eso habría dado
+la alarma 20 a los pocos segundos; falta verlo (fila E12-B4-05).
 
 Dos diferencias con lo que dicen las filas, a propósito:
 

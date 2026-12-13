@@ -222,7 +222,9 @@ Etapa E1.2 «Función clínica», en curso:
 - **B4 (integrado el 2026-12-13; grabado en la V19 del banco ese día y
   comprobado SIN ENCENDER LA LÁMPARA; el detalle, en
   `docs/e1_2_lista_de_comprobaciones.md`):** la fototerapia y su
-  temporizador. **La lámpara no se ha encendido nunca con IncuNest-DC.**
+  temporizador. **La lámpara solo se ha encendido por orden de banco** (5 s
+  a PWM 25, 0,10 a 0,13 A, el 2026-12-13); el lazo de corriente y una sesión
+  desde la pantalla siguen sin probar.
   - Lógica pura en `components/incunest_dc_control`: `phototherapy_control`
     (encendido, 3 s de asentamiento, lazo de corriente a 0,45 A, semilla y
     fallo de lámpara) y `phototherapy_timer` (el temporizador de la placa, el
