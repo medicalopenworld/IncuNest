@@ -892,8 +892,8 @@ Completa filas de C2 que pedían el calefactor:
   potencia. Una lectura de corriente imposible (−30,7 A) durante un instante:
   es el H-61.
 
-Dos comportamientos que DC hereda del firmware actual y que conviene que
-Pablo vea (candidatos al registro de hallazgos, sin anotar todavía):
+Dos comportamientos que DC hereda del firmware actual, anotados en el
+registro de hallazgos con el sí de Alex (2026-12-13) como H-80 y H-81:
 
 1. **La placa se queda sin hora tras reiniciarse ella sola.** La pantalla le
    ofrece su hora solo hasta que la placa la ha tenido una vez; después no
