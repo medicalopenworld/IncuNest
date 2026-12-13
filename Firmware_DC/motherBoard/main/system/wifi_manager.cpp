@@ -22,6 +22,7 @@
 #include "freertos/event_groups.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "modules/actuators/actuators_module.h"
 #include "modules/util/wifi_dwell.h"
 #include "nvs.h"
 #include "tz_by_ip.h"
@@ -469,10 +470,34 @@ void netTask(void *)
 }
 
 // Runs only on the first start of an image written by POST /update.
+// Whether an output may be energised: the same test as the forced restarts
+// of the bench (the actuators enabled or the humidifier on).
+bool outputsMayBeEnergised()
+{
+  const ActuatorsStatus act = actuatorsStatus();
+  return act.enable || act.humidifier_written;
+}
+
+// The new image is kept once it reaches the network (the way back for the
+// next update). Without network in kVerifyTimeoutMs it is rejected, but
+// never while a therapy may be running: the restart back to the previous
+// image would stop it in the middle (an update written while a therapy runs
+// restarts into a resumed therapy, and the network may simply be away). The
+// decision waits until the outputs are off, and the network may still come.
 void verifyTask(void *)
 {
-  const EventBits_t bits =
+  EventBits_t bits =
       xEventGroupWaitBits(s_events, kGotIpBit, pdFALSE, pdFALSE, pdMS_TO_TICKS(kVerifyTimeoutMs));
+  bool told = false;
+  while (!(bits & kGotIpBit) && outputsMayBeEnergised()) {
+    if (!told) {
+      told = true;
+      ESP_LOGW(TAG, "new image: no network in %" PRIu32 " s and an output may be energised: "
+                    "no restart until the outputs are off",
+               kVerifyTimeoutMs / 1000);
+    }
+    bits = xEventGroupWaitBits(s_events, kGotIpBit, pdFALSE, pdFALSE, pdMS_TO_TICKS(1000));
+  }
   if (bits & kGotIpBit) {
     ESP_LOGI(TAG, "new image accepted: it reached the network");
     esp_ota_mark_app_valid_cancel_rollback();
