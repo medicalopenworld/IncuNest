@@ -289,21 +289,29 @@ void test_skin_loop_keeps_its_integral_gain_outside_the_band(void)
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 0.0, out.pid_output);
 }
 
-void test_change_of_mode_leaves_both_loops_running(void)
+void test_change_of_mode_leaves_one_loop_and_starts_it_softly(void)
 {
-  // Finding H-54, reproduced.
+  // H-54, decided 2026-12-14: one loop at a time.
   Rig rig;
   rig.in.control_on = true;
   rig.run(30000);
-  const int ramp_before = rig.run(10).ramp_max;
-  rig.in.air_mode       = false;
-  HeaterOutputs out     = rig.step();
-  TEST_ASSERT_TRUE(out.air_loop);
+  TEST_ASSERT_TRUE(rig.run(10).ramp_max > kHeaterStartPwm);
+  rig.in.air_mode   = false;
+  HeaterOutputs out = rig.step();
+  TEST_ASSERT_FALSE(out.air_loop);
   TEST_ASSERT_TRUE(out.skin_loop);
-  TEST_ASSERT_EQUAL_INT(ramp_before, out.ramp_max); // no new soft start
+  TEST_ASSERT_TRUE(out.regulating);
+  TEST_ASSERT_EQUAL_INT(kHeaterStartPwm, out.ramp_max); // as after switching on
+  TEST_ASSERT_TRUE(out.duty <= static_cast<uint32_t>(kHeaterStartPwm));
   out = rig.run(20000);
-  TEST_ASSERT_TRUE(out.air_loop);
+  TEST_ASSERT_FALSE(out.air_loop);
   TEST_ASSERT_TRUE(out.skin_loop);
+
+  rig.in.air_mode = true;
+  out             = rig.step();
+  TEST_ASSERT_TRUE(out.air_loop);
+  TEST_ASSERT_FALSE(out.skin_loop);
+  TEST_ASSERT_EQUAL_INT(kHeaterStartPwm, out.ramp_max);
 
   rig.in.control_on = false;
   out               = rig.step();
@@ -312,6 +320,34 @@ void test_change_of_mode_leaves_both_loops_running(void)
   TEST_ASSERT_EQUAL_UINT32(0, out.duty);
 }
 
+void test_after_a_change_of_mode_the_other_temperature_does_not_pull_the_heater(void)
+{
+  // What was seen on the bench with both loops running: in skin mode with the
+  // skin far below its set point, the air loop left behind asked for nothing
+  // as soon as the air was over that same set point, and the duty jumped
+  // between the two every few seconds.
+  Rig rig;
+  rig.in.setpoint_c = 36.5;
+  rig.in.skin_c     = 30.0;
+  rig.in.control_on = true;
+  rig.run(30000);
+  rig.in.air_mode = false;
+  rig.in.air_c    = 38.0; // over the set point: an air loop would ask for 0
+  rig.run(120000);
+  for (const uint32_t end = rig.t + 30000; rig.t != end;) {
+    TEST_ASSERT_EQUAL_UINT32(255, rig.step().duty);
+  }
+
+  // And the other way round: air mode, the skin over the set point.
+  rig.in.air_mode   = true;
+  rig.in.setpoint_c = 34.0;
+  rig.in.air_c      = 28.0;
+  rig.in.skin_c     = 36.0;
+  rig.run(120000);
+  for (const uint32_t end = rig.t + 30000; rig.t != end;) {
+    TEST_ASSERT_EQUAL_UINT32(255, rig.step().duty);
+  }
+}
 void test_without_a_temperature_the_duty_is_zero_and_the_loop_is_not_poisoned(void)
 {
   Rig rig;
@@ -330,26 +366,28 @@ void test_without_a_temperature_the_duty_is_zero_and_the_loop_is_not_poisoned(vo
   TEST_ASSERT_EQUAL_UINT32(255, out.duty);
 }
 
-void test_a_loop_left_from_another_mode_without_reading_does_not_stop_the_heater(void)
+void test_in_air_mode_an_unplugged_skin_probe_does_not_stop_the_heater(void)
 {
-  // H-54: after a change of mode the skin loop is still running. In air mode
-  // the skin probe may well be unplugged.
+  // After a change from skin to air mode too: the skin loop is not running.
   Rig rig;
   rig.in.air_mode   = false;
   rig.in.control_on = true;
   rig.run(10000);
   rig.in.air_mode = true;
-  rig.run(60000);
+  rig.run(120000);
   rig.in.skin_c     = NAN;
   HeaterOutputs out = rig.run(10000);
-  TEST_ASSERT_TRUE(out.skin_loop);
+  TEST_ASSERT_FALSE(out.skin_loop);
   TEST_ASSERT_FALSE(out.no_reading);
   TEST_ASSERT_EQUAL_UINT32(255, out.duty); // the air loop goes on heating
   TEST_ASSERT_TRUE(std::isfinite(out.pid_output));
 
-  // The other way round it does: skin mode without skin probe.
+  // The other way round it does: skin mode without skin probe. The air loop
+  // stops and the skin loop waits for its first reading.
   rig.in.air_mode = false;
   out             = rig.run(100);
+  TEST_ASSERT_FALSE(out.air_loop);
+  TEST_ASSERT_FALSE(out.skin_loop);
   TEST_ASSERT_TRUE(out.no_reading);
   TEST_ASSERT_EQUAL_UINT32(0, out.duty);
 }
@@ -410,8 +448,8 @@ void test_a_start_in_skin_mode_without_the_probe_waits_too(void)
 
 void test_a_change_of_mode_without_the_new_reading_stops_the_heater_until_it_comes(void)
 {
-  // H-54 leaves the skin loop running after the change to air mode. Without
-  // an air reading the air loop does not start and nothing is heated.
+  // The change to air mode stops the skin loop. Without an air reading the
+  // air loop does not start and nothing is heated.
   Rig rig;
   rig.in.air_mode   = false;
   rig.in.control_on = true;
@@ -419,7 +457,7 @@ void test_a_change_of_mode_without_the_new_reading_stops_the_heater_until_it_com
   rig.in.air_mode   = true;
   rig.in.air_c      = NAN;
   HeaterOutputs out = rig.run(10000);
-  TEST_ASSERT_TRUE(out.skin_loop);
+  TEST_ASSERT_FALSE(out.skin_loop);
   TEST_ASSERT_FALSE(out.air_loop);
   TEST_ASSERT_TRUE(out.no_reading);
   TEST_ASSERT_EQUAL_UINT32(0, out.duty);
@@ -468,9 +506,10 @@ int main(void)
   RUN_TEST(test_starting_under_a_cut_writes_nothing);
   RUN_TEST(test_air_loop_duty_is_truncated_and_its_integral_works_only_near_the_set_point);
   RUN_TEST(test_skin_loop_keeps_its_integral_gain_outside_the_band);
-  RUN_TEST(test_change_of_mode_leaves_both_loops_running);
+  RUN_TEST(test_change_of_mode_leaves_one_loop_and_starts_it_softly);
+  RUN_TEST(test_after_a_change_of_mode_the_other_temperature_does_not_pull_the_heater);
   RUN_TEST(test_without_a_temperature_the_duty_is_zero_and_the_loop_is_not_poisoned);
-  RUN_TEST(test_a_loop_left_from_another_mode_without_reading_does_not_stop_the_heater);
+  RUN_TEST(test_in_air_mode_an_unplugged_skin_probe_does_not_stop_the_heater);
   RUN_TEST(test_a_start_without_a_reading_waits_for_it_and_then_comes_in_at_duty_one);
   RUN_TEST(test_a_start_in_skin_mode_without_the_probe_waits_too);
   RUN_TEST(test_a_change_of_mode_without_the_new_reading_stops_the_heater_until_it_comes);

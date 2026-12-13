@@ -88,6 +88,10 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
 {
   // --- main loop: what every line of the display does -----------------------
   if (in.control_on) {
+    // One loop at a time: the loop of the other mode is stopped (H-54). The
+    // loop of the mode in force then starts as after switching the control on,
+    // from the bottom of the ramp.
+    (in.air_mode ? skin_ : air_).setAutomatic(false, in.air_mode ? in.skin_c : in.air_c);
     // A loop is never started on a reading that is not a number. It would
     // keep it as its last input, and its first output would not be a number
     // either: on the bench (2026-12-14, control resumed after a reset, before

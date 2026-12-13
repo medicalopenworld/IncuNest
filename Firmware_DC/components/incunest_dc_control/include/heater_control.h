@@ -34,9 +34,6 @@
  * With the control off both loops are stopped and the duty is 0.
  *
  * Reproduced on purpose, each with its finding:
- *   - H-54: a change of mode with the control on starts the loop of the new
- *     mode and does NOT stop the other one. Both then compute, towards the
- *     same set point, and the output is that of the last one to compute.
  *   - H-56: the integral term of the skin loop (see 2).
  *   - H-58: the loop output keeps its last value when the control stops. It is
  *     not written anywhere while stopped; it only seeds the next start, which
@@ -47,11 +44,19 @@
  *     once a second) and the rest every millisecond. Here everything runs in
  *     every update(), and the caller holds `control_on` from line to line.
  *   - A temperature that is not a number never reaches a loop: that loop does
- *     not compute. If it is the loop of the present mode, the duty is 0 for as
- *     long as it lasts. (The alarm of the failed sensor cuts the heater as
- *     well; this does not wait for it.) A loop left running from another mode
- *     (H-54) that has no temperature just stands still: in air mode nobody
- *     needs the skin probe to be plugged in.
+ *     not compute and the duty is 0 for as long as it lasts. (The alarm of the
+ *     failed sensor cuts the heater as well; this does not wait for it.) A
+ *     loop is not started on such a reading either: it waits for the first
+ *     one that is a number.
+ *   - H-54, decided by Alex on 2026-12-14: only the loop of the mode in force
+ *     runs. There, a change of mode with the control on starts the loop of the
+ *     new mode and does NOT stop the other one: both compute, each with its
+ *     own temperature and towards the same set point, and the heater gets the
+ *     output of the last one to compute (seen on the bench: the duty jumping
+ *     between 60 and 102 every 2 s). Here the change of mode stops the other
+ *     loop and the new one comes in as after switching the control on, from
+ *     the bottom of the ramp: what the unit does no longer depends on how the
+ *     mode was reached.
  *
  * No hardware here. The control task (modules/actuators) adds what belongs to
  * the board: the heater only gets its duty while the common enable is up and
@@ -93,12 +98,12 @@ struct HeaterInputs {
 
 struct HeaterOutputs {
   uint32_t duty;     // what to write to the heater, 0..255
-  bool regulating;   // at least one temperature loop is running
+  bool regulating;   // a temperature loop is running (never both)
   bool air_loop;
   bool skin_loop;
   bool cut;          // regulating, and an alarm holds the duty at 0
   bool capped;       // regulating, and the supply cap holds the duty down
-  bool no_reading;   // regulating, and the loop of the present mode has no temperature
+  bool no_reading;   // control on, and the loop of the present mode has no temperature
   double pid_output; // output of the loops, before the cap and the gate
   int ramp_max;      // top of the loop output allowed by the current ramp
 };

@@ -494,8 +494,8 @@ void controlTask(void *)
       }
     } else if (heater.regulating &&
                (heater.air_loop != was_air_loop || heater.skin_loop != was_skin_loop)) {
-      say(ESP_LOG_WARN, "temperature loops running: air %d, skin %d (mode: %s)", heater.air_loop,
-          heater.skin_loop, hin.air_mode ? "air" : "skin");
+      say(ESP_LOG_INFO, "temperature control: now the %s loop alone, set point %.1f C, soft start",
+          heater.air_loop ? "air" : "skin", hin.setpoint_c);
     }
     if (heater.no_reading != was_no_reading) {
       say(heater.no_reading ? ESP_LOG_ERROR : ESP_LOG_INFO, "temperature control: %s",
