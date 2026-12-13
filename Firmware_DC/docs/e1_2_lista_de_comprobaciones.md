@@ -293,8 +293,8 @@ filas E12-B3-04 y E12-B3-05 dicen ya lo que hace DC:
 - E12-B3-05: el humidificador se para con un corte térmico, con el fallo de
   ventilador y con todo lo que corta el ventilador (H-05); en el firmware
   actual nada lo para.
-- Sin lectura reciente de humedad, el humidificador se apaga (H-65). Solo en
-  las pruebas del PC: en el banco no se ha quitado el sensor.
+- Sin lectura reciente de humedad, el humidificador se apaga (H-65). Visto en
+  el banco el 2026-12-13 (nota 6).
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
@@ -323,9 +323,17 @@ agua; ventilador de cuatro hilos en J5):
 4. **La integral (H-68), vista:** al bajar la consigna de 60 a 50 con 53,8 %RH
    medidos, el lazo siguió pidiendo 876 ms por ventana. Es el comportamiento
    del firmware actual, reproducido a propósito.
-5. **Sin hacer:** sobrecarga real, lectura de humedad perdida, depósito vacío
-   (H-69), prueba de arranque de 100 ms (H-67), alarma de desviación de
-   humedad y reanudar la humedad tras un reinicio.
+5. **Sin hacer:** sobrecarga real, depósito vacío (H-69), prueba de arranque
+   de 100 ms (H-67), alarma de desviación de humedad y reanudar la humedad
+   tras un reinicio.
+6. **Sensor de aire desenchufado de J14 con el lazo en marcha** (consigna 60,
+   Alex): a los 4 s del primer fallo de lectura el humidificador se apaga
+   («NO HUMIDITY TO REGULATE WITH») y salta la id 3. Al enchufarlo, 19 s
+   después, la id 3 se retira y el lazo reanuda solo.
+7. **Humidificador desenchufado de J13 con el lazo en marcha** (por error, 90
+   s): la salida sigue conmutando y la corriente del conector lee 0,000 A,
+   frente a 0,34 A con el módulo puesto. Nada lo detecta, ni aquí ni en el
+   firmware actual; la corriente lo permitiría (H-69).
 
 ## B4. Fototerapia y su temporizador
 
