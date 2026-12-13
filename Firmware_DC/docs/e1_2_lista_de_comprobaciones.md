@@ -658,6 +658,33 @@ alimentación apaga el equipo (registro de hallazgos, H-53 y H-78).
 | E12-C1-06 | Pantalla arrancada con sonda puesta | Reiniciar la pantalla con la sonda aplicada | El panel de pulsioximetría aparece sin quitar la sonda | `PROTOCOL.md` CTRL,PROBE | Sonda SpO2 | ⬜ |
 | E12-C1-07 | Picos tras un arranque en frío | Arranque en frío y onda durante 5 min | Igual que el FW actual (defecto de hardware conocido) | `known_issues.md` #28 | Sonda SpO2 | ⬜ |
 
+**C1, estado al 2026-12-13.** Escrito y probado en el PC; **sin grabar en la
+placa todavía**. Alex tiene una sonda de SpO2 para la V19 del banco. Qué hay:
+
+- La librería `incunest_afe4490` viene de su repositorio, fijada al commit de
+  su etiqueta `v0.124b` (`motherBoard/main/idf_component.yml`), y se compila
+  tal cual con la construcción para ESP-IDF que trae. El firmware actual usa
+  la `v0.124`; la `v0.124b` es el mismo código con un arreglo de compilación
+  para ESP-IDF 6 (fila E12-C1-01).
+- Componente `incunest_dc_spo2` (lógica pura, con su `README.md`): qué manda
+  la placa a la pantalla y cuándo (`CTRL,PROBE`, `CTRL,VIT`, `CTRL,PPG`), con
+  11 pruebas en el PC.
+- En la placa (`motherBoard/main/modules/spo2`): reinicio del AFE por PDN, bus
+  SPI, los tres ajustes del firmware actual (HGAC, onda en `NORM_PI`, filtro
+  0,5-20 Hz), una tarea que toma una muestra cada 20 ms y la vigilancia de
+  dato caducado (más de 1 s sin muestra: «sin lectura»; más de 10 s: una línea
+  de log). Prioridades de las tareas de la librería, las del firmware actual.
+- `HMI,UI_READY` y `HMI,REQ,STATE` piden ya el reenvío de `CTRL,PROBE` (fila
+  E12-A3-08).
+- En `/debug/state`, objeto `board.spo2`: lectura, magnitudes sin elaborar,
+  muestras por segundo, paradas y líneas enviadas.
+- La interrupción de la librería entra en el servicio de interrupciones que
+  también corre mientras se escribe la flash; `tools/check_isr_iram.py` la
+  comprueba en cada compilación.
+
+Decisiones de Alex (2026-12-13): ninguna alarma de SpO2 ni de pulso, como hoy;
+los valores se muestran y se ocultan como hoy.
+
 ## C2. Perfiles de bebé e historial
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |

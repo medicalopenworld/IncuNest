@@ -356,6 +356,20 @@ Etapa E1.2 «Función clínica», en curso:
   - Frente a la IEC 60601-2-19, 201.11.8 (un corte de hasta 10 min no cambia
     los ajustes): los perfiles y el bebé al mando están guardados y vuelven;
     los minutos de terapia aún no escritos (hasta 10 por terapia) se pierden.
+  **C1, pulsioximetría: escrito y probado en el PC, sin grabar en la placa
+  todavía.**
+  - La medida es la librería `incunest_afe4490`, que el proyecto de la placa
+    toma de su repositorio en el commit de su etiqueta `v0.124b`
+    (`main/idf_component.yml`) y compila tal cual, sin copia ni parches.
+  - Lógica pura en `components/incunest_dc_spo2`: qué se manda a la pantalla
+    y cuándo (`CTRL,PROBE`, `CTRL,VIT`, `CTRL,PPG`), como el firmware actual.
+    Lo que hace distinto está en su `README.md`.
+  - `main/modules/spo2`: reinicio del AFE por PDN, bus SPI, los ajustes del
+    firmware actual y una tarea que publica una muestra cada 20 ms; una
+    muestra de más de un segundo se retira («sin lectura»).
+  - Ninguna alarma de SpO2 ni de pulso, y los valores se muestran y se
+    ocultan como hoy (decisiones de Alex, 2026-12-13).
+  - Banco: `/debug/state` → `board.spo2`.
 - **Banco:** `POST /debug/inject` (cuerpo: una línea) hace que la placa base
   trate esa línea como si viniera de la pantalla; sirve para probar líneas
   malformadas. `POST /debug/sim` (cuerpo: una línea) finge una medida para las
