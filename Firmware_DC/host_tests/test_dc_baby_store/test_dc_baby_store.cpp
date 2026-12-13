@@ -125,6 +125,22 @@ void test_the_profiles_come_back_after_a_restart(void)
   TEST_ASSERT_NOT_NULL(r.s().findBySeq(1));
 }
 
+void test_a_lost_write_of_next_seq_never_repeats_a_kept_seq(void)
+{
+  // The write of nextSeq failed and the one of the slot did not: what is read
+  // back after a restart is the nextSeq of before.
+  Rig r;
+  r.s().createProfile("Uno", 30);
+  const uint32_t two = r.s().createProfile("Dos", 34);
+  r.kv.setU32(NS, "nextSeq", two);
+
+  r.restart();
+  TEST_ASSERT_EQUAL_UINT32(two + 1, r.s().nextSeq());
+  const uint32_t three = r.s().createProfile("Tres", 32);
+  TEST_ASSERT_EQUAL_UINT32(two + 1, three);
+  TEST_ASSERT_EQUAL_STRING("Dos", r.s().findBySeq(two)->name);
+}
+
 void test_a_slot_of_another_size_starts_empty(void)
 {
   Rig r;
@@ -564,6 +580,7 @@ int main(void)
   RUN_TEST(test_a_profile_is_stored_as_the_current_firmware_does);
   RUN_TEST(test_a_long_name_is_cut);
   RUN_TEST(test_the_profiles_come_back_after_a_restart);
+  RUN_TEST(test_a_lost_write_of_next_seq_never_repeats_a_kept_seq);
   RUN_TEST(test_a_slot_of_another_size_starts_empty);
   RUN_TEST(test_a_weight_is_stored_once);
   RUN_TEST(test_skip_and_an_unknown_baby_store_nothing);

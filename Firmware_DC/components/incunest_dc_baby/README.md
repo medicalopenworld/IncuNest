@@ -50,6 +50,11 @@ nothing of the layout is new:
 - **A wipe also forgets the assistant in progress** (`BabySession::forget`):
   in the current firmware the seq it had chosen stays in memory and can be
   made the baby in charge after the wipe.
+- **A seq is never handed out twice after a failed write of `nextSeq`.** If
+  that write fails and the one of the slot does not, the current firmware
+  reads the old `nextSeq` after a restart and gives the next new baby the seq
+  of one that is kept. Here `init()` raises `nextSeq` above every seq in a
+  slot. A curve already archived under such a seq is not protected.
 - **Wiping a directory takes all its files**, by batches of 16; the current
   firmware stops at 64.
 - **The family notice** that a discharge ends (`family_state`) belongs to the

@@ -446,6 +446,16 @@ void BabyStore::init()
   }
   historyResetIfIncompatible();
   archiveIndexRebuild();
+  // createProfile() goes on when the write of nextSeq fails: if the slot was
+  // stored, the nextSeq read back here is that of before, and the next new
+  // baby would get the seq of one that is kept (its slot, its weight curve).
+  // Never below the seq of a profile in a slot. (The archive of curves is not
+  // looked at: the budget takes its lowest seq as its oldest curve.)
+  for (int i = 0; i < BABY_ACTIVE_SLOTS; i++) {
+    if (slots_[i].slotUsed && slots_[i].seq >= nextSeq_) {
+      nextSeq_ = slots_[i].seq + 1;
+    }
+  }
 }
 
 void BabyStore::getSlots(BabyProfile out[BABY_ACTIVE_SLOTS]) const
