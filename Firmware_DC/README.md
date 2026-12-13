@@ -447,8 +447,16 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   125,3 kB (131,9 kB antes). Sin probar: una red nueva de verdad desde el
   teclado de la pantalla (se guarda al unirse) y una caída larga de la zona
   WiFi.
-- **Siguientes:** huso por IP (con HTTPS), cliente de ThingsBoard, RPC y
-  atributos, OTA firmada, informe de fallos. Esperan los datos de Pablo
+- **Paso 2, huso horario por IP (hecho y probado en la V19 el
+  2026-12-13):** por HTTPS con el certificado del servidor validado; el
+  firmware actual lo pide en claro. Servicio provisional `time.now`: falta
+  decidir el definitivo (sus condiciones hablan de uso no comercial). En el
+  banco: UTC+1 recibido 2,0 s después de tener WiFi y la pantalla enseña la
+  hora local. El TLS toma su memoria de la PSRAM: 4,5 kB de RAM interna en
+  vez de 41 kB; memoria interna libre 121,6 kB y mínimo desde el arranque
+  114,8 kB. Pila de la tarea de red: 8 kB, quedan 4 kB libres.
+- **Siguientes:** cliente de ThingsBoard, RPC y atributos, OTA firmada,
+  informe de fallos. Esperan los datos de Pablo
   (servidor, claves de alta, TLS, número de serie de pruebas).
 
 ## Reglas

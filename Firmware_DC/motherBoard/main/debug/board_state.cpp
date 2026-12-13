@@ -202,12 +202,15 @@ size_t boardStateJson(char *buf, size_t len)
   const WifiManagerStatus wifi = wifiManagerStatus();
   out.add(",\"net\":{\"started\":%s,\"up\":%s,\"rssi\":%d,\"bars\":%d,\"comm\":%d,"
           "\"stored\":%s,\"pending\":%s,\"attempts\":%u,\"joins\":%u,\"drops\":%u,"
-          "\"last_reason\":%d,\"ntp\":%s,\"dwell_days\":%u}",
+          "\"last_reason\":%d,\"ntp\":%s,\"dwell_days\":%u,\"tz_requests\":%u,\"tz_ok\":%u,"
+          "\"tls_internal_peak\":%d,\"stack_free\":%d}",
           wifi.started ? "true" : "false", wifi.up ? "true" : "false", wifi.rssi, wifi.bars,
           wifi.comm_status, wifi.has_stored ? "true" : "false",
           wifi.trying_pending ? "true" : "false", static_cast<unsigned>(wifi.attempts),
           static_cast<unsigned>(wifi.joins), static_cast<unsigned>(wifi.drops), wifi.last_reason,
-          wifi.ntp_synced ? "true" : "false", static_cast<unsigned>(wifi.dwell_days));
+          wifi.ntp_synced ? "true" : "false", static_cast<unsigned>(wifi.dwell_days),
+          static_cast<unsigned>(wifi.tz_requests), static_cast<unsigned>(wifi.tz_ok),
+          wifi.tls_internal_peak, wifi.stack_free);
 
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"

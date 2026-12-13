@@ -44,6 +44,8 @@ idf_component_register(
     incunest_dc_clock
     incunest_dc_net
     esp_wifi
+    esp_http_client
+    mbedtls
     esp_netif
     esp_event
     lwip

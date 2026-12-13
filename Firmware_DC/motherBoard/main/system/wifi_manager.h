@@ -21,6 +21,10 @@ struct WifiManagerStatus {
   uint32_t ip;          // IPv4 address, network order, 0 while down
   bool ntp_synced;      // SNTP has brought the time at least once
   uint16_t dwell_days;  // wifi_dwell: distinct UTC days on this network
+  uint32_t tz_requests; // HTTPS requests for the time zone by IP
+  uint32_t tz_ok;       // of them, answered with a valid offset
+  int tls_internal_peak; // most internal RAM a request took, approx. (bytes)
+  int stack_free;        // least free stack of the network task so far (bytes)
 };
 
 // Starts the WiFi and the network task. Returns at once. With serial number 0
@@ -39,3 +43,7 @@ WifiManagerStatus wifiManagerStatus(void);
 // returns true and fills *epoch_utc only when there is a new one. The caller
 // sets the clock through time_source (systemClockSet with NTP).
 bool wifiManagerTakeNtpTime(uint32_t *epoch_utc);
+
+// The offset (quarters of an hour) the time-zone-by-IP service gave, once:
+// for the communication task, which hands it to tz_source as IP.
+bool wifiManagerTakeTimeZone(int *quarters);

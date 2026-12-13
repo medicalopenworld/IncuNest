@@ -1,8 +1,9 @@
 # incunest_dc_net: the WiFi of the motherBoard (E1.3)
 
-Pure part, built and tested on a PC (`host_tests/test_dc_wifi_policy`):
-checking and parsing the credentials, the bars and `commStatus` of
-`CTRL,STATE`, when to try to join, and which credentials to use. The network
+Pure part, built and tested on a PC (`host_tests/test_dc_wifi_policy`,
+`host_tests/test_dc_tz_by_ip`): checking and parsing the credentials, the bars
+and `commStatus` of `CTRL,STATE`, when to try to join, which credentials to
+use, and reading the time zone the IP service gives and when to ask for it. The network
 task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
 
 ## Kept from the current firmware
@@ -20,6 +21,9 @@ task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
 - `commStatus` 3 with WiFi, 4 with WiFi and server, 0 without a link.
 - The time from SNTP (`pool.ntp.org`, `time.nist.gov`) ranks as NTP in
   `time_source`, below a manual time.
+- The time zone by IP ranks as IP in `tz_source`, below NITZ and a manual
+  one; asked at once when the link comes up, every 5 min until it answers and
+  every 24 h after that.
 - The days on the same network (`wifi_dwell`, keys `dw_ssid`, `dw_first`,
   `dw_day`, `dw_days` of `mb_wifi`), written only when they change.
 
@@ -51,7 +55,26 @@ task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
   server client). In the current firmware it stays at 4 if MQTT drops while
   the WiFi stays up.
 
+- **The time zone by IP comes over HTTPS**, with the server certificate
+  checked against the certificate bundle of ESP-IDF (decision 7 of the plan
+  of E1.3: nothing in clear). The current firmware asks `ip-api.com` over
+  plain HTTP, the only way its free tier allows, and does not allow a
+  product. The service is **provisional**: `time.now` (World Time API
+  format: `raw_offset` + `dst_offset`), which asks for a link back and whose
+  general terms speak of non-commercial use. Which service the product uses
+  (or a server of the project) is still to be decided. The answer carries the
+  public IP address: it is never logged.
+- **mbedTLS takes its memory from the PSRAM**
+  (`CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`). Measured on the V19 on 2026-12-13:
+  one TLS request took about 41 kB of internal RAM with the default (least
+  internal RAM free since boot 75.9 kB), about 4.5 kB from the PSRAM (114.8
+  kB), and it was no slower (2.0 s from the link coming up). The PSRAM is
+  encrypted together with the flash once flash encryption is on (E1.5).
+
 ## Not here yet
 
-ThingsBoard (provisioning, telemetry, RPC, attributes), the time zone by IP,
-OTA by ThingsBoard, the crash report and Drive: the next steps of E1.3.
+ThingsBoard (provisioning, telemetry, RPC, attributes), OTA by ThingsBoard,
+the crash report and Drive: the next steps of E1.3. mbedTLS does not check
+the dates of certificates (`CONFIG_MBEDTLS_HAVE_TIME_DATE` off, the default):
+a board with no time yet must still reach the servers. To be weighed with the
+TLS of ThingsBoard.

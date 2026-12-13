@@ -819,6 +819,14 @@ void Communication_Task(void *)
                  ntp_epoch, static_cast<int>(was));
       }
     }
+    // The time zone by IP (E1.3): below NITZ and MANUAL in tz_source.
+    int tz_quarters = 0;
+    if (wifiManagerTakeTimeZone(&tz_quarters)) {
+      if (tz_source_set(tz_quarters, TZ_SOURCE_IP)) {
+        ESP_LOGI(TAG, "time zone by IP taken: %d quarters", tz_quarters);
+        next_time = now;
+      }
+    }
     if (due(now, &next_time, kTimePeriodMs)) {
       systemClockKeepSave(); // survives a restart (H-80)
       send_time_to_hmi();

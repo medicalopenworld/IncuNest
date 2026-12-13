@@ -6,7 +6,10 @@
 #include <ctime>
 #include <sys/time.h>
 
+#include "esp_crt_bundle.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
+#include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
@@ -21,6 +24,7 @@
 #include "freertos/task.h"
 #include "modules/util/wifi_dwell.h"
 #include "nvs.h"
+#include "tz_by_ip.h"
 #include "wifi_policy.h"
 
 namespace {
@@ -43,6 +47,15 @@ constexpr uint32_t kVerifyTimeoutMs = 120 * 1000;
 constexpr EventBits_t kGotIpBit     = BIT0;
 constexpr uint32_t kRssiPeriodMs    = 2000;
 constexpr uint32_t kDwellPeriodMs   = 60 * 1000;
+constexpr uint32_t kNetStack        = 8192;
+TaskHandle_t s_net_task             = nullptr;
+
+// The time zone from the public IP address, over HTTPS (E1.3, step 2). The
+// service is provisional: its terms for a product are to be checked (README
+// of incunest_dc_net). It answers in the format of the World Time API.
+constexpr const char *kTzUrl      = "https://time.now/developer/api/ip";
+constexpr int kTzTimeoutMs        = 10000;
+constexpr size_t kTzBodyMax       = 1024;
 
 enum class MsgKind : uint8_t { Credentials, Disconnected, GotIp, LostIp };
 
@@ -65,7 +78,13 @@ bool s_ntp_new          = false;
 int64_t s_ntp_wall_us   = 0;
 int64_t s_ntp_mono_us   = 0;
 
+// The offset the service gave: written by the network task, taken by the
+// communication task (tz_source is not safe between tasks).
+bool s_tz_new      = false;
+int s_tz_quarters  = 0;
+
 // Owned by the network task.
+TzPoll s_tz_poll;
 WifiCredSelector s_select;
 WifiRetry s_retry;
 WifiDwell s_dwell     = {};
@@ -248,6 +267,67 @@ void startSntp()
   ESP_LOGI(TAG, "SNTP %s", s_sntp_started ? "started" : esp_err_to_name(err));
 }
 
+// One HTTPS request for the offset. Blocks the network task for a few
+// seconds at most; the body (it carries the public IP) is never logged.
+bool askTimeZone()
+{
+  const size_t internal_before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  heap_caps_monitor_local_minimum_free_size_start();
+  esp_http_client_config_t cfg = {};
+  cfg.url                      = kTzUrl;
+  cfg.timeout_ms               = kTzTimeoutMs;
+  cfg.crt_bundle_attach        = esp_crt_bundle_attach; // the server certificate is checked
+  cfg.buffer_size              = 1024;
+  cfg.keep_alive_enable        = false;
+  esp_http_client_handle_t client = esp_http_client_init(&cfg);
+  if (client == nullptr) {
+    ESP_LOGW(TAG, "time zone: no HTTP client (memory)");
+    heap_caps_monitor_local_minimum_free_size_stop();
+    return false;
+  }
+  bool ok        = false;
+  int status     = 0;
+  int quarters   = 0;
+  esp_err_t err  = esp_http_client_open(client, 0);
+  if (err == ESP_OK) {
+    esp_http_client_fetch_headers(client);
+    status = esp_http_client_get_status_code(client);
+    static char body[kTzBodyMax + 1];
+    int len = 0;
+    while (len < static_cast<int>(kTzBodyMax)) {
+      const int n = esp_http_client_read(client, body + len, kTzBodyMax - len);
+      if (n <= 0) {
+        break;
+      }
+      len += n;
+    }
+    body[len] = '\0';
+    ok = status == 200 && tzParseWorldTimeOffset(body, &quarters);
+    memset(body, 0, sizeof(body));
+  }
+  esp_http_client_cleanup(client);
+  const size_t internal_min = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+  heap_caps_monitor_local_minimum_free_size_stop();
+  const int tls_cost = static_cast<int>(internal_before) - static_cast<int>(internal_min);
+  withStatus([&](WifiManagerStatus &s) {
+    s.tz_requests++;
+    s.tz_ok += ok ? 1 : 0;
+    s.tls_internal_peak = tls_cost > s.tls_internal_peak ? tls_cost : s.tls_internal_peak;
+  });
+  if (ok) {
+    portENTER_CRITICAL(&s_ntp_mux);
+    s_tz_quarters = quarters;
+    s_tz_new      = true;
+    portEXIT_CRITICAL(&s_ntp_mux);
+    ESP_LOGI(TAG, "time zone by IP: %d quarters of an hour (internal RAM used by TLS: %d bytes)",
+             quarters, tls_cost);
+  } else {
+    ESP_LOGW(TAG, "time zone by IP failed: %s, HTTP %d (internal RAM used by TLS: %d bytes)",
+             esp_err_to_name(err), status, tls_cost);
+  }
+  return ok;
+}
+
 void handle(Msg &m)
 {
   switch (m.kind) {
@@ -340,6 +420,9 @@ void netTask(void *)
         });
       }
     }
+    if (s_tz_poll.due(s_retry.up(), now)) {
+      s_tz_poll.result(askTimeZone());
+    }
     if (s_retry.up() && static_cast<uint32_t>(now - last_dwell) >= kDwellPeriodMs) {
       last_dwell = now;
       dwellPoll();
@@ -412,6 +495,19 @@ bool wifiManagerTakeNtpTime(uint32_t *epoch_utc)
   return true;
 }
 
+bool wifiManagerTakeTimeZone(int *quarters)
+{
+  portENTER_CRITICAL(&s_ntp_mux);
+  const bool fresh = s_tz_new;
+  const int q      = s_tz_quarters;
+  s_tz_new         = false;
+  portEXIT_CRITICAL(&s_ntp_mux);
+  if (fresh) {
+    *quarters = q;
+  }
+  return fresh;
+}
+
 bool wifiManagerSetCredentials(const char *ssid, const char *password)
 {
   Msg m  = {};
@@ -429,6 +525,7 @@ WifiManagerStatus wifiManagerStatus(void)
   portENTER_CRITICAL(&s_mux);
   copy = s_status;
   portEXIT_CRITICAL(&s_mux);
+  copy.stack_free = s_net_task != nullptr ? static_cast<int>(uxTaskGetStackHighWaterMark(s_net_task)) : -1;
   return copy;
 }
 
@@ -487,7 +584,9 @@ void wifiManagerStart(int32_t serial_number)
   ESP_LOGI(TAG, "WiFi station %s (%02X:%02X:%02X:%02X:%02X:%02X), %s", hostname, mac[0], mac[1],
            mac[2], mac[3], mac[4], mac[5],
            s_status.has_stored ? "network stored in mb_wifi" : "no network stored");
-  if (xTaskCreate(netTask, "net", 4096, nullptr, 4, nullptr) != pdPASS) {
+  // The TLS handshake runs on this task: 8 kB of stack (its unused part is in
+  // the bench state, net.stack_free).
+  if (xTaskCreate(netTask, "net", kNetStack, nullptr, 4, &s_net_task) != pdPASS) {
     ESP_LOGE(TAG, "network task not started: WiFi off");
   }
 }
