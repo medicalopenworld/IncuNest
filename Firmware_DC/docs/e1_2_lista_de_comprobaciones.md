@@ -335,6 +335,18 @@ agua; ventilador de cuatro hilos en J5):
    frente a 0,34 A con el módulo puesto. Nada lo detecta, ni aquí ni en el
    firmware actual; la corriente lo permitiría (H-69).
 
+**B3 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
+
+1. **Sin probar en el banco:** sobrecarga real del conector, depósito vacío
+   (H-69), prueba de arranque de 100 ms (H-67), alarma de desviación de
+   humedad, reanudar la humedad tras un reinicio y los cortes por las ids 1 y
+   2 (E12-B3-05).
+2. **Necesita un recinto cerrado o la incubadora completa:** la regulación
+   hasta la consigna (el banco es abierto y la niebla no llega al sensor).
+3. **Por decidir con Pablo:** la integral que sigue pidiendo humedad tras
+   bajar la consigna (H-68) y detectar el humidificador desenchufado por su
+   corriente (H-69).
+
 ## B4. Fototerapia y su temporizador
 
 Empezado el 2026-12-13. Escrita la lógica pura (`phototherapy_control` y
@@ -534,8 +546,8 @@ Dos diferencias con lo que dicen las filas, a propósito:
    medida de corriente (E12-B4-05, segunda mitad).
 2. **Sin medir:** la corriente real de la lámpara con una pinza o un
    osciloscopio, para saber cuánto del salto de ±0,05 A es ruido (H-76).
-3. **Sin escribir:** minutos de fototerapia por bebé (E12-B4-06), contador
-   de horas de lámpara y su indicación, límite de corriente con la lámpara
+3. **Sin escribir:** minutos de fototerapia por bebé (E12-B4-06), la
+   indicación de las horas de lámpara (el contador ya existe, E12-A2-12), límite de corriente con la lámpara
    encendida (H-71).
 4. **Por decidir con Pablo:** promediar la corriente antes del lazo (H-76),
    la orden de cancelar el temporizador (H-77), las tres cláusulas de la
@@ -961,6 +973,21 @@ plaza). La pantalla avisa de que puede pasar; lo que no coincide es el bebé.
 | E12-C3-16 | Mantenimiento y pesada (`MaintenanceDialog.cpp`) | Forzar el aviso desde Ajustes | Dos salidas (HECHO, MÁS TARDE); MÁS TARDE calla 24 h | `Display_HMI/include/ui/MaintenanceDialog.h` | — | 🟡 2026-12-13: el aviso abre desde Ajustes (tres niveles de limpieza con DONE, SERVICE, CLOSE); la vista de servicio pide `HMI,SERVICE_REQ` y la placa responde (0 h de cada actuador). DONE y CONFIRMAR del calefactor el mismo día: la placa lo registra («service 0 registered: base 0.0 h») y responde con `CTRL,SERVICE`. Las horas siguen en 0 porque DC todavía no cuenta las horas de uso (E12-A2-12, sin hacer). Sin hacer: el aviso saltando solo y la pesada |
 | E12-C3-17 | Aviso a la familia (`FamilyNotice.cpp`) | — | ➖ depende de ThingsBoard (E1.3) | `PROTOCOL.md` CTRL,FAMILY | — | ➖ |
 | E12-C3-18 | Test de fábrica (`FactoryTest.cpp`) | — | ➖ E1.5 | `docs/hardware.md` §5 | — | ➖ |
+
+
+**C3 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
+
+1. **Necesitan una alarma real de calefactor o de ventilador:** la vista de
+   error de actuador (E12-C3-08) y SILENCIAR, REANUDAR y PROBAR en la de
+   alarmas con estímulos reales (E12-C3-07).
+2. **Sin hacer con el calefactor:** el control de temperatura en la
+   principal (E12-C3-02) y apagar una de dos terapias (E12-C3-13).
+3. **No se pueden abrir:** `ui_ScreenCharts` y `ui_ScreenPulseOxi` nacen con
+   el botón oculto (E12-C3-05 y 06); sus funciones están en otras vistas.
+4. **Fuera de E1.2:** WiFi (E1.3), test de hardware y de fábrica (E1.5,
+   E12-C3-17 y 18) y el splash sin capturar (E12-C3-01).
+5. **Por decidir con Pablo:** el minuto de práctica de la formación apuntado
+   a otro bebé (H-82).
 
 ---
 

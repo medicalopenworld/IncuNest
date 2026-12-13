@@ -39,7 +39,9 @@ placa base V19.
   (`HMI,RTC_TIME`) al arrancar y cada vez que la placa dice que no tiene hora;
   enseña la hora de la placa. Solo lectura: todavía no escribe en el reloj.
 
-Etapa E1.2 «Función clínica», en curso:
+Etapa E1.2 «Función clínica», completa: todos sus bloques cerrados por Alex
+(el último, B3 y C3, el 2026-12-13), con los pendientes de cada uno
+anotados en `docs/e1_2_lista_de_comprobaciones.md`:
 
 - **A0:** lista de comprobaciones de banco en `docs/e1_2_lista_de_comprobaciones.md`
   (borrador, pendiente de revisión).
@@ -191,7 +193,7 @@ Etapa E1.2 «Función clínica», en curso:
   hallazgos de hardware abiertos: H-61 (el INA3221 del calefactor y del
   humidificador da lecturas imposibles tras 43 s al 40 %) y H-62. El detalle,
   fila por fila, en la lista de comprobaciones.
-- **B3 (en curso; en el banco desde el 2026-12-13):** el humidificador
+- **B3 (cerrado el 2026-12-13, con pendientes; en el banco desde ese día):** el humidificador
   (`humidifier_control` en `components/incunest_dc_control`, lógica pura con
   sus pruebas; la salida es `USB_EN`, IO5, todo o nada, que escribe la tarea
   de control). Encendido por primera vez el 2026-12-13, con agua: 0,34 A en el
@@ -325,13 +327,14 @@ Etapa E1.2 «Función clínica», en curso:
     hardware; 201.11.8 (un corte de hasta 10 min no cambia la consigna) no
     se cumple sin batería: el equipo vuelve con la terapia apagada (registro
     de hallazgos, H-78).
-- **Bloque C (plan aprobado por Alex el 2026-12-13; orden C2, C1, C3). C2 y
-  C1 cerrados por Alex ese día, con pendientes anotados en la lista de
+- **Bloque C (plan aprobado por Alex el 2026-12-13; orden C2, C1, C3). C2,
+  C1 y C3 cerrados por Alex ese día, con pendientes anotados en la lista de
   comprobaciones.**
   **C3, repaso pantalla a pantalla: hecho el 2026-12-13 lo que no enciende
   nada; la placa atiende todo lo que la pantalla manda, salvo lo que es de
   E1.3 y E1.5. Con Alex delante, el mismo día: aire y piel por el asistente, reinicio con
-  el control encendido, apagar una terapia de dos y una lección de formación.**
+  el control encendido, apagar una terapia de dos y las lecciones de formación de temperatura,
+  humedad y fototerapia.**
   **C2, perfiles de bebé: en la V19 del banco desde el 2026-12-13 y probado
   con Alex (el sistema de ficheros del firmware actual monta sin formatear;
   lista, alta, alta clínica, canguro e historial desde la pantalla; asistente,
