@@ -453,11 +453,37 @@ ventilador forzado desde el banco (`force=5`) durante 10 s.
   último que la placa había guardado. Queda así comprobado que el PWM de
   trabajo guardado es el que se lee al arrancar.
 
+**Fallo de lámpara (alarma 20), 2026-12-13** (fila E12-B4-05, primera
+mitad), con Alex desconectando la lámpara encendida en una sesión de 4 min.
+
+- Al desconectar, la corriente cae a 0,00 A y el PWM se queda en 91: el
+  lazo no sube (decisión 4).
+- La alarma 20 se declara unos 4 a 5 s después («lamp: NO CURRENT, lamp
+  fault (0.000 A at duty 91)»), con prioridad MEDIA y sonido. No corta nada:
+  la salida sigue activa y la orden en vigor.
+- Al reconectar, la alarma se retira en 1 s («no fault any more (0.400 A at
+  duty 92)») sin que nadie la rearme.
+- Tras reconectar la corriente leída llegó a 0,52 A con el PWM en 94, antes
+  de que el lazo bajara a 85.
+
+Falta la segunda mitad de la fila (sin medida de corriente: desconectar el
+sensor principal), que no se puede hacer sin soldador.
+
+**Lazo y ruido de la medida (hallazgo H-76).** En las cuatro sesiones el PWM
+hace un diente de sierra entre 82 y 94: la corriente leída salta ±0,05 A con
+el PWM quieto, la banda del lazo es de ±0,02 A, y el lazo sube 1 cuenta con
+cada lectura baja y baja 7 u 8 con dos altas seguidas. La resolución de la
+medida es de 8 mA por cuenta (R17 = 5 mΩ) y la conversión dura 140 µs frente
+a un PWM de 10 kHz. El firmware actual usa la misma regla, la misma
+configuración del sensor y la misma frecuencia, así que se espera igual
+allí, sin haberlo medido. La fila E12-B4-01 queda abierta por esto.
+
 Sin hacer todavía: sesión ordenada tocando la pantalla, pasos y cancelación
 del temporizador (E12-B4-03), línea rezagada (E12-B4-04, no se dio: la
-pantalla retiró la orden enseguida), fallo de lámpara (E12-B4-05), corte por
-una alarma real (no forzada), arranque en frío con una sesión guardada
-(E12-B4-02) y reanudación con la humedad encendida antes del reinicio.
+pantalla retiró la orden enseguida), corte por una alarma real (no forzada),
+arranque en frío con una sesión guardada (E12-B4-02), reanudación con la
+humedad encendida antes del reinicio y medir la corriente de la lámpara con
+un instrumento externo.
 
 Dos diferencias con lo que dicen las filas, a propósito:
 
