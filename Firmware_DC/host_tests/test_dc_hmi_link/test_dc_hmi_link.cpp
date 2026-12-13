@@ -246,6 +246,51 @@ void test_a_wiring_alarm_keeps_temperature_control_off(void)
   TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_TEMP));
 }
 
+void test_resume_command_after_a_reset_that_restores(void)
+{
+  HmiCommand c = {};
+  // Nothing was running, or the reset does not restore: nothing resumed.
+  DeviceSettings s = benchSettings();
+  TEST_ASSERT_FALSE(hmiResumeCommand(s, &c));
+
+  // Air mode: the stored set point goes to the air field, the skin one stays 0.
+  s.actuation          = 1;
+  s.temperatureControl = true;
+  TEST_ASSERT_TRUE(hmiResumeCommand(s, &c));
+  TEST_ASSERT_EQUAL_INT(1, c.actuation);
+  TEST_ASSERT_EQUAL_INT(1, c.controlMode);
+  TEST_ASSERT_EQUAL_INT(0, c.skinModeEnabled);
+  TEST_ASSERT_EQUAL_FLOAT(34.8f, static_cast<float>(c.desiredAirTemperature));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, static_cast<float>(c.desiredSkinTemperature));
+  TEST_ASSERT_EQUAL_INT(1, c.language);
+  TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
+
+  // Skin mode, with humidity too: only the temperature is resumed in this stage.
+  s.actuation                 = 3;
+  s.humidityControl           = true;
+  s.controlMode               = 0;
+  s.desiredControlTemperature = 36.5f;
+  TEST_ASSERT_TRUE(hmiResumeCommand(s, &c));
+  TEST_ASSERT_EQUAL_INT(1, c.actuation);
+  TEST_ASSERT_EQUAL_INT(0, c.controlMode);
+  TEST_ASSERT_EQUAL_INT(1, c.skinModeEnabled);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, static_cast<float>(c.desiredSkinTemperature));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, static_cast<float>(c.desiredAirTemperature));
+
+  // The resumed command, applied as one of the display, changes nothing.
+  FakeKvStore kv;
+  HmiPersisted p     = {};
+  p.actuation        = 1;
+  DeviceSettings a   = benchSettings();
+  a.actuation        = 1;
+  a.temperatureControl = true;
+  TEST_ASSERT_TRUE(hmiResumeCommand(a, &c));
+  const HmiApplyResult r = hmiApplyCommand(c, false, &a, &p, kv);
+  TEST_ASSERT_FALSE(r.actuationTurnedOn);
+  TEST_ASSERT_FALSE(r.modeChanged);
+  TEST_ASSERT_FALSE(r.setpointChanged);
+  TEST_ASSERT_TRUE(a.temperatureControl);
+}
 void test_phototherapy_order_and_language(void)
 {
   FakeKvStore kv;
@@ -345,6 +390,7 @@ int main(void)
   RUN_TEST(test_fraction_of_humidity_is_dropped);
   RUN_TEST(test_a_wiring_alarm_keeps_temperature_control_off);
   RUN_TEST(test_phototherapy_order_and_language);
+  RUN_TEST(test_resume_command_after_a_reset_that_restores);
   RUN_TEST(test_state_line);
   RUN_TEST(test_service_hours);
   return UNITY_END();

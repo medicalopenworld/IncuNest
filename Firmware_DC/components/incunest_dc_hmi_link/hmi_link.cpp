@@ -146,6 +146,29 @@ size_t hmiLineTag(const char *line, char *out, size_t len)
   return i;
 }
 
+bool hmiResumeCommand(const DeviceSettings &s, HmiCommand *out)
+{
+  if (!s.temperatureControl) {
+    return false;
+  }
+  HmiCommand c = {};
+  c.actuation  = actuation::kTemperature;
+  // controlMode 1 = air, 0 = skin. Only the set point of the mode in use is
+  // stored; the other stays 0, which the display does not adopt.
+  const bool air    = s.controlMode != 0;
+  c.controlMode     = air ? 1 : 0;
+  c.skinModeEnabled = air ? 0 : 1;
+  if (air) {
+    c.desiredAirTemperature = static_cast<double>(s.desiredControlTemperature);
+  } else {
+    c.desiredSkinTemperature = static_cast<double>(s.desiredControlTemperature);
+  }
+  c.desiredHumidity = static_cast<double>(s.desiredControlHumidity);
+  c.language        = s.language;
+  *out              = c;
+  return true;
+}
+
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv)
 {

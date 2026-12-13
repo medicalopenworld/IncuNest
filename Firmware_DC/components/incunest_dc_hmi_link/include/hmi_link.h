@@ -109,6 +109,16 @@ struct HmiApplyResult {
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv);
 
+// After a reset that restores the therapy (settingsRestoreAfterReset), the
+// command the unit goes on with until the display sends its own: temperature
+// control in the stored mode with the stored set point. The current firmware
+// restarts its loops there (initHardware.cpp:1058-1084) but echoes "off" until
+// the first command; the display adopts every CTRL,STATE, so that echo can
+// switch the order off at the display and, with its next command, in the
+// board. Here the echo is the resumed order. Humidity (B3) and phototherapy
+// (B4) are not resumed in this stage. Returns false when nothing is resumed.
+bool hmiResumeCommand(const DeviceSettings &s, HmiCommand *out);
+
 // Fields of CTRL,STATE, in the order of PROTOCOL.md v2.6.0.
 struct HmiStateFields {
   int actuation;

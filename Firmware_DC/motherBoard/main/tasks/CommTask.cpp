@@ -582,6 +582,14 @@ void CommunicationHost_Init(const DeviceSettings &settings)
   s_status.last_cmd.language    = 1;
   s_status.display_boots        = -1;
   s_status.display_last_reset   = -1;
+  // A reset that restores: the temperature control that was running goes on,
+  // and the display is told so from the first CTRL,STATE.
+  if (hmiResumeCommand(settings, &s_status.last_cmd)) {
+    s_status.has_cmd = true;
+    ESP_LOGW(TAG, "resume after the reset: temperature control ON, %s, set point %.2f C",
+             settings.controlMode ? "air" : "skin",
+             static_cast<double>(settings.desiredControlTemperature));
+  }
   publishApplied();
 
   s_inject = xQueueCreate(kInjectQueueLen, kLineMax);

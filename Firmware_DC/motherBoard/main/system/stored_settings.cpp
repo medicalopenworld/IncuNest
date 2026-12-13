@@ -54,8 +54,8 @@ void logReport(const DeviceSettings &s, const SettingsLoadReport &r, int writes)
   if (r.photoDroppedOnColdBoot) {
     ESP_LOGW(TAG, "cold boot: phototherapy not resumed");
   }
-  ESP_LOGW(TAG, "restoreState=%d actuation=%u -> would restore temperature=%d humidity=%d "
-                "photo=%d (timer %" PRId32 " min); NOT applied in this stage",
+  ESP_LOGW(TAG, "restoreState=%d actuation=%u -> restores temperature=%d; would restore "
+                "humidity=%d photo=%d (timer %" PRId32 " min), NOT applied in this stage",
            r.restoreState ? 1 : 0, static_cast<unsigned>(s.actuation), s.temperatureControl ? 1 : 0,
            s.humidityControl ? 1 : 0, s.phototherapy ? 1 : 0, s.restorePhotoMinutes);
 }
