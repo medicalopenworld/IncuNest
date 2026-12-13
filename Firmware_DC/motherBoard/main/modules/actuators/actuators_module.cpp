@@ -360,7 +360,7 @@ void controlTask(void *)
     // --- The heater --------------------------------------------------------
     // What the unit is fed from, and the top duty that allows.
     const bool vbus_fresh = sensors.charger_ok_ms != 0 &&
-                            static_cast<uint32_t>(now - sensors.charger_ok_ms) <
+                            alarmStampAgeMs(sensors.charger_ok_ms, now) <
                                 HEATER_SUPPLY_VBUS_MAX_AGE_MS;
     const HeaterSupply supply =
         heater_supply_classify(mainsPresentPin(), vbus_fresh, sensors.charger.vbus_mv);
@@ -381,11 +381,15 @@ void controlTask(void *)
     // as read (one failed reading among good ones is not a lost sensor; the
     // current firmware keeps the last value for ever). Past that it gives no
     // temperature at all, and the heater control does not regulate with it.
+    // The age through alarmStampAgeMs(): `now` is taken at the top of the
+    // cycle, and a reading stamped by the sensor task after that would
+    // otherwise look 49 days old for this cycle (no heat, and the line of
+    // the lost reading in the log).
     const double no_temperature = static_cast<double>(NAN);
     const bool air_read  = sensors.air_ok_ms != 0 &&
-                           static_cast<uint32_t>(now - sensors.air_ok_ms) < kAirSensorStaleMs;
+                           alarmStampAgeMs(sensors.air_ok_ms, now) < kAirSensorStaleMs;
     const bool skin_read = sensors.skin_ok_ms != 0 &&
-                           static_cast<uint32_t>(now - sensors.skin_ok_ms) < kSkinSensorStaleMs;
+                           alarmStampAgeMs(sensors.skin_ok_ms, now) < kSkinSensorStaleMs;
     hin.air_c  = air_read ? static_cast<double>(sensors.air_c) : no_temperature;
     hin.skin_c = skin_read ? static_cast<double>(sensors.skin_c) : no_temperature;
     hin.must_cut     = heater_cut;
@@ -506,7 +510,7 @@ void controlTask(void *)
     uin.humidity_pct     = static_cast<double>(sensors.humidity_pct);
     // The humidity comes with the air temperature: the same age limit.
     uin.reading_valid = sensors.humidity_ok_ms != 0 &&
-                        static_cast<uint32_t>(now - sensors.humidity_ok_ms) < kAirSensorStaleMs;
+                        alarmStampAgeMs(sensors.humidity_ok_ms, now) < kAirSensorStaleMs;
     uin.must_cut      = hum_cut;
     // The line only speaks of the humidifier while its switch is closed.
     uin.usb_fault               = usb_fault && was_hum_written;

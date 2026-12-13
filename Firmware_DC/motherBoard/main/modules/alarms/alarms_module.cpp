@@ -151,8 +151,10 @@ AlarmInputs readInputs(uint32_t now)
   in.skin_cutout_c         = s_skin_cutout_c;
 
   in.supply_monitor_present = s.system_monitor_present;
+  // alarmStampAgeMs(): a reading stamped after `now` was taken is new, not
+  // 49 days old.
   const bool supply_fresh =
-      s.system_ok_ms != 0 && (now - s.system_ok_ms) <= kSupplyReadingMaxAgeMs;
+      s.system_ok_ms != 0 && alarmStampAgeMs(s.system_ok_ms, now) <= kSupplyReadingMaxAgeMs;
   in.system_voltage = supply_fresh ? s.system_v : 0.0f;
 
   in.hmi_ever_seen    = hmi.ever_seen;

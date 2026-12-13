@@ -200,6 +200,24 @@ void test_reading_stamped_just_after_now_is_fresh(void)
   TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
 }
 
+// The age the control and alarm tasks take of a stamp of another task.
+void test_stamp_age_on_the_32_bit_clock(void)
+{
+  TEST_ASSERT_EQUAL_UINT32(0, alarmStampAgeMs(5000, 5000));
+  TEST_ASSERT_EQUAL_UINT32(1200, alarmStampAgeMs(5000, 6200));
+  // Across the wrap of the clock.
+  TEST_ASSERT_EQUAL_UINT32(300, alarmStampAgeMs(UINT32_MAX - 99, 200));
+  // More than half the range of the clock is still an age, not a negative one.
+  TEST_ASSERT_EQUAL_UINT32(0x90000000u, alarmStampAgeMs(1000, 0x90000000u + 1000));
+  // Stamped after "now" was taken: just now, also across the wrap.
+  TEST_ASSERT_EQUAL_UINT32(0, alarmStampAgeMs(5003, 5000));
+  TEST_ASSERT_EQUAL_UINT32(0, alarmStampAgeMs(2, UINT32_MAX - 1));
+  TEST_ASSERT_EQUAL_UINT32(0, alarmStampAgeMs(5000 + kAlarmStampAheadMaxMs, 5000));
+  // Further ahead than that it is an old stamp, about to be 49.7 days old.
+  TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - kAlarmStampAheadMaxMs,
+                           alarmStampAgeMs(5000 + kAlarmStampAheadMaxMs + 1, 5000));
+}
+
 void test_skin_probe_missing_in_skin_mode(void)
 {
   AlarmInputs in = alarmInputsAllWell(0);
@@ -719,6 +737,7 @@ int main(void)
   RUN_TEST(test_air_sensor_lost_after_25_days_first_look);
   RUN_TEST(test_skin_probe_lost_in_skin_mode_after_25_days_of_uptime);
   RUN_TEST(test_reading_stamped_just_after_now_is_fresh);
+  RUN_TEST(test_stamp_age_on_the_32_bit_clock);
   RUN_TEST(test_skin_probe_missing_in_skin_mode);
   RUN_TEST(test_skin_probe_never_fitted_in_air_mode_is_not_a_fault);
   RUN_TEST(test_skin_probe_that_read_and_stopped_in_air_mode);
