@@ -371,6 +371,15 @@ permiso. Lo visto en la placa:
   reinicia (corrección de la revisión del PR #62). El reinicio por watchdog
   en sí sigue sin provocarse en la placa.
 
+**Primera orden a la lámpara, 2026-12-13**, con permiso de Alex: orden de
+banco `lamp=10 for=5` (PWM 10 de 255, un 4 %). La placa la ejecutó: salida
+activa 5,0 s exactos según el registro, ventilador a 3 837 rpm, línea de la
+lámpara a 12,07 V, sin enclavamiento ni alarmas, y apagada sola al acabar.
+**La corriente leída fue 0,00 A durante toda la orden**: a ese PWM se
+esperan unas pocas decenas de miliamperios de media, así que la lectura no
+dice si la lámpara lució. Falta que Alex diga lo que vio y repetir a un PWM
+mayor para tener una corriente medible.
+
 Dos diferencias con lo que dicen las filas, a propósito:
 
 - **E12-A3-02** dice que `photo` es «lámpara aplicada». En DC es la orden en
