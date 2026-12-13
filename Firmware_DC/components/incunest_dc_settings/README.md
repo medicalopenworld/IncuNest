@@ -43,10 +43,22 @@ default. Checked against the NVS of the bench V19 under firmware 18.65.0.
   current firmware.
 - Service bases and dates (`ServiceStore`, `svc_b_*` and `svc_e_*` in
   `mb_rt`), on `HMI,SERVICE_DONE`.
+- Hours of use (`UsageHours`, the counters `standby`, `ctrl_time`,
+  `heater_t`, `fan_t`, `hum_t` and `photo_t` of `mb_rt`): a port of
+  `timeTrackHandler()` (`src/system/updateData.cpp`). Same keys, types, units
+  (hours) and write period (15 min), and the same rules for what counts.
+  Different on purpose:
+  - time is counted continuously; the current firmware restarts its 15 min
+    count on every change of state, so a therapy shorter than 15 min never
+    counted and up to 14 min were lost at each change;
+  - phototherapy counts only real exposure (lamp lit by its control, no bench
+    order, no lamp fault), the rule of the minutes of each baby; the current
+    firmware counts the order except a bench test;
+  - only the counters that grew are written.
 
 ## Not here yet
 
 Written at run time by the current firmware and ported with the step that
-uses them: run-time counters (B), `mb_state` and `photo` (B4), `alm_hist` (A5), `batt`
+uses them: `mb_state` and `photo` (B4), `alm_hist` (A5), `batt`
 (B5), `mb_baby` (C2), `mb_rcfg` and `mb_gprs` tokens (E1.3/E1.4), `mb_ftest`
 and `diag` (E1.5).

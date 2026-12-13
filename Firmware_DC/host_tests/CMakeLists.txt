@@ -64,7 +64,7 @@ target_compile_options(incunest_dc_logic PRIVATE -Wall -Wextra)
 # ---- Settings of the motherBoard (pure part, on a KvStore) -------------------
 set(SETTINGS_ROOT "${DC_ROOT}/components/incunest_dc_settings")
 add_library(incunest_dc_settings STATIC "${SETTINGS_ROOT}/settings.cpp"
-  "${SETTINGS_ROOT}/service_store.cpp")
+  "${SETTINGS_ROOT}/service_store.cpp" "${SETTINGS_ROOT}/usage_hours.cpp")
 target_include_directories(incunest_dc_settings PUBLIC "${SETTINGS_ROOT}/include")
 target_link_libraries(incunest_dc_settings PUBLIC incunest_dc_logic)
 target_compile_options(incunest_dc_settings PRIVATE -Wall -Wextra)
