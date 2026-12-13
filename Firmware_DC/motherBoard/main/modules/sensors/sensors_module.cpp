@@ -274,25 +274,39 @@ class DriverPort : public ChargerPort {
     return ok;
   }
   bool setChargeInhibit(bool inhibit) override { return bq25730SetChargeInhibit(inhibit); }
+  // ChargerPort promises false on a value read back that is not the one
+  // written (a failed read back gives 0xFFFF): the supervisor must not take a
+  // charge voltage that did not stick for float, which would also report the
+  // battery full. Only the bits of the field are compared (charger_config.cpp).
+  // The supervisor tries again every reading and logs its failure at a limited
+  // rate: here a wrong value is logged once, until it changes.
   bool setChargeCurrent(uint16_t ma) override
   {
+    constexpr uint16_t kField = 0x1FC0;
     uint16_t back = 0;
     const bool ok = bq25730SetChargeCurrent(ma, &back);
-    if (ok && back != chargerChargeCurrentReg(ma)) {
+    const bool same = ((back ^ chargerChargeCurrentReg(ma)) & kField) == 0;
+    static uint16_t told = 0;
+    if (ok && !same && back != told) {
+      told = back;
       ESP_LOGW(TAG, "charger: charge current written 0x%04X, reads back 0x%04X",
                chargerChargeCurrentReg(ma), back);
     }
-    return ok;
+    return ok && same;
   }
   bool setChargeVoltage(uint16_t mv) override
   {
+    constexpr uint16_t kField = 0x7FF0;
     uint16_t back = 0;
     const bool ok = bq25730SetChargeVoltage(mv, &back);
-    if (ok && back != chargerChargeVoltageReg(mv)) {
+    const bool same = ((back ^ chargerChargeVoltageReg(mv)) & kField) == 0;
+    static uint16_t told = 0;
+    if (ok && !same && back != told) {
+      told = back;
       ESP_LOGW(TAG, "charger: charge voltage written 0x%04X, reads back 0x%04X",
                chargerChargeVoltageReg(mv), back);
     }
-    return ok;
+    return ok && same;
   }
 };
 
