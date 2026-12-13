@@ -116,11 +116,11 @@ void send_state_to_hmi(void)
 
   HmiStateFields f = {};
   // `act` is the echo of what the display orders, as in the current firmware
-  // (the display drops an order that is not confirmed within 10 s), less what
-  // this stage does not drive yet: the humidity control (B3). `photo` stays 0
-  // until B4. The echo says what was ordered, not what is being done: with the
-  // temperature control held off by an alarm it is still 1.
-  f.actuation        = cmd.actuation & 1; // bit 0: temperature; bit 1: humidity
+  // (the display drops an order that is not confirmed within 10 s): bit 0 is
+  // the temperature control (B2) and bit 1 the humidity control (B3). `photo`
+  // stays 0 until B4. The echo says what was ordered, not what is being done:
+  // with a control held off by an alarm its bit is still set.
+  f.actuation        = cmd.actuation & 3; // bit 0: temperature; bit 1: humidity
   f.controlMode      = cmd.controlMode;
   f.airSetpoint      = cmd.desiredAirTemperature;
   f.skinSetpoint     = cmd.desiredSkinTemperature;
@@ -263,7 +263,7 @@ void handleCommand(const char *line)
 
   if (r.actuationTurnedOn || r.modeChanged || r.setpointChanged || r.humidityChanged) {
     ESP_LOGI(TAG, "command: act=%d mode=%d -> temperature=%d (%.2f C) humidity=%d (%u %%), "
-                  "photo=%d; NOT applied in this stage",
+                  "photo=%d (the phototherapy is not driven in this stage)",
              cmd.actuation, cmd.controlMode, s_applied.temperatureControl ? 1 : 0,
              static_cast<double>(s_applied.desiredControlTemperature),
              s_applied.humidityControl ? 1 : 0,

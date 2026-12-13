@@ -274,7 +274,8 @@ void controlTask(void *)
       }
       say(ESP_LOG_WARN, "bench: order taken (fan %s%s%s%s), %u s",
           s_bench.fanOn() ? "ON" : "follows the unit", order.selftest ? ", fan test" : "",
-          order.heattest ? ", heater test" : "", order.has_hum ? ", humidifier" : "",
+          order.heattest ? ", heater test" : "",
+          !order.has_hum ? "" : order.hum_on ? ", humidifier ON" : ", humidifier off",
           static_cast<unsigned>(s_bench.leftMs(now) / 1000u));
     }
     const bool bench = s_bench.update(now);
