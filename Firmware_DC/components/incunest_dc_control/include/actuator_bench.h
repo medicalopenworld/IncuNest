@@ -84,6 +84,8 @@ class ActuatorBench {
 
   uint32_t heatDuty() const { return heat_duty_; } // 0: no heater order
   uint32_t heatLeftMs(uint32_t now_ms) const;
+  // Ends the heater order at once (current above the limit); the rest stays.
+  void stopHeat(void) { heat_duty_ = 0; }
 
  private:
   bool inForce() const;

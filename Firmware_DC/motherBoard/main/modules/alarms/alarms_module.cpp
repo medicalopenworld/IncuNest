@@ -259,6 +259,10 @@ bool handle(const Request &r, uint32_t now)
     case Request::Kind::Declare:
       if (s_engine.declare(r.id, now)) {
         say(ESP_LOG_ERROR, "start-up test: condition %d DECLARED", static_cast<int>(r.id));
+      } else {
+        // Never silently: a fault somebody found would go unannounced.
+        say(ESP_LOG_ERROR, "start-up test: condition %d REFUSED, it is NOT announced",
+            static_cast<int>(r.id));
       }
       return false;
   }

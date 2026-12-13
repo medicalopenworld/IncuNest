@@ -62,7 +62,10 @@ void AlarmEngine::init()
 
 bool AlarmEngine::declare(AlarmId id, uint32_t now_ms)
 {
-  if (id != ALARM_FAN_FAILURE && id != ALARM_AIR_OUTLET_BLOCKED) {
+  // The fan test finds the first two; the heater test, a heater that takes
+  // no current (or too much) and a current monitor that stopped answering.
+  if (id != ALARM_FAN_FAILURE && id != ALARM_AIR_OUTLET_BLOCKED && id != ALARM_HEATER_FAULT &&
+      id != ALARM_HEATER_SENSOR_FAULT) {
     return false;
   }
   alarm_machine_condition(id, true, now_ms);

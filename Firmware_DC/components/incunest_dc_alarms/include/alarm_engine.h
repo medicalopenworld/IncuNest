@@ -78,10 +78,13 @@ class AlarmEngine {
   bool startTest(uint32_t now_ms);
 
   // --- Start-up tests ---------------------------------------------------------
-  // What a start-up test of an actuator found (fan_selftest.h): the condition
-  // is declared present once, as actuatorsTest() of the current firmware does,
-  // and from then on its own check keeps it or withdraws it. Only the
-  // conditions a start-up test can find are accepted; returns false otherwise.
+  // What a start-up test of an actuator found (fan_selftest.h,
+  // heater_selftest.h): the condition is declared present once, as
+  // actuatorsTest() of the current firmware does, and from then on its own
+  // check keeps it or withdraws it. The two of the heater have no check: the
+  // heater fault latches, and its current monitor is not looked for again.
+  // Only the conditions a start-up test can find are accepted; returns false
+  // otherwise.
   bool declare(AlarmId id, uint32_t now_ms);
 
   // --- Bench ----------------------------------------------------------------

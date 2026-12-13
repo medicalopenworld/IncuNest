@@ -375,6 +375,15 @@ void controlTask(void *)
 
     // Its start-up test: after the fan test of a cold start, or when the
     // bench asks. Never over a heater in use.
+    // A bench order obeys the stored current limit, as the control does with
+    // its ramp: this heater takes more current as it warms up (7.5 A at first,
+    // 12 A and rising after 30 s at full duty, bench of 2026-12-14).
+    if (s_bench.heatDuty() != 0 && s_heater_max_amps > 0.0f &&
+        sensors.system_a > s_heater_max_amps) {
+      s_bench.stopHeat();
+      say(ESP_LOG_ERROR, "bench: heater order STOPPED, %.1f A above the limit of %.1f A",
+          static_cast<double>(sensors.system_a), static_cast<double>(s_heater_max_amps));
+    }
     const uint32_t bench_heat = s_bench.heatDuty();
     if (heater_test_wanted && !s_heater_test.running() && !testing) {
       if (!heaterPwmReady()) {

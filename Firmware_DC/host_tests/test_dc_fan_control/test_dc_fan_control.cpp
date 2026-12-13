@@ -547,6 +547,22 @@ void test_bench_heat_off_and_clear(void)
   TEST_ASSERT_FALSE(bench.update(300));
 }
 
+void test_bench_heat_stopped_leaves_the_fan_order_in_force(void)
+{
+  // Current above the limit: the heater order ends, the fan goes on cooling.
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on for=60", &o));
+  bench.apply(o, 0);
+  TEST_ASSERT_TRUE(actuatorBenchParse("heat=255 for=45", &o));
+  bench.apply(o, 1000);
+  bench.stopHeat();
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatLeftMs(2000));
+  TEST_ASSERT_TRUE(bench.fanOn());
+  TEST_ASSERT_TRUE(bench.update(2000));
+}
+
 void test_bench_heattest_is_one_shot_and_keeps_the_orders_in_force(void)
 {
   ActuatorBench bench;
@@ -600,6 +616,7 @@ int main(void)
   RUN_TEST(test_bench_heat_is_not_renewed_by_other_orders);
   RUN_TEST(test_bench_heat_alone_does_not_renew_the_other_orders);
   RUN_TEST(test_bench_heat_off_and_clear);
+  RUN_TEST(test_bench_heat_stopped_leaves_the_fan_order_in_force);
   RUN_TEST(test_bench_heattest_is_one_shot_and_keeps_the_orders_in_force);
   RUN_TEST(test_bench_heat_clock_wrap);
   return UNITY_END();
