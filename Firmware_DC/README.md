@@ -446,8 +446,15 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   pantalla que llega ya «encendida» tras un arranque en frío abre la ventana
   de 30 min, y no suenan las alarmas de desviación durante el calentamiento
   (IEC 60601-2-19, 201.15.4.2.1 dd y ee). Tras un reinicio que reanuda, no se
-  abre. Probado en el PC; sin probar en la placa (pide encender el control
-  tras un corte de 12 V).
+  abre. Probado en el PC. En la V19, el 2026-12-14, con Alex: control del
+  aire encendido a 30 °C (ventana abierta, 1800 s) y corte de los 12 V de J9
+  unos 10 s. La placa vuelve por arranque en frío (motivo 1), hace sus
+  pruebas de arranque (calefactor a plena potencia unos 2 s, 7,9 A) y no
+  reanuda el control; la ventana de 30 min queda abierta desde el arranque.
+  La pantalla, que se alimenta de la placa, también vuelve apagada, así que
+  el caso del arreglo (una pantalla que sigue encendida tras el arranque en
+  frío de la placa) no se da en este banco: queda cubierto solo en el PC. Sin
+  alarmas al volver (lo de no reanudar tras un corte es el H-78).
 - **Perfiles de bebés ante un corte y ficheros dañados** (puntos que la
   segunda revisión del PR #62 dejó sin comprobar). Se comprobaron uno a uno:
   - un reinicio a mitad de un alta o de un desalojo dejaba el perfil en su
