@@ -444,9 +444,11 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   coincide con la del PC; con una red falsa inyectada como si viniera de la
   pantalla hace tres intentos y a los 91 s vuelve sola a la red guardada, sin
   la contraseña en el registro. Memoria interna libre tras el arranque:
-  125,3 kB (131,9 kB antes). Sin probar: una red nueva de verdad desde el
-  teclado de la pantalla (se guarda al unirse) y una caída larga de la zona
-  WiFi.
+  125,3 kB (131,9 kB antes). Red desde el teclado de la pantalla, probada con
+  Alex el mismo día: la placa recibe la línea, se une en 1,1 s y la guarda en
+  `mb_wifi`, sin la contraseña en el registro. La pantalla actual solo la manda
+  con «Connect», que desaparece a los 5 s de «Disconnect» (hallazgo H-84).
+  Sin probar: una caída larga de la zona WiFi.
 - **Paso 2, huso horario por IP (hecho y probado en la V19 el
   2026-12-13):** por HTTPS con el certificado del servidor validado; el
   firmware actual lo pide en claro. Servicio provisional `time.now`: falta
