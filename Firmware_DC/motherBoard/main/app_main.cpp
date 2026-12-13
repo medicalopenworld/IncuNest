@@ -9,6 +9,8 @@
  */
 #include <cinttypes>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
@@ -25,6 +27,7 @@
 #include "incunest_dc_mem.h"
 #include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
+#include "modules/baby/baby_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
 #include "system/board_sensors.h"
@@ -77,6 +80,18 @@ int wait_analog_rail()
   }
 }
 
+// POST /debug/act: the bench orders of the actuators, and one that is not of
+// an actuator: "baby_wipe=1234" wipes every baby profile, history and weight
+// curve (to leave the bench clean after a test).
+bool benchActLine(const char *line)
+{
+  static const char kWipe[] = "baby_wipe=";
+  if (strncmp(line, kWipe, sizeof(kWipe) - 1) == 0) {
+    return babyModuleRequestWipe(atoi(line + sizeof(kWipe) - 1));
+  }
+  return actuatorsBenchCommand(line);
+}
+
 // The network is the one the current firmware stored: same NVS namespace.
 constexpr incunest_dc_bench_config_t kBench = {
     "incunest-dc",  // hostname_prefix
@@ -84,7 +99,7 @@ constexpr incunest_dc_bench_config_t kBench = {
     boardStateJson, // state_extra
     CommunicationHost_InjectLine, // inject_line: a line "of the display"
     alarmsBenchCommand,           // sim_line: made-up measurements and forced alarms
-    actuatorsBenchCommand,        // act_line: bench orders for the actuators
+    benchActLine,                 // act_line: bench orders for the actuators (and baby_wipe)
 };
 
 } // namespace

@@ -60,3 +60,12 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # --- WiFi and lwIP buffers go to the PSRAM first: internal RAM is the scarce
 # resource of this firmware.
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# LittleFS (baby profiles, step C2). The version written to disk is fixed at
+# 2.1, the one the current firmware reads and writes (its esp_littlefs 1.10.0
+# carries a littlefs later than 2.6, where 2.1 came in): if a later littlefs
+# ever moved to a newer on-disk version, a unit that went back to the current
+# firmware could not mount its filesystem any more, and would format it and
+# lose its baby history.
+CONFIG_LITTLEFS_MULTIVERSION=y
+CONFIG_LITTLEFS_DISK_VERSION_2_1=y

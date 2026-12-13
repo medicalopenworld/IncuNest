@@ -12,6 +12,8 @@ idf_component_register(
     "drivers/sensirion.cpp"
     "modules/actuators/actuators_module.cpp"
     "modules/alarms/alarms_module.cpp"
+    "modules/baby/baby_files.cpp"
+    "modules/baby/baby_module.cpp"
     "modules/sensors/room_sensor.cpp"
     "modules/sensors/sensors_module.cpp"
     "modules/sensors/fan_tach_input.cpp"
@@ -35,6 +37,7 @@ idf_component_register(
     incunest_dc_power
     incunest_dc_alarms
     incunest_dc_control
+    incunest_dc_baby
     esp_timer
     esp_driver_gpio
     esp_driver_i2c

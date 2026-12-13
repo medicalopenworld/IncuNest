@@ -64,7 +64,10 @@ void test_classify(void)
   TEST_ASSERT_EQUAL(HmiLine::AlmHistoryReq, hmiClassify("HMI,ALM_HISTORY_REQ"));
   TEST_ASSERT_EQUAL(HmiLine::AlmDescReq, hmiClassify("HMI,ALM_DESC_REQ,3"));
   TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,FTEST,1"));
-  TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,PROFILE_NEW,Ana,32,1,1800"));
+  TEST_ASSERT_EQUAL(HmiLine::Profile, hmiClassify("HMI,PROFILE_NEW,Ana,32"));
+  TEST_ASSERT_EQUAL(HmiLine::Profile, hmiClassify("HMI,PROFILE_LIST_REQ"));
+  TEST_ASSERT_EQUAL(HmiLine::Profile, hmiClassify("HMI,WEIGHT_HISTORY_REQ,3"));
+  TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,PROFILE"));
   TEST_ASSERT_EQUAL(HmiLine::Other, hmiClassify("HMI,UI_READY,extra"));
 }
 
@@ -326,19 +329,37 @@ void test_state_line(void)
   f.skinProbeState = 2;
   f.alarmTest      = 255;
   f.linkBars       = -1;
-  char buf[224];
+  f.activeSeq      = 12;
+  char buf[256];
   const size_t n = hmiFormatState(buf, sizeof(buf), f);
   TEST_ASSERT_EQUAL_STRING(
-      "CTRL,STATE,0,1,36.50,36.00,60,0,0,317,19,A,DC-0.1.0,0,0,0,0.00,1,2,0x0,0x0,255,0,-1,0x0\n",
+      "CTRL,STATE,0,1,36.50,36.00,60,0,0,317,19,A,DC-0.1.0,0,0,0,0.00,1,2,0x0,0x0,255,0,-1,0x0,12\n",
       buf);
   TEST_ASSERT_EQUAL_size_t(strlen(buf), n);
   int commas = 0;
   for (const char *c = buf; *c; c++) {
     commas += (*c == ',');
   }
-  TEST_ASSERT_EQUAL_INT(1 + 23, commas); // "CTRL,STATE" and 23 fields
+  TEST_ASSERT_EQUAL_INT(1 + 24, commas); // "CTRL,STATE" and 24 fields
   char small[40];
   TEST_ASSERT_EQUAL_size_t(0, hmiFormatState(small, sizeof(small), f));
+
+  // Every field at its widest still fits the buffer of the communication task.
+  f.actuation = 3;
+  f.airSetpoint = f.skinSetpoint = 39.99;
+  f.humiditySetpoint = 100;
+  f.phototherapy = f.audioSilenced = 1;
+  f.serialNumber  = 2147483647L;
+  f.fwVersion     = "DC-123456789012345";
+  f.alarmCount    = 31;
+  f.commStatus    = 3;
+  f.photoTimeRemaining = 600.59;
+  f.alarmBitmask = f.silencedBitmask = f.latchedBitmask = 0xFFFFFFFFu;
+  f.silenceLeftS = 600;
+  f.linkBars     = -1;
+  f.activeSeq    = 4294967295u;
+  TEST_ASSERT_LESS_THAN_size_t(sizeof(buf) - 16, hmiFormatState(buf, sizeof(buf), f));
+  TEST_ASSERT_GREATER_THAN_size_t(0, hmiFormatState(buf, sizeof(buf), f));
 }
 
 // ---- Service hours (E12-A3-14) ---------------------------------------------------------

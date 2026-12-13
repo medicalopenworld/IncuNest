@@ -58,7 +58,10 @@ enum class HmiLine {
   AlmTest,       // HMI,ALM_TEST
   AlmHistoryReq, // HMI,ALM_HISTORY_REQ
   AlmDescReq,    // HMI,ALM_DESC_REQ,id
-  Other,       // a message of a later stage (profiles, factory test...)
+  // Baby profiles (step C2): HMI,PROFILE_* and HMI,WEIGHT_HISTORY_REQ. They
+  // carry personal data (a baby's name): never logged whole.
+  Profile,
+  Other,       // a message of a later stage (factory test...)
 };
 
 HmiLine hmiClassify(const char *line);
@@ -145,12 +148,13 @@ struct HmiStateFields {
   int silenceLeftS;
   int linkBars;
   unsigned latchedBitmask;
+  unsigned activeSeq; // the baby in charge (step C2), 0 if nobody is
 };
 
-// Writes the CTRL,STATE line with its '\n'. The 24th field (activeSeq, the
-// baby in charge) is left out on purpose until baby profiles are ported: the
-// display takes a missing field as "unknown", whereas 0 would make it forget
-// its own baby. Returns the length, 0 if it does not fit.
+// Writes the CTRL,STATE line with its '\n', 24 fields. The last one is the baby
+// in charge: the display checks its own baby against it, and takes 0 as
+// "nobody", so it must be the real value from the first line on. Returns the
+// length, 0 if it does not fit.
 size_t hmiFormatState(char *buf, size_t len, const HmiStateFields &f);
 
 // --- CTRL,BATT: the battery gauge (block B5) ---------------------------------

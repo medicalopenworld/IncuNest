@@ -3,3 +3,9 @@
 dependencies:
   idf:
     version: "==6.0.1"
+  ## LittleFS for ESP-IDF (MIT; littlefs itself is BSD-3-Clause). The files of
+  ## the baby profiles, in the partition labelled "spiffs". It is the same
+  ## esp_littlefs the Arduino core of the current firmware carries (1.10.0
+  ## there): same on-disk format, so a unit keeps its history either way.
+  joltwallet/littlefs:
+    version: "==1.23.4"

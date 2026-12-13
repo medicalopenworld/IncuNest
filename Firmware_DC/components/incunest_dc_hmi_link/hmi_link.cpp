@@ -74,6 +74,9 @@ HmiLine hmiClassify(const char *line)
   if (startsWith(line, "HMI,ALM_TEST")) {
     return HmiLine::AlmTest;
   }
+  if (startsWith(line, "HMI,PROFILE_") || startsWith(line, "HMI,WEIGHT_HISTORY_REQ")) {
+    return HmiLine::Profile;
+  }
   // The command line is the only one whose first field is a number.
   const char first = line[4];
   if ((first >= '0' && first <= '9') || first == '-') {
@@ -250,12 +253,12 @@ size_t hmiFormatState(char *buf, size_t len, const HmiStateFields &f)
 {
   const int n = snprintf(
       buf, len,
-      "CTRL,STATE,%d,%d,%.2f,%.2f,%.0f,%d,%d,%ld,%d,%c,%s,%d,%d,%d,%.2f,%d,%d,0x%X,0x%X,%d,%d,%d,0x%X\n",
+      "CTRL,STATE,%d,%d,%.2f,%.2f,%.0f,%d,%d,%ld,%d,%c,%s,%d,%d,%d,%.2f,%d,%d,0x%X,0x%X,%d,%d,%d,0x%X,%u\n",
       f.actuation, f.controlMode, f.airSetpoint, f.skinSetpoint, f.humiditySetpoint,
       f.phototherapy, f.audioSilenced, f.serialNumber, f.hwNumber, f.hwRevision, f.fwVersion,
       f.alarmCount, f.skinModeEnabled, f.commStatus, f.photoTimeRemaining, f.language,
       f.skinProbeState, f.alarmBitmask, f.silencedBitmask, f.alarmTest, f.silenceLeftS, f.linkBars,
-      f.latchedBitmask);
+      f.latchedBitmask, f.activeSeq);
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }
 

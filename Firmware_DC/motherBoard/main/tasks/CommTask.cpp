@@ -14,6 +14,8 @@
 #include "hmi_alarms.h"
 #include "modules/actuators/actuators_module.h"
 #include "modules/alarms/alarms_module.h"
+#include "modules/baby/baby_module.h"
+#include "modules/control/alarm_machine.h"
 #include "modules/sensors/sensors_module.h"
 #include "modules/util/time_protocol.h"
 #include "phototherapy_timer.h"
@@ -32,7 +34,10 @@ constexpr uart_port_t kUart       = UART_NUM_1;
 constexpr int kUartRxBytes        = 2048;
 constexpr size_t kLineMax         = 256;
 constexpr TickType_t kRxWait      = pdMS_TO_TICKS(10);
-constexpr uint32_t kStackBytes    = 6144; // sscanf of doubles, NVS writes and the log
+// sscanf of doubles, NVS writes, the log and, deepest of all, the files of
+// the baby profiles (LittleFS). The least free stack seen is in /debug/state,
+// board.baby.comm_stack_free.
+constexpr uint32_t kStackBytes    = 8192;
 constexpr UBaseType_t kPriority   = 5;
 constexpr UBaseType_t kInjectQueueLen = 4;
 
@@ -41,6 +46,7 @@ constexpr uint32_t kTelPeriodMs     = 1000;
 constexpr uint32_t kTelOffsetMs     = 500; // CTRL,TEL goes between two CTRL,STATE
 constexpr uint32_t kTimePeriodMs    = 10000;
 constexpr uint32_t kServicePeriodMs = 3600UL * 1000UL; // SERVICE_BCAST_PERIOD_MS
+constexpr uint32_t kBabyPeriodMs    = 1000; // minutes of therapy of each baby
 
 constexpr int HW_NUM       = 19;
 constexpr char HW_REVISION = 'A';
@@ -162,8 +168,9 @@ void send_state_to_hmi(void)
   f.silenceLeftS    = hmiSilenceLeftField(alarms.silence_left_ms);
   f.latchedBitmask  = alarms.latched;
   f.linkBars  = -1;
+  f.activeSeq = babyModuleActiveSeq();
 
-  char msg[224];
+  char msg[256];
   if (hmiFormatState(msg, sizeof(msg), f) == 0) {
     ESP_LOGE(TAG, "CTRL,STATE does not fit: not sent");
     return;
@@ -350,6 +357,15 @@ void handleCommand(const char *line)
              !s_applied.phototherapy ? "" : s_photo_timer.active() ? ", with a timer" : ", no timer");
     s_state_requested = true;
   }
+  // The baby in charge: the one the assistant of the display chose, from the
+  // moment any therapy is ordered on until the last one is ordered off. The
+  // phototherapy counts, after its timer filter. As the current firmware, it
+  // is the order that counts here, not what an alarm lets run.
+  const uint32_t baby_before = babyModuleActiveSeq();
+  babyModuleOnCommand((cmd.actuation & 3) != 0 || s_applied.phototherapy);
+  if (babyModuleActiveSeq() != baby_before) {
+    s_state_requested = true; // field 24 of CTRL,STATE
+  }
 
   portENTER_CRITICAL(&s_mux);
   const bool mute_edge = (s_status.last_cmd.muteAlarm == 0) && (cmd.muteAlarm != 0);
@@ -468,6 +484,36 @@ void handleAlarmLine(HmiLine kind, const char *line)
   }
 }
 
+// HMI,PROFILE_* and HMI,WEIGHT_HISTORY_REQ: the baby assistant of the display,
+// its Babies screen and "weigh now". The answers, when there are any, are
+// sent from inside.
+void handleProfileLine(const char *line)
+{
+  const uint32_t baby_before = babyModuleActiveSeq();
+  const BabyLineResult res   = babyModuleHandleLine(line);
+  if (res.type == BABY_MSG_NONE) {
+    count(&HmiLinkStatus::rx_malformed);
+  }
+  if (babyModuleActiveSeq() != baby_before) {
+    s_state_requested = true; // the baby in charge was discharged
+  }
+}
+
+// Once a second: the minutes of each therapy of the baby in charge.
+void babyTick(uint32_t now)
+{
+  const ActuatorsStatus act = actuatorsStatus();
+  const AlarmsStatus alarms = alarmsStatus();
+  // Phototherapy: only real exposure counts. The lamp is being driven by its
+  // control (not just ordered, not held off by an alarm, not a bench order)
+  // and no lamp fault is declared: without current the therapy is not given.
+  const bool photo_exposure = s_applied.phototherapy && act.lamp.lit && act.bench_lamp == 0 &&
+                              alarms.state[ALARM_PHOTO_LAMP_FAULT] == ALARM_STATE_INACTIVE;
+  // Temperature and humidity: while their control is on. A control that a
+  // wiring alarm did not let start is not on.
+  babyModuleTick(photo_exposure, s_applied.temperatureControl, s_applied.humidityControl, now);
+}
+
 void handleUnhandled(const char *line)
 {
   static uint32_t last_log_ms = 0;
@@ -555,6 +601,9 @@ void parse_line(const char *line)
   case HmiLine::AlmDescReq:
     handleAlarmLine(kind, line);
     break;
+  case HmiLine::Profile:
+    handleProfileLine(line);
+    break;
   case HmiLine::Other:
   case HmiLine::Noise:
     handleUnhandled(line);
@@ -610,11 +659,18 @@ void Communication_Task(void *)
   uint32_t next_tel     = start + kTelOffsetMs;
   uint32_t next_time    = start; // the first CTRL,TIME goes out at once
   uint32_t next_service = start + kServicePeriodMs;
+  uint32_t next_baby    = start + kBabyPeriodMs;
   bool link_was_alive   = false;
   uint32_t alarm_seq_sent = 0;
   HmiBattSent batt_sent   = {};
   ESP_LOGI(TAG, "link with the display started (UART%d, TX=IO%d RX=IO%d)", static_cast<int>(kUart),
            static_cast<int>(UART_MB_TX_PIN), static_cast<int>(UART_MB_RX_PIN));
+  // The baby profiles, here and not before the task starts: mounting the
+  // filesystem needs the stack of this task, and from now on only this task
+  // touches them. Before the first CTRL,STATE, which carries the baby in
+  // charge. A control or the phototherapy that goes on after a reset keeps
+  // its baby.
+  babyModuleInit(sendLine, s_applied.temperatureControl || s_applied.phototherapy);
 
   for (;;) {
     uint8_t chunk[128];
@@ -679,6 +735,9 @@ void Communication_Task(void *)
     }
     if (due(now, &next_time, kTimePeriodMs)) {
       send_time_to_hmi();
+    }
+    if (due(now, &next_baby, kBabyPeriodMs)) {
+      babyTick(now);
     }
     const bool service_due = due(now, &next_service, kServicePeriodMs);
     if (s_service_requested || service_due) {
