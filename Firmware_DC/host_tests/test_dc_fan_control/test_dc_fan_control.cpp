@@ -587,6 +587,106 @@ void test_bench_heat_clock_wrap(void)
   TEST_ASSERT_FALSE(bench.update(start + 10000u));
 }
 
+void test_bench_hum_parse(void)
+{
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on", &o));
+  TEST_ASSERT_TRUE(o.has_hum);
+  TEST_ASSERT_TRUE(o.hum_on);
+  TEST_ASSERT_FALSE(o.has_for);
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on for=20", &o));
+  TEST_ASSERT_TRUE(o.has_for);
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=off", &o));
+  TEST_ASSERT_TRUE(o.has_hum);
+  TEST_ASSERT_FALSE(o.hum_on);
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on", &o));
+  TEST_ASSERT_FALSE(o.has_hum);
+
+  TEST_ASSERT_FALSE(actuatorBenchParse("hum=1", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("hum=", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("hum", &o));
+  TEST_ASSERT_FALSE(actuatorBenchParse("humidifier=on", &o));
+}
+
+void test_bench_hum_lasts_five_seconds_and_brings_the_fan(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_FALSE(bench.humOn());
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on", &o));
+  bench.apply(o, 1000);
+  TEST_ASSERT_TRUE(bench.update(1000));
+  TEST_ASSERT_TRUE(bench.humOn());
+  TEST_ASSERT_TRUE(bench.fanOn()); // never the mist without air
+  TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+  TEST_ASSERT_EQUAL_UINT32(kHumidifierBenchDefaultMs, bench.humLeftMs(1000));
+  TEST_ASSERT_TRUE(bench.update(1000 + kHumidifierBenchDefaultMs - 1));
+  TEST_ASSERT_TRUE(bench.humOn());
+  TEST_ASSERT_FALSE(bench.update(1000 + kHumidifierBenchDefaultMs));
+  TEST_ASSERT_FALSE(bench.humOn());
+  TEST_ASSERT_FALSE(bench.fanOn());
+  TEST_ASSERT_EQUAL_UINT32(0, bench.humLeftMs(1000 + kHumidifierBenchDefaultMs));
+}
+
+void test_bench_hum_time_is_capped_and_only_hum_renews_it(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on for=3600", &o));
+  bench.apply(o, 1000);
+  TEST_ASSERT_EQUAL_UINT32(kHumidifierBenchMaxMs, bench.humLeftMs(1000));
+
+  // Another order does not renew it, and it does not renew the others.
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on for=600", &o));
+  bench.apply(o, 31000);
+  TEST_ASSERT_EQUAL_UINT32(kHumidifierBenchMaxMs - 30000u, bench.humLeftMs(31000));
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on for=10", &o));
+  bench.apply(o, 41000);
+  TEST_ASSERT_EQUAL_UINT32(10000, bench.humLeftMs(41000));
+  TEST_ASSERT_EQUAL_UINT32(590000, bench.leftMs(41000));
+  TEST_ASSERT_TRUE(bench.update(51000)); // the fan order is still there
+  TEST_ASSERT_FALSE(bench.humOn());
+  TEST_ASSERT_TRUE(bench.fanOn());
+}
+
+void test_bench_hum_off_stop_and_clear(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on for=30", &o));
+  bench.apply(o, 1000);
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=off", &o));
+  bench.apply(o, 2000);
+  TEST_ASSERT_FALSE(bench.humOn());
+  TEST_ASSERT_FALSE(bench.update(2000));
+
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on for=30 fan=on", &o));
+  bench.apply(o, 3000);
+  bench.stopHum(); // overload of the connector
+  TEST_ASSERT_FALSE(bench.humOn());
+  TEST_ASSERT_TRUE(bench.fanOn());
+  TEST_ASSERT_TRUE(bench.update(3010));
+
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on for=30", &o));
+  bench.apply(o, 4000);
+  TEST_ASSERT_TRUE(actuatorBenchParse("clear", &o));
+  bench.apply(o, 5000);
+  TEST_ASSERT_FALSE(bench.humOn());
+  TEST_ASSERT_FALSE(bench.update(5000));
+}
+
+void test_bench_hum_clock_wrap(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("hum=on", &o));
+  const uint32_t start = 0xFFFFFFFFu - 3000u;
+  bench.apply(o, start);
+  TEST_ASSERT_TRUE(bench.update(start + 4999u));
+  TEST_ASSERT_TRUE(bench.humOn());
+  TEST_ASSERT_FALSE(bench.update(start + 5000u));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -619,5 +719,10 @@ int main(void)
   RUN_TEST(test_bench_heat_stopped_leaves_the_fan_order_in_force);
   RUN_TEST(test_bench_heattest_is_one_shot_and_keeps_the_orders_in_force);
   RUN_TEST(test_bench_heat_clock_wrap);
+  RUN_TEST(test_bench_hum_parse);
+  RUN_TEST(test_bench_hum_lasts_five_seconds_and_brings_the_fan);
+  RUN_TEST(test_bench_hum_time_is_capped_and_only_hum_renews_it);
+  RUN_TEST(test_bench_hum_off_stop_and_clear);
+  RUN_TEST(test_bench_hum_clock_wrap);
   return UNITY_END();
 }

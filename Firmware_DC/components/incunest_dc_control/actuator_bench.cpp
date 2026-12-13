@@ -97,6 +97,17 @@ bool parseWord(const char *word, ActuatorBenchOrder *order)
     }
     return parseNumber(value, &order->heat_duty) && order->heat_duty <= kHeaterBenchMaxDuty;
   }
+  if (key("hum")) {
+    if (strcmp(value, "on") == 0) {
+      order->hum_on = true;
+    } else if (strcmp(value, "off") == 0) {
+      order->hum_on = false;
+    } else {
+      return false;
+    }
+    order->has_hum = true;
+    return true;
+  }
   if (key("for")) {
     uint32_t seconds = 0;
     if (!parseNumber(value, &seconds) || seconds < 1 || seconds > kActuatorBenchMaxMs / 1000u) {
@@ -167,6 +178,13 @@ void ActuatorBench::apply(const ActuatorBenchOrder &order, uint32_t now_ms)
     heat_last_ms_  = !order.has_for ? kHeaterBenchDefaultMs
                      : (order.last_ms < kHeaterBenchMaxMs) ? order.last_ms : kHeaterBenchMaxMs;
   }
+  if (order.has_hum) {
+    hum_on_       = order.hum_on;
+    hum_since_ms_ = now_ms;
+    hum_last_ms_  = !order.has_for ? kHumidifierBenchDefaultMs
+                    : (order.last_ms < kHumidifierBenchMaxMs) ? order.last_ms
+                                                              : kHumidifierBenchMaxMs;
+  }
   if (order.has_fan) {
     fan_on_ = order.fan_on;
   }
@@ -181,8 +199,8 @@ void ActuatorBench::apply(const ActuatorBenchOrder &order, uint32_t now_ms)
   }
   const bool general = order.clear || order.has_fan || order.has_loop || order.has_tach ||
                        order.has_ctl;
-  if (!general && (order.selftest || order.heattest || order.has_heat)) {
-    return; // a test or the heater alone: the other orders in force keep their time
+  if (!general && (order.selftest || order.heattest || order.has_heat || order.has_hum)) {
+    return; // a test, the heater or the humidifier alone: the other orders keep their time
   }
   since_ms_ = now_ms;
   last_ms_  = order.last_ms;
@@ -198,10 +216,22 @@ bool ActuatorBench::update(uint32_t now_ms)
   if (heat_duty_ != 0 && static_cast<uint32_t>(now_ms - heat_since_ms_) >= heat_last_ms_) {
     heat_duty_ = 0;
   }
+  if (hum_on_ && static_cast<uint32_t>(now_ms - hum_since_ms_) >= hum_last_ms_) {
+    hum_on_ = false;
+  }
   if (inForce() && static_cast<uint32_t>(now_ms - since_ms_) >= last_ms_) {
     clearGeneral();
   }
-  return inForce() || heat_duty_ != 0;
+  return inForce() || heat_duty_ != 0 || hum_on_;
+}
+
+uint32_t ActuatorBench::humLeftMs(uint32_t now_ms) const
+{
+  if (!hum_on_) {
+    return 0;
+  }
+  const uint32_t gone = now_ms - hum_since_ms_;
+  return (gone < hum_last_ms_) ? (hum_last_ms_ - gone) : 0;
 }
 
 uint32_t ActuatorBench::heatLeftMs(uint32_t now_ms) const

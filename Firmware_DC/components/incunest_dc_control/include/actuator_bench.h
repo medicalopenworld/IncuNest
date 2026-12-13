@@ -21,6 +21,7 @@
  *   heattest          runs the start-up test of the heater now
  *                     (heater_selftest.h), with the fan on; refused by the
  *                     control task while the heater is in use
+ *   hum=on            the humidifier on, with the fan on. hum=off ends it
  *
  * Every order ends by itself: when the time is over the fan follows the unit
  * again with what it has stored. A new text restarts the time for all the
@@ -32,6 +33,12 @@
  * it is in force the fan is ordered on. The control task still applies the
  * alarm cut to it; the supply cap and the current ramp do not apply (it is an
  * open-loop order, for the bench to see what the heater takes at each duty).
+ *
+ * The humidifier order keeps its own time too: 5 s unless the same text gives
+ * `for=`, and never more than 60 s. Only a new `hum=` renews it. While it is
+ * in force the fan is ordered on. The control task applies to it the alarm cut
+ * and the overload of its connector. Short on purpose: nothing tells the unit
+ * whether there is water, and a piezo element run dry may be damaged.
  */
 #pragma once
 
@@ -44,6 +51,8 @@ inline constexpr uint32_t kActuatorBenchMaxMs     = 60u * 60u * 1000u;
 inline constexpr uint32_t kHeaterBenchDefaultMs   = 10u * 1000u;
 inline constexpr uint32_t kHeaterBenchMaxMs       = 120u * 1000u;
 inline constexpr uint32_t kHeaterBenchMaxDuty     = 255;
+inline constexpr uint32_t kHumidifierBenchDefaultMs = 5u * 1000u;
+inline constexpr uint32_t kHumidifierBenchMaxMs     = 60u * 1000u;
 
 enum class BenchChoice : uint8_t { Stored, No, Yes };
 
@@ -61,6 +70,8 @@ struct ActuatorBenchOrder {
   bool heattest;    // one shot, as selftest
   bool has_heat;
   uint32_t heat_duty; // 0: off
+  bool has_hum;
+  bool hum_on;
   bool has_for;
   uint32_t last_ms;
 };
@@ -76,8 +87,8 @@ class ActuatorBench {
   // Forgets the orders whose time is over. Returns whether any is in force.
   bool update(uint32_t now_ms);
 
-  // The heater order brings the fan with it.
-  bool fanOn() const { return fan_on_ || heat_duty_ != 0; }
+  // The heater order and the humidifier order bring the fan with them.
+  bool fanOn() const { return fan_on_ || heat_duty_ != 0 || hum_on_; }
   // `stored` with the orders in force applied.
   FanSetup setup(const FanSetup &stored) const;
   uint32_t leftMs(uint32_t now_ms) const;
@@ -87,6 +98,11 @@ class ActuatorBench {
   // Ends the heater order at once (current above the limit); the rest stays.
   void stopHeat(void) { heat_duty_ = 0; }
 
+  bool humOn() const { return hum_on_; }
+  uint32_t humLeftMs(uint32_t now_ms) const;
+  // Ends the humidifier order at once (overload of its connector).
+  void stopHum(void) { hum_on_ = false; }
+
  private:
   bool inForce() const;
   void clearGeneral(void);
@@ -94,6 +110,9 @@ class ActuatorBench {
   uint32_t heat_duty_     = 0;
   uint32_t heat_since_ms_ = 0;
   uint32_t heat_last_ms_  = 0;
+  bool hum_on_            = false;
+  uint32_t hum_since_ms_  = 0;
+  uint32_t hum_last_ms_   = 0;
   bool fan_on_      = false;
   BenchChoice loop_ = BenchChoice::Stored;
   BenchChoice tach_ = BenchChoice::Stored;

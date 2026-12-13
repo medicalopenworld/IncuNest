@@ -40,6 +40,12 @@ struct AlarmOutputs {
   // undervoltage, or heater fault on a unit without tachometer: there is no
   // way to check that fan (ongoingFanCriticalAlarm() of the current firmware)
   bool fan_must_cut;
+  // The humidifier: off while the fan failure or a thermal cut-out is
+  // signalled, and whenever the fan is cut. Without air moving the mist stays
+  // where it comes out. The current firmware stops the humidifier with no
+  // alarm at all (finding H-05); which alarms do here is a proposal still to
+  // be decided.
+  bool humidifier_must_cut;
   bool blocks_control_start;   // heater fault, fan failure or undervoltage signalled
 
   // Sound.

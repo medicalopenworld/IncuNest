@@ -40,6 +40,7 @@ void test_quiet_when_all_is_well(void)
     TEST_ASSERT_EQUAL_INT(0, o.event_count);
     TEST_ASSERT_EQUAL_UINT32(0, o.buzzer_duty);
     TEST_ASSERT_FALSE(o.heater_must_cut || o.fan_must_cut || o.blocks_control_start);
+    TEST_ASSERT_FALSE(o.humidifier_must_cut);
     TEST_ASSERT_EQUAL_UINT8(ALARM_TEST_IDLE, o.test_priority);
   }
   TEST_ASSERT_EQUAL_size_t(0, alarm_history_count());
@@ -285,6 +286,51 @@ void test_undervoltage_cuts_the_fan_and_blocks_the_start(void)
   TEST_ASSERT_EQUAL(ALARM_PRIORITY_MEDIUM, o.audible_priority);
 }
 
+void test_what_stops_the_humidifier(void)
+{
+  // A thermal cut-out.
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c       = 40.5f;
+  AlarmOutputs o = engine.cycle(in, 2000, 0, kPeak);
+  TEST_ASSERT_TRUE(o.humidifier_must_cut);
+  engine.init();
+
+  in        = alarmInputsAllWell(2000);
+  in.skin_c = 38.0f;
+  in.skin_ok_ms = 2000;
+  o         = engine.cycle(in, 2000, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_SKIN_THERMAL_CUTOUT), o.bitmask);
+  TEST_ASSERT_TRUE(o.humidifier_must_cut);
+  engine.init();
+
+  // The fan failure.
+  run(1000);
+  TEST_ASSERT_TRUE(engine.declare(ALARM_FAN_FAILURE, 1010));
+  o = run(1010);
+  TEST_ASSERT_TRUE(o.humidifier_must_cut);
+  engine.init();
+
+  // Whatever takes the fan down: undervoltage.
+  in                = alarmInputsAllWell(3000);
+  in.system_voltage = 7.0f;
+  o                 = engine.cycle(in, 3000, 0, kPeak);
+  TEST_ASSERT_TRUE(o.fan_must_cut);
+  TEST_ASSERT_TRUE(o.humidifier_must_cut);
+  engine.init();
+
+  // Not what only concerns the heater: a heater fault on a unit with
+  // tachometer leaves the fan, and the humidifier.
+  in                  = alarmInputsAllWell(1000);
+  in.fan_has_feedback = true;
+  engine.cycle(in, 1000, 0, kPeak);
+  TEST_ASSERT_TRUE(engine.declare(ALARM_HEATER_FAULT, 1010));
+  in.air_ok_ms = in.hmi_last_line_ms = 1010;
+  o = engine.cycle(in, 1010, 0, kPeak);
+  TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_HEATER_FAULT));
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_FALSE(o.humidifier_must_cut);
+}
+
 void test_alarm_test_sequence(void)
 {
   run(1000);
@@ -485,6 +531,7 @@ int main(void)
   RUN_TEST(test_heater_fault_latches_until_reset);
   RUN_TEST(test_heater_fault_with_tachometer_leaves_the_fan);
   RUN_TEST(test_undervoltage_cuts_the_fan_and_blocks_the_start);
+  RUN_TEST(test_what_stops_the_humidifier);
   RUN_TEST(test_alarm_test_sequence);
   RUN_TEST(test_alarm_test_never_plays_over_a_real_alarm);
   RUN_TEST(test_init_forgets_everything_but_the_history);
