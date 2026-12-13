@@ -106,6 +106,14 @@ target_include_directories(incunest_dc_alarms PUBLIC "${ALARMS_ROOT}/include")
 target_link_libraries(incunest_dc_alarms PUBLIC incunest_dc_logic incunest_dc_control)
 target_compile_options(incunest_dc_alarms PRIVATE -Wall -Wextra)
 
+# ---- Power supply: charger configuration and supervisor (pure part) -----------
+set(POWER_ROOT "${DC_ROOT}/components/incunest_dc_power")
+file(GLOB POWER_SRCS "${POWER_ROOT}/*.cpp")
+add_library(incunest_dc_power STATIC ${POWER_SRCS})
+target_include_directories(incunest_dc_power PUBLIC "${POWER_ROOT}/include")
+target_link_libraries(incunest_dc_power PUBLIC incunest_dc_logic incunest_dc_sensing)
+target_compile_options(incunest_dc_power PRIVATE -Wall -Wextra)
+
 # ---- One executable per suite ------------------------------------------------
 enable_testing()
 file(GLOB SUITE_DIRS LIST_DIRECTORIES true "${CMAKE_CURRENT_LIST_DIR}/test_*")
@@ -120,6 +128,6 @@ foreach(dir ${SUITE_DIRS})
   endif()
   add_executable(${suite} ${suite_sources})
   target_include_directories(${suite} PRIVATE "${dir}" "${CMAKE_CURRENT_LIST_DIR}/support")
-  target_link_libraries(${suite} PRIVATE incunest_dc_alarms incunest_dc_control incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
+  target_link_libraries(${suite} PRIVATE incunest_dc_alarms incunest_dc_control incunest_dc_power incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
   add_test(NAME ${suite} COMMAND ${suite})
 endforeach()
