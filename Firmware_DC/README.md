@@ -483,10 +483,12 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
 - **Tres puntos bajos de la primera revisión del PR #62**, arreglados con
   pruebas en el PC el 2026-12-14:
   - B-2: al arrancar el ventilador desde parado, el filtro de su velocidad
-    oscilaba y se publicaban de 30 000 a 450 000 rpm durante un segundo.
-    Ahora un periodo filtrado más corto que el de cualquier ventilador real
-    no se usa: se usa el periodo medido. Un ventilador que gira nunca da 0
-    ni más de 10 000 rpm;
+    oscilaba y se publicaban de 30 000 a 450 000 rpm durante un segundo
+    (y, por debajo de ese tope, hasta 8 veces la velocidad real). Ahora tres
+    periodos seguidos a más de un 30 % del filtrado vuelven a cebar el
+    filtro con el periodo medido: en el PC nunca pasa de 1,01 veces la
+    velocidad real y un periodo suelto se sigue suavizando. Un ventilador
+    que gira nunca da 0 ni más de 10 000 rpm. Falta verlo en el banco;
   - B-3: una corriente que no sea un número daba por buena la prueba de
     arranque del calefactor tras 8 s a plena potencia. Ahora es un fallo al
     instante («sin monitor de corriente»), en el calefactor y en el
