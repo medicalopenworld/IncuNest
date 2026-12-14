@@ -15,7 +15,11 @@
  * One difference: the current firmware starts the filter from a zero state
  * and lets it settle in initHardware() before trusting it (a zero period is
  * an absurd speed). Here the filter starts on the first period after the fan
- * was stopped, so the first speed is already that of the period.
+ * was stopped, so the first speed is already that of the period. During the
+ * spin-up that follows the filter rings (its output falls below the real
+ * period, even below zero): a filtered period shorter than kFanMinPeriodUs
+ * is not used, the period itself is (the current firmware publishes 0 when
+ * the output is <= 0; here a turning fan never reads 0 or an absurd speed).
  */
 #pragma once
 

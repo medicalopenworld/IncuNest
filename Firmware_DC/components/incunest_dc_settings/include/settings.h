@@ -108,6 +108,7 @@ enum SettingsField : uint32_t {
   FIELD_ACT_PERIOD      = 1u << 8,
   FIELD_PHOTO_PERIOD    = 1u << 9,
   FIELD_STBY_PERIOD     = 1u << 10,
+  FIELD_SKIN_CAL        = 1u << 11, // a coefficient not a number: no calibration
 };
 
 // True if the therapy that was running is restored after this reset: every

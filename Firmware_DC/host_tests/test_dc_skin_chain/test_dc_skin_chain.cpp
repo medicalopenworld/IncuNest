@@ -1,5 +1,6 @@
 // Skin probe chain of IncuNest-DC (skin_chain.h): same results as
 // applyNTCResult() of the current firmware.
+#include <cmath>
 #include <unity.h>
 
 #include "skin_chain.h"
@@ -102,11 +103,21 @@ void test_filter_primed_only_once(void)
   TEST_ASSERT_TRUE(r.celsius > 35.0f);
 }
 
+// A calibration that is not a number gives no reading, never a "valid" NaN.
+void test_a_calibration_that_is_not_a_number_gives_no_reading(void)
+{
+  SkinChain chain;
+  const SkinCalibration nan_cal = {1000.0f, NAN, 10.0f, 30.0f, 0.0f};
+  const SkinResult r = chain.update(mvFor(1435.0f), false, nan_cal);
+  TEST_ASSERT_FALSE(r.valid);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
   RUN_TEST(test_fault_classes);
   RUN_TEST(test_first_reading_is_the_temperature);
+  RUN_TEST(test_a_calibration_that_is_not_a_number_gives_no_reading);
   RUN_TEST(test_a_spike_is_filtered);
   RUN_TEST(test_faults_give_no_temperature);
   RUN_TEST(test_calibration_and_fine_tune);

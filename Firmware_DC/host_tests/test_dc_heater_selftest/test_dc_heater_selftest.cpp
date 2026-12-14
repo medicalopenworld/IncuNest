@@ -1,4 +1,5 @@
 // The start-up test of the heater (heater_selftest.h).
+#include <cmath>
 #include <unity.h>
 
 #include "heater_selftest.h"
@@ -232,11 +233,31 @@ void test_clock_wrap(void)
   TEST_ASSERT_TRUE(rig.test.report().passed());
 }
 
+// A current that is not a number passed every comparison as false: the test
+// "passed" after the full wait at full power (review of PR #62, B-3).
+void test_a_current_that_is_not_a_number_is_a_fault_at_once(void)
+{
+  Rig rig;
+  rig.amps_on = NAN;
+  rig.test.start(rig.t);
+  rig.runToEnd();
+  const HeaterTestReport &r = rig.test.report();
+  TEST_ASSERT_TRUE(r.done);
+  TEST_ASSERT_FALSE(r.passed());
+  TEST_ASSERT_TRUE(r.no_monitor);
+  TEST_ASSERT_TRUE(r.heaterFault());
+  // At the first sample after the settling time, not after the full wait.
+  TEST_ASSERT_TRUE(r.on_ms <= kHeaterTestSettleMs + 300);
+  rig.step();
+  TEST_ASSERT_EQUAL_UINT32(0, rig.duty);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
   RUN_TEST(test_idle_until_started);
   RUN_TEST(test_a_good_heater_passes);
+  RUN_TEST(test_a_current_that_is_not_a_number_is_a_fault_at_once);
   RUN_TEST(test_the_heater_is_off_while_the_offset_is_measured);
   RUN_TEST(test_no_heater_is_a_fault_after_the_full_wait);
   RUN_TEST(test_a_short_circuit_ends_the_test_in_well_under_a_second);

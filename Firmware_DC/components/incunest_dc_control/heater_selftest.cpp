@@ -1,5 +1,7 @@
 #include "heater_selftest.h"
 
+#include <cmath>
+
 void HeaterSelfTest::enter(HeaterTestPhase phase, uint32_t now_ms)
 {
   phase_    = phase;
@@ -66,6 +68,13 @@ uint32_t HeaterSelfTest::update(const HeaterTestInputs &in, uint32_t now_ms)
   if (fresh && in_phase >= kHeaterTestSettleMs) {
     const float amps = in.amps - report_.offset_a;
     report_.amps     = amps;
+    if (!std::isfinite(amps)) {
+      // Not a number: every comparison below would be false and the test
+      // would pass after 8 s at full power. No usable reading: a fault.
+      report_.no_monitor = true;
+      finish(now_ms);
+      return 0;
+    }
     window_[samples_ % kHeaterTestWindow] = amps;
     ++samples_;
     // Two readings in a row above the maximum: no need to wait further.

@@ -7,7 +7,11 @@ menu "IncuNest-DC bench network (debug only)"
             Development aid, not part of the product: joins the WiFi network
             stored in the NVS and serves, behind HTTP basic authentication,
             POST /update (firmware image as the raw request body),
-            GET /debug/state, GET /debug/log and POST /restart.
+            GET /debug/state, GET /debug/log, GET /debug/coredump and
+            POST /restart; and, with the handlers the firmware registers,
+            POST /debug/inject (a line as if from the display),
+            POST /debug/sim (simulated readings) and POST /debug/act, which
+            switches actuators on and forces restarts.
 
             Must stay off in release builds.
 
