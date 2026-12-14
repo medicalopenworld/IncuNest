@@ -237,8 +237,12 @@ void attempt()
   }
   s_told_no_creds = false;
   // Leaving a network on purpose is not a drop (the disconnection event of
-  // esp_wifi_disconnect() comes after the new attempt has started).
-  s_leaving = wifiManagerStatus().up;
+  // esp_wifi_disconnect() comes after the new attempt has started). Joined
+  // means associated, with or without an address: associated and waiting for
+  // DHCP, the echo is reason 8 (ASSOC_LEAVE), and counted as a failure its
+  // quick retry would cut the new attempt short (review of E1.3).
+  wifi_ap_record_t ap_now;
+  s_leaving = wifiManagerStatus().up || esp_wifi_sta_get_ap_info(&ap_now) == ESP_OK;
   wifi_config_t cfg = {};
   memcpy(cfg.sta.ssid, c->ssid, strnlen(c->ssid, sizeof(cfg.sta.ssid)));
   memcpy(cfg.sta.password, c->password, strnlen(c->password, sizeof(cfg.sta.password)));
@@ -396,6 +400,12 @@ void handle(Msg &m)
         // while not joined: it arrives after the attempt has started and is
         // not its failure (that one comes later, e.g. 201 NO_AP_FOUND).
         // Counted as one, it would spend the quick retries at once.
+        break;
+      }
+      if (m.kind == MsgKind::LostIp && !wifiManagerStatus().up) {
+        // The IP lost event of esp_netif comes up to 120 s after the link
+        // went down: the drop was handled then, and it is no attempt that
+        // failed (its quick retry could cut an attempt in flight short).
         break;
       }
       s_leaving   = false;

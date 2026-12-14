@@ -632,6 +632,15 @@ nueva no consigue dirección IP en 120 s en su primer arranque, el cargador
 vuelve a la anterior (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). En la placa
 base esa comprobación la hace ahora la tarea de red.
 
+Desde el 2026-12-14, si pasados los 120 s alguna salida puede estar
+alimentada (control de temperatura o humidificador), la placa base no se
+reinicia para volver atrás: espera a que se apaguen y entonces decide (si
+llegó a la red, acepta la imagen; si no, vuelve atrás). Riesgo aceptado: mientras
+espera, la imagen sigue sin dar por buena, y cualquier reinicio en ese
+tiempo (watchdog, fallo grave) arranca la imagen anterior, que es la que
+estaba probada y que reanuda la terapia como tras cualquier reinicio por
+software.
+
 Probado en la V19 el 2026-12-11: actualización por WiFi (unos 7 s), rechazo de
 la imagen de la pantalla y vuelta atrás con una imagen hecha a propósito para
 no encontrar la red.
