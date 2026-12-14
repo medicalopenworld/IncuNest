@@ -1,9 +1,11 @@
 # incunest_dc_net: the WiFi of the motherBoard (E1.3)
 
 Pure part, built and tested on a PC (`host_tests/test_dc_wifi_policy`,
-`host_tests/test_dc_tz_by_ip`): checking and parsing the credentials, the bars
+`host_tests/test_dc_tz_by_ip`, `host_tests/test_dc_tb_provision`): checking and parsing the credentials, the bars
 and `commStatus` of `CTRL,STATE`, when to try to join, which credentials to
-use, and reading the time zone the IP service gives and when to ask for it. The network
+use, and reading the time zone the IP service gives and when to ask for it, and the registration in ThingsBoard
+(`tb_provision.h`: device name, request, answer and when to ask again, the
+same as the current firmware). The network
 task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
 
 ## Kept from the current firmware
@@ -33,6 +35,13 @@ task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
   `dw_day`, `dw_days` of `mb_wifi`), written only when they change.
 
 ## Different on purpose
+
+- **The registration does not stay stuck on a bad answer.** The current
+  firmware waits for ever when the answer is not one it knows; here the same
+  name is asked again after 30 s without a good answer. A refusal still
+  moves to the next name, and after three refusals nothing more is asked
+  until a restart, as there. The request is cleared from its buffer when it
+  does not fit, so the secret is not left half written.
 
 - **The password never reaches the log** (the current firmware logs it on
   `HMI,WIFI`: finding H-37) and is not sent back to the display (the current
@@ -78,7 +87,9 @@ task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
 
 ## Not here yet
 
-ThingsBoard (provisioning, telemetry, RPC, attributes), OTA by ThingsBoard,
+The MQTT client of ThingsBoard (the registration is written and tested on
+the PC but nothing uses it yet: it waits for the server, the keys and the
+test serial number), telemetry, RPC, attributes, OTA by ThingsBoard,
 the crash report and Drive: the next steps of E1.3. mbedTLS does not check
 the dates of certificates (`CONFIG_MBEDTLS_HAVE_TIME_DATE` off, the default):
 a board with no time yet must still reach the servers. To be weighed with the
