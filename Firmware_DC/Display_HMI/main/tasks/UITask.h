@@ -46,5 +46,12 @@ UiStatus UI_Status(void);
 // though the link is alive.
 uint32_t UI_LoopCount(void);
 
+// Bench aids (POST /debug/act on the bench network only, see app_main.cpp).
+// A touch at (x, y) held for ms, in place of the controller's reading.
+void UI_BenchTouch(uint16_t x, uint16_t y, uint32_t ms);
+// Stops the interface loop for ms, outside the LVGL lock, as a hung
+// interface would: the loop count of HMI,HB stops moving meanwhile.
+void UI_BenchFreeze(uint32_t ms);
+
 void LVGL_Lock(void);
 void LVGL_Unlock(void);

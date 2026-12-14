@@ -16,6 +16,7 @@
  */
 #include <cinttypes>
 #include <cstdint>
+#include <cstdio>
 
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
@@ -26,6 +27,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "config/display_config.h"
 #include "debug/hmi_state.h"
 #include "debug/screen_grab.h"
 #include "drivers/stc8.h"
@@ -42,6 +44,25 @@ const char *TAG = "HMI";
 constexpr TickType_t kMemReportPeriod = pdMS_TO_TICKS(10000);
 constexpr TickType_t kPanelWait       = pdMS_TO_TICKS(5000);
 
+// POST /debug/act on the display: "touch <x> <y> [ms]" (default 150 ms) and
+// "freeze <ms>", so that the bench can drive the screens without a finger.
+bool hmiBenchAct(const char *line)
+{
+  unsigned x = 0, y = 0, ms = 150;
+  if (sscanf(line, "touch %u %u %u", &x, &y, &ms) >= 2) {
+    if (x >= DISPLAY_WIDTH || y >= DISPLAY_HEIGHT || ms == 0 || ms > 10000) {
+      return false;
+    }
+    UI_BenchTouch(static_cast<uint16_t>(x), static_cast<uint16_t>(y), ms);
+    return true;
+  }
+  if (sscanf(line, "freeze %u", &ms) == 1 && ms > 0 && ms <= 60000) {
+    UI_BenchFreeze(ms);
+    return true;
+  }
+  return false;
+}
+
 // Bench network (development aid): the WiFi network the current firmware of
 // the display stored in NVS is reused, read only.
 const incunest_dc_bench_config_t kBench = {
@@ -50,7 +71,7 @@ const incunest_dc_bench_config_t kBench = {
     hmiStateJson,      // state_extra
     nullptr,           // inject_line: not offered by the display
     nullptr,           // sim_line: not offered by the display
-    nullptr,           // act_line: not offered by the display
+    hmiBenchAct,       // act_line: simulated touches and a hung interface
     hmiScreenGrab,     // screen_grab: GET /debug/screenshot
 };
 
