@@ -85,6 +85,7 @@ struct Core {
   DispTel tel;
 
   bool duty_known;
+  uint32_t duty_ms;
   DispDuty duty;
 
   DispAlarmTable alarms;
@@ -280,9 +281,14 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       break;
     case LineKind::Ignored:
       s_core.counters.rx_ignored++;
-      s_core.watch.line(now);
       break;
     case LineKind::State:
+      // Only a CTRL,STATE keeps the link alive: it carries what the screens
+      // show as current and the alarm bitmasks. A board that sends other
+      // lines but no state for the timeout (its writer failing, e.g. "does
+      // not fit: not sent") is a link that no longer delivers the alarm
+      // conditions, and that is declared as lost (IEC 60601-1-8 6.11.2.2.1
+      // b): the inability to receive ALARM CONDITIONS is a failure).
       s_core.state       = p.u.state;
       s_core.state_known = true;
       s_core.state_ms    = now;
@@ -292,28 +298,25 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       s_core.tel       = p.u.tel;
       s_core.tel_known = true;
       s_core.tel_ms    = now;
-      s_core.watch.line(now);
       break;
     case LineKind::Duty:
       s_core.duty       = p.u.duty;
       s_core.duty_known = true;
-      s_core.watch.line(now);
+      s_core.duty_ms    = now;
       break;
     case LineKind::Time:
       s_core.clock.board_time = p.u.time;
       s_core.clock.time_known = true;
       s_core.time_ms          = now;
       board_has_no_time       = (p.u.time.epoch == 0);
-      s_core.watch.line(now);
       break;
     case LineKind::Alarm:
       dispAlarmTableStore(&s_core.alarms, p.u.alarm);
-      s_core.watch.line(now);
       break;
     }
   }
-  // A malformed line is not taken as a sign of life: it may be damage on the
-  // wire, not the board talking.
+  // Only a valid CTRL,STATE is a sign of life (above); a malformed line may
+  // be damage on the wire, not the board talking.
   if (p.kind == LineKind::Malformed) {
     logTag("line of the board malformed, dropped", line, &log->malformed_ms, now);
   } else if (p.kind == LineKind::Ignored) {
@@ -622,6 +625,7 @@ void Communication_Snapshot(DispLinkSnapshot *out)
     memset(out, 0, sizeof(*out)); // no temporary: the snapshot is several kB
     out->state_age_ms = kAgeUnknown;
     out->tel_age_ms   = kAgeUnknown;
+    out->duty_age_ms  = kAgeUnknown;
     out->clock.board_time_age_ms = kAgeUnknown;
     return;
   }
@@ -641,8 +645,9 @@ void Communication_Snapshot(DispLinkSnapshot *out)
   out->tel_age_ms = s_core.tel_known ? now - s_core.tel_ms : kAgeUnknown;
   out->tel        = s_core.tel;
 
-  out->duty_known = s_core.duty_known;
-  out->duty       = s_core.duty;
+  out->duty_known  = s_core.duty_known;
+  out->duty_age_ms = s_core.duty_known ? now - s_core.duty_ms : kAgeUnknown;
+  out->duty        = s_core.duty;
 
   out->alarms = s_core.alarms;
 

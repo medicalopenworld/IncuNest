@@ -9,8 +9,10 @@
  * owns the UART and the timing:
  *   received  CTRL,STATE, CTRL,TEL, CTRL,DUTY, CTRL,TIME and CTRL,ALM; any
  *             other line is counted and dropped (only its tag is logged:
- *             some carry personal data)
- *   sent      at start HMI,BOOT, HMI,RTC_TIME (what the RTC of this board
+ *             some carry personal data). Only a valid CTRL,STATE keeps the
+ *             link alive (DispLinkWatch): without it the display has neither
+ *             the state nor the alarms of the board.
+ *   sent     at start HMI,BOOT, HMI,RTC_TIME (what the RTC of this board
  *             kept) and HMI,REQ,STATE until the first state arrives; then
  *             HMI,UI_READY once and HMI,HB,<n> every second, n being the
  *             loop counter of the user interface (UI_LoopCount()), so the
@@ -53,7 +55,7 @@ struct BoardLinkCounters {
 
 // A copy of everything the screens need, taken in one go.
 struct DispLinkSnapshot {
-  bool alive;          // DispLinkWatch::alive()
+  bool alive;          // DispLinkWatch::alive(): a CTRL,STATE within the timeout
   bool lost;           // DispLinkWatch::lost(): the display's own link-lost condition
   uint32_t silence_ms;
 
@@ -66,6 +68,7 @@ struct DispLinkSnapshot {
   DispTel tel;
 
   bool duty_known;
+  uint32_t duty_age_ms;
   DispDuty duty;
 
   DispAlarmTable alarms; // texts of the CTRL,ALM lines

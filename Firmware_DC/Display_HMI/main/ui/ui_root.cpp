@@ -142,6 +142,8 @@ void refresh_cb(lv_timer_t *)
                    s_snap.tel_age_ms <= PROTO_BOARD_LINK_TIMEOUT_MS;
   frame.state_live = s_snap.alive && s_snap.state_known &&
                      s_snap.state_age_ms <= PROTO_BOARD_LINK_TIMEOUT_MS;
+  frame.duty_live = s_snap.alive && s_snap.duty_known &&
+                    s_snap.duty_age_ms <= PROTO_BOARD_LINK_TIMEOUT_MS;
 
   ScreenMain_Refresh(frame);
   PhotoWarning_Refresh(frame);

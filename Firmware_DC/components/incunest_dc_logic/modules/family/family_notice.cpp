@@ -68,6 +68,7 @@ bool family_notice_take_msg(FamilyNotice *f, uint32_t nowMs, bool force,
   cur.notice = is_active(f, nowMs);
   // Same-size arrays and f->url is always terminated: a whole copy. strncpy
   // here broke the build at -O2 (stringop-truncation).
+  static_assert(sizeof cur.url == sizeof f->url, "a whole copy needs arrays of one size");
   memcpy(cur.url, f->url, sizeof cur.url);
 
   const bool changed = !f->everSent || cur.notice != f->lastSent.notice ||

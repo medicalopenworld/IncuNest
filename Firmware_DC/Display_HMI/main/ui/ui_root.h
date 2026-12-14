@@ -36,6 +36,8 @@ struct UiFrame {
   bool tel_live;
   // The last CTRL,STATE may be shown as current (same rule).
   bool state_live;
+  // The heater power of the last CTRL,DUTY may be shown as current (same rule).
+  bool duty_live;
 };
 
 constexpr uint32_t kUiRefreshMs = 200;

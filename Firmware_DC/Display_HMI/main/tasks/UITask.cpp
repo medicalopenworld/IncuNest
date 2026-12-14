@@ -24,9 +24,9 @@ const char *TAG = "UI";
 // refresh formats numbers with snprintf. The snapshot of the link, the
 // largest object of the screens, is static and not on it.
 constexpr uint32_t kStackBytes = 12288;
-// Below the link task (3) and the buzzer it drives (decision A10 of the
-// plan): a busy screen must not delay the reading of the board or the
-// display's own link-lost signal.
+// Below the link task (priority 6, CommTask.cpp) and the buzzer it drives
+// (decision A10 of the plan): a busy screen must not delay the reading of the
+// board or the display's own link-lost signal.
 constexpr UBaseType_t kPriority  = 2;
 constexpr BaseType_t kCore       = 1;
 constexpr TickType_t kLoopPeriod = pdMS_TO_TICKS(5);

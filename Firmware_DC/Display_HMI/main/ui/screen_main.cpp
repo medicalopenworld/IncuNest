@@ -711,7 +711,8 @@ void ScreenMain_Refresh(const UiFrame &frame)
 
   // Heater power that the board really applies (CTRL,DUTY), next to the set
   // point of the mode that rules.
-  const bool power_live = t_on && snap.duty_known;
+  // A CTRL,DUTY that stopped coming is not shown as the power applied now.
+  const bool power_live = t_on && frame.duty_live;
   const int duty        = clamp_int(snap.duty.heater, 0, theme::kPowerBarMax);
   uiSetHidden(s_air_power, !(power_live && air_mode));
   uiSetHidden(s_skin_power, !(power_live && !air_mode));
