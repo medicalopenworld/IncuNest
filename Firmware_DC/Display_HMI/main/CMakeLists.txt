@@ -6,6 +6,7 @@ idf_component_register(
   SRCS
     "app_main.cpp"
     "debug/hmi_state.cpp"
+    "debug/screen_grab.cpp"
     "drivers/gt911.cpp"
     "drivers/lcd_panel.cpp"
     "drivers/rtc_pcf8563.cpp"

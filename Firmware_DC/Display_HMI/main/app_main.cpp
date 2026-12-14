@@ -27,6 +27,7 @@
 #include "freertos/task.h"
 
 #include "debug/hmi_state.h"
+#include "debug/screen_grab.h"
 #include "drivers/stc8.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
@@ -50,6 +51,7 @@ const incunest_dc_bench_config_t kBench = {
     nullptr,           // inject_line: not offered by the display
     nullptr,           // sim_line: not offered by the display
     nullptr,           // act_line: not offered by the display
+    hmiScreenGrab,     // screen_grab: GET /debug/screenshot
 };
 
 void log_identity()

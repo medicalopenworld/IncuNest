@@ -24,9 +24,13 @@
 namespace theme {
 
 // --- Panels (include/main.h, COLOR_PANEL_*) --------------------------------
-// A panel of a control that is running is white; one that is off is grey.
+// A panel of a control that is running is white; one that is off is light
+// grey. The current display hides the panels of a control that is off; DC
+// keeps them, so the measurements are always on screen (IEC 60601-2-19
+// 201.12.1.105), in a grey light enough for the black figures to read well
+// (the (100, 100, 100) of COLOR_PANEL_INACTIVE in include/main.h did not).
 inline lv_color_t panelActive() { return lv_color_make(255, 255, 255); }
-inline lv_color_t panelInactive() { return lv_color_make(100, 100, 100); }
+inline lv_color_t panelInactive() { return lv_color_make(222, 222, 222); }
 inline lv_color_t panelLightGray() { return lv_color_make(150, 150, 150); }
 
 // --- Buttons ----------------------------------------------------------------

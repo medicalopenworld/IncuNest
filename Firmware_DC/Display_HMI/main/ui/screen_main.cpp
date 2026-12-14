@@ -152,7 +152,8 @@ const DispIntent *pending_of(DispIntentKind a, DispIntentKind b)
 void format_tenths(int tenths, char *out, size_t len)
 {
   const int a = tenths < 0 ? -tenths : tenths;
-  snprintf(out, len, "%s%d.%d", tenths < 0 ? "-" : "", a / 10, a % 10);
+  // With the unit, as the current display writes it ("34.8°C").
+  snprintf(out, len, "%s%d.%d\xC2\xB0" "C", tenths < 0 ? "-" : "", a / 10, a % 10);
 }
 
 // --- Events -----------------------------------------------------------------
@@ -656,13 +657,13 @@ void ScreenMain_Refresh(const UiFrame &frame)
 
   // Measurements: "--" when not valid or not current, never an old figure.
   if (frame.tel_live && snap.tel.air_valid) {
-    snprintf(text, sizeof(text), "%.1f", static_cast<double>(snap.tel.air_c));
+    snprintf(text, sizeof(text), "%.1f\xC2\xB0" "C", static_cast<double>(snap.tel.air_c));
     uiSetText(s_air_measured, text);
   } else {
     uiSetText(s_air_measured, theme::kNoData);
   }
   if (frame.tel_live && snap.tel.skin_valid) {
-    snprintf(text, sizeof(text), "%.1f", static_cast<double>(snap.tel.skin_c));
+    snprintf(text, sizeof(text), "%.1f\xC2\xB0" "C", static_cast<double>(snap.tel.skin_c));
     uiSetText(s_skin_measured, text);
   } else {
     uiSetText(s_skin_measured, theme::kNoData);
@@ -742,7 +743,7 @@ void ScreenMain_Refresh(const UiFrame &frame)
   refresh_toggle(s_hum_toggle, s_hum_toggle_label, sl, h_on);
   uiSetBgColor(s_hum_card, h_on ? theme::panelActive() : theme::panelInactive());
   if (frame.tel_live && snap.tel.hum_valid) {
-    snprintf(text, sizeof(text), "%d", snap.tel.hum_pct);
+    snprintf(text, sizeof(text), "%d%%", snap.tel.hum_pct);
     uiSetText(s_hum_measured, text);
   } else {
     uiSetText(s_hum_measured, theme::kNoData);
@@ -752,11 +753,11 @@ void ScreenMain_Refresh(const UiFrame &frame)
   } else if (h_on) {
     const DispIntent *p =
         pending_of(DispIntentKind::HumiditySetpoint, DispIntentKind::HumidityOn);
-    snprintf(text, sizeof(text), "%d",
+    snprintf(text, sizeof(text), "%d%%",
              p ? p->humidity_pct : static_cast<int>(std::lround(st.humiditySetpoint)));
     uiSetText(s_hum_set, text);
   } else {
-    snprintf(text, sizeof(text), "%d", s_hum_pct);
+    snprintf(text, sizeof(text), "%d%%", s_hum_pct);
     uiSetText(s_hum_set, text);
   }
   const bool hum_arrows = sl && s_proposals_ready;
