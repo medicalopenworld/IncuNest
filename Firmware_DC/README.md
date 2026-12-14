@@ -533,9 +533,29 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   hora local. El TLS toma su memoria de la PSRAM: 4,5 kB de RAM interna en
   vez de 41 kB; memoria interna libre 121,6 kB y mínimo desde el arranque
   114,8 kB. Pila de la tarea de red: 8 kB, quedan 4 kB libres.
-- **Siguientes:** cliente de ThingsBoard, RPC y atributos, OTA firmada,
-  informe de fallos. Esperan los datos de Pablo
-  (servidor, claves de alta, TLS, número de serie de pruebas).
+- **Paso 3, cliente de ThingsBoard (escrito y compilado, SIN PROBAR contra
+  el servidor):** lógica pura en `components/incunest_dc_net`
+  (`tb_telemetry`, `json_out`; pruebas `test_dc_tb_telemetry`) y cliente en
+  `main/system/tb_client`, sobre esp-mqtt (`espressif/mqtt` 1.1.0, que desde
+  ESP-IDF 6.0 es un componente aparte). Siempre con TLS en el 8883 y el
+  certificado del servidor comprobado con el paquete de certificados de ESP-IDF
+  (el servidor presenta uno de Let's Encrypt, comprobado el 2026-12-14). Alta
+  como el firmware actual (usuario `provision`, nombre `IncuNest-<sn>` y
+  `_1`..`_3`, token en `mb_gprs/token`); telemetría cada 5 s y un mensaje de
+  configuración por conexión, con las mismas claves del firmware actual por
+  WiFi. Diferencias a propósito, en `tb_telemetry.h`: no se manda una medida
+  sin valor, una alarma que cesa se informa `false` enseguida y lo enviado solo
+  se da por enviado si el broker lo aceptó. Todavía no se mandan pulsioximetría,
+  batería y cargador, posición, test de hardware ni nada de `baby_*` (datos
+  personales): esperan una decisión. Doble guarda para no dar de alta un
+  equipo sin querer: la opción `CONFIG_INCUNEST_DC_TB` viene apagada, y sin
+  número de serie (S/N 0) no hay alta. La clave y el secreto de alta van en
+  `motherBoard/Credentials.h`, local e ignorado por Git; sin él (la CI) la placa
+  compila y solo puede conectar con un token que ya tenga. Ni la clave, ni el
+  secreto, ni el token van al registro. Estado en `/debug/state` (`tb`). Sin
+  probar en placa: falta el número de serie de pruebas (el S/N 1 ya existe en el
+  servidor) y el sí de Alex para crear un equipo en el servidor.
+- **Siguientes:** RPC y atributos, OTA firmada, informe de fallos.
 
 ## Reglas
 

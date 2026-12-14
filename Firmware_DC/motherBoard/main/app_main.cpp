@@ -39,6 +39,7 @@
 #include "system/power_rails.h"
 #include "system/stored_settings.h"
 #include "system/system_clock.h"
+#include "system/tb_client.h"
 #include "system/wifi_manager.h"
 
 namespace {
@@ -222,6 +223,8 @@ extern "C" void app_main(void)
 
   // The WiFi of the product (E1.3), then the bench HTTP server on it.
   wifiManagerStart(settings.serialNumber);
+  // ThingsBoard over that WiFi; does nothing unless CONFIG_INCUNEST_DC_TB is set.
+  tbClientStart(settings.serialNumber);
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.
   incunest_dc_bench_start(&kBench);
 

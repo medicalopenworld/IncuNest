@@ -20,6 +20,7 @@
 #include "system/power_rails.h"
 #include "system/stored_settings.h"
 #include "system/system_clock.h"
+#include "system/tb_client.h"
 #include "system/wifi_manager.h"
 
 namespace {
@@ -211,6 +212,18 @@ size_t boardStateJson(char *buf, size_t len)
           wifi.ntp_synced ? "true" : "false", static_cast<unsigned>(wifi.dwell_days),
           static_cast<unsigned>(wifi.tz_requests), static_cast<unsigned>(wifi.tz_ok),
           wifi.tls_internal_peak, wifi.stack_free);
+
+  const TbClientStatus tb = tbClientStatus();
+  out.add(",\"tb\":{\"state\":\"%s\",\"token\":%s,\"secrets\":%s,\"retry\":%u,\"requests\":%u,"
+          "\"connects\":%u,\"disconnects\":%u,\"refused\":%u,\"refusal_code\":%d,\"sent\":%u,"
+          "\"failed\":%u,\"too_long\":%u,\"config_sent\":%u,\"stack_free\":%d}",
+          tbClientStateName(tb.state), tb.has_token ? "true" : "false",
+          tb.secrets_built_in ? "true" : "false", tb.provision_retry,
+          static_cast<unsigned>(tb.provision_requests), static_cast<unsigned>(tb.connects),
+          static_cast<unsigned>(tb.disconnects), static_cast<unsigned>(tb.refused), tb.last_refusal_code,
+          static_cast<unsigned>(tb.telemetry_sent), static_cast<unsigned>(tb.telemetry_failed),
+          static_cast<unsigned>(tb.telemetry_too_long), static_cast<unsigned>(tb.config_sent),
+          tb.stack_free);
 
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
