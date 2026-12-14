@@ -464,6 +464,11 @@ void test_a_full_index_of_curves_drops_the_oldest(void)
   TEST_ASSERT_TRUE(r.fs.has("/weight_archive/2.bin"));
   TEST_ASSERT_TRUE(r.fs.has("/weight_archive/129.bin"));
   TEST_ASSERT_EQUAL_UINT32(1, r.s().stats().budget_evictions);
+  // The record of the baby whose curve went stays in the history.
+  BabyProfile page[10];
+  uint32_t total = 0;
+  r.s().readHistoryPage(0, 10, page, &total);
+  TEST_ASSERT_EQUAL_UINT32(129, total);
   // More files than the index (an earlier life): it keeps the newest.
   r.fs.files["/weight_archive/1.bin"].assign(14, 0);
   r.restart();
@@ -690,6 +695,36 @@ void test_a_full_queue_drops_the_oldest_event(void)
   TEST_ASSERT_EQUAL_UINT16(1002, e.weightGrams); // the two oldest are gone
 }
 
+// A log whose size matches its count but whose header the writes refuse
+// (writeIndex past count before the log is full) is dropped at start-up:
+// kept, no record would ever be written again.
+void test_a_log_the_writes_refuse_is_dropped_at_start_up(void)
+{
+  Rig r;
+  std::vector<uint8_t> log(8 + 3 * BABY_HISTORY_RECORD_SIZE, 0);
+  const Header h = {5, 3};
+  std::memcpy(log.data(), &h, sizeof(h));
+  r.fs.files["/baby_history.log"] = log;
+  r.restart();
+  TEST_ASSERT_EQUAL_UINT32(1, r.s().stats().history_resets);
+  r.s().discharge(r.s().createProfile("Nuevo", 30), BABY_OUTCOME_SURVIVED, 0);
+  BabyProfile page[10];
+  uint32_t total = 0;
+  TEST_ASSERT_EQUAL_UINT32(1, r.s().readHistoryPage(0, 10, page, &total));
+  TEST_ASSERT_EQUAL_UINT32(0, r.s().stats().bad_headers);
+}
+
+// An archived curve named 4294967295 must not wrap the next seq to 0
+// ("no profile").
+void test_a_saturated_seq_never_wraps_the_next_one_to_zero(void)
+{
+  Rig r;
+  r.fs.mkdir("/weight_archive");
+  r.fs.files["/weight_archive/4294967295.bin"].assign(14, 0);
+  r.restart();
+  TEST_ASSERT_NOT_EQUAL(0, r.s().createProfile("Nuevo", 30));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -710,6 +745,8 @@ int main(void)
   RUN_TEST(test_a_lost_write_of_next_seq_never_repeats_an_archived_seq);
   RUN_TEST(test_damaged_headers_and_absurd_pages);
   RUN_TEST(test_a_full_index_of_curves_drops_the_oldest);
+  RUN_TEST(test_a_log_the_writes_refuse_is_dropped_at_start_up);
+  RUN_TEST(test_a_saturated_seq_never_wraps_the_next_one_to_zero);
   RUN_TEST(test_an_audit_log_of_another_layout_is_dropped);
   RUN_TEST(test_the_weight_curve_counts_days_from_the_admission);
   RUN_TEST(test_a_point_without_a_clock_is_not_the_base_of_the_days);

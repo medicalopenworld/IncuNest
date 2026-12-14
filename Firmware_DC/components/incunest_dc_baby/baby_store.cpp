@@ -235,9 +235,11 @@ void BabyStore::historyTombstone(uint32_t seq)
   closeFile(f);
 }
 
-// The oldest archived baby goes: its weight curve is deleted and its audit
-// record marked as not valid (the budget of the archive came first).
-void BabyStore::evictOldestArchived()
+// The oldest archived curve goes. For the budget of the archive its audit
+// record is marked as not valid too (the budget came first); for the cap of
+// the index of curves the record stays: the history keeps up to
+// BABY_HISTORY_CAP babies, only the oldest of them without their curve.
+void BabyStore::evictOldestArchived(bool keep_record)
 {
   const int idx = baby_archive_pick_eviction(archive_, archiveCount_);
   if (idx < 0) {
@@ -248,7 +250,9 @@ void BabyStore::evictOldestArchived()
   weightPath(path, WEIGHT_ARCHIVE_DIR, seq);
   fs_.remove(path);
   archiveIndexRemove(seq);
-  historyTombstone(seq);
+  if (!keep_record) {
+    historyTombstone(seq);
+  }
   stats_.budget_evictions++;
 }
 
@@ -318,7 +322,10 @@ void BabyStore::historyResetIfIncompatible()
 
   const uint32_t stored   = (h.count > BABY_HISTORY_CAP) ? BABY_HISTORY_CAP : h.count;
   const uint32_t expected = sizeof(FileHeader) + stored * BABY_HISTORY_RECORD_SIZE;
-  if (headerOk && h.count <= BABY_HISTORY_CAP && actual == expected) {
+  // A header that the writes refuse (headerValid()) is dropped too: kept,
+  // no record would ever be written again (review of PR #62).
+  if (headerOk && h.count <= BABY_HISTORY_CAP && actual == expected &&
+      headerValid(h, BABY_HISTORY_CAP)) {
     return;
   }
   fs_.remove(HISTORY_PATH);
@@ -413,17 +420,17 @@ void BabyStore::archiveProfile(int slotIdx)
                                      incomingBytes,
                                      BABY_WEIGHT_ARCHIVE_BUDGET_BYTES) == BABY_EVICT_WEIGHT_BUDGET) {
     const int before = archiveCount_;
-    evictOldestArchived();
+    evictOldestArchived(false);
     if (archiveCount_ == before) {
       break; // nothing left to free
     }
   }
-  // The index of curves is full: the oldest curve goes, as with the budget.
+  // The index of curves is full: the oldest curve goes, its record stays.
   // Without this the new curve would be on disk but out of the index, and
   // the budget would never count it nor free it.
   while (hasWeightFile && archiveCount_ >= kArchiveMax) {
     const int before = archiveCount_;
-    evictOldestArchived();
+    evictOldestArchived(true);
     if (archiveCount_ == before) {
       break;
     }
@@ -573,13 +580,15 @@ void BabyStore::init()
       nextSeq_ = slots_[i].seq + 1;
     }
   }
+  // A seq of 0xFFFFFFFF (a name strtoul saturated, a damaged record) would
+  // wrap nextSeq_ to 0, which means "no profile": it is not taken.
   for (int i = 0; i < archiveCount_; i++) {
-    if (archive_[i].seq >= nextSeq_) {
+    if (archive_[i].seq != UINT32_MAX && archive_[i].seq >= nextSeq_) {
       nextSeq_ = archive_[i].seq + 1;
     }
   }
   const uint32_t newest = newestHistorySeq();
-  if (newest >= nextSeq_) {
+  if (newest != UINT32_MAX && newest >= nextSeq_) {
     nextSeq_ = newest + 1;
   }
 }

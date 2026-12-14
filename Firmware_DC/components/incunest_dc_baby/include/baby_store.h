@@ -135,7 +135,7 @@ private:
   void archiveIndexRemove(uint32_t seq);
   int historyOpen();
   void historyTombstone(uint32_t seq);
-  void evictOldestArchived();
+  void evictOldestArchived(bool keep_record);
   void historyAppend(const BabyProfile *p);
   void historyResetIfIncompatible();
   void weightAppend(uint32_t seq, uint32_t timestamp, uint16_t grams);
