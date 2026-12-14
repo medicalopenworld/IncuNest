@@ -23,3 +23,7 @@ void ConfirmOff_Create(lv_obj_t *screen);
 void ConfirmOff_Show(DispIntentKind what);
 
 void ConfirmOff_Refresh(const UiFrame &frame);
+
+// Closes the question without an answer (as CANCEL). The alarm list calls it
+// when it opens, so the question is never left under the list.
+void ConfirmOff_Hide(void);

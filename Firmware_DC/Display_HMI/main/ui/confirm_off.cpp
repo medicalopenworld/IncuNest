@@ -4,6 +4,7 @@
 
 #include "lvgl.h"
 
+#include "ui/alarm_layer.h"
 #include "ui/theme.h"
 
 namespace {
@@ -121,8 +122,15 @@ void ConfirmOff_Show(DispIntentKind what)
   }
   s_what = what;
   refresh_texts();
+  // The alarm list is on the top layer and would cover the card.
+  AlarmLayer_CloseList();
   uiSetHidden(s_overlay, false);
   lv_obj_move_foreground(s_overlay);
+}
+
+void ConfirmOff_Hide(void)
+{
+  hide_dialog();
 }
 
 void ConfirmOff_Refresh(const UiFrame &)

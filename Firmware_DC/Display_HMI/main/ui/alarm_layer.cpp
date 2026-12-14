@@ -7,7 +7,9 @@
 
 #include "alarm_ids.h"
 #include "disp_alarm_view.h"
+#include "ui/confirm_off.h"
 #include "ui/link_lost_layer.h"
+#include "ui/photo_warning.h"
 #include "ui/theme.h"
 
 namespace {
@@ -161,6 +163,15 @@ void refresh_list(const DispAlarmTable &table);
 
 void set_list_open(bool open)
 {
+  if (open) {
+    // A dialog of the main screen left open would end up under the list,
+    // which is on the top layer: its buttons out of sight and its overlay
+    // still taking the touches, so a second touch on TURN OFF only cancelled
+    // a question nobody could see (bench, 2026-12-14). Opening the list is
+    // a new choice of the operator: the question is dropped, as CANCEL.
+    ConfirmOff_Hide();
+    PhotoWarning_Hide();
+  }
   s_list_open = open;
   if (open && s_last_table != nullptr) {
     // Filled before it is drawn: no row of an older list is shown, and so
@@ -424,4 +435,11 @@ void AlarmLayer_Refresh(const UiFrame &frame)
 void AlarmLayer_OpenList(void)
 {
   set_list_open(true);
+}
+
+void AlarmLayer_CloseList(void)
+{
+  if (s_list_open) {
+    set_list_open(false);
+  }
 }

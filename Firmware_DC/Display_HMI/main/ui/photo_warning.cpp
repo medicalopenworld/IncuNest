@@ -4,6 +4,7 @@
 
 #include "lvgl.h"
 
+#include "ui/alarm_layer.h"
 #include "ui/theme.h"
 
 LV_IMG_DECLARE(ui_img_iso7010_m025_png);
@@ -149,8 +150,15 @@ void PhotoWarning_Show(int photo_minutes)
 {
   s_minutes = photo_minutes;
   refresh_texts();
+  // The alarm list is on the top layer and would cover the card.
+  AlarmLayer_CloseList();
   uiSetHidden(s_overlay, false);
   lv_obj_move_foreground(s_overlay);
+}
+
+void PhotoWarning_Hide(void)
+{
+  hide_dialog();
 }
 
 void PhotoWarning_Refresh(const UiFrame &)

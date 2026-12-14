@@ -48,6 +48,15 @@ inline lv_color_t powerBar() { return lv_color_hex(0xFF8C00); }
 constexpr int kPowerBarWidth  = 16; // POWER_BAR_WIDTH
 constexpr int kPowerBarHeight = 48; // POWER_BAR_HEIGHT
 constexpr int kPowerBarMax    = 255; // raw PWM duty of the board, not a percentage
+// Set point label and power bar of the air and skin panels, centred x in the
+// panel: a "30.0°C" in Montserrat 30 is about 98 px wide, and at 105 / 158 its
+// last letter ran under the bar (bench screenshot, 2026-12-14). Now 8 px apart.
+constexpr int kSetLabelX = 97;
+constexpr int kPowerBarX = 162;
+// Opacity of a control that cannot be used now (no current state of the
+// board): dimmed, so it does not invite a touch that would do nothing.
+constexpr lv_opa_t kEnabledOpa  = LV_OPA_COVER;
+constexpr lv_opa_t kDisabledOpa = LV_OPA_40;
 
 // --- Alarm signals ----------------------------------------------------------
 // IEC 60601-1-8 6.3.2.2.1, Table 2: HIGH red flashing, MEDIUM yellow
@@ -133,6 +142,13 @@ inline void uiSetBarValue(lv_obj_t *bar, int32_t value)
 {
   if (lv_bar_get_value(bar) != value) {
     lv_bar_set_value(bar, value, LV_ANIM_OFF);
+  }
+}
+
+inline void uiSetOpa(lv_obj_t *obj, lv_opa_t opa)
+{
+  if (lv_obj_get_style_opa(obj, LV_PART_MAIN) != opa) {
+    lv_obj_set_style_opa(obj, opa, LV_PART_MAIN);
   }
 }
 

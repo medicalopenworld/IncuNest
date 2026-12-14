@@ -458,8 +458,8 @@ void create_temperature()
   make_img(air, &ui_img_1084506651, 0, -42);
   s_air_measured = make_label(air, -115, 15, &lv_font_montserrat_30);
   make_flow_arrow(air);
-  s_air_set   = make_label(air, 105, 15, &lv_font_montserrat_30);
-  s_air_power = make_power_bar(air, 158, 10);
+  s_air_set   = make_label(air, theme::kSetLabelX, 15, &lv_font_montserrat_30);
+  s_air_power = make_power_bar(air, theme::kPowerBarX, 10);
 
   // Skin panel: measurement always; set point only when the board runs in
   // skin mode (not selectable from this display in D1).
@@ -470,8 +470,8 @@ void create_temperature()
   make_img(skin, &ui_img_bebe_icon_png, 25, -42);
   s_skin_measured = make_label(skin, -115, 15, &lv_font_montserrat_30);
   make_flow_arrow(skin);
-  s_skin_set   = make_label(skin, 105, 15, &lv_font_montserrat_30);
-  s_skin_power = make_power_bar(skin, 158, 10);
+  s_skin_set   = make_label(skin, theme::kSetLabelX, 15, &lv_font_montserrat_30);
+  s_skin_power = make_power_bar(skin, theme::kPowerBarX, 10);
 
   // Set point row between the two panels.
   s_temp_set_label = make_label(cont, 0, 25, nullptr);
@@ -547,7 +547,17 @@ void refresh_toggle(lv_obj_t *btn, lv_obj_t *label, bool known, bool on)
 void refresh_arrow(lv_obj_t *sq, bool usable)
 {
   uiSetBgColor(sq, usable ? theme::panelActive() : theme::panelInactive());
+  // The black triangle alone kept looking usable with the link lost (bench,
+  // 2026-12-14): the whole square is dimmed as well.
+  uiSetOpa(sq, usable ? theme::kEnabledOpa : theme::kDisabledOpa);
   uiSetClickable(sq, usable);
+}
+
+// The - and + of the phototherapy minutes: usable with a current state only.
+void refresh_photo_step(lv_obj_t *btn, bool usable)
+{
+  uiSetOpa(btn, usable ? theme::kEnabledOpa : theme::kDisabledOpa);
+  uiSetClickable(btn, usable);
 }
 
 void refresh_clock(const DispLinkSnapshot &snap)
@@ -720,6 +730,8 @@ void ScreenMain_Refresh(const UiFrame &frame)
   uiSetBgColor(s_photo_panel, p_on ? theme::panelActive() : theme::panelInactive());
   uiSetHidden(s_photo_minus, p_on);
   uiSetHidden(s_photo_plus, p_on);
+  refresh_photo_step(s_photo_minus, sl);
+  refresh_photo_step(s_photo_plus, sl);
   if (p_on) {
     // Minutes left, counted by the board (its timer, block B4). Rounded up:
     // "0:00" while the lamp is still on would read as "finished".

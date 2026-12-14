@@ -27,3 +27,8 @@ void AlarmLayer_Refresh(const UiFrame &frame);
 // Opens the list (the alarm button of the main screen). With no alarm it says
 // so.
 void AlarmLayer_OpenList(void);
+
+// Closes the list. The dialogs of the main screen call it when they open:
+// the list lives on the top layer and would cover them, so their buttons
+// would be out of reach while their transparent overlay took the touches.
+void AlarmLayer_CloseList(void);

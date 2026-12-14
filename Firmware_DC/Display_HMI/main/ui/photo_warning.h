@@ -20,3 +20,7 @@ void PhotoWarning_Create(lv_obj_t *screen);
 void PhotoWarning_Show(int photo_minutes);
 
 void PhotoWarning_Refresh(const UiFrame &frame);
+
+// Closes the warning without turning anything on (as CANCEL). The alarm list
+// calls it when it opens.
+void PhotoWarning_Hide(void);
