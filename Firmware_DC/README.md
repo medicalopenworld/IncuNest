@@ -480,6 +480,28 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   a los 5 s del aviso de enlace perdido de la pantalla. La reparación tras un
   corte no se ha provocado en la placa (pide cortar la luz en el momento
   justo).
+- **Tres puntos bajos de la primera revisión del PR #62**, arreglados con
+  pruebas en el PC el 2026-12-14:
+  - B-2: al arrancar el ventilador desde parado, el filtro de su velocidad
+    oscilaba y se publicaban de 30 000 a 450 000 rpm durante un segundo.
+    Ahora un periodo filtrado más corto que el de cualquier ventilador real
+    no se usa: se usa el periodo medido. Un ventilador que gira nunca da 0
+    ni más de 10 000 rpm;
+  - B-3: una corriente que no sea un número daba por buena la prueba de
+    arranque del calefactor tras 8 s a plena potencia. Ahora es un fallo al
+    instante («sin monitor de corriente»), en el calefactor y en el
+    ventilador. Hoy no puede ocurrir (la corriente sale de un registro
+    entero);
+  - B-7: un coeficiente de la calibración de piel que no sea un número daba
+    una lectura de piel NaN tomada por válida. Ahora se lee como sonda sin
+    calibrar (bit `FIELD_SKIN_CAL` en el informe de carga) y la cadena de
+    piel no da nunca por válida una lectura que no sea un número.
+
+  Siguen abiertos, porque cambian el comportamiento o son una decisión: M-3,
+  M-4, B-8 y B-9. B-6 se ha leído y su riesgo es bajo (si la NVS no se deja
+  leer, tampoco se deja escribir): arreglarlo pide cambiar la interfaz del
+  almacén. B-5 lo resuelve la rama de E1.3, que da por buena la imagen nueva
+  en todas las compilaciones.
 
 ## Reglas
 
