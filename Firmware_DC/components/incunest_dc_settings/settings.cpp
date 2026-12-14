@@ -279,6 +279,18 @@ void readCalibration(KvStore &kv, DeviceSettings *s, SettingsLoadReport *r)
     s->fineTuneAir = 0.0f;
     r->corrected |= FIELD_FINE_TUNE_AIR;
   }
+  // A coefficient that is not a number (a damaged NVS) would give a skin
+  // reading that is not a number either, taken as valid: the probe is read
+  // as not calibrated instead, as with cal_ref_rng = 0 (the current firmware
+  // uses the NaN; review of PR #62, B-7).
+  if (!std::isfinite(s->rawSkinLow) || !std::isfinite(s->rawSkinRange) ||
+      !std::isfinite(s->referenceRange) || !std::isfinite(s->referenceLow)) {
+    s->rawSkinLow     = 0.0f;
+    s->rawSkinRange   = 0.0f;
+    s->referenceRange = 0.0f;
+    s->referenceLow   = 0.0f;
+    r->corrected |= FIELD_SKIN_CAL;
+  }
   s->calibrationError = (s->referenceRange == 0.0f);
 }
 

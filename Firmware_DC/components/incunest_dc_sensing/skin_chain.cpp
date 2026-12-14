@@ -54,6 +54,9 @@ SkinResult SkinChain::update(float millivolts, bool saturated, const SkinCalibra
     t = ((t - cal.rawLow) * cal.referenceRange) / cal.rawRange + cal.referenceLow;
   }
   t += cal.fineTune;
+  if (!std::isfinite(t)) {
+    return r; // a calibration that is not a number: no reading, never a valid NaN
+  }
   if (t < 0.0f) {
     t = 0.0f;
   }

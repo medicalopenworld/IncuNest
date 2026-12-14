@@ -385,10 +385,31 @@ void test_photo_seed_of_another_target_is_discarded(void)
   TEST_ASSERT_TRUE(s.photoFirstRun);
 }
 
+// A skin calibration coefficient that is not a number (damaged NVS): the
+// probe is read as not calibrated, never with a NaN (review of PR #62, B-7).
+void test_a_skin_calibration_that_is_not_a_number_is_no_calibration(void)
+{
+  FakeKvStore kv;
+  seedBenchV19(kv);
+  kv.putFloat(NS_CAL, KEY_CAL_SK_LOW, 1000.0f);
+  kv.putFloat(NS_CAL, KEY_CAL_SK_RNG, NAN);
+  kv.putFloat(NS_CAL, KEY_CAL_REF_RNG, 10.0f);
+  kv.putFloat(NS_CAL, KEY_CAL_REF_LOW, 30.0f);
+  const SettingsLoadReport r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_TRUE(r.corrected & FIELD_SKIN_CAL);
+  TEST_ASSERT_TRUE(s.calibrationError);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, s.rawSkinRange);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, s.referenceRange);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, s.rawSkinLow);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, s.referenceLow);
+  TEST_ASSERT_EQUAL(0, kv.writes); // the stored values are not touched
+}
+
 int main(void)
 {
   UNITY_BEGIN();
   RUN_TEST(test_bench_v19_is_read_as_the_current_firmware_left_it);
+  RUN_TEST(test_a_skin_calibration_that_is_not_a_number_is_no_calibration);
   RUN_TEST(test_a_normal_boot_writes_nothing);
   RUN_TEST(test_periods_are_read_from_mb_gprs);
   RUN_TEST(test_first_boot_writes_the_types_of_the_current_firmware);
