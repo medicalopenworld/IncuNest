@@ -1,55 +1,142 @@
 #include "debug/hmi_state.h"
 
 #include <cstdio>
+#include <cstring>
+
+#include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #include "drivers/gt911.h"
+#include "drivers/stc8.h"
 #include "protocol/CommTask.h"
 #include "tasks/UITask.h"
 
+namespace {
+
+const char *b(bool v)
+{
+  return v ? "true" : "false";
+}
+
+const char *cmdStatusName(DispCommandSender::Status s)
+{
+  switch (s) {
+  case DispCommandSender::Status::Idle:
+    return "idle";
+  case DispCommandSender::Status::Pending:
+    return "pending";
+  case DispCommandSender::Status::Confirmed:
+    return "confirmed";
+  case DispCommandSender::Status::Failed:
+    return "failed";
+  }
+  return "?";
+}
+
+// Lowest free stack a task has had, in bytes (ESP-IDF counts the stack in
+// bytes). -1 when there is no task of that name.
+long stackFree(const char *name)
+{
+  TaskHandle_t task = xTaskGetHandle(name);
+  return (task != nullptr) ? static_cast<long>(uxTaskGetStackHighWaterMark(task)) : -1L;
+}
+
+unsigned long ul(uint32_t v)
+{
+  return static_cast<unsigned long>(v);
+}
+
+} // namespace
+
 size_t hmiStateJson(char *buf, size_t len)
 {
-  const BoardLinkStatus link = Communication_Status();
-  const UiStatus ui          = UI_Status();
-  const Gt911Stats touch     = gt911Stats();
+  // The snapshot is several kB: taken from PSRAM for the request and given
+  // back, not kept in internal RAM for a development aid.
+  auto *link = static_cast<DispLinkSnapshot *>(
+      heap_caps_malloc(sizeof(DispLinkSnapshot), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (link == nullptr) {
+    return 0;
+  }
+  Communication_Snapshot(link);
+  const UiStatus ui      = UI_Status();
+  const Gt911Stats touch = gt911Stats();
 
   // The version of the board is the only text that comes from outside.
-  char fw[sizeof(link.state.fwVer)];
+  char fw[sizeof(link->state.fwVersion)];
   size_t i = 0;
-  for (; i + 1 < sizeof(fw) && link.state.fwVer[i] != '\0'; i++) {
-    const char c = link.state.fwVer[i];
+  for (; i + 1 < sizeof(fw) && link->state.fwVersion[i] != '\0'; i++) {
+    const char c = link->state.fwVersion[i];
     fw[i]        = (c >= 0x20 && c < 0x7F && c != '"' && c != '\\') ? c : '?';
   }
   fw[i] = '\0';
 
+  // Which alarms have their texts; the texts themselves are not reported.
+  uint32_t texts_known = 0;
+  for (int id = 0; id < ALARM_COUNT; id++) {
+    if (link->alarms.known[id]) {
+      texts_known |= 1u << id;
+    }
+  }
+
+  // Nothing personal here: no alarm texts, no baby (activeSeq is left out),
+  // no line of the board.
+  const DispState &st     = link->state;
+  const BoardLinkCounters &c = link->counters;
   const int n = snprintf(
       buf, len,
-      ",\"hmi\":{\"ui\":{\"panel\":%s,\"backlight\":%s,\"touch\":%s,\"bounce_lines\":%d},"
+      ",\"hmi\":{\"ui\":{\"panel\":%s,\"backlight\":%s,\"touch\":%s,\"bounce_lines\":%d,"
+      "\"loops\":%lu},"
       "\"touch\":{\"read_fail\":%u,\"presses\":%u,\"x\":%u,\"y\":%u},"
-      "\"link\":{\"alive\":%s,\"state_known\":%s,\"tel_known\":%s,\"lines\":%u,\"malformed\":%u,"
-      "\"ignored\":%u,\"noise\":%u},"
+      "\"link\":{\"alive\":%s,\"lost\":%s,\"silence_ms\":%lu,\"state_known\":%s,"
+      "\"state_age_ms\":%lu,\"tel_known\":%s,\"tel_age_ms\":%lu,\"duty_known\":%s,"
+      "\"rx_lines\":%lu,\"rx_too_long\":%lu,\"rx_malformed\":%lu,\"rx_ignored\":%lu,"
+      "\"rx_noise\":%lu,\"tx_commands\":%lu,\"tx_heartbeats\":%lu,\"uart_overflows\":%lu,"
+      "\"cmd_status\":\"%s\",\"cmd_kind\":%d,\"buzzer_paused\":%s,\"buzzer_pause_left_ms\":%lu},"
       "\"tel\":{\"air_valid\":%s,\"air\":%.1f,\"skin_valid\":%s,\"skin\":%.1f,\"hum_valid\":%s,"
-      "\"hum\":%.0f},"
-      "\"state\":{\"actuation\":%d,\"mode\":%d,\"set_air\":%.2f,\"set_skin\":%.2f,\"set_hum\":%.0f,"
-      "\"photo\":%d,\"serial\":%d,\"hw\":%d,\"fw\":\"%s\",\"alarm_mask\":%u},"
-      "\"clock\":{\"rtc_epoch_boot\":%lu,\"seeds_sent\":%u,\"board_epoch\":%lu,\"board_src\":%d,"
-      "\"tzq\":%d,\"tzsrc\":%d}}",
-      ui.panel_ok ? "true" : "false", ui.backlight_ok ? "true" : "false",
-      ui.touch_ok ? "true" : "false", ui.bounce_lines, static_cast<unsigned>(touch.read_failures),
-      static_cast<unsigned>(touch.press_events), static_cast<unsigned>(touch.last_x),
-      static_cast<unsigned>(touch.last_y), link.alive ? "true" : "false",
-      link.state_known ? "true" : "false", link.tel_known ? "true" : "false",
-      static_cast<unsigned>(link.rx_lines), static_cast<unsigned>(link.rx_malformed),
-      static_cast<unsigned>(link.rx_ignored), static_cast<unsigned>(link.rx_noise),
-      link.tel.air_valid ? "true" : "false", link.tel.air_valid ? link.tel.air_c : 0.0,
-      link.tel.skin_valid ? "true" : "false", link.tel.skin_valid ? link.tel.skin_c : 0.0,
-      link.tel.humidity_valid ? "true" : "false",
-      link.tel.humidity_valid ? link.tel.humidity_pct : 0.0, link.state.actuation,
-      link.state.controlMode, link.state.desiredAirTemperature, link.state.desiredSkinTemperature,
-      link.state.desiredHumidity, link.state.phototherapyMode, link.state.serialNumber,
-      link.state.hwNum, fw, link.state.alarmBitmask,
-      static_cast<unsigned long>(link.clock.rtc_epoch_boot),
-      static_cast<unsigned>(link.clock.seeds_sent),
-      static_cast<unsigned long>(link.clock.board_epoch), link.clock.board_time_src,
-      link.clock.tz_quarters, link.clock.tz_source);
+      "\"hum\":%d},"
+      "\"duty\":{\"heater\":%d,\"humidifier\":%d},"
+      "\"state\":{\"fields\":%d,\"actuation\":%d,\"mode\":%d,\"set_air\":%.2f,\"set_skin\":%.2f,"
+      "\"set_hum\":%.0f,\"photo\":%d,\"photo_left\":%.2f,\"serial\":%ld,\"hw\":%d,\"fw\":\"%s\","
+      "\"language\":%d,\"skin_probe\":%d,\"alarm_count\":%d,\"alarm_mask\":%lu,"
+      "\"silenced_mask\":%lu,\"latched_mask\":%lu,\"silence_left_s\":%d,\"alarm_test\":%d,"
+      "\"alarm_texts_mask\":%lu},"
+      "\"clock\":{\"rtc_epoch_boot\":%lu,\"seeds_sent\":%lu,\"time_known\":%s,"
+      "\"board_epoch\":%lu,\"board_src\":%d,\"tzq\":%d,\"tzsrc\":%d,\"age_ms\":%lu},"
+      "\"sys\":{\"stc8_failures\":%u,\"internal_free\":%u,\"internal_largest\":%u,"
+      "\"stack_free_comm\":%ld,\"stack_free_ui\":%ld}}",
+      // ui, touch
+      b(ui.panel_ok), b(ui.backlight_ok), b(ui.touch_ok), ui.bounce_lines, ul(UI_LoopCount()),
+      static_cast<unsigned>(touch.read_failures), static_cast<unsigned>(touch.press_events),
+      static_cast<unsigned>(touch.last_x), static_cast<unsigned>(touch.last_y),
+      // link
+      b(link->alive), b(link->lost), ul(link->silence_ms), b(link->state_known),
+      ul(link->state_age_ms), b(link->tel_known), ul(link->tel_age_ms), b(link->duty_known),
+      ul(c.rx_lines), ul(c.rx_too_long), ul(c.rx_malformed), ul(c.rx_ignored), ul(c.rx_noise),
+      ul(c.tx_commands), ul(c.tx_heartbeats), ul(c.uart_overflows), cmdStatusName(link->cmd_status),
+      static_cast<int>(link->cmd_intent.kind), b(link->buzzer_paused),
+      ul(link->buzzer_pause_left_ms),
+      // tel
+      b(link->tel.air_valid), link->tel.air_valid ? static_cast<double>(link->tel.air_c) : 0.0,
+      b(link->tel.skin_valid), link->tel.skin_valid ? static_cast<double>(link->tel.skin_c) : 0.0,
+      b(link->tel.hum_valid), link->tel.hum_valid ? link->tel.hum_pct : 0,
+      // duty
+      link->duty.heater, link->duty.humidifier,
+      // state
+      st.fields, st.actuation, st.controlMode, st.airSetpoint, st.skinSetpoint,
+      st.humiditySetpoint, st.phototherapy, st.photoTimeRemaining, st.serialNumber, st.hwNumber,
+      fw, st.language, st.skinProbeState, st.alarmCount, ul(st.alarmBitmask),
+      ul(st.silencedBitmask), ul(st.latchedBitmask), st.silenceLeftS, st.alarmTest,
+      ul(texts_known),
+      // clock
+      ul(link->clock.rtc_epoch_boot), ul(link->clock.seeds_sent), b(link->clock.time_known),
+      ul(link->clock.board_time.epoch), link->clock.board_time.time_source,
+      link->clock.board_time.tz_quarters, link->clock.board_time.tz_source,
+      ul(link->clock.board_time_age_ms),
+      // sys
+      stc8Failures(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+      static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+      stackFree("comm"), stackFree("ui"));
+  heap_caps_free(link);
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }

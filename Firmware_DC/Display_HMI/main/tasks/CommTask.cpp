@@ -1,16 +1,47 @@
+/*
+ * Link with the motherBoard (stage D1). Specification: protocol/CommTask.h.
+ *
+ * Structure:
+ *   - one task ("comm") owns the UART: it cuts the stream into lines
+ *     (DispLineReader), parses them (dispParse*), watches the link
+ *     (DispLinkWatch), sends the pending command (DispCommandSender), the
+ *     heartbeat and the alarm requests, and drives the display's own
+ *     link-lost buzzer (DispLinkBuzzer -> stc8Buzzer());
+ *   - everything another task may read or change lives in s_core, under one
+ *     mutex (s_lock). The public functions only take that mutex for a copy
+ *     or a call into the pure logic: they never touch the UART and never wait
+ *     on it. The LVGL lock is never taken here (ARQ-LOCK-001): the screens
+ *     read a copy (Communication_Snapshot()).
+ *
+ * Priority: above the user-interface task (decision A10 of the plan): the
+ * link-lost signal and the reading of the UART must not wait for a busy
+ * screen, or characters are lost (the current display loses them).
+ */
 #include "protocol/CommTask.h"
 
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
+#include "esp_task_wdt.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
+#include "disp_line_reader.h"
+#include "disp_link_buzzer.h"
+#include "disp_link_watch.h"
 #include "drivers/rtc_pcf8563.h"
+#include "drivers/stc8.h"
 #include "protocol.h"
 #include "system/rtc_store.h"
 #include "tasks/UITask.h"
@@ -19,254 +50,495 @@ namespace {
 
 const char *TAG = "COMM";
 
-constexpr uart_port_t kUart     = UART_NUM_0;
-constexpr int kUartRxBytes      = 2048;
-constexpr size_t kLineMax       = 256;
-constexpr TickType_t kRxWait    = pdMS_TO_TICKS(10);
-constexpr uint32_t kStackBytes  = 4096;
-constexpr UBaseType_t kPriority = 3;
-constexpr uint32_t kKeepalivePeriodMs = 1000;
+constexpr uart_port_t kUart = UART_NUM_0;
+// 4 KB of ring: about 350 ms of the link at 115200 baud, so a link task held
+// off by something of higher priority (WiFi) does not lose characters.
+constexpr int kUartRxBytes     = 4096;
+constexpr int kUartEventSlots  = 32;
+constexpr TickType_t kRxWait   = pdMS_TO_TICKS(10);
+constexpr size_t kChunkBytes   = 128;
+// Measured on the bench through /debug/state (stack high-water mark).
+constexpr uint32_t kStackBytes = 6144;
+// Above the user-interface task (UITask.cpp) and below the WiFi and lwIP
+// tasks of ESP-IDF (decision A10).
+constexpr UBaseType_t kPriority = 6;
 
-portMUX_TYPE s_mux       = portMUX_INITIALIZER_UNLOCKED; // guards s_status
-BoardLinkStatus s_status = {};
-uint32_t s_last_line_ms  = 0; // 0: no line of the board yet
-uint32_t s_board_epoch_ms = 0; // when s_status.clock.board_epoch was received
+constexpr uint32_t kHeartbeatPeriodMs = 1000;
+constexpr uint32_t kLogEveryMs        = 10000; // at most one log line per kind and period
+
+constexpr int kAlarmRequestSlots = 8;
+constexpr uint32_t kAgeUnknown   = UINT32_MAX; // age of something never received
+
+// --- state shared with the other tasks (under s_lock) -----------------------
+
+struct Core {
+  DispLinkWatch watch;
+  DispCommandSender sender;
+  DispLinkBuzzer buzzer;
+
+  bool state_known;
+  uint32_t state_ms;
+  DispState state;
+
+  bool tel_known;
+  uint32_t tel_ms;
+  DispTel tel;
+
+  bool duty_known;
+  DispDuty duty;
+
+  DispAlarmTable alarms;
+
+  BoardClock clock; // board_time_age_ms is filled in the snapshot
+  uint32_t time_ms; // when clock.board_time arrived
+
+  BoardLinkCounters counters;
+};
+
+Core s_core;
+StaticSemaphore_t s_lock_buf;
+SemaphoreHandle_t s_lock = nullptr;
+
+// HMI,ALM_SILENCE and HMI,ALM_RESET asked by the screens, sent by the task.
+struct AlarmRequest {
+  bool reset; // false: silence/resume
+  int id;
+  bool silence;
+};
+StaticQueue_t s_requests_buf;
+uint8_t s_requests_storage[kAlarmRequestSlots * sizeof(AlarmRequest)];
+QueueHandle_t s_requests = nullptr;
+
+QueueHandle_t s_uart_events = nullptr;
+
+// The line buffer (1.5 kB) is static, never on the stack of the task.
+DispLineReader s_reader;
 
 // RTC of this board, read once at start, before the task exists.
 uint32_t s_rtc_epoch_boot = 0; // 0: nothing that can be trusted
 uint32_t s_rtc_boot_ms    = 0;
 RtcStoredTz s_rtc_tz      = {0, TZ_SOURCE_NONE, PROTO_TIME_SOURCE_NONE};
 
-void sendLine(const char *line)
+// Restarts of the display since it was powered on, for HMI,BOOT. Kept in RTC
+// memory, which survives a software reset but not a power cut: the count of
+// the current firmware lived in NVS (diag:boots), one flash write per start,
+// and decision A7 of the plan retires it. 0 after a power-on.
+constexpr uint32_t kBootMagic = 0x1DC0B007u;
+RTC_NOINIT_ATTR uint32_t s_boot_magic;
+RTC_NOINIT_ATTR uint32_t s_boot_count;
+
+class Locked {
+ public:
+  Locked() { xSemaphoreTake(s_lock, portMAX_DELAY); }
+  ~Locked() { xSemaphoreGive(s_lock); }
+  Locked(const Locked &)            = delete;
+  Locked &operator=(const Locked &) = delete;
+};
+
+uint32_t nowMs()
 {
-  uart_write_bytes(kUart, line, strlen(line));
+  // Wraps after 49 days; every difference below is taken modulo 2^32.
+  return static_cast<uint32_t>(esp_timer_get_time() / 1000);
 }
 
-void count(uint32_t BoardLinkStatus::*counter)
+// Descriptor of the UART through the VFS, the path the log lines take too.
+int s_uart_fd = -1;
+
+// Writes one protocol line. The log goes to this UART as well, one character
+// at a time under the write lock of the UART VFS for the whole log line; a
+// line written with uart_write_bytes() does not take that lock and could fall
+// in the middle of a log line, where the board would read it as noise (the
+// provisional version did that). One write() through the VFS takes the same
+// lock and keeps the line whole. Remaining case: a log line longer than the
+// stdout buffer reaches the VFS in two writes, and a protocol line may fall
+// between them; it is lost and sent again (heartbeat each second, command
+// repeated until confirmed).
+void sendLine(const char *line)
 {
-  portENTER_CRITICAL(&s_mux);
-  (s_status.*counter)++;
-  portEXIT_CRITICAL(&s_mux);
+  const size_t len = strlen(line);
+  if (s_uart_fd >= 0) {
+    (void)write(s_uart_fd, line, len);
+  } else {
+    uart_write_bytes(kUart, line, len);
+  }
+}
+
+// Logs at most once per kLogEveryMs for each *last_ms.
+bool logDue(uint32_t *last_ms, uint32_t now)
+{
+  if (*last_ms != 0 && now - *last_ms < kLogEveryMs) {
+    return false;
+  }
+  *last_ms = (now != 0) ? now : 1;
+  return true;
+}
+
+// Only the name of the message is ever logged: some lines carry personal
+// data (the name of a baby in the profile lines).
+void logTag(const char *what, const char *line, uint32_t *last_ms, uint32_t now)
+{
+  if (!logDue(last_ms, now)) {
+    return;
+  }
+  char tag[24];
+  dispLineTag(line, tag, sizeof(tag));
+  ESP_LOGW(TAG, "%s: %s", what, tag);
 }
 
 // --- reception --------------------------------------------------------------
 
-void handleTel(const char *line)
-{
-  double air = 0.0, skin = 0.0, hum = 0.0;
-  if (sscanf(line, "CTRL,TEL,%lf,%lf,%lf", &air, &skin, &hum) != 3 || !std::isfinite(air) ||
-      !std::isfinite(skin) || !std::isfinite(hum)) {
-    count(&BoardLinkStatus::rx_malformed);
-    return;
-  }
-  BoardTelemetry tel = {};
-  tel.air_valid      = !PROTO_TEL_TEMP_IS_UNAVAILABLE(air);
-  tel.air_c          = air;
-  tel.skin_valid     = !PROTO_TEL_TEMP_IS_UNAVAILABLE(skin);
-  tel.skin_c         = skin;
-  tel.humidity_valid = hum >= 0.0;
-  tel.humidity_pct   = hum;
-  portENTER_CRITICAL(&s_mux);
-  s_status.tel       = tel;
-  s_status.tel_known = true;
-  portEXIT_CRITICAL(&s_mux);
-}
-
-void handleState(const char *line)
-{
-  int act = 0, mode = 0, photo = 0, mute = 0, sn = 0, hwNum = 0, numAlarms = 0, skinE = 0;
-  int commStatus = 0, lang = 0, probeState = 0;
-  unsigned alarmBitmask = 0;
-  double airSet = 0.0, skinSet = 0.0, humSet = 0.0, photoTimeRemaining = 0.0;
-  char hwRev    = '?';
-  char fwVer[20] = "";
-  const int parsed = sscanf(
-      line, "CTRL,STATE,%d,%d,%lf,%lf,%lf,%d,%d,%d,%d,%c,%19[^,],%d,%d,%d,%lf,%d,%d,0x%X", &act,
-      &mode, &airSet, &skinSet, &humSet, &photo, &mute, &sn, &hwNum, &hwRev, fwVer, &numAlarms,
-      &skinE, &commStatus, &photoTimeRemaining, &lang, &probeState, &alarmBitmask);
-  // 18 fields are what this stage reads; boards send 23 or 24.
-  if (parsed < 18 || !std::isfinite(airSet) || !std::isfinite(skinSet) || !std::isfinite(humSet) ||
-      !std::isfinite(photoTimeRemaining) || photoTimeRemaining < 0.0 || (photo != 0 && photo != 1)) {
-    count(&BoardLinkStatus::rx_malformed);
-    return;
-  }
-  BoardState state             = {};
-  state.actuation              = act;
-  state.controlMode            = mode;
-  state.desiredAirTemperature  = airSet;
-  state.desiredSkinTemperature = skinSet;
-  state.desiredHumidity        = humSet;
-  state.phototherapyMode       = photo;
-  state.serialNumber           = sn;
-  state.hwNum                  = hwNum;
-  state.hwRev                  = hwRev;
-  snprintf(state.fwVer, sizeof(state.fwVer), "%s", fwVer);
-  state.skinModeEnabled        = skinE;
-  state.photoMinutesRemaining  = static_cast<int>(photoTimeRemaining); // sent as MM.SS
-  state.language               = lang;
-  state.alarmBitmask           = alarmBitmask;
-  portENTER_CRITICAL(&s_mux);
-  s_status.state       = state;
-  s_status.state_known = true;
-  portEXIT_CRITICAL(&s_mux);
-}
-
 // Offers the board the time the RTC kept, brought to now with the clock of
-// the ESP32 so that the touch bus is not used again for it.
-void offerRtcTime(void)
+// the ESP32 so that the I2C bus is not used again for it.
+void offerRtcTime(uint32_t now)
 {
   if (s_rtc_epoch_boot == 0) {
     return;
   }
-  const uint32_t epoch = s_rtc_epoch_boot + (esp_log_timestamp() - s_rtc_boot_ms) / 1000u;
+  const uint32_t epoch = s_rtc_epoch_boot + (now - s_rtc_boot_ms) / 1000u;
   char msg[48];
   // The time zone travels whole with the epoch; zeros mean "time, no zone".
   snprintf(msg, sizeof(msg), "HMI,RTC_TIME,%lu,%d,%u\n", static_cast<unsigned long>(epoch),
            static_cast<int>(s_rtc_tz.tzQuarters), static_cast<unsigned>(s_rtc_tz.tzSource));
   sendLine(msg);
-  portENTER_CRITICAL(&s_mux);
-  s_status.clock.seeds_sent++;
-  portEXIT_CRITICAL(&s_mux);
+  Locked lock;
+  s_core.clock.seeds_sent++;
 }
 
-void handleTime(const char *line)
-{
-  unsigned long epoch = 0;
-  int tzq = 0, tzsrc = 0, src = 0;
-  const int n = sscanf(line, "CTRL,TIME,%lu,%d,%d,%d", &epoch, &tzq, &tzsrc, &src);
-  if (n < 1 || (epoch != 0 && (epoch < PROTO_EPOCH_MIN || epoch >= PROTO_EPOCH_MAX)) ||
-      tzq < PROTO_TZ_QUARTERS_MIN || tzq > PROTO_TZ_QUARTERS_MAX || tzsrc < TZ_SOURCE_NONE ||
-      tzsrc > TZ_SOURCE_MANUAL) {
-    count(&BoardLinkStatus::rx_malformed);
-    return;
-  }
-  const uint32_t now = esp_log_timestamp();
-  portENTER_CRITICAL(&s_mux);
-  s_status.clock.board_epoch = static_cast<uint32_t>(epoch);
-  s_board_epoch_ms           = now;
-  s_status.clock.board_time_src =
-      (n >= 4 && src >= PROTO_TIME_SOURCE_NONE && src <= PROTO_TIME_SOURCE_MANUAL)
-          ? src
-          : PROTO_TIME_SOURCE_NONE;
-  s_status.clock.tz_quarters = tzq;
-  s_status.clock.tz_source   = tzsrc;
-  portEXIT_CRITICAL(&s_mux);
+enum class LineKind : uint8_t { Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm };
 
-  if (epoch == 0) {
-    // The board has no time. One offer per broadcast received, never on our
-    // own: the board sets the pace and the link gains no traffic of its own.
-    offerRtcTime();
-  }
+// What one line said, parsed outside the lock.
+struct Parsed {
+  LineKind kind;
+  union {
+    DispState state;
+    DispTel tel;
+    DispDuty duty;
+    DispTime time;
+    DispAlarm alarm;
+  } u;
+};
+
+bool startsWith(const char *s, const char *prefix)
+{
+  return strncmp(s, prefix, strlen(prefix)) == 0;
 }
 
-void parse_line(const char *line)
+void parseLine(const char *line, Parsed *p)
 {
-  if (strncmp(line, "CTRL,", 5) != 0) {
-    count(&BoardLinkStatus::rx_noise);
+  if (!startsWith(line, "CTRL,")) {
+    p->kind = LineKind::Noise;
     return;
   }
-  const uint32_t now = esp_log_timestamp();
-  portENTER_CRITICAL(&s_mux);
-  s_last_line_ms = (now != 0) ? now : 1;
-  s_status.rx_lines++;
-  portEXIT_CRITICAL(&s_mux);
-
-  if (strncmp(line, "CTRL,TEL,", 9) == 0) {
-    handleTel(line);
-  } else if (strncmp(line, "CTRL,STATE,", 11) == 0) {
-    handleState(line);
-  } else if (strncmp(line, "CTRL,TIME,", 10) == 0) {
-    handleTime(line);
+  bool ok = true;
+  if (startsWith(line, "CTRL,STATE,")) {
+    p->kind = LineKind::State;
+    ok      = dispParseState(line, &p->u.state);
+  } else if (startsWith(line, "CTRL,TEL,")) {
+    p->kind = LineKind::Tel;
+    ok      = dispParseTel(line, &p->u.tel);
+  } else if (startsWith(line, "CTRL,DUTY,")) {
+    p->kind = LineKind::Duty;
+    ok      = dispParseDuty(line, &p->u.duty);
+  } else if (startsWith(line, "CTRL,TIME,")) {
+    p->kind = LineKind::Time;
+    ok      = dispParseTime(line, &p->u.time);
+  } else if (startsWith(line, "CTRL,ALM,")) {
+    p->kind = LineKind::Alarm;
+    ok      = dispParseAlarm(line, &p->u.alarm);
   } else {
-    count(&BoardLinkStatus::rx_ignored);
+    p->kind = LineKind::Ignored;
+  }
+  if (!ok) {
+    p->kind = LineKind::Malformed;
   }
 }
 
-// Splits the stream into lines. A line longer than the buffer is dropped
-// whole: nothing is ever done with part of a line.
-void feed(const uint8_t *data, int len)
+struct TaskLog {
+  uint32_t malformed_ms = 0;
+  uint32_t ignored_ms   = 0;
+  uint32_t overflow_ms  = 0;
+  uint32_t request_ms   = 0;
+};
+
+// Returns true for a CTRL,TIME without time: the board asks for a seed.
+bool handleLine(const char *line, uint32_t now, TaskLog *log)
 {
-  static char line[kLineMax];
-  static size_t used   = 0;
-  static bool overflow = false;
-  for (int i = 0; i < len; i++) {
-    const char c = static_cast<char>(data[i]);
-    if (c == '\r') {
-      continue;
+  static Parsed p; // a union of a few hundred bytes: off the stack of the task
+  parseLine(line, &p);
+
+  bool board_has_no_time = false;
+  {
+    Locked lock;
+    s_core.counters.rx_lines++;
+    switch (p.kind) {
+    case LineKind::Noise:
+      // Log text of the board or a damaged line: counted, never logged.
+      s_core.counters.rx_noise++;
+      return false;
+    case LineKind::Malformed:
+      s_core.counters.rx_malformed++;
+      break;
+    case LineKind::Ignored:
+      s_core.counters.rx_ignored++;
+      s_core.watch.line(now);
+      break;
+    case LineKind::State:
+      s_core.state       = p.u.state;
+      s_core.state_known = true;
+      s_core.state_ms    = now;
+      s_core.watch.line(now);
+      break;
+    case LineKind::Tel:
+      s_core.tel       = p.u.tel;
+      s_core.tel_known = true;
+      s_core.tel_ms    = now;
+      s_core.watch.line(now);
+      break;
+    case LineKind::Duty:
+      s_core.duty       = p.u.duty;
+      s_core.duty_known = true;
+      s_core.watch.line(now);
+      break;
+    case LineKind::Time:
+      s_core.clock.board_time = p.u.time;
+      s_core.clock.time_known = true;
+      s_core.time_ms          = now;
+      board_has_no_time       = (p.u.time.epoch == 0);
+      s_core.watch.line(now);
+      break;
+    case LineKind::Alarm:
+      dispAlarmTableStore(&s_core.alarms, p.u.alarm);
+      s_core.watch.line(now);
+      break;
     }
-    if (c == '\n') {
-      if (overflow) {
-        count(&BoardLinkStatus::rx_noise);
-      } else if (used > 0) {
-        line[used] = '\0';
-        parse_line(line);
-      }
-      used     = 0;
-      overflow = false;
-    } else if (used < sizeof(line) - 1) {
-      line[used++] = c;
-    } else {
+  }
+  // A malformed line is not taken as a sign of life: it may be damage on the
+  // wire, not the board talking.
+  if (p.kind == LineKind::Malformed) {
+    logTag("line of the board malformed, dropped", line, &log->malformed_ms, now);
+  } else if (p.kind == LineKind::Ignored) {
+    logTag("line of the board not used in this stage", line, &log->ignored_ms, now);
+  }
+  return board_has_no_time;
+}
+
+// UART events: only the overflows matter. The ring or the FIFO filled up and
+// bytes were lost: the line being read is damaged, so it and what is in the
+// ring are dropped, and the reader starts again at the next end of line.
+void drainUartEvents(uint32_t now, TaskLog *log)
+{
+  uart_event_t event;
+  bool overflow = false;
+  while (s_uart_events != nullptr && xQueueReceive(s_uart_events, &event, 0) == pdTRUE) {
+    if (event.type == UART_FIFO_OVF || event.type == UART_BUFFER_FULL) {
       overflow = true;
     }
+  }
+  if (!overflow) {
+    return;
+  }
+  uart_flush_input(kUart);
+  xQueueReset(s_uart_events);
+  s_reader.reset();
+  {
+    Locked lock;
+    s_core.counters.uart_overflows++;
+  }
+  if (logDue(&log->overflow_ms, now)) {
+    ESP_LOGW(TAG, "UART overflow: bytes of the board lost, half line dropped");
+  }
+}
+
+void readUart(uint32_t now, TaskLog *log, bool *seed_wanted)
+{
+  uint8_t chunk[kChunkBytes];
+  const int len = uart_read_bytes(kUart, chunk, sizeof(chunk), kRxWait);
+  for (int i = 0; i < len; i++) {
+    if (s_reader.push(static_cast<char>(chunk[i]))) {
+      if (handleLine(s_reader.line(), now, log)) {
+        *seed_wanted = true;
+      }
+    }
+  }
+  if (len > 0) {
+    // Lines dropped for length are counted by the reader itself.
+    Locked lock;
+    s_core.counters.rx_too_long = s_reader.too_long();
   }
 }
 
 // --- transmission -----------------------------------------------------------
 
-void sendKeepalive(const BoardLinkStatus &status)
+void sendAlarmRequests(bool state_known, uint32_t now, TaskLog *log)
 {
-  if (!status.alive || !status.state_known) {
-    // Nothing is known about the board: only ask. Never a command line built
-    // from old or default values, which a board would obey.
-    sendLine("HMI,REQ,STATE\n");
-    return;
-  }
-  const BoardState &st = status.state;
-  char msg[96];
-  const int n = snprintf(msg, sizeof(msg), "HMI,%d,%d,%d,%0.2f,%0.2f,%0.0f,%d,%d,%d,%d\n",
-                         st.actuation, st.skinModeEnabled, st.controlMode, st.desiredAirTemperature,
-                         st.desiredSkinTemperature, st.desiredHumidity, st.phototherapyMode,
-                         0 /* mute: never asked from here */, st.language,
-                         st.phototherapyMode ? st.photoMinutesRemaining : 0);
-  if (n > 0 && n < static_cast<int>(sizeof(msg))) {
+  AlarmRequest req;
+  while (xQueueReceive(s_requests, &req, 0) == pdTRUE) {
+    if (!state_known) {
+      // Nothing goes to the board before its state is known (A4 of the plan):
+      // the screen asked on a view of a link that is gone.
+      if (logDue(&log->request_ms, now)) {
+        ESP_LOGW(TAG, "alarm request dropped: state of the board not known");
+      }
+      continue;
+    }
+    char msg[40];
+    if (req.reset) {
+      snprintf(msg, sizeof(msg), "HMI,ALM_RESET,%d\n", req.id);
+    } else {
+      snprintf(msg, sizeof(msg), "HMI,ALM_SILENCE,%d,%d\n", req.id, req.silence ? 1 : 0);
+    }
     sendLine(msg);
   }
 }
 
+bool due(uint32_t now, uint32_t *next, uint32_t period)
+{
+  if (static_cast<int32_t>(now - *next) < 0) {
+    return false;
+  }
+  *next += period;
+  if (static_cast<int32_t>(now - *next) >= 0) {
+    *next = now + period; // fell behind: no burst to catch up
+  }
+  return true;
+}
+
+void sendBoot(void)
+{
+  char msg[40];
+  snprintf(msg, sizeof(msg), "HMI,BOOT,%d,%lu\n", static_cast<int>(esp_reset_reason()),
+           static_cast<unsigned long>(s_boot_count));
+  sendLine(msg);
+}
+
 void Communication_Task(void *)
 {
+  TaskLog log;
+  bool board_seen     = false;
+  bool was_alive      = false;
+  bool was_lost       = false;
   bool ui_ready_sent  = false;
-  bool link_was_alive = false;
-  uint32_t next_keepalive = esp_log_timestamp();
+  bool boot_sent      = false;
+  uint32_t next_beat  = nowMs();
 
-  offerRtcTime();
+  // The board may still be starting (on the V19 a restart of the board also
+  // restarts this display): offered now and again each time the board says
+  // it has no time.
+  offerRtcTime(nowMs());
+
+  // In the task watchdog: a link task that stops would leave the display
+  // without its link-lost signal. Every turn is bounded (10 ms of UART wait,
+  // one I2C write of at most 50 ms).
+  const bool in_wdt = esp_task_wdt_add(nullptr) == ESP_OK;
+  if (!in_wdt) {
+    ESP_LOGE(TAG, "not in the task watchdog");
+  }
 
   for (;;) {
-    uint8_t chunk[128];
-    const int len = uart_read_bytes(kUart, chunk, sizeof(chunk), kRxWait);
-    if (len > 0) {
-      feed(chunk, len);
+    if (in_wdt) {
+      esp_task_wdt_reset();
+    }
+    uint32_t now = nowMs();
+    {
+      // Before the lines of this turn: a gap since the last turn is time the
+      // task did not listen, not silence of the board (DispLinkWatch).
+      Locked lock;
+      s_core.watch.poll(now);
+    }
+    drainUartEvents(now, &log);
+    bool seed_wanted = false;
+    readUart(now, &log, &seed_wanted);
+    now = nowMs();
+
+    bool alive = false, lost = false, buzzer_on = false, state_known = false;
+    char command[DispCommandSender::kLineMax];
+    command[0] = '\0';
+    {
+      Locked lock;
+      s_core.watch.poll(now);
+      alive = s_core.watch.alive(now);
+      lost  = s_core.watch.lost(now);
+      if (!alive) {
+        // What was known belongs to a link that is gone: it must come again
+        // before it is shown as current or used as the base of a command.
+        // The alarm texts are kept: the rows come from the bitmasks of a new
+        // state, and the board sends the texts again with it.
+        s_core.state_known      = false;
+        s_core.tel_known        = false;
+        s_core.duty_known       = false;
+        s_core.clock.time_known = false;
+      }
+      s_core.buzzer.update(lost, now);
+      buzzer_on   = s_core.buzzer.on(now);
+      state_known = s_core.state_known;
+      const char *line = s_core.sender.poll(state_known ? &s_core.state : nullptr,
+                                            now - s_core.state_ms, now);
+      if (line != nullptr) {
+        snprintf(command, sizeof(command), "%s", line);
+        s_core.counters.tx_commands++;
+      }
+      if (!board_seen && s_core.watch.seen()) {
+        board_seen = true;
+      }
     }
 
-    const uint32_t now           = esp_log_timestamp();
-    const BoardLinkStatus status = Communication_Status();
-    if (status.alive != link_was_alive) {
-      if (status.alive) {
+    // The display's own link-lost signal: an auditory alarm signal of the
+    // display itself (IEC 60601-1-8 6.3.3), because the board, which raises
+    // ALARM_HMI_LINK_LOST on its side, may be the one that is dead. Pausable
+    // for a time, never off (6.8, DispLinkBuzzer). Written only on a change.
+    stc8Buzzer(buzzer_on);
+
+    if (alive != was_alive) {
+      if (alive) {
         ESP_LOGI(TAG, "board heard");
       } else {
-        ESP_LOGW(TAG, "board silent for more than %u ms",
-                 static_cast<unsigned>(PROTO_BOARD_LINK_TIMEOUT_MS));
+        ESP_LOGW(TAG, "board silent");
       }
-      link_was_alive = status.alive;
+      was_alive = alive;
+    }
+    if (lost != was_lost) {
+      if (lost) {
+        ESP_LOGE(TAG, "link with the board LOST: own audible signal on");
+      } else {
+        ESP_LOGI(TAG, "link with the board back");
+      }
+      was_lost = lost;
     }
 
-    if (!ui_ready_sent && UI_IsReady()) {
+    if (board_seen && !boot_sent) {
+      // At the first line of the board, not at start: a board still starting
+      // would not hear it.
+      sendBoot();
+      boot_sent = true;
+    }
+    if (seed_wanted) {
+      // One offer per broadcast received, never on our own: the board sets
+      // the pace and decides what its time is.
+      offerRtcTime(now);
+    }
+    if (command[0] != '\0') {
+      sendLine(command);
+    }
+    sendAlarmRequests(state_known, now, &log);
+
+    if (state_known && !ui_ready_sent && UI_IsReady()) {
+      // Once, after the first state and with the screens up: the board then
+      // sends what a display that has just started needs.
       sendLine("HMI,UI_READY\n");
       ui_ready_sent = true;
     }
-    if (static_cast<int32_t>(now - next_keepalive) >= 0) {
-      next_keepalive = now + kKeepalivePeriodMs;
-      sendKeepalive(status);
+    if (due(now, &next_beat, kHeartbeatPeriodMs)) {
+      if (!state_known) {
+        // Nothing known about the board: only ask. Never a command line built
+        // from old or default values (A4 of the plan).
+        sendLine("HMI,REQ,STATE\n");
+      } else {
+        char beat[32];
+        snprintf(beat, sizeof(beat), "HMI,HB,%lu\n", static_cast<unsigned long>(UI_LoopCount()));
+        sendLine(beat);
+      }
+      Locked lock;
+      s_core.counters.tx_heartbeats++; // HMI,REQ,STATE is the heartbeat until then
     }
   }
 }
@@ -275,9 +547,24 @@ void Communication_Task(void *)
 
 void Communication_Start(void)
 {
+  if (s_lock != nullptr) {
+    return; // already started
+  }
+  s_lock     = xSemaphoreCreateMutexStatic(&s_lock_buf);
+  s_requests = xQueueCreateStatic(kAlarmRequestSlots, sizeof(AlarmRequest), s_requests_storage,
+                                  &s_requests_buf);
+  dispAlarmTableClear(&s_core.alarms);
+
+  if (esp_reset_reason() == ESP_RST_POWERON || s_boot_magic != kBootMagic) {
+    s_boot_magic = kBootMagic;
+    s_boot_count = 0;
+  } else {
+    s_boot_count++;
+  }
+
   // UART0 is already the console, at the baud rate of the protocol. With the
-  // driver installed and the console routed through it, a log line and a
-  // protocol line are each written under the same lock and do not mix.
+  // driver installed and the console routed through it, the log and the
+  // protocol share one driver (see sendLine()).
   uart_config_t cfg = {};
   cfg.baud_rate     = PROTO_UART_BAUD;
   cfg.data_bits     = UART_DATA_8_BITS;
@@ -285,7 +572,8 @@ void Communication_Start(void)
   cfg.stop_bits     = UART_STOP_BITS_1;
   cfg.flow_ctrl     = UART_HW_FLOWCTRL_DISABLE;
   cfg.source_clk    = UART_SCLK_DEFAULT;
-  esp_err_t err     = uart_driver_install(kUart, kUartRxBytes, 0, 0, nullptr, 0);
+  esp_err_t err =
+      uart_driver_install(kUart, kUartRxBytes, 0, kUartEventSlots, &s_uart_events, 0);
   if (err == ESP_OK) {
     err = uart_param_config(kUart, &cfg);
   }
@@ -294,47 +582,133 @@ void Communication_Start(void)
     return;
   }
   uart_vfs_dev_use_driver(kUart);
+  s_uart_fd = open("/dev/uart/0", O_WRONLY);
+  if (s_uart_fd < 0) {
+    ESP_LOGW(TAG, "UART VFS not available: lines written straight to the driver");
+  }
 
   // The RTC is the only part of the unit that keeps the time with the power
   // off. Read once, here; a chip that is missing, has a flat cell or holds
   // something that cannot be trusted is not an error: the unit starts with
   // no date.
-  s_rtc_tz = rtcStoreLoad();
+  s_rtc_tz           = rtcStoreLoad();
   uint32_t rtc_epoch = 0;
   if (rtcRead(&rtc_epoch)) {
-    s_rtc_epoch_boot              = rtc_epoch;
-    s_rtc_boot_ms                 = esp_log_timestamp();
-    s_status.clock.rtc_epoch_boot = rtc_epoch;
+    s_rtc_epoch_boot = rtc_epoch;
+    s_rtc_boot_ms    = nowMs();
     ESP_LOGI(TAG, "RTC holds epoch %lu, stored time zone %d quarters (source %u)",
              static_cast<unsigned long>(rtc_epoch), static_cast<int>(s_rtc_tz.tzQuarters),
              static_cast<unsigned>(s_rtc_tz.tzSource));
   } else {
     ESP_LOGW(TAG, "RTC without a time that can be trusted");
   }
+  {
+    Locked lock;
+    s_core.clock.rtc_epoch_boot = s_rtc_epoch_boot;
+    // The boot grace of the link counts from here (DispLinkWatch).
+    s_core.watch.start(nowMs());
+  }
   if (xTaskCreate(Communication_Task, "comm", kStackBytes, nullptr, kPriority, nullptr) != pdPASS) {
     ESP_LOGE(TAG, "communication task not started");
   }
 }
 
-BoardLinkStatus Communication_Status(void)
+void Communication_Snapshot(DispLinkSnapshot *out)
 {
-  const uint32_t now = esp_log_timestamp();
-  portENTER_CRITICAL(&s_mux);
-  const uint32_t last = s_last_line_ms;
-  const bool alive    = last != 0 && (now - last) <= PROTO_BOARD_LINK_TIMEOUT_MS;
-  if (!alive) {
-    // What was known belongs to a link that is gone: it must come again.
-    s_status.state_known          = false;
-    s_status.tel_known            = false;
-    s_status.clock.board_epoch    = 0;
-    s_status.clock.board_time_src = PROTO_TIME_SOURCE_NONE;
+  if (out == nullptr) {
+    return;
   }
-  s_status.alive         = alive;
-  BoardLinkStatus status = s_status;
-  const uint32_t at_ms   = s_board_epoch_ms;
-  portEXIT_CRITICAL(&s_mux);
-  if (status.clock.board_epoch != 0) {
-    status.clock.board_epoch += (now - at_ms) / 1000u;
+  if (s_lock == nullptr) {
+    memset(out, 0, sizeof(*out)); // no temporary: the snapshot is several kB
+    out->state_age_ms = kAgeUnknown;
+    out->tel_age_ms   = kAgeUnknown;
+    out->clock.board_time_age_ms = kAgeUnknown;
+    return;
   }
-  return status;
+  Locked lock;
+  const uint32_t now = nowMs();
+  out->alive         = s_core.watch.alive(now);
+  out->lost          = s_core.watch.lost(now);
+  out->silence_ms    = s_core.watch.silence_ms(now);
+
+  // The last values are copied even when not known (flags false), never
+  // zeroed: a screen must look at the flags, and the bench sees what came.
+  out->state_known  = s_core.state_known;
+  out->state_age_ms = s_core.state_known ? now - s_core.state_ms : kAgeUnknown;
+  out->state        = s_core.state;
+
+  out->tel_known  = s_core.tel_known;
+  out->tel_age_ms = s_core.tel_known ? now - s_core.tel_ms : kAgeUnknown;
+  out->tel        = s_core.tel;
+
+  out->duty_known = s_core.duty_known;
+  out->duty       = s_core.duty;
+
+  out->alarms = s_core.alarms;
+
+  out->cmd_status = s_core.sender.status();
+  out->cmd_intent = s_core.sender.intent();
+
+  out->buzzer_paused        = s_core.buzzer.paused(now);
+  out->buzzer_pause_left_ms = s_core.buzzer.pause_left_ms(now);
+
+  out->clock = s_core.clock;
+  out->clock.board_time_age_ms = s_core.clock.time_known ? now - s_core.time_ms : kAgeUnknown;
+  out->counters = s_core.counters;
+}
+
+DispBuild Communication_SubmitIntent(const DispIntent &intent)
+{
+  if (s_lock == nullptr) {
+    return DispBuild::NoState;
+  }
+  Locked lock;
+  const uint32_t now = nowMs();
+  // Built on the newest state; the task sends it at its next turn (10 ms).
+  return s_core.sender.submit(intent, s_core.state_known ? &s_core.state : nullptr,
+                              now - s_core.state_ms, now);
+}
+
+void Communication_AcknowledgeIntent(void)
+{
+  if (s_lock == nullptr) {
+    return;
+  }
+  Locked lock;
+  s_core.sender.acknowledge();
+}
+
+namespace {
+
+void queueAlarmRequest(const AlarmRequest &req)
+{
+  // Ids 1..ALARM_COUNT-1 only: HMI,ALM_RESET with 0 would reset every latched
+  // alarm, which no single button of the screen asks for.
+  if (s_requests == nullptr || req.id <= ALARM_NONE || req.id >= ALARM_COUNT) {
+    return;
+  }
+  if (xQueueSend(s_requests, &req, 0) != pdTRUE) {
+    ESP_LOGW(TAG, "alarm request dropped: queue full");
+  }
+}
+
+} // namespace
+
+void Communication_SilenceAlarm(int id, bool silence)
+{
+  queueAlarmRequest(AlarmRequest{false, id, silence});
+}
+
+void Communication_ResetAlarm(int id)
+{
+  queueAlarmRequest(AlarmRequest{true, id, false});
+}
+
+void Communication_PauseLinkBuzzer(void)
+{
+  if (s_lock == nullptr) {
+    return;
+  }
+  Locked lock;
+  s_core.buzzer.pause(nowMs());
 }

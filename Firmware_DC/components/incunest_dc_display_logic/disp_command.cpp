@@ -1,0 +1,281 @@
+#include "disp_command.h"
+
+#include <cmath>
+#include <cstdio>
+
+namespace {
+
+// Bits of the actuation field (actuation::k* of hmi_link.h): bit 0 the
+// temperature control, bit 1 the humidity control; 3 is both.
+constexpr int kActTemperature = 1;
+constexpr int kActHumidity    = 2;
+// controlMode of the command line: 1 air, 0 skin (hmi_link.cpp).
+constexpr int kModeAir = 1;
+
+bool airInRange(int tenths)
+{
+  return tenths >= kDispAirMinTenths && tenths <= kDispAirMaxTenths &&
+         (tenths - kDispAirMinTenths) % kDispAirStepTenths == 0;
+}
+
+bool humInRange(int pct)
+{
+  return pct >= kDispHumMinPct && pct <= kDispHumMaxPct && (pct - kDispHumMinPct) % kDispHumStepPct == 0;
+}
+
+bool photoInRange(int minutes)
+{
+  return minutes >= kDispPhotoMinMinutes && minutes <= kDispPhotoMaxMinutes;
+}
+
+// The set points travel as the board echoes them (%.2f and %.0f); the display
+// compares in integer tenths and whole percent, never two doubles.
+int toTenths(double v)
+{
+  return static_cast<int>(std::lround(v * 10.0));
+}
+
+int toPct(double v)
+{
+  return static_cast<int>(std::lround(v));
+}
+
+bool tempOn(const DispState &s)
+{
+  return (s.actuation & kActTemperature) != 0;
+}
+
+bool humOn(const DispState &s)
+{
+  return (s.actuation & kActHumidity) != 0;
+}
+
+// Signed difference of two millisecond counters: right across the wrap of
+// uint32_t as long as they are less than 24.8 days apart.
+int32_t since(uint32_t now_ms, uint32_t then_ms)
+{
+  return static_cast<int32_t>(now_ms - then_ms);
+}
+
+} // namespace
+
+DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const DispIntent &intent,
+                           char *out, size_t len)
+{
+  // A4: no command without a fresh state to build it on. Before the first
+  // CTRL,STATE the display does not know what runs, and a line built on its
+  // own defaults would switch a running therapy off (the start-up of the
+  // current display, IEC 60601-2-19 201.11.8: the board resumes the therapy
+  // after a supply interruption, and the display must not undo that).
+  if (state == nullptr) {
+    return DispBuild::NoState;
+  }
+  if (state_age_ms > kDispStateMaxAgeMs) {
+    return DispBuild::StaleState;
+  }
+  const DispState &s = *state;
+
+  // Every field starts as the board holds it; only what the intent touches
+  // changes (A4: the board owns the state).
+  int act       = s.actuation & (kActTemperature | kActHumidity);
+  int mode      = s.controlMode;
+  int photo     = s.phototherapy != 0 ? 1 : 0;
+  // photoMin 0 on a line that does not start the phototherapy: with a timer
+  // running the board leaves it alone (phototherapy_timer.h).
+  int photo_min = 0;
+  bool set_air  = false;
+  bool set_hum  = false;
+  int air_tenths = 0;
+  int hum_pct    = 0;
+
+  switch (intent.kind) {
+  case DispIntentKind::TemperatureOn:
+    // A5: 30.0..37.0 degrees C in steps of 0.2, nothing above 37 until the
+    // board has a second independent cutout (IEC 60601-2-19
+    // 201.15.4.2.2.101). Air mode only in stage D1.
+    if (!airInRange(intent.air_tenths)) {
+      return DispBuild::OutOfRange;
+    }
+    act |= kActTemperature;
+    mode       = kModeAir;
+    set_air    = true;
+    air_tenths = intent.air_tenths;
+    break;
+  case DispIntentKind::TemperatureOff:
+    act &= ~kActTemperature;
+    break;
+  case DispIntentKind::AirSetpoint:
+    if (!airInRange(intent.air_tenths)) {
+      return DispBuild::OutOfRange;
+    }
+    // Only while the board runs the air control: in skin mode the air set
+    // point is not the one regulated, and changing it there would show the
+    // operator a set point that does nothing.
+    if (!tempOn(s) || s.controlMode != kModeAir) {
+      return DispBuild::NotRunning;
+    }
+    set_air    = true;
+    air_tenths = intent.air_tenths;
+    break;
+  case DispIntentKind::HumidityOn:
+    if (!humInRange(intent.humidity_pct)) {
+      return DispBuild::OutOfRange;
+    }
+    act |= kActHumidity;
+    set_hum = true;
+    hum_pct = intent.humidity_pct;
+    break;
+  case DispIntentKind::HumidityOff:
+    act &= ~kActHumidity;
+    break;
+  case DispIntentKind::HumiditySetpoint:
+    if (!humInRange(intent.humidity_pct)) {
+      return DispBuild::OutOfRange;
+    }
+    if (!humOn(s)) {
+      return DispBuild::NotRunning;
+    }
+    set_hum = true;
+    hum_pct = intent.humidity_pct;
+    break;
+  case DispIntentKind::PhototherapyOn:
+    if (!photoInRange(intent.photo_minutes)) {
+      return DispBuild::OutOfRange;
+    }
+    photo     = 1;
+    photo_min = intent.photo_minutes;
+    break;
+  case DispIntentKind::PhototherapyOff:
+    photo = 0;
+    break;
+  default:
+    return DispBuild::OutOfRange;
+  }
+
+  if (out == nullptr || len == 0) {
+    return DispBuild::TooLong;
+  }
+
+  // The air set point the intent sets is written from integer tenths, so 33.0
+  // travels as "33.0" and is never rounded through a float.
+  char air_txt[16];
+  if (set_air) {
+    snprintf(air_txt, sizeof(air_txt), "%d.%d", air_tenths / 10, air_tenths % 10);
+  } else {
+    snprintf(air_txt, sizeof(air_txt), "%.2f", s.airSetpoint);
+  }
+  char hum_txt[16];
+  if (set_hum) {
+    snprintf(hum_txt, sizeof(hum_txt), "%d", hum_pct);
+  } else {
+    snprintf(hum_txt, sizeof(hum_txt), "%.0f", s.humiditySetpoint);
+  }
+
+  // mute is always 0: the audio is paused alarm by alarm with
+  // HMI,ALM_SILENCE (IEC 60601-1-8 6.8.1: pausing one condition must not
+  // affect the signals of the others).
+  const int n = snprintf(out, len, "HMI,%d,%d,%d,%s,%.2f,%s,%d,0,%d,%d\n", act, s.skinModeEnabled, mode,
+                         air_txt, s.skinSetpoint, hum_txt, photo, s.language, photo_min);
+  if (n <= 0 || static_cast<size_t>(n) >= len) {
+    out[0] = '\0';
+    return DispBuild::TooLong;
+  }
+  return DispBuild::Ok;
+}
+
+bool dispStateMatches(const DispState &state, const DispIntent &intent)
+{
+  switch (intent.kind) {
+  case DispIntentKind::TemperatureOn:
+    return tempOn(state) && state.controlMode == kModeAir &&
+           toTenths(state.airSetpoint) == intent.air_tenths;
+  case DispIntentKind::TemperatureOff:
+    return !tempOn(state);
+  case DispIntentKind::AirSetpoint:
+    return tempOn(state) && toTenths(state.airSetpoint) == intent.air_tenths;
+  case DispIntentKind::HumidityOn:
+  case DispIntentKind::HumiditySetpoint:
+    return humOn(state) && toPct(state.humiditySetpoint) == intent.humidity_pct;
+  case DispIntentKind::HumidityOff:
+    return !humOn(state);
+  case DispIntentKind::PhototherapyOn: {
+    // On, and a timer of about the minutes asked: photoTimeRemaining is MM.SS
+    // and starts at (minutes - 1).59 once armed. The board re-arms only when
+    // the minutes differ by more than 1 from what is left
+    // (phototherapy_timer.h), so a session already this long counts too.
+    if (state.phototherapy == 0) {
+      return false;
+    }
+    const int left_min = static_cast<int>(state.photoTimeRemaining);
+    return left_min >= intent.photo_minutes - 1 && left_min <= intent.photo_minutes;
+  }
+  case DispIntentKind::PhototherapyOff:
+    return state.phototherapy == 0;
+  default:
+    return false;
+  }
+}
+
+DispBuild DispCommandSender::submit(const DispIntent &intent, const DispState *state,
+                                    uint32_t state_age_ms, uint32_t now_ms)
+{
+  char line[kLineMax];
+  const DispBuild b = dispBuildCommand(state, state_age_ms, intent, line, sizeof(line));
+  if (b != DispBuild::Ok) {
+    return b;
+  }
+  // A new intent replaces the one pending: the operator's last choice wins.
+  status_     = Status::Pending;
+  intent_     = intent;
+  started_ms_ = now_ms;
+  sent_ms_    = now_ms;
+  sent_once_  = false;
+  for (size_t i = 0; i < kLineMax; ++i) {
+    line_[i] = line[i];
+  }
+  return DispBuild::Ok;
+}
+
+const char *DispCommandSender::poll(const DispState *state, uint32_t state_age_ms, uint32_t now_ms)
+{
+  if (status_ != Status::Pending) {
+    return nullptr;
+  }
+  const bool fresh = state != nullptr && state_age_ms <= kDispStateMaxAgeMs;
+  // Confirmed only by a fresh state: an old one says nothing of the order.
+  if (fresh && dispStateMatches(*state, intent_)) {
+    status_ = Status::Confirmed;
+    return nullptr;
+  }
+  if (since(now_ms, started_ms_) >= static_cast<int32_t>(kGiveUpMs)) {
+    // The screen tells the operator the order did not take.
+    status_ = Status::Failed;
+    return nullptr;
+  }
+  if (!fresh) {
+    return nullptr; // A4: never a command on a missing or stale state
+  }
+  if (sent_once_ && since(now_ms, sent_ms_) < static_cast<int32_t>(kRepeatMs)) {
+    return nullptr;
+  }
+  // Rebuilt on the newest state, so a field the board changed meanwhile (an
+  // alarm that ended the phototherapy, another order) is not overwritten
+  // with the value it had when the operator acted.
+  const DispBuild b = dispBuildCommand(state, state_age_ms, intent_, line_, sizeof(line_));
+  if (b != DispBuild::Ok) {
+    // The intent no longer applies (e.g. a set point for a control the board
+    // has switched off meanwhile): it cannot be carried out.
+    status_ = Status::Failed;
+    return nullptr;
+  }
+  sent_ms_   = now_ms;
+  sent_once_ = true;
+  return line_;
+}
+
+void DispCommandSender::acknowledge()
+{
+  if (status_ == Status::Confirmed || status_ == Status::Failed) {
+    status_ = Status::Idle;
+  }
+}

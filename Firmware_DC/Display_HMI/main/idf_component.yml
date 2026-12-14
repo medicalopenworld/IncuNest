@@ -4,8 +4,10 @@ dependencies:
   idf:
     version: "==6.0.1"
 
-  ## LVGL 8.3, the series the user interface of the current firmware is
-  ## written against (MIT licence). Configured by main/config/lv_conf.h, not
-  ## by Kconfig: see the project CMakeLists.txt.
+  ## LVGL 8.4.0, the last release of the 8 series, the one the user
+  ## interface of the current firmware is written against (it asks for
+  ## ^8.3.11, which resolves to 8.4.0). MIT licence. Configured by
+  ## main/config/lv_conf.h, not by Kconfig: see the project CMakeLists.txt.
+  ## LVGL 9 changes the API and is out (decision A2 of the plan of D1).
   lvgl/lvgl:
-    version: "==8.3.11"
+    version: "==8.4.0"
