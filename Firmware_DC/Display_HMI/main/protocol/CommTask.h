@@ -73,6 +73,13 @@ struct DispLinkSnapshot {
 
   DispAlarmTable alarms; // texts of the CTRL,ALM lines
 
+  // Last CTRL,ALM_HISTORY and CTRL,ALM_DESC, with a count that goes up with
+  // each (0: none since start).
+  DispAlarmHistory history;
+  uint32_t history_seq;
+  DispAlarmDesc desc;
+  uint32_t desc_seq;
+
   DispCommandSender::Status cmd_status;
   DispIntent cmd_intent;
 
@@ -101,6 +108,16 @@ void Communication_SilenceAlarm(int id, bool silence);
 
 // HMI,ALM_RESET,<id>: manual reset of one latched alarm.
 void Communication_ResetAlarm(int id);
+
+// HMI,ALM_HISTORY_REQ: the board answers CTRL,ALM_HISTORY (history_seq).
+void Communication_RequestAlarmHistory(void);
+
+// HMI,ALM_DESC_REQ,<id>: the board answers CTRL,ALM_DESC (desc_seq).
+void Communication_RequestAlarmDesc(int id);
+
+// HMI,ALM_TEST: the board runs its alarm test, or refuses it while any alarm
+// is present.
+void Communication_AlarmTest(void);
 
 // Pauses the display's own link-lost signal (DispLinkBuzzer::pause()).
 void Communication_PauseLinkBuzzer(void);

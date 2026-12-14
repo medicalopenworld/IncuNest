@@ -364,6 +364,87 @@ void test_time_and_its_epoch_range(void)
 
 // ---- CTRL,ALM ------------------------------------------------------------------
 
+void test_alarm_desc_round_trip_every_id_and_language(void)
+{
+  for (int lang = 0; lang < NUM_LANGUAGES; ++lang) {
+    for (int id = ALARM_NONE; id < ALARM_COUNT; ++id) {
+      char buf[ALARM_LINE_BUF_SIZE];
+      const size_t n =
+          hmiFormatAlarmDesc(buf, sizeof(buf), static_cast<AlarmId>(id), static_cast<Language>(lang));
+      TEST_ASSERT_NOT_EQUAL(0, n);
+      buf[n - 1]      = '\0';
+      DispAlarmDesc d = {};
+      TEST_ASSERT_TRUE_MESSAGE(dispParseAlarmDesc(buf, &d), buf);
+      TEST_ASSERT_EQUAL_INT(id, d.id);
+      char expect[ALARM_LINE_BUF_SIZE];
+      snprintf(expect, sizeof(expect), "CTRL,ALM_DESC,%d,%s,%s", id, d.title, d.desc);
+      TEST_ASSERT_EQUAL_STRING(buf, expect);
+    }
+  }
+  DispAlarmDesc d = {};
+  TEST_ASSERT_TRUE(dispParseAlarmDesc("CTRL,ALM_DESC,3,TITLE,Check it, then call", &d));
+  TEST_ASSERT_EQUAL_STRING("Check it, then call", d.desc);
+  TEST_ASSERT_FALSE(dispParseAlarmDesc("CTRL,ALM_DESC,99,T,D", &d));
+  TEST_ASSERT_FALSE(dispParseAlarmDesc("CTRL,ALM_DESC,3", &d));
+  TEST_ASSERT_FALSE(dispParseAlarmDesc("CTRL,ALM,3,T,D,1,2", &d));
+}
+
+void test_alarm_history_round_trip(void)
+{
+  for (int count = 0; count <= ALARM_HISTORY_CAPACITY; ++count) {
+    for (int lang = 0; lang < NUM_LANGUAGES; ++lang) {
+      AlarmHistoryEntry e[ALARM_HISTORY_CAPACITY] = {};
+      for (int i = 0; i < count; ++i) {
+        e[i].id           = static_cast<uint8_t>(ALARM_NONE + 1 + (i * 7) % (ALARM_COUNT - 1));
+        e[i].priority     = static_cast<uint8_t>(i % 3);
+        e[i].resolved     = static_cast<uint8_t>(i % 2);
+        e[i].raisedEpoch  = 1797000000u + static_cast<uint32_t>(i) * 60u;
+        e[i].clearedEpoch = (i % 2) ? e[i].raisedEpoch + 30u : 0u;
+        e[i].limitCenti   = static_cast<int16_t>(i % 2 ? 3700 : -150);
+        e[i].valueCenti   = static_cast<int16_t>(i % 2 ? 3812 : INT16_MIN);
+      }
+      char buf[ALARM_HISTORY_LINE_BUF_SIZE];
+      const size_t n = hmiFormatAlarmHistory(buf, sizeof(buf), e, static_cast<size_t>(count),
+                                             static_cast<Language>(lang));
+      TEST_ASSERT_NOT_EQUAL(0, n);
+      buf[n - 1]         = '\0';
+      DispAlarmHistory h = {};
+      TEST_ASSERT_TRUE_MESSAGE(dispParseAlarmHistory(buf, &h), buf);
+      TEST_ASSERT_EQUAL_INT(count, h.count);
+      for (int i = 0; i < count; ++i) {
+        TEST_ASSERT_EQUAL_INT(e[i].id, h.entries[i].id);
+        TEST_ASSERT_EQUAL_INT(e[i].priority, h.entries[i].priority);
+        TEST_ASSERT_EQUAL(e[i].resolved != 0, h.entries[i].resolved);
+        TEST_ASSERT_EQUAL_UINT32(e[i].raisedEpoch, h.entries[i].raised_epoch);
+        TEST_ASSERT_EQUAL_UINT32(e[i].clearedEpoch, h.entries[i].cleared_epoch);
+        TEST_ASSERT_EQUAL_INT(e[i].limitCenti, h.entries[i].limit_centi);
+        TEST_ASSERT_EQUAL_INT(e[i].valueCenti, h.entries[i].value_centi);
+        char title[ALARM_TITLE_MAX_CHARS + 1];
+        snprintf(title, sizeof(title), "%s",
+                 alarm_title_text(static_cast<AlarmId>(e[i].id), static_cast<Language>(lang)));
+        TEST_ASSERT_EQUAL_STRING(title, h.entries[i].title);
+      }
+    }
+  }
+}
+
+void test_alarm_history_malformed_lines_are_rejected(void)
+{
+  DispAlarmHistory h = {};
+  TEST_ASSERT_TRUE(dispParseAlarmHistory("CTRL,ALM_HISTORY,0", &h));
+  TEST_ASSERT_EQUAL_INT(0, h.count);
+  // One entry announced, none sent; one too many fields; count over capacity.
+  TEST_ASSERT_FALSE(dispParseAlarmHistory("CTRL,ALM_HISTORY,1", &h));
+  TEST_ASSERT_FALSE(dispParseAlarmHistory("CTRL,ALM_HISTORY,1,3,2,0,1,0,0,0,AIR,x", &h));
+  TEST_ASSERT_FALSE(dispParseAlarmHistory("CTRL,ALM_HISTORY,11", &h));
+  // Id, priority and resolved out of range; an epoch with a sign.
+  TEST_ASSERT_FALSE(dispParseAlarmHistory("CTRL,ALM_HISTORY,1,0,2,0,1,0,0,0,T", &h));
+  TEST_ASSERT_FALSE(dispParseAlarmHistory("CTRL,ALM_HISTORY,1,3,3,0,1,0,0,0,T", &h));
+  TEST_ASSERT_FALSE(dispParseAlarmHistory("CTRL,ALM_HISTORY,1,3,2,2,1,0,0,0,T", &h));
+  TEST_ASSERT_FALSE(dispParseAlarmHistory("CTRL,ALM_HISTORY,1,3,2,0,-1,0,0,0,T", &h));
+  TEST_ASSERT_TRUE(dispParseAlarmHistory("CTRL,ALM_HISTORY,1,3,2,0,1,0,0,0,T", &h));
+}
+
 void test_alarm_round_trip_every_id_and_language(void)
 {
   for (int lang = 0; lang < NUM_LANGUAGES; ++lang) {
@@ -487,6 +568,9 @@ int main(void)
   RUN_TEST(test_duty);
   RUN_TEST(test_time_and_its_epoch_range);
   RUN_TEST(test_alarm_round_trip_every_id_and_language);
+  RUN_TEST(test_alarm_desc_round_trip_every_id_and_language);
+  RUN_TEST(test_alarm_history_round_trip);
+  RUN_TEST(test_alarm_history_malformed_lines_are_rejected);
   RUN_TEST(test_alarm_with_commas_in_the_description);
   RUN_TEST(test_alarm_malformed_lines_are_rejected);
   RUN_TEST(test_line_tag_keeps_no_fields);

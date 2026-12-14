@@ -446,6 +446,67 @@ bool dispParseAlarm(const char *line, DispAlarm *out)
   return true;
 }
 
+bool dispParseAlarmDesc(const char *line, DispAlarmDesc *out)
+{
+  static const char kPrefix[] = "CTRL,ALM_DESC,";
+  if (line == nullptr || out == nullptr || strncmp(line, kPrefix, sizeof(kPrefix) - 1) != 0) {
+    return false;
+  }
+  const char *p       = line + sizeof(kPrefix) - 1;
+  const char *c_id    = strchr(p, ',');
+  const char *c_title = c_id != nullptr ? strchr(c_id + 1, ',') : nullptr;
+  if (c_title == nullptr) {
+    return false;
+  }
+  const Field f_id    = {p, static_cast<size_t>(c_id - p)};
+  const Field f_title = {c_id + 1, static_cast<size_t>(c_title - c_id - 1)};
+  const Field f_desc  = {c_title + 1, strlen(c_title + 1)};
+  DispAlarmDesc d     = {};
+  if (!parseInt(f_id, ALARM_NONE, ALARM_COUNT - 1, &d.id) || f_title.n > ALARM_TITLE_MAX_CHARS ||
+      f_desc.n > ALARM_DESC_MAX_CHARS || !printable(f_title) || !printable(f_desc)) {
+    return false;
+  }
+  memcpy(d.title, f_title.p, f_title.n);
+  memcpy(d.desc, f_desc.p, f_desc.n);
+  *out = d;
+  return true;
+}
+
+bool dispParseAlarmHistory(const char *line, DispAlarmHistory *out)
+{
+  // Eight fields per entry, after the count. The title holds no comma
+  // (alarm_text.h), so a plain split works.
+  constexpr int kPerEntry = 8;
+  constexpr int kMax      = 1 + kPerEntry * ALARM_HISTORY_CAPACITY;
+  Field f[kMax];
+  const int n = splitFields(line, "CTRL,ALM_HISTORY,", f, kMax);
+  int count   = 0;
+  if (out == nullptr || n < 1 || !parseInt(f[0], 0, ALARM_HISTORY_CAPACITY, &count) ||
+      n != 1 + kPerEntry * count) {
+    return false;
+  }
+  DispAlarmHistory h = {};
+  for (int i = 0; i < count; ++i) {
+    const Field *e     = &f[1 + kPerEntry * i];
+    DispHistoryEntry &r = h.entries[i];
+    int resolved       = 0;
+    if (!parseInt(e[0], ALARM_NONE + 1, ALARM_COUNT - 1, &r.id) ||
+        !parseInt(e[1], ALARM_PRIORITY_LOW, ALARM_PRIORITY_HIGH, &r.priority) ||
+        !parseInt(e[2], 0, 1, &resolved) || !parseU32(e[3], &r.raised_epoch) ||
+        !parseU32(e[4], &r.cleared_epoch) || !parseInt(e[5], INT16_MIN, INT16_MAX, &r.limit_centi) ||
+        !parseInt(e[6], INT16_MIN, INT16_MAX, &r.value_centi) || e[7].n > ALARM_TITLE_MAX_CHARS ||
+        !printable(e[7])) {
+      return false;
+    }
+    r.resolved = resolved != 0;
+    memcpy(r.title, e[7].p, e[7].n);
+    r.title[e[7].n] = '\0';
+  }
+  h.count = count;
+  *out    = h;
+  return true;
+}
+
 size_t dispLineTag(const char *line, char *out, size_t len)
 {
   if (out == nullptr || len == 0) {

@@ -19,6 +19,7 @@
 #include <cstdint>
 
 #include "alarm_ids.h"
+#include "modules/control/alarm_history.h" // ALARM_HISTORY_CAPACITY
 
 // CTRL,TEL,<air>,<skin>,<hum>,<comm>. A temperature below -900 or a humidity
 // of -1 is "no valid measurement" (protocol.h); the display shows "--".
@@ -94,6 +95,36 @@ struct DispAlarm {
   int priority;                             // AlarmPriority
 };
 bool dispParseAlarm(const char *line, DispAlarm *out);
+
+// CTRL,ALM_DESC,<id>,<title>,<description>: the answer to HMI,ALM_DESC_REQ
+// (stage D2). The description may hold commas: it is the rest of the line.
+struct DispAlarmDesc {
+  int id;                                   // 0..ALARM_COUNT-1 (0: generic text)
+  char title[ALARM_TITLE_MAX_CHARS + 1];
+  char desc[ALARM_DESC_MAX_CHARS + 1];
+};
+bool dispParseAlarmDesc(const char *line, DispAlarmDesc *out);
+
+// CTRL,ALM_HISTORY,<n>{,<id>,<prio>,<resolved>,<raised>,<cleared>,<limit>,
+// <value>,<title>}: the answer to HMI,ALM_HISTORY_REQ (stage D2), at most
+// ALARM_HISTORY_CAPACITY entries, the most recent first. Epochs are UTC, 0 when
+// the board had no time; limit and value are x100, 0 and 0 when the condition
+// has none.
+struct DispHistoryEntry {
+  int id;
+  int priority;          // AlarmPriority when it was raised
+  bool resolved;
+  uint32_t raised_epoch;
+  uint32_t cleared_epoch;
+  int limit_centi;
+  int value_centi;
+  char title[ALARM_TITLE_MAX_CHARS + 1];
+};
+struct DispAlarmHistory {
+  int count;
+  DispHistoryEntry entries[ALARM_HISTORY_CAPACITY];
+};
+bool dispParseAlarmHistory(const char *line, DispAlarmHistory *out);
 
 // The message name of a line ("CTRL,STATE"), without its fields: what is safe
 // to log of a line (profile lines carry a baby's name). Returns its length.
