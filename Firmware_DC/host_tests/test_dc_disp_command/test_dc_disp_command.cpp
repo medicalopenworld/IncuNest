@@ -401,6 +401,59 @@ void test_sender_new_submit_replaces_the_pending_one(void)
   TEST_ASSERT_EQUAL(DispCommandSender::Status::Pending, tx.status());
 }
 
+// TURN OFF confirmed, then a humidity arrow before the next CTRL,STATE: the
+// humidity line would be built on a state that still has the temperature on
+// and would switch the heater back on. Another kind of intent waits.
+void test_sender_refuses_another_kind_while_one_is_pending(void)
+{
+  DispCommandSender tx;
+  DispState s        = idleState();
+  s.actuation        = 3; // temperature and humidity on
+  s.humiditySetpoint = 60;
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx.submit(intentOf(DispIntentKind::TemperatureOff), &s, 0, 0));
+  const char *l = tx.poll(&s, 0, 0);
+  TEST_ASSERT_NOT_NULL(l);
+  std::string off(l);
+
+  // The board has not reported the order yet: refused, the pending one stays.
+  TEST_ASSERT_EQUAL(DispBuild::Busy,
+                    tx.submit(intentOf(DispIntentKind::HumiditySetpoint, 0, 65), &s, 0, 300));
+  TEST_ASSERT_EQUAL(DispBuild::Busy, tx.submit(intentOf(DispIntentKind::HumidityOff), &s, 0, 300));
+  TEST_ASSERT_EQUAL(DispBuild::Busy,
+                    tx.submit(intentOf(DispIntentKind::AirSetpoint, 340), &s, 0, 300));
+  TEST_ASSERT_EQUAL(DispIntentKind::TemperatureOff, tx.intent().kind);
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Pending, tx.status());
+  // The same kind is not refused (a second touch on TURN OFF).
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx.submit(intentOf(DispIntentKind::TemperatureOff), &s, 0, 400));
+  l = tx.poll(&s, 0, 400);
+  TEST_ASSERT_NOT_NULL(l);
+  TEST_ASSERT_EQUAL_STRING(off.c_str(), l);
+
+  // Reported: the humidity order now goes out on a state without the heater.
+  s.actuation = 2;
+  TEST_ASSERT_NULL(tx.poll(&s, 0, 1000));
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Confirmed, tx.status());
+  TEST_ASSERT_EQUAL(DispBuild::Ok,
+                    tx.submit(intentOf(DispIntentKind::HumiditySetpoint, 0, 65), &s, 0, 1100));
+  l = tx.poll(&s, 0, 1100);
+  TEST_ASSERT_NOT_NULL(l);
+  std::string hum(l);
+  hum.pop_back();
+  HmiCommand c = {};
+  TEST_ASSERT_TRUE(hmiParseCommand(hum.c_str(), &c));
+  TEST_ASSERT_EQUAL_INT(2, c.actuation);
+
+  // After a Failed one, another kind is taken again.
+  DispCommandSender tx2;
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx2.submit(intentOf(DispIntentKind::TemperatureOff), &s, 0, 0));
+  s.actuation = 3;
+  TEST_ASSERT_NOT_NULL(tx2.poll(&s, 0, 0));
+  TEST_ASSERT_NULL(tx2.poll(&s, 0, DispCommandSender::kGiveUpMs));
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Failed, tx2.status());
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx2.submit(intentOf(DispIntentKind::HumidityOff), &s, 0,
+                                              DispCommandSender::kGiveUpMs + 100));
+}
+
 void test_sender_intent_that_no_longer_applies_fails(void)
 {
   DispCommandSender tx;
@@ -444,6 +497,7 @@ int main(void)
   RUN_TEST(test_sender_fails_after_give_up);
   RUN_TEST(test_sender_sends_nothing_while_stale);
   RUN_TEST(test_sender_new_submit_replaces_the_pending_one);
+  RUN_TEST(test_sender_refuses_another_kind_while_one_is_pending);
   RUN_TEST(test_sender_intent_that_no_longer_applies_fails);
   RUN_TEST(test_sender_across_the_wrap_of_the_counter);
   return UNITY_END();

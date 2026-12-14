@@ -203,8 +203,10 @@ void UiRoot_Submit(const DispIntent &intent)
     return;
   }
   // Nothing was sent. Without a current state there is no base for a command
-  // (decision A4): the board is not answering. Anything else would be a
-  // value the screen should not have offered.
+  // (decision A4): the board is not answering. Busy: another order is still
+  // in flight, and "refused, try again" is what the operator must do once
+  // the chip leaves "Sending...". Anything else would be a value the screen
+  // should not have offered.
   s_local_text   = (result == DispBuild::NoState || result == DispBuild::StaleState)
                        ? STR_NO_BOARD_RESPONSE
                        : STR_OPERATION_REFUSED;

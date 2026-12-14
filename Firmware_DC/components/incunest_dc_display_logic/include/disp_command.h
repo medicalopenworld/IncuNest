@@ -74,6 +74,7 @@ enum class DispBuild : uint8_t {
   OutOfRange,  // a value outside the ranges above, or off its step
   NotRunning,  // a set point for a control that is off
   TooLong,     // does not fit in the buffer
+  Busy,        // another kind of intent is still pending (DispCommandSender)
 };
 
 // Builds the command line for one intent on the given state. state may be
@@ -84,7 +85,16 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
 // true when the state already reports what the intent asked.
 bool dispStateMatches(const DispState &state, const DispIntent &intent);
 
-// One intent at a time; a new one replaces the one pending.
+// One intent at a time. A new intent of the same kind replaces the one
+// pending; one of another kind is refused (Busy) until the pending one is
+// Confirmed or Failed. Every line carries every field, built on the last
+// state: until the board reports the pending order, that state predates it,
+// and a line of another kind built on it would undo the order already sent
+// (TURN OFF confirmed, then a humidity arrow within the second before the
+// next CTRL,STATE: the humidity line would carry act with the temperature
+// still on and switch the heater back on, without the confirmation of
+// decision A6). A line of the same kind sets the same field itself, so it
+// cannot undo the one it replaces.
 class DispCommandSender {
  public:
   static constexpr uint32_t kRepeatMs = 1000;
@@ -93,7 +103,8 @@ class DispCommandSender {
 
   enum class Status : uint8_t { Idle, Pending, Confirmed, Failed };
 
-  // Starts sending an intent. Anything but Ok leaves the sender as it was.
+  // Starts sending an intent. Anything but Ok leaves the sender as it was;
+  // Busy while an intent of another kind is pending.
   DispBuild submit(const DispIntent &intent, const DispState *state, uint32_t state_age_ms,
                    uint32_t now_ms);
 

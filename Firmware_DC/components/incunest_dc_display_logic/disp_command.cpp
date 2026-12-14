@@ -219,12 +219,18 @@ bool dispStateMatches(const DispState &state, const DispIntent &intent)
 DispBuild DispCommandSender::submit(const DispIntent &intent, const DispState *state,
                                     uint32_t state_age_ms, uint32_t now_ms)
 {
+  // Another kind of order while one is in flight: refused, never built on a
+  // state that does not report the pending order yet (see the class).
+  if (status_ == Status::Pending && intent.kind != intent_.kind) {
+    return DispBuild::Busy;
+  }
   char line[kLineMax];
   const DispBuild b = dispBuildCommand(state, state_age_ms, intent, line, sizeof(line));
   if (b != DispBuild::Ok) {
     return b;
   }
-  // A new intent replaces the one pending: the operator's last choice wins.
+  // A new intent of the same kind replaces the one pending: the operator's
+  // last choice wins.
   status_     = Status::Pending;
   intent_     = intent;
   started_ms_ = now_ms;
