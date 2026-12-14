@@ -56,23 +56,45 @@ void test_one_odd_period_is_smoothed(void)
 // published, and none while the fan turns is zero (review of PR #62, B-2).
 void test_a_spin_up_never_gives_an_absurd_speed(void)
 {
-  for (double tau_s : {0.2, 0.5, 1.0, 2.0}) {
-    FanSpeed f;
-    double t_s   = 0.0;
-    double max   = 0.0;
-    double min   = 1e9;
-    for (int i = 0; i < 2000; i++) {
-      // Exponential rise to 4000 rpm from some 150 rpm.
-      const double rpm = 150.0 + (4000.0 - 150.0) * (1.0 - std::exp(-t_s / tau_s));
-      const uint32_t p = periodFor(rpm);
-      t_s += p / 1e6;
-      f.period(p, static_cast<uint32_t>(t_s * 1000.0));
-      max = f.rpm() > max ? f.rpm() : max;
-      min = f.rpm() < min ? f.rpm() : min;
+  // The reading follows the real speed through a spin-up, never far above
+  // it (the review measured 2.3 to 8 times with the filter left ringing).
+  for (double target : {4000.0, 2500.0, 1200.0}) {
+    for (double tau_s : {0.2, 0.5, 1.0, 2.0}) {
+      FanSpeed f;
+      double t_s       = 0.0;
+      double worst     = 0.0;
+      double min       = 1e9;
+      for (int i = 0; i < 3000; i++) {
+        // Exponential rise from some 150 rpm.
+        const double rpm = 150.0 + (target - 150.0) * (1.0 - std::exp(-t_s / tau_s));
+        const uint32_t p = periodFor(rpm);
+        t_s += p / 1e6;
+        f.period(p, static_cast<uint32_t>(t_s * 1000.0));
+        worst = (f.rpm() / rpm) > worst ? f.rpm() / rpm : worst;
+        min   = f.rpm() < min ? f.rpm() : min;
+      }
+      TEST_ASSERT_TRUE_MESSAGE(worst <= 1.1, "reading far above the real speed during the spin-up");
+      TEST_ASSERT_TRUE(f.rpm() <= kFanMaxPlausibleRpm);
+      TEST_ASSERT_TRUE(min > 0.0);
+      TEST_ASSERT_DOUBLE_WITHIN(target * 0.005, target, f.rpm()); // settled
     }
-    TEST_ASSERT_TRUE_MESSAGE(max <= kFanMaxPlausibleRpm, "absurd speed during the spin-up");
-    TEST_ASSERT_TRUE(min > 0.0);
-    TEST_ASSERT_DOUBLE_WITHIN(20.0, 4000.0, f.rpm()); // settled
+  }
+}
+
+// One odd period at a steady speed is still smoothed, not published.
+void test_a_single_odd_period_is_smoothed(void)
+{
+  FanSpeed f;
+  uint32_t now = 0;
+  for (int i = 0; i < 500; i++) {
+    now += 12;
+    f.period(periodFor(2500.0), now);
+  }
+  f.period(periodFor(2500.0 * 1.4), now + 12);
+  TEST_ASSERT_DOUBLE_WITHIN(60.0, 2500.0, f.rpm());
+  for (int i = 0; i < 50; i++) {
+    f.period(periodFor(2500.0), now + 24 + 12 * i);
+    TEST_ASSERT_DOUBLE_WITHIN(60.0, 2500.0, f.rpm());
   }
 }
 
@@ -143,6 +165,7 @@ int main(void)
   RUN_TEST(test_steady_speed);
   RUN_TEST(test_one_odd_period_is_smoothed);
   RUN_TEST(test_a_spin_up_never_gives_an_absurd_speed);
+  RUN_TEST(test_a_single_odd_period_is_smoothed);
   RUN_TEST(test_timeout_gives_zero);
   RUN_TEST(test_long_period_dropped);
   RUN_TEST(test_restart_after_stop);
