@@ -86,7 +86,8 @@ size_t hmiStateJson(char *buf, size_t len)
   const int n = snprintf(
       buf, len,
       ",\"hmi\":{\"ui\":{\"panel\":%s,\"backlight\":%s,\"touch\":%s,\"bounce_lines\":%d,"
-      "\"loops\":%lu},"
+      "\"loops\":%lu,\"refr\":{\"count\":%lu,\"last_ms\":%lu,\"last_px\":%lu,"
+      "\"max_ms\":%lu,\"max_px\":%lu,\"sum_ms\":%lu,\"sum_kpx\":%lu,\"flush_us\":%lu}},"
       "\"touch\":{\"read_fail\":%u,\"presses\":%u,\"x\":%u,\"y\":%u},"
       "\"link\":{\"alive\":%s,\"lost\":%s,\"silence_ms\":%lu,\"state_known\":%s,"
       "\"state_age_ms\":%lu,\"tel_known\":%s,\"tel_age_ms\":%lu,\"duty_known\":%s,"
@@ -107,6 +108,8 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"stack_free_comm\":%ld,\"stack_free_ui\":%ld}}",
       // ui, touch
       b(ui.panel_ok), b(ui.backlight_ok), b(ui.touch_ok), ui.bounce_lines, ul(UI_LoopCount()),
+      ul(ui.refr_count), ul(ui.refr_last_ms), ul(ui.refr_last_px), ul(ui.refr_max_ms),
+      ul(ui.refr_max_px), ul(ui.refr_sum_ms), ul(ui.refr_sum_kpx), ul(ui.flush_sum_us),
       static_cast<unsigned>(touch.read_failures), static_cast<unsigned>(touch.press_events),
       static_cast<unsigned>(touch.last_x), static_cast<unsigned>(touch.last_y),
       // link

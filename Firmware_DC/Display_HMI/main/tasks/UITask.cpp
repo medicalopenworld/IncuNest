@@ -4,6 +4,7 @@
 
 #include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -47,9 +48,26 @@ std::atomic<uint32_t> s_loop_count{0};
 
 void my_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color_p)
 {
+  const int64_t t0 = esp_timer_get_time();
   esp_lcd_panel_draw_bitmap(lcdPanelHandle(), area->x1, area->y1, area->x2 + 1, area->y2 + 1,
                             color_p);
+  s_status.flush_sum_us += static_cast<uint32_t>(esp_timer_get_time() - t0);
   lv_disp_flush_ready(disp);
+}
+
+// Called by LVGL at the end of every refresh, inside lv_timer_handler() on
+// this task: the only writer of these fields.
+void my_disp_monitor(lv_disp_drv_t *, uint32_t time_ms, uint32_t px)
+{
+  s_status.refr_count++;
+  s_status.refr_last_ms = time_ms;
+  s_status.refr_last_px = px;
+  if (time_ms > s_status.refr_max_ms) {
+    s_status.refr_max_ms = time_ms;
+    s_status.refr_max_px = px;
+  }
+  s_status.refr_sum_ms += time_ms;
+  s_status.refr_sum_kpx += px / 1000u;
 }
 
 // The touch controller is read by the loop of this task, outside the LVGL
@@ -95,8 +113,9 @@ void UI_Task(void *)
   lv_disp_drv_init(&disp_drv);
   disp_drv.hor_res  = DISPLAY_WIDTH;
   disp_drv.ver_res  = DISPLAY_HEIGHT;
-  disp_drv.flush_cb = my_disp_flush;
-  disp_drv.draw_buf = &draw_buf;
+  disp_drv.flush_cb   = my_disp_flush;
+  disp_drv.monitor_cb = my_disp_monitor;
+  disp_drv.draw_buf   = &draw_buf;
   lv_disp_drv_register(&disp_drv);
 
   lv_indev_drv_init(&indev_drv);

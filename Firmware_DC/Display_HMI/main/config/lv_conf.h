@@ -116,9 +116,11 @@
 #define LV_USE_ASSERT_MALLOC        1
 #define LV_USE_ASSERT_STYLE         0
 #define LV_USE_ASSERT_MEM_INTEGRITY 0
-/* On (plan of D1): a call on a deleted or wrong object is caught where it
- * happens instead of corrupting memory. The cost is a check per call. */
-#define LV_USE_ASSERT_OBJ           1
+/* Off, as in the current firmware. D1 had it on to catch a call on a deleted
+ * object, but each check walks every object of every screen: drawing took
+ * some 27 us per pixel and a full screen about 8 s, against 0.22 s for the
+ * current firmware on the same display (bench, 2026-12-14). */
+#define LV_USE_ASSERT_OBJ           0
 
 /* A failed assert restarts the display (abort(): panic handler, core dump,
  * reset) instead of spinning for ever as LVGL's default does. A frozen screen
