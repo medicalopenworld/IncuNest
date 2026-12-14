@@ -26,6 +26,24 @@ CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
 
+# --- The program runs from PSRAM (copied there at start-up), against the
+# brief shake of the image seen now and then with the current firmware, which
+# sets the panel up the same way. The frame buffer is in PSRAM and an
+# interrupt copies it to the panel 24 lines at a time; while the flash is
+# written the cache is off, that interrupt waits and the panel gets a shifted
+# frame. With code and constants in PSRAM the cache stays on during a flash
+# write (spi_flash: SPI_FLASH_CACHE_NO_DISABLE), so the copy goes on. This is
+# what the ESP-IDF RGB panel guide recommends for a bounce buffer over a
+# PSRAM frame buffer.
+# Not enabled, on purpose:
+#  - CONFIG_LCD_RGB_ISR_IRAM_SAFE: not needed once the cache stays on, and it
+#    costs internal RAM, the scarce resource here.
+#  - CONFIG_LCD_RGB_RESTART_IN_VSYNC: the driver already restarts the
+#    transfer in the next frame when it sees a missed copy.
+# Not covered: the copy can still be late when PSRAM is busy (WiFi buffers
+# live there too). Not yet seen on the bench with this firmware.
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+
 # --- FreeRTOS tick: 1 kHz, as in the current firmware (arduino-esp32); the
 # ESP-IDF default is 100 Hz.
 CONFIG_FREERTOS_HZ=1000
