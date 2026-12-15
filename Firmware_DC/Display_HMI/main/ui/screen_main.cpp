@@ -161,7 +161,13 @@ void format_tenths(int tenths, char *out, size_t len)
 void temp_toggle_cb(lv_event_t *)
 {
   if (s_state_live && temp_on(s_snap->state)) {
-    ConfirmOff_Show(DispIntentKind::TemperatureOff); // decision A6
+    // One touch, as the current display (Alex, 2026-12-15: the confirmation
+    // of decision A6 is withdrawn for now; no standard asks for it). Risk
+    // accepted for E12: a stray touch switches the heat off; the air
+    // temperature stays on screen and its deviation alarm follows.
+    DispIntent intent = {};
+    intent.kind       = DispIntentKind::TemperatureOff;
+    UiRoot_Submit(intent);
     return;
   }
   // Without a current state this is refused by the sender (NoState or
