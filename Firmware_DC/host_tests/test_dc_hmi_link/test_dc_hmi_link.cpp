@@ -42,6 +42,29 @@ HmiCommand cmdOf(const char *line)
 
 // ---- Classification -----------------------------------------------------------
 
+void test_heartbeat_counts_only_when_the_display_loop_moves(void)
+{
+  TEST_ASSERT_EQUAL(HmiLine::Heartbeat, hmiClassify("HMI,HB,42"));
+  uint32_t n = 0;
+  TEST_ASSERT_TRUE(hmiParseHeartbeat("HMI,HB,4294967295", &n));
+  TEST_ASSERT_EQUAL_UINT32(4294967295u, n);
+  TEST_ASSERT_FALSE(hmiParseHeartbeat("HMI,HB,4294967296", &n));
+  TEST_ASSERT_FALSE(hmiParseHeartbeat("HMI,HB,", &n));
+  TEST_ASSERT_FALSE(hmiParseHeartbeat("HMI,HB,-1", &n));
+  TEST_ASSERT_FALSE(hmiParseHeartbeat("HMI,HB,1,2", &n));
+
+  HmiAliveWatch w;
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,100"));  // the first one
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,180"));  // moved
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,180")); // interface hung
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,180"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,x"));   // damaged
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));    // moved (wrapped, restarted)
+  // Any other line still counts.
+  TEST_ASSERT_TRUE(w.counts(HmiLine::AlmTest, "HMI,ALM_TEST"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+}
+
 void test_classify(void)
 {
   TEST_ASSERT_EQUAL(HmiLine::Noise, hmiClassify("I (1234) UI: started"));
@@ -465,6 +488,7 @@ int main(void)
   UNITY_BEGIN();
   RUN_TEST(test_battery_line);
   RUN_TEST(test_classify);
+  RUN_TEST(test_heartbeat_counts_only_when_the_display_loop_moves);
   RUN_TEST(test_command_with_and_without_minutes);
   RUN_TEST(test_malformed_command_is_dropped_whole);
   RUN_TEST(test_boot_line);

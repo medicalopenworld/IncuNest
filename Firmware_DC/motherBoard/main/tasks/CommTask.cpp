@@ -586,10 +586,17 @@ void parse_line(const char *line)
     count(&HmiLinkStatus::rx_noise);
     return;
   }
-  // Any line of the display counts as its heartbeat, whatever it says.
+  // A line of the display keeps the link alive, except a heartbeat whose loop
+  // count has not moved: the interface of the display is hung even if its
+  // communication task still writes (frozen screen, IEC 60601-2-19
+  // 201.12.2.101), and the link-lost alarm must follow.
+  static HmiAliveWatch alive_watch; // this task only
+  const bool alive   = alive_watch.counts(kind, line);
   const uint32_t now = esp_log_timestamp();
   portENTER_CRITICAL(&s_mux);
-  s_last_line_ms     = (now != 0) ? now : 1;
+  if (alive) {
+    s_last_line_ms = (now != 0) ? now : 1;
+  }
   s_status.ever_seen = true;
   s_status.rx_lines++;
   portEXIT_CRITICAL(&s_mux);
@@ -603,6 +610,9 @@ void parse_line(const char *line)
     s_state_requested   = true;
     s_service_requested = true;
     s_spo2.requestProbe(); // a display that starts with the probe applied must hear of it
+    break;
+  case HmiLine::Heartbeat:
+    // Its only meaning is the liveness taken above.
     break;
   case HmiLine::ReqState:
     s_state_requested = true;

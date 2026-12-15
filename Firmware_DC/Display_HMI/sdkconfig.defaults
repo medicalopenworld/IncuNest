@@ -70,3 +70,10 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # Optimised for speed: built with the default -Og, LVGL drew about 27 us per
 # pixel and a full screen took some 10 s (bench, 2026-12-14).
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# A task that stops feeding the task watchdog (the communication task) restarts
+# the display instead of only printing a warning (review of PR #63, stage D2):
+# a display that no longer reads or writes the link would otherwise stay up,
+# showing old values. A hung interface task is caught by the board instead: it
+# watches the loop count of HMI,HB (IEC 60601-2-19 201.12.2.101).
+CONFIG_ESP_TASK_WDT_PANIC=y

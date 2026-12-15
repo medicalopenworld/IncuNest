@@ -42,6 +42,9 @@ HmiLine hmiClassify(const char *line)
   if (strcmp(line, "HMI,REQ,STATE") == 0) {
     return HmiLine::ReqState;
   }
+  if (startsWith(line, "HMI,HB,")) {
+    return HmiLine::Heartbeat;
+  }
   if (startsWith(line, "HMI,WIFI")) {
     return HmiLine::Wifi;
   }
@@ -83,6 +86,30 @@ HmiLine hmiClassify(const char *line)
     return HmiLine::Command;
   }
   return HmiLine::Other;
+}
+
+bool hmiParseHeartbeat(const char *line, uint32_t *n)
+{
+  static const char kPrefix[] = "HMI,HB,";
+  if (line == nullptr || n == nullptr || !startsWith(line, kPrefix)) {
+    return false;
+  }
+  const char *d = line + sizeof(kPrefix) - 1;
+  if (*d == '\0' || strlen(d) > 10) {
+    return false;
+  }
+  uint64_t v = 0;
+  for (const char *c = d; *c != '\0'; ++c) {
+    if (*c < '0' || *c > '9') {
+      return false;
+    }
+    v = v * 10 + static_cast<uint64_t>(*c - '0');
+  }
+  if (v > UINT32_MAX) {
+    return false;
+  }
+  *n = static_cast<uint32_t>(v);
+  return true;
 }
 
 bool hmiParseCommand(const char *line, HmiCommand *out)
