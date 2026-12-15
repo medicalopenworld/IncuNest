@@ -7,7 +7,7 @@ forced (the buzzer stays quiet).
 Checks, on the bench board and display (tools/bench.py finds them):
   1. 20 s without a touch: the screen locks (not before 19 s);
   2. a touch opens the prompt; it closes by itself after 5 s;
-  3. a hold of 1 s does not unlock; a hold of 1.8 s does;
+  3. a hold of 1.5 s does not unlock; a hold of 2.3 s does;
   4. the padlock of the main screen locks at once;
   5. the alarm list open keeps the lock away; closed, 20 s more lock;
   6. with the probe on the baby the chart and the readings show, no sample
@@ -73,7 +73,7 @@ def main(out):
             return
         if mode() == LOCKED:
             b.touch(400, 440, 100)
-        b.touch(400, 240, 1800)
+        b.touch(400, 240, 2300)
         b.wait(lambda: mode() == UNLOCKED, timeout=3)
 
     # 1. Auto-lock after 20 s.
@@ -96,13 +96,13 @@ def main(out):
 
     # 3. Holds.
     b.touch(400, 440, 100)
-    b.touch(400, 240, 1000)
-    check(mode() == PROMPT, "a hold of 1 s does not unlock")
-    b.press(400, 240, 1800)
-    time.sleep(0.9)
+    b.touch(400, 240, 1500)
+    check(mode() == PROMPT, "a hold of 1.5 s does not unlock")
+    b.press(400, 240, 2300)
+    time.sleep(1.0)
     shot("d3_3_holding.png")
-    time.sleep(1.4)
-    check(mode() == UNLOCKED, "a hold of 1.8 s unlocks")
+    time.sleep(1.8)
+    check(mode() == UNLOCKED, "a hold of 2.3 s unlocks")
 
     # 4. Padlock.
     b.touch(*PADLOCK)

@@ -7,10 +7,12 @@
  *   - 20 s without a touch on the main screen: it locks (kAutoLockMs);
  *   - a touch on the lock screen opens the prompt; the prompt closes again
  *     after 5 s without a hold (kPromptMs) or with a touch outside it;
- *   - holding the prompt 1.5 s unlocks (kHoldMs); letting go earlier starts
+ *   - holding the prompt 2 s unlocks (kHoldMs); letting go earlier starts
  *     the hold again from zero;
  *   - the padlock of the main screen locks at once.
- * Two differences, on purpose:
+ * Three differences, on purpose:
+ *   - the hold lasts the 2 s its text says (the current display says 2 s and
+ *     unlocks at 1.5 s; Alex, 2026-12-15);
  *   - the prompt is part of the locked state: the waveform and the vitals
  *     go on behind it (the current display stopped drawing them);
  *   - nothing here decides which screens keep the lock away: the caller
@@ -27,7 +29,7 @@ class DispAutolock {
 public:
   static constexpr uint32_t kAutoLockMs = 20000;
   static constexpr uint32_t kPromptMs   = 5000;
-  static constexpr uint32_t kHoldMs     = 1500;
+  static constexpr uint32_t kHoldMs     = 2000;
 
   enum class Mode : uint8_t { Unlocked, Locked, Prompt };
 
