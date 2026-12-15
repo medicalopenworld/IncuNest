@@ -77,3 +77,9 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 # showing old values. A hung interface task is caught by the board instead: it
 # watches the loop count of HMI,HB (IEC 60601-2-19 201.12.2.101).
 CONFIG_ESP_TASK_WDT_PANIC=y
+
+# The RGB panel restarts its DMA at every VSYNC (bench, 2026-12-15: the image
+# of the main screen was left shifted up by some hundred lines). With bounce
+# buffers, a refill that comes late (interrupt latency, PSRAM busy) shifts the
+# frame for good, until the next restart; with this, for one frame at most.
+CONFIG_LCD_RGB_RESTART_IN_VSYNC=y
