@@ -49,6 +49,8 @@ uint32_t UI_LoopCount(void);
 // Bench aids (POST /debug/act on the bench network only, see app_main.cpp).
 // A touch at (x, y) held for ms, in place of the controller's reading.
 void UI_BenchTouch(uint16_t x, uint16_t y, uint32_t ms);
+// Bench: a finger moved in a straight line from (x0, y0) to (x1, y1) in ms.
+void UI_BenchDrag(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint32_t ms);
 // Stops the interface loop for ms, outside the LVGL lock, as a hung
 // interface would: the loop count of HMI,HB stops moving meanwhile.
 void UI_BenchFreeze(uint32_t ms);

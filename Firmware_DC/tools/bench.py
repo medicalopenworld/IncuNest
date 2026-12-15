@@ -97,6 +97,11 @@ class Bench:
         """A touch held for ms, without waiting for it to end."""
         return self._req(self.display, "/debug/act", f"touch {x} {y} {ms}".encode())
 
+    def drag(self, x0, y0, x1, y1, ms=600, settle=0.6):
+        """A finger moved in a straight line (scrolls a list)."""
+        self._req(self.display, "/debug/act", f"drag {x0} {y0} {x1} {y1} {ms}".encode())
+        time.sleep(ms / 1000 + settle)
+
     def image(self):
         """The screen as a PIL image (RGB)."""
         import io

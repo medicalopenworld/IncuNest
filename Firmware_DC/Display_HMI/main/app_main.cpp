@@ -44,7 +44,8 @@ const char *TAG = "HMI";
 constexpr TickType_t kMemReportPeriod = pdMS_TO_TICKS(10000);
 constexpr TickType_t kPanelWait       = pdMS_TO_TICKS(5000);
 
-// POST /debug/act on the display: "touch <x> <y> [ms]" (default 150 ms) and
+// POST /debug/act on the display: "touch <x> <y> [ms]" (default 150 ms),
+// "drag <x0> <y0> <x1> <y1> <ms>" and
 // "freeze <ms>", so that the bench can drive the screens without a finger.
 bool hmiBenchAct(const char *line)
 {
@@ -54,6 +55,16 @@ bool hmiBenchAct(const char *line)
       return false;
     }
     UI_BenchTouch(static_cast<uint16_t>(x), static_cast<uint16_t>(y), ms);
+    return true;
+  }
+  unsigned x1 = 0, y1 = 0;
+  if (sscanf(line, "drag %u %u %u %u %u", &x, &y, &x1, &y1, &ms) == 5) {
+    if (x >= DISPLAY_WIDTH || y >= DISPLAY_HEIGHT || x1 >= DISPLAY_WIDTH || y1 >= DISPLAY_HEIGHT ||
+        ms < 50 || ms > 10000) {
+      return false;
+    }
+    UI_BenchDrag(static_cast<uint16_t>(x), static_cast<uint16_t>(y), static_cast<uint16_t>(x1),
+                 static_cast<uint16_t>(y1), ms);
     return true;
   }
   if (sscanf(line, "freeze %u", &ms) == 1 && ms > 0 && ms <= 60000) {
