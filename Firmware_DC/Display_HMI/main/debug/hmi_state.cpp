@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 
 #include "drivers/gt911.h"
+#include "drivers/lcd_panel.h"
 #include "drivers/stc8.h"
 #include "protocol/CommTask.h"
 #include "tasks/UITask.h"
@@ -215,5 +216,36 @@ size_t hmiStateJson(char *buf, size_t len)
   if (m <= 0 || static_cast<size_t>(n + m) >= len) {
     return 0;
   }
-  return static_cast<size_t>(n + m);
+
+  // The net that keeps the picture of the panel in its place.
+  const LcdSyncStatus ls = lcdPanelSyncStatus();
+  const int k = snprintf(
+      buf + n + m - 1, len - static_cast<size_t>(n + m - 1),
+      ",\"lcd\":{\"frames\":%lu,\"done\":%lu,\"late\":%lu,\"worst_late_us\":%lu,"
+      "\"restarts\":%lu,\"requests\":%lu,\"mismatches\":%lu,\"skipped\":%lu,"
+      "\"ref_resets\":%lu,\"pending\":%d,\"trace\":[",
+      ul(ls.frames), ul(ls.done), ul(ls.late), ul(ls.worst_late_us), ul(ls.restarts), ul(ls.requests),
+      ul(ls.mismatches), ul(ls.skipped), ul(ls.ref_resets), ls.pending ? 1 : 0);
+  if (k <= 0 || static_cast<size_t>(n + m - 1 + k) >= len) {
+    return 0;
+  }
+  // The last VSYNC interrupts: microseconds off one frame, "r" after the
+  // ones the transfer was restarted in (as text: it is a JSON string list).
+  size_t at = static_cast<size_t>(n + m - 1 + k);
+  static int16_t trace_d[kLcdTraceLen];
+  static uint8_t trace_r[kLcdTraceLen];
+  const int tn = lcdPanelTrace(trace_d, trace_r, kLcdTraceLen);
+  for (int i = 0; i < tn; i++) {
+    const int w = snprintf(buf + at, len - at, "%s\"%d%s\"", i == 0 ? "" : ",", trace_d[i],
+                           trace_r[i] ? "r" : "");
+    if (w <= 0 || at + static_cast<size_t>(w) + 4 >= len) {
+      return 0;
+    }
+    at += static_cast<size_t>(w);
+  }
+  const int w = snprintf(buf + at, len - at, "]}}");
+  if (w <= 0 || at + static_cast<size_t>(w) >= len) {
+    return 0;
+  }
+  return at + static_cast<size_t>(w);
 }

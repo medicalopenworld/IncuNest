@@ -4,8 +4,12 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+
+#include <atomic>
 
 #include "config/display_config.h"
+#include "disp_lcd_sync.h"
 
 namespace {
 
@@ -13,6 +17,61 @@ const char *TAG = "LCD";
 
 esp_lcd_panel_handle_t s_panel = nullptr;
 int s_bounce_lines             = 0;
+
+// One frame of the stream: every pixel clock of it, blanking included.
+constexpr uint32_t kFramePclk =
+    static_cast<uint32_t>(DISPLAY_WIDTH + DISPLAY_HSYNC_FRONT_PORCH + DISPLAY_HSYNC_PULSE_WIDTH +
+                          DISPLAY_HSYNC_BACK_PORCH) *
+    static_cast<uint32_t>(DISPLAY_HEIGHT + DISPLAY_VSYNC_FRONT_PORCH + DISPLAY_VSYNC_PULSE_WIDTH +
+                          DISPLAY_VSYNC_BACK_PORCH);
+constexpr uint32_t kFrameUs =
+    static_cast<uint32_t>(static_cast<uint64_t>(kFramePclk) * 1000000ull / DISPLAY_FREQ_WRITE);
+
+DispLcdSync s_sync(kFramePclk, DISPLAY_FREQ_WRITE);
+
+// Bench trace of the VSYNC interrupts (lcdPanelTrace).
+int16_t s_trace_delta[kLcdTraceLen];
+uint8_t s_trace_restart[kLcdTraceLen];
+int64_t s_trace_prev_us = 0;
+std::atomic<uint32_t> s_trace_n{0};
+
+// esp_lcd_rgb_panel_restart() is called from the VSYNC interrupt below. It
+// takes the spinlock of the panel with portENTER_CRITICAL, which on this port
+// is the same call from a task and from an interrupt unless the compliance
+// check is on.
+#ifdef CONFIG_FREERTOS_CHECK_PORT_CRITICAL_COMPLIANCE
+#error "lcd_panel.cpp restarts the panel from its VSYNC interrupt: not with this option"
+#endif
+
+// Interrupts of the panel. Not IRAM-safe, like the interrupt of the driver
+// itself (CONFIG_LCD_RGB_ISR_IRAM_SAFE is off: the program runs from PSRAM
+// and the cache stays on).
+//
+// The driver calls this at the start of its VSYNC interrupt and looks at the
+// restart flag right after, in the same interrupt: a restart asked for here
+// is done now, and here it is known whether "now" is in time.
+bool on_vsync(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *, void *)
+{
+  const int64_t now  = esp_timer_get_time();
+  const bool restart = s_sync.vsync(now);
+  if (restart) {
+    esp_lcd_rgb_panel_restart(panel);
+  }
+  int64_t d = now - s_trace_prev_us - static_cast<int64_t>(kFrameUs);
+  d         = d > 30000 ? 30000 : d < -30000 ? -30000 : d;
+  const uint32_t i   = s_trace_n.load(std::memory_order_relaxed);
+  s_trace_delta[i % kLcdTraceLen]   = static_cast<int16_t>(d);
+  s_trace_restart[i % kLcdTraceLen] = restart ? 1 : 0;
+  s_trace_prev_us                   = now;
+  s_trace_n.store(i + 1, std::memory_order_relaxed);
+  return false;
+}
+
+bool on_frame_done(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *)
+{
+  s_sync.frameDone();
+  return false;
+}
 
 } // namespace
 
@@ -75,6 +134,13 @@ esp_err_t lcdPanelInit(void)
     s_panel = nullptr;
     return err;
   }
+  esp_lcd_rgb_panel_event_callbacks_t cbs = {};
+  cbs.on_vsync                            = on_vsync;
+  cbs.on_frame_buf_complete               = on_frame_done;
+  if (esp_lcd_rgb_panel_register_event_callbacks(s_panel, &cbs, nullptr) != ESP_OK) {
+    // The picture is shown all the same; only the net is missing.
+    ESP_LOGE(TAG, "no VSYNC callback: the picture is not watched");
+  }
   err = esp_lcd_panel_reset(s_panel);
   if (err == ESP_OK) {
     err = esp_lcd_panel_init(s_panel);
@@ -96,4 +162,35 @@ esp_lcd_panel_handle_t lcdPanelHandle(void)
 int lcdPanelBounceLines(void)
 {
   return s_bounce_lines;
+}
+
+void lcdPanelPoll(uint32_t now_ms)
+{
+  s_sync.poll(now_ms);
+}
+
+void lcdPanelRequestRestart(void)
+{
+  s_sync.request();
+}
+
+int lcdPanelTrace(int16_t *delta_us, uint8_t *restarted, int max)
+{
+  // Read while the interrupt writes: a bench aid, an entry may be torn.
+  const uint32_t n = s_trace_n.load(std::memory_order_relaxed);
+  int count        = n < static_cast<uint32_t>(kLcdTraceLen) ? static_cast<int>(n) : kLcdTraceLen;
+  count            = count > max ? max : count;
+  for (int k = 0; k < count; k++) {
+    const uint32_t i = (n - static_cast<uint32_t>(count) + static_cast<uint32_t>(k)) % kLcdTraceLen;
+    delta_us[k]      = s_trace_delta[i];
+    restarted[k]     = s_trace_restart[i];
+  }
+  return count;
+}
+
+LcdSyncStatus lcdPanelSyncStatus(void)
+{
+  const DispLcdSync::Stats st = s_sync.stats();
+  return {st.frames,   st.done,     st.late,       st.worst_late_us, st.restarts,
+          st.requests, st.mismatches, st.skipped,  st.ref_resets,    st.pending};
 }

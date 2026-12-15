@@ -43,8 +43,9 @@ const uint16_t *hmiScreenGrab(int *width, int *height)
   // In steps, with a pause between them: the panel reads the same frame
   // buffer out of PSRAM, 24 lines at a time, and one 750 kB copy in a row left
   // it without data and the image shifted for good (bench, 2026-12-15). The
-  // transfer is restarted afterwards anyway (at the next VSYNC), in case a
-  // refill was missed all the same.
+  // transfer is restarted afterwards anyway, in case a refill was missed all
+  // the same: through the net of the panel, which does it in a VSYNC that
+  // comes in time (a restart done late shifted the image for good too).
   constexpr size_t kStepBytes = static_cast<size_t>(DISPLAY_WIDTH) * 16 * sizeof(uint16_t);
   LVGL_Lock();
   for (size_t off = 0; off < kFrameBytes; off += kStepBytes) {
@@ -53,7 +54,7 @@ const uint16_t *hmiScreenGrab(int *width, int *height)
     vTaskDelay(1);
   }
   LVGL_Unlock();
-  esp_lcd_rgb_panel_restart(panel);
+  lcdPanelRequestRestart();
   *width  = DISPLAY_WIDTH;
   *height = DISPLAY_HEIGHT;
   return s_copy;

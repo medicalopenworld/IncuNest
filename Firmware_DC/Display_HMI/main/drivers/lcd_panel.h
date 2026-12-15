@@ -5,6 +5,8 @@
  */
 #pragma once
 
+#include <cstdint>
+
 #include "esp_err.h"
 #include "esp_lcd_types.h"
 
@@ -17,3 +19,35 @@ esp_lcd_panel_handle_t lcdPanelHandle(void);
 // Lines of bounce buffer the panel got: BOUNCE_BUF_LINES, or fewer if there
 // was not enough contiguous internal RAM (0: none).
 int lcdPanelBounceLines(void);
+
+// The net that keeps the picture in its place (disp_lcd_sync.h): the
+// transfer to the panel is restarted after a VSYNC interrupt that came late,
+// when frames were cut short, or on request, and always in a VSYNC interrupt
+// that came in time.
+//
+// Every pass of the UI task, outside the LVGL lock.
+void lcdPanelPoll(uint32_t now_ms);
+// Any task: restart the transfer. Never esp_lcd_rgb_panel_restart() straight:
+// done in a late interrupt it leaves the picture shifted for good.
+void lcdPanelRequestRestart(void);
+
+struct LcdSyncStatus {
+  uint32_t frames;
+  uint32_t done;
+  uint32_t late;
+  uint32_t worst_late_us;
+  uint32_t restarts;
+  uint32_t requests;
+  uint32_t mismatches;
+  uint32_t skipped;
+  uint32_t ref_resets;
+  bool pending;
+};
+LcdSyncStatus lcdPanelSyncStatus(void);
+
+// Bench aid: the time between the last VSYNC interrupts, oldest first, each
+// as its difference from one frame in microseconds (clipped to +-30000); 1 is
+// added to `restarted` bit i when the transfer was restarted in interrupt i.
+// Returns how many were written (up to `max`, up to kLcdTraceLen).
+inline constexpr int kLcdTraceLen = 128;
+int lcdPanelTrace(int16_t *delta_us, uint8_t *restarted, int max);

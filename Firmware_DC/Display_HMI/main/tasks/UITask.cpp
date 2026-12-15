@@ -179,6 +179,8 @@ void UI_Task(void *)
     // Counted after a whole pass: if lv_timer_handler() hangs, the count
     // stops and the board can tell (HMI,HB,<n>).
     s_loop_count.fetch_add(1, std::memory_order_relaxed);
+    // The net that keeps the picture of the panel in its place.
+    lcdPanelPoll(static_cast<uint32_t>(esp_timer_get_time() / 1000));
     vTaskDelay(kLoopPeriod);
   }
 }
