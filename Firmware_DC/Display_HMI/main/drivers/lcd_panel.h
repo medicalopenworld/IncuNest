@@ -45,6 +45,14 @@ struct LcdSyncStatus {
 };
 LcdSyncStatus lcdPanelSyncStatus(void);
 
+// Bench aids, to tell at the bench what is seen on the panel from what:
+//  - the net off: a restart asked for is handed to the driver as it was
+//    before the net (done at the next VSYNC, late or not) and a late VSYNC
+//    asks for nothing. On again, it restarts once;
+//  - `count` restarts asked for, one every `period_ms`.
+void lcdPanelBenchNet(bool on);
+void lcdPanelBenchRestarts(uint32_t count, uint32_t period_ms);
+
 // Bench aid: the time between the last VSYNC interrupts, oldest first, each
 // as its difference from one frame in microseconds (clipped to +-30000); 1 is
 // added to `restarted` bit i when the transfer was restarted in interrupt i.

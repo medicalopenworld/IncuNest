@@ -29,6 +29,12 @@ constexpr uint32_t kFrameUs =
 
 DispLcdSync s_sync(kFramePclk, DISPLAY_FREQ_WRITE);
 
+// Bench aids (lcdPanelBenchNet, lcdPanelBenchRestarts).
+std::atomic<bool> s_net_on{true};
+std::atomic<uint32_t> s_bench_left{0};
+std::atomic<uint32_t> s_bench_period_ms{0};
+uint32_t s_bench_last_ms = 0;
+
 // Bench trace of the VSYNC interrupts (lcdPanelTrace).
 int16_t s_trace_delta[kLcdTraceLen];
 uint8_t s_trace_restart[kLcdTraceLen];
@@ -53,7 +59,7 @@ std::atomic<uint32_t> s_trace_n{0};
 bool on_vsync(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *, void *)
 {
   const int64_t now  = esp_timer_get_time();
-  const bool restart = s_sync.vsync(now);
+  const bool restart = s_sync.vsync(now) && s_net_on.load(std::memory_order_relaxed);
   if (restart) {
     esp_lcd_rgb_panel_restart(panel);
   }
@@ -167,11 +173,34 @@ int lcdPanelBounceLines(void)
 void lcdPanelPoll(uint32_t now_ms)
 {
   s_sync.poll(now_ms);
+  if (s_bench_left.load(std::memory_order_relaxed) > 0 &&
+      now_ms - s_bench_last_ms >= s_bench_period_ms.load(std::memory_order_relaxed)) {
+    s_bench_last_ms = now_ms;
+    s_bench_left.fetch_sub(1, std::memory_order_relaxed);
+    lcdPanelRequestRestart();
+  }
 }
 
 void lcdPanelRequestRestart(void)
 {
   s_sync.request();
+  if (!s_net_on.load(std::memory_order_relaxed) && s_panel != nullptr) {
+    esp_lcd_rgb_panel_restart(s_panel); // bench: as before the net
+  }
+}
+
+void lcdPanelBenchNet(bool on)
+{
+  s_net_on.store(on, std::memory_order_relaxed);
+  if (on) {
+    s_sync.request();
+  }
+}
+
+void lcdPanelBenchRestarts(uint32_t count, uint32_t period_ms)
+{
+  s_bench_period_ms.store(period_ms, std::memory_order_relaxed);
+  s_bench_left.store(count, std::memory_order_relaxed);
 }
 
 int lcdPanelTrace(int16_t *delta_us, uint8_t *restarted, int max)

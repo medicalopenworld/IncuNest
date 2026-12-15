@@ -117,7 +117,13 @@ static esp_err_t state_get(httpd_req_t *req)
   uint8_t mac[6] = {0};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   incunest_dc_mem_t mem;
-  incunest_dc_mem_read(&mem);
+  if (s_config.mem_counters_only) {
+    incunest_dc_mem_read_counters(&mem);
+  } else {
+    incunest_dc_mem_read(&mem);
+  }
+  const long internal_largest = mem.largest_measured ? (long)mem.internal_largest : -1L;
+  const long psram_largest    = mem.largest_measured ? (long)mem.psram_largest : -1L;
   wifi_ap_record_t ap = {0};
   int rssi = (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) ? ap.rssi : 0;
   esp_netif_ip_info_t ip = {0};
@@ -135,11 +141,11 @@ static esp_err_t state_get(httpd_req_t *req)
              mac[1], mac[2], mac[3], mac[4], mac[5], running ? running->label : "?",
              esp_timer_get_time() / 1000000, (int)esp_reset_reason());
   n = append(buf, STATE_BYTES, n,
-             ",\"mem\":{\"internal_free\":%u,\"internal_largest\":%u,\"internal_min_free\":%u,"
-             "\"psram_total\":%u,\"psram_free\":%u,\"psram_largest\":%u,\"psram_min_free\":%u}",
-             (unsigned)mem.internal_free, (unsigned)mem.internal_largest,
-             (unsigned)mem.internal_min_free, (unsigned)mem.psram_total, (unsigned)mem.psram_free,
-             (unsigned)mem.psram_largest, (unsigned)mem.psram_min_free);
+             ",\"mem\":{\"internal_free\":%u,\"internal_largest\":%ld,\"internal_min_free\":%u,"
+             "\"psram_total\":%u,\"psram_free\":%u,\"psram_largest\":%ld,\"psram_min_free\":%u}",
+             (unsigned)mem.internal_free, internal_largest, (unsigned)mem.internal_min_free,
+             (unsigned)mem.psram_total, (unsigned)mem.psram_free, psram_largest,
+             (unsigned)mem.psram_min_free);
   n = append(buf, STATE_BYTES, n, ",\"wifi\":{\"rssi\":%d,\"ip\":\"" IPSTR "\"}", rssi,
              IP2STR(&ip.ip));
   if (s_config.state_extra != NULL && n + 3 < STATE_BYTES) {

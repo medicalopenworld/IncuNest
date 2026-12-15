@@ -131,7 +131,7 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"alarm_texts_mask\":%lu},"
       "\"clock\":{\"rtc_epoch_boot\":%lu,\"seeds_sent\":%lu,\"time_known\":%s,"
       "\"board_epoch\":%lu,\"board_src\":%d,\"tzq\":%d,\"tzsrc\":%d,\"age_ms\":%lu},"
-      "\"sys\":{\"stc8_failures\":%u,\"internal_free\":%u,\"internal_largest\":%u,"
+      "\"sys\":{\"stc8_failures\":%u,\"internal_free\":%u,\"internal_largest\":%d,"
       "\"stack_free_comm\":%ld,\"stack_free_ui\":%ld,\"stack_free_store\":%ld},"
       // Stage D6: what the display holds in NVS, as RAM has it and as the
       // flash has it (type and value of each key: "-" when missing).
@@ -182,8 +182,9 @@ size_t hmiStateJson(char *buf, size_t len)
       link->clock.board_time.tz_quarters, link->clock.board_time.tz_source,
       ul(link->clock.board_time_age_ms),
       // sys
-      stc8Failures(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
-      static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+      // The largest free block is not measured while the panel runs (-1):
+      // the heap would be walked with the interrupts off (incunest_dc_mem.h).
+      stc8Failures(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), -1,
       stackFree("comm"), stackFree("ui"), stackFree("store"),
       // store
       b(store.nvs_ok), static_cast<unsigned>(settings.language), settings.humidity_enabled ? 1 : 0,

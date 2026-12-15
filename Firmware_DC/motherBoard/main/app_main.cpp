@@ -170,6 +170,7 @@ constexpr incunest_dc_bench_config_t kBench = {
     alarmsBenchCommand,           // sim_line: made-up measurements and forced alarms
     benchActLine,                 // act_line: bench orders for the actuators (and baby_wipe)
     nullptr,                      // screen_grab: the board has no screen
+    false,                        // mem_counters_only: no panel to disturb
 };
 
 } // namespace
