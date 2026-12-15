@@ -9,8 +9,10 @@
 
 #include "protocol.h"
 #include "ui/alarm_layer.h"
+#include "ui/baby_screen.h"
 #include "ui/confirm_off.h"
 #include "ui/link_lost_layer.h"
+#include "ui/menu_dialog.h"
 #include "ui/photo_warning.h"
 #include "ui/screen_lock.h"
 #include "ui/screen_main.h"
@@ -165,6 +167,7 @@ void refresh_cb(lv_timer_t *)
   ScreenLock_Refresh(frame);
   PhotoWarning_Refresh(frame);
   ConfirmOff_Refresh(frame);
+  BabyScreen_Refresh(frame);
   LinkLostLayer_Refresh(frame);
   AlarmLayer_Refresh(frame);
   status_refresh(now);
@@ -238,6 +241,8 @@ void UiRoot_Create(void)
   lv_obj_t *screen = ScreenMain_Create();
   PhotoWarning_Create(screen);
   ConfirmOff_Create(screen);
+  MenuDialog_Create(screen);
+  BabyScreen_Create(screen);
   s_main_screen = screen;
   s_lock_screen = ScreenLock_Create();
 

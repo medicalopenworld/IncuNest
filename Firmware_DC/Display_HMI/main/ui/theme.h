@@ -93,6 +93,7 @@ constexpr int kTouchExtNarrow = 20;
 constexpr int kHeadingRowY   = -213;
 constexpr int kHeadingClockX = 173 - 400;
 constexpr int kHeadingAlarmX = 280;
+constexpr int kHeadingMenuX  = 356; // HEADING_SLOT6_MENU of ElementsCreation.cpp
 constexpr int kHeadingBtnW   = 56;
 constexpr int kHeadingBtnH   = 48;
 constexpr int kHeadingBadgeD = 24;
