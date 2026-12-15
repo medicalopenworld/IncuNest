@@ -95,6 +95,29 @@ bool readName(const Field &f, char *out)
   return true;
 }
 
+// A temperature as the board writes it with "%.1f": an optional '-', one to
+// three digits, a point and one digit. In tenths of a degree.
+bool readTenths(const Field &f, int *out)
+{
+  size_t i       = 0;
+  const bool neg = f.n > 0 && f.p[0] == '-';
+  if (neg) {
+    i = 1;
+  }
+  int whole     = 0;
+  size_t digits = 0;
+  for (; i < f.n && f.p[i] >= '0' && f.p[i] <= '9'; ++i, ++digits) {
+    whole = whole * 10 + (f.p[i] - '0');
+  }
+  if (digits == 0 || digits > 3 || i + 2 != f.n || f.p[i] != '.' || f.p[i + 1] < '0' ||
+      f.p[i + 1] > '9') {
+    return false;
+  }
+  const int v = whole * 10 + (f.p[i + 1] - '0');
+  *out        = neg ? -v : v;
+  return true;
+}
+
 constexpr unsigned long kU16 = 0xFFFFu;
 constexpr unsigned long kU32 = 0xFFFFFFFFu;
 
@@ -137,14 +160,18 @@ bool dispParseProfileAck(const char *line, uint32_t *seq)
 
 bool dispParseProfileRange(const char *line, DispProfileRange *out)
 {
-  // seq, ageKnown, ageDays, lo, hi, mid, estimated: only the seq is used, the
-  // count is checked so that a damaged line is not taken.
   Field f[8];
   DispProfileRange r{};
-  if (split(line, "CTRL,PROFILE_RANGE,", f, 8) != 7 || !readT(f[0], kU32, &r.seq)) {
+  unsigned long known = 0, est = 0;
+  if (split(line, "CTRL,PROFILE_RANGE,", f, 8) != 7 || !readT(f[0], kU32, &r.seq) ||
+      !readU(f[1], 1, &known) || !readT(f[2], kU16, &r.age_days) ||
+      !readTenths(f[3], &r.lo_tenths) || !readTenths(f[4], &r.hi_tenths) ||
+      !readTenths(f[5], &r.mid_tenths) || !readU(f[6], 1, &est)) {
     return false;
   }
-  *out = r;
+  r.age_known = known != 0;
+  r.estimated = est != 0;
+  *out        = r;
   return true;
 }
 
@@ -228,9 +255,6 @@ int dispBuildProfileSex(char *buf, size_t len, uint32_t seq, uint8_t sex)
 
 int dispBuildProfileSelect(char *buf, size_t len, uint32_t seq)
 {
-  if (seq == 0) {
-    return 0;
-  }
   return finish(snprintf(buf, len, "HMI,PROFILE_SELECT,%lu", static_cast<unsigned long>(seq)), len);
 }
 
@@ -245,6 +269,25 @@ int dispBuildProfileWeight(char *buf, size_t len, uint32_t seq, unsigned grams)
   }
   return finish(snprintf(buf, len, "HMI,PROFILE_WEIGHT,%lu,%u", static_cast<unsigned long>(seq),
                          grams),
+                len);
+}
+
+int dispBuildProfileAgeManual(char *buf, size_t len, uint32_t seq, unsigned days)
+{
+  if (seq == 0 || days > kDispAgeDaysMax) {
+    return 0;
+  }
+  return finish(snprintf(buf, len, "HMI,PROFILE_AGE_MANUAL,%lu,%u", static_cast<unsigned long>(seq),
+                         days),
+                len);
+}
+
+int dispBuildProfileKangaroo(char *buf, size_t len, uint32_t seq)
+{
+  if (seq == 0) {
+    return 0;
+  }
+  return finish(snprintf(buf, len, "HMI,PROFILE_KANGAROO,%lu", static_cast<unsigned long>(seq)),
                 len);
 }
 

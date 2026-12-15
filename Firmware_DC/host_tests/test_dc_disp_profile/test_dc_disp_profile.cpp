@@ -109,7 +109,30 @@ void test_ack_and_range(void)
   DispProfileRange dr{};
   TEST_ASSERT_TRUE(dispParseProfileRange(line, &dr));
   TEST_ASSERT_EQUAL_UINT32(12, dr.seq);
+  TEST_ASSERT_TRUE(dr.age_known);
+  TEST_ASSERT_EQUAL(3, dr.age_days);
+  TEST_ASSERT_EQUAL(325, dr.lo_tenths);
+  TEST_ASSERT_EQUAL(340, dr.hi_tenths);
+  TEST_ASSERT_EQUAL(332, dr.mid_tenths);
+  TEST_ASSERT_FALSE(dr.estimated);
+  TEST_ASSERT_TRUE(dispRangeUsable(dr));
   TEST_ASSERT_FALSE(dispParseProfileRange("CTRL,PROFILE_RANGE,12,1,3", &dr));
+
+  // No range: the board sends -1.0 and estimated, with or without the age.
+  NteRange none = {-1.0f, -1.0f, -1.0f, true};
+  TEST_ASSERT_GREATER_THAN(0, baby_proto_build_range(line, sizeof(line), 7, false, 0, &none));
+  chop();
+  TEST_ASSERT_TRUE(dispParseProfileRange(line, &dr));
+  TEST_ASSERT_EQUAL_UINT32(7, dr.seq);
+  TEST_ASSERT_FALSE(dr.age_known);
+  TEST_ASSERT_EQUAL(-10, dr.mid_tenths);
+  TEST_ASSERT_TRUE(dr.estimated);
+  TEST_ASSERT_FALSE(dispRangeUsable(dr));
+
+  // A damaged temperature is refused whole, never read in part.
+  TEST_ASSERT_FALSE(dispParseProfileRange("CTRL,PROFILE_RANGE,12,1,3,32.5,34,33.2,0", &dr));
+  TEST_ASSERT_FALSE(dispParseProfileRange("CTRL,PROFILE_RANGE,12,1,3,32.5,34.0,33.2x,0", &dr));
+  TEST_ASSERT_FALSE(dispParseProfileRange("CTRL,PROFILE_RANGE,12,2,3,32.5,34.0,33.2,0", &dr));
 }
 
 void test_history_from_the_board(void)
@@ -204,6 +227,22 @@ void test_orders_read_by_the_board(void)
   TEST_ASSERT_EQUAL(BABY_MSG_WEIGHT, baby_proto_parse(b, &m));
   TEST_ASSERT_EQUAL(0, m.grams);
 
+  // Nobody (the SKIP of the wizard, stage D5).
+  TEST_ASSERT_GREATER_THAN(0, dispBuildProfileSelect(b, sizeof(b), 0));
+  TEST_ASSERT_EQUAL(BABY_MSG_SELECT, baby_proto_parse(b, &m));
+  TEST_ASSERT_EQUAL_UINT32(0, m.seq);
+
+  TEST_ASSERT_GREATER_THAN(0, dispBuildProfileAgeManual(b, sizeof(b), 12, 9));
+  TEST_ASSERT_EQUAL(BABY_MSG_AGE_MANUAL, baby_proto_parse(b, &m));
+  TEST_ASSERT_EQUAL_UINT32(12, m.seq);
+  TEST_ASSERT_EQUAL(9, m.ageDays);
+  TEST_ASSERT_EQUAL(0, dispBuildProfileAgeManual(b, sizeof(b), 12, 366));
+
+  TEST_ASSERT_GREATER_THAN(0, dispBuildProfileKangaroo(b, sizeof(b), 12));
+  TEST_ASSERT_EQUAL(BABY_MSG_KANGAROO, baby_proto_parse(b, &m));
+  TEST_ASSERT_EQUAL_UINT32(12, m.seq);
+  TEST_ASSERT_EQUAL(0, dispBuildProfileKangaroo(b, sizeof(b), 0));
+
   TEST_ASSERT_GREATER_THAN(0, dispBuildProfileDischarge(b, sizeof(b), 12, 2, 4));
   TEST_ASSERT_EQUAL(BABY_MSG_DISCHARGE, baby_proto_parse(b, &m));
   TEST_ASSERT_EQUAL(2, m.outcome);
@@ -227,7 +266,6 @@ void test_orders_refuse_what_cannot_be_sent(void)
   TEST_ASSERT_EQUAL(0, dispBuildProfileNew(b, sizeof(b), "   ", 31));
   TEST_ASSERT_EQUAL(0, dispBuildProfileSex(b, sizeof(b), 0, 1));
   TEST_ASSERT_EQUAL(0, dispBuildProfileSex(b, sizeof(b), 3, 3));
-  TEST_ASSERT_EQUAL(0, dispBuildProfileSelect(b, sizeof(b), 0));
   TEST_ASSERT_EQUAL(0, dispBuildProfileDischarge(b, sizeof(b), 3, 4, 0));
   TEST_ASSERT_EQUAL(0, dispBuildProfileListReq(b, 5)); // too small
 }

@@ -34,7 +34,7 @@
 #include "disp_board_state.h"
 
 enum class DispIntentKind : uint8_t {
-  TemperatureOn,    // air mode (stage D1) with air_tenths as set point
+  TemperatureOn,    // air mode with air_tenths as set point
   TemperatureOff,
   AirSetpoint,      // new air set point; only with the temperature control on
   HumidityOn,       // with humidity_pct as set point
@@ -42,11 +42,17 @@ enum class DispIntentKind : uint8_t {
   HumiditySetpoint, // only with the humidity control on
   PhototherapyOn,   // a session of photo_minutes
   PhototherapyOff,
+  // Stage D5, skin mode. The skin set point is always kDispSkinFixedTenths.
+  TemperatureOnSkin, // temperature on, regulated by the skin probe
+  ModeAir,           // running: regulate by air, with air_tenths as set point
+  ModeSkin,          // running: regulate by the skin probe
+  SkinEnable,        // the SKIN MODE switch of the settings
+  SkinDisable,       // and off; regulating by skin, back to air with air_tenths
 };
 
 struct DispIntent {
   DispIntentKind kind;
-  int air_tenths;    // tenths of a degree C, for TemperatureOn and AirSetpoint
+  int air_tenths;    // tenths of a degree C: TemperatureOn, AirSetpoint, ModeAir, SkinDisable
   int humidity_pct;  // for HumidityOn and HumiditySetpoint
   int photo_minutes; // for PhototherapyOn
 };
@@ -54,10 +60,12 @@ struct DispIntent {
 // Ranges an operator may set in stages D1 to D9 (decision A5 of the plan:
 // air from 30.0 to 37.0 degrees C, nothing above 37 until the board has a
 // second independent cutout, IEC 60601-2-19 201.15.4.2.2.101). The skin set
-// point is not set by the display in D1.
+// point is fixed (decision A5): 36.5 degrees C, within the 35 to 37.5 of
+// IEC 60601-2-19 201.15.4.2.2.102, and the operator cannot change it.
 constexpr int kDispAirMinTenths    = 300;
 constexpr int kDispAirMaxTenths    = 370;
 constexpr int kDispAirStepTenths   = 2;
+constexpr int kDispSkinFixedTenths = 365;
 constexpr int kDispHumMinPct       = 20;
 constexpr int kDispHumMaxPct       = 90;
 constexpr int kDispHumStepPct      = 5;
@@ -72,7 +80,9 @@ enum class DispBuild : uint8_t {
   NoState,     // no CTRL,STATE yet
   StaleState,  // the last one is older than kDispStateMaxAgeMs
   OutOfRange,  // a value outside the ranges above, or off its step
-  NotRunning,  // a set point for a control that is off
+  NotRunning,  // a set point or a mode for a control that is off
+  NoProbe,     // skin mode without a valid skin probe (IEC 60601-2-19 201.12.3.102)
+  NotEnabled,  // skin mode with its switch off
   TooLong,     // does not fit in the buffer
   Busy,        // another kind of intent is still pending (DispCommandSender)
 };

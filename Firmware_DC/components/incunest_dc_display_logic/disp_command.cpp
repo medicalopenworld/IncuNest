@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include "protocol.h" // SKIN_PROBE_VALID
+
 namespace {
 
 // Bits of the actuation field (actuation::k* of hmi_link.h): bit 0 the
@@ -10,7 +12,8 @@ namespace {
 constexpr int kActTemperature = 1;
 constexpr int kActHumidity    = 2;
 // controlMode of the command line: 1 air, 0 skin (hmi_link.cpp).
-constexpr int kModeAir = 1;
+constexpr int kModeAir  = 1;
+constexpr int kModeSkin = 0;
 
 bool airInRange(int tenths)
 {
@@ -50,6 +53,19 @@ bool humOn(const DispState &s)
   return (s.actuation & kActHumidity) != 0;
 }
 
+// The board regulates by the skin probe only with a valid one: without it the
+// order would end in the alarm of the skin sensor and the heater cut
+// (IEC 60601-2-19 201.12.3.102), so it is not sent at all.
+bool probeValid(const DispState &s)
+{
+  return s.skinProbeState == SKIN_PROBE_VALID;
+}
+
+bool skinFixed(const DispState &s)
+{
+  return toTenths(s.skinSetpoint) == kDispSkinFixedTenths;
+}
+
 // Signed difference of two millisecond counters: right across the wrap of
 // uint32_t as long as they are less than 24.8 days apart.
 int32_t since(uint32_t now_ms, uint32_t then_ms)
@@ -79,6 +95,8 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
   // changes (A4: the board owns the state).
   int act       = s.actuation & (kActTemperature | kActHumidity);
   int mode      = s.controlMode;
+  int skin_en   = s.skinModeEnabled != 0 ? 1 : 0;
+  bool set_skin = false;
   int photo     = s.phototherapy != 0 ? 1 : 0;
   // photoMin 0 on a line that does not start the phototherapy: with a timer
   // running the board leaves it alone (phototherapy_timer.h).
@@ -148,6 +166,57 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
   case DispIntentKind::PhototherapyOff:
     photo = 0;
     break;
+  case DispIntentKind::TemperatureOnSkin:
+    if (!probeValid(s)) {
+      return DispBuild::NoProbe;
+    }
+    act |= kActTemperature;
+    mode     = kModeSkin;
+    skin_en  = 1;
+    set_skin = true;
+    break;
+  case DispIntentKind::ModeAir:
+    if (!airInRange(intent.air_tenths)) {
+      return DispBuild::OutOfRange;
+    }
+    if (!tempOn(s)) {
+      return DispBuild::NotRunning;
+    }
+    mode       = kModeAir;
+    set_air    = true;
+    air_tenths = intent.air_tenths;
+    break;
+  case DispIntentKind::ModeSkin:
+    if (!tempOn(s)) {
+      return DispBuild::NotRunning;
+    }
+    if (skin_en == 0) {
+      return DispBuild::NotEnabled;
+    }
+    if (!probeValid(s)) {
+      return DispBuild::NoProbe;
+    }
+    mode     = kModeSkin;
+    set_skin = true;
+    break;
+  case DispIntentKind::SkinEnable:
+    if (!probeValid(s)) {
+      return DispBuild::NoProbe;
+    }
+    skin_en = 1;
+    break;
+  case DispIntentKind::SkinDisable:
+    skin_en = 0;
+    if (tempOn(s) && s.controlMode != kModeAir) {
+      // Regulating by skin: it goes on by air, with the set point given.
+      if (!airInRange(intent.air_tenths)) {
+        return DispBuild::OutOfRange;
+      }
+      mode       = kModeAir;
+      set_air    = true;
+      air_tenths = intent.air_tenths;
+    }
+    break;
   default:
     return DispBuild::OutOfRange;
   }
@@ -164,6 +233,13 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
   } else {
     snprintf(air_txt, sizeof(air_txt), "%.2f", s.airSetpoint);
   }
+  char skin_txt[16];
+  if (set_skin) {
+    snprintf(skin_txt, sizeof(skin_txt), "%d.%d", kDispSkinFixedTenths / 10,
+             kDispSkinFixedTenths % 10);
+  } else {
+    snprintf(skin_txt, sizeof(skin_txt), "%.2f", s.skinSetpoint);
+  }
   char hum_txt[16];
   if (set_hum) {
     snprintf(hum_txt, sizeof(hum_txt), "%d", hum_pct);
@@ -174,8 +250,8 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
   // mute is always 0: the audio is paused alarm by alarm with
   // HMI,ALM_SILENCE (IEC 60601-1-8 6.8.1: pausing one condition must not
   // affect the signals of the others).
-  const int n = snprintf(out, len, "HMI,%d,%d,%d,%s,%.2f,%s,%d,0,%d,%d\n", act, s.skinModeEnabled, mode,
-                         air_txt, s.skinSetpoint, hum_txt, photo, s.language, photo_min);
+  const int n = snprintf(out, len, "HMI,%d,%d,%d,%s,%s,%s,%d,0,%d,%d\n", act, skin_en, mode, air_txt,
+                         skin_txt, hum_txt, photo, s.language, photo_min);
   if (n <= 0 || static_cast<size_t>(n) >= len) {
     out[0] = '\0';
     return DispBuild::TooLong;
@@ -211,6 +287,18 @@ bool dispStateMatches(const DispState &state, const DispIntent &intent)
   }
   case DispIntentKind::PhototherapyOff:
     return state.phototherapy == 0;
+  case DispIntentKind::TemperatureOnSkin:
+    return tempOn(state) && state.controlMode == kModeSkin && state.skinModeEnabled != 0 &&
+           skinFixed(state);
+  case DispIntentKind::ModeAir:
+    return tempOn(state) && state.controlMode == kModeAir &&
+           toTenths(state.airSetpoint) == intent.air_tenths;
+  case DispIntentKind::ModeSkin:
+    return tempOn(state) && state.controlMode == kModeSkin && skinFixed(state);
+  case DispIntentKind::SkinEnable:
+    return state.skinModeEnabled != 0;
+  case DispIntentKind::SkinDisable:
+    return state.skinModeEnabled == 0 && (!tempOn(state) || state.controlMode == kModeAir);
   default:
     return false;
   }

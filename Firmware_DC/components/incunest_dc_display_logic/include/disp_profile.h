@@ -34,6 +34,7 @@ constexpr unsigned kDispGestWeeksMin = 20;
 constexpr unsigned kDispGestWeeksMax = 40;
 constexpr unsigned kDispWeightGMin   = 400;
 constexpr unsigned kDispWeightGMax   = 5000;
+constexpr unsigned kDispAgeDaysMax   = 365; // the age typed by hand (BabyWizard.cpp)
 // Sex codes, ISO/IEC 5218 (as the board).
 constexpr uint8_t kDispSexNotRecorded = 0;
 constexpr uint8_t kDispSexBoy         = 1;
@@ -87,12 +88,23 @@ struct DispWeightHistory {
   DispWeightPoint p[kDispWeightPointsMax];
 };
 
-// The range of neutral temperature after a weight. The Babies screen only
-// needs to know that it came (the current one drops it: the set point is the
-// wizard's, stage D5).
+// CTRL,PROFILE_RANGE,<seq>,<ageKnown>,<ageDays>,<lo>,<hi>,<mid>,<estimated>:
+// the range of neutral temperature after a weight (or after the age typed by
+// hand), for the wizard (stage D5). The temperatures in tenths of a degree C,
+// as the board writes them ("%.1f"); without a range the board sends -1.0 and
+// estimated = 1.
 struct DispProfileRange {
   uint32_t seq;
+  bool age_known;
+  uint16_t age_days;
+  int lo_tenths, hi_tenths, mid_tenths;
+  bool estimated;
 };
+// A range the wizard may propose a set point from.
+inline bool dispRangeUsable(const DispProfileRange &r)
+{
+  return !r.estimated && r.lo_tenths >= 0 && r.hi_tenths >= r.lo_tenths;
+}
 
 bool dispParseProfileList(const char *line, DispProfileList *out);
 bool dispParseProfileAck(const char *line, uint32_t *seq);
@@ -105,10 +117,15 @@ bool dispParseWeightHistory(const char *line, DispWeightHistory *out);
 int dispBuildProfileListReq(char *buf, size_t len);
 int dispBuildProfileNew(char *buf, size_t len, const char *name, unsigned gest_weeks);
 int dispBuildProfileSex(char *buf, size_t len, uint32_t seq, uint8_t sex);
+// seq 0: nobody (the SKIP of the wizard; the board of IncuNest-DC forgets the
+// baby of an earlier wizard, the current board answers ACK 0 and changes
+// nothing).
 int dispBuildProfileSelect(char *buf, size_t len, uint32_t seq);
 int dispBuildProfileWeight(char *buf, size_t len, uint32_t seq, unsigned grams); // 0: SKIP
 int dispBuildProfileDischarge(char *buf, size_t len, uint32_t seq, uint8_t outcome,
                               uint8_t cause);
+int dispBuildProfileAgeManual(char *buf, size_t len, uint32_t seq, unsigned days);
+int dispBuildProfileKangaroo(char *buf, size_t len, uint32_t seq);
 int dispBuildProfileHistoryReq(char *buf, size_t len, uint32_t page);
 int dispBuildWeightHistoryReq(char *buf, size_t len, uint32_t seq);
 

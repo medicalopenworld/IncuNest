@@ -10,6 +10,7 @@
 
 #include "disp_command.h"
 #include "hmi_link.h"
+#include "protocol.h"
 #include "modules/control/photo_expiry_latch.h" // photo_hmi_fields_valid
 
 void setUp(void) {}
@@ -245,6 +246,118 @@ void test_untouched_fields_keep_the_board_values(void)
     TEST_ASSERT_EQUAL_INT(k == DispIntentKind::PhototherapyOff ? 0 : 1, c.phototherapyMode);
     TEST_ASSERT_EQUAL_INT(k == DispIntentKind::PhototherapyOn ? 240 : 0, c.photoMinutesRemaining);
   }
+}
+
+// --- Stage D5: skin mode -------------------------------------------------------
+
+DispBuild buildOnly(const DispState &s, const DispIntent &i)
+{
+  char line[DispCommandSender::kLineMax];
+  return dispBuildCommand(&s, 0, i, line, sizeof(line));
+}
+
+void test_temperature_on_by_skin_needs_a_valid_probe(void)
+{
+  DispState s      = idleState();
+  s.skinSetpoint   = 37.0; // what another display left
+  s.skinProbeState = SKIN_PROBE_NOT_CONNECTED;
+  TEST_ASSERT_EQUAL(DispBuild::NoProbe, buildOnly(s, intentOf(DispIntentKind::TemperatureOnSkin)));
+  s.skinProbeState = SKIN_PROBE_VALID;
+  const HmiCommand c = built(s, intentOf(DispIntentKind::TemperatureOnSkin));
+  TEST_ASSERT_EQUAL_INT(1, c.actuation);
+  TEST_ASSERT_EQUAL_INT(0, c.controlMode);
+  TEST_ASSERT_EQUAL_INT(1, c.skinModeEnabled);
+  // Always the fixed set point, whatever the board held (36.5: inside the 35
+  // to 37.5 of IEC 60601-2-19 201.15.4.2.2.102).
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 36.5, c.desiredSkinTemperature);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 33.0, c.desiredAirTemperature); // untouched
+}
+
+void test_mode_changes_while_the_temperature_runs(void)
+{
+  DispState s      = idleState();
+  s.skinProbeState = SKIN_PROBE_VALID;
+  s.skinSetpoint   = 37.0;
+  // Off: there is no mode to change.
+  TEST_ASSERT_EQUAL(DispBuild::NotRunning, buildOnly(s, intentOf(DispIntentKind::ModeSkin)));
+  TEST_ASSERT_EQUAL(DispBuild::NotRunning, buildOnly(s, intentOf(DispIntentKind::ModeAir, 340)));
+  s.actuation = 3;
+  // Running by air, the switch of the skin mode off: refused.
+  TEST_ASSERT_EQUAL(DispBuild::NotEnabled, buildOnly(s, intentOf(DispIntentKind::ModeSkin)));
+  s.skinModeEnabled = 1;
+  s.skinProbeState  = SKIN_PROBE_NOT_CONNECTED;
+  TEST_ASSERT_EQUAL(DispBuild::NoProbe, buildOnly(s, intentOf(DispIntentKind::ModeSkin)));
+  s.skinProbeState = SKIN_PROBE_VALID;
+  HmiCommand c     = built(s, intentOf(DispIntentKind::ModeSkin));
+  TEST_ASSERT_EQUAL_INT(3, c.actuation); // the humidity goes on
+  TEST_ASSERT_EQUAL_INT(0, c.controlMode);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 36.5, c.desiredSkinTemperature);
+
+  // Back to air: needs no probe, and a set point on the grid.
+  s.controlMode    = 0;
+  s.skinProbeState = SKIN_PROBE_NOT_CONNECTED;
+  TEST_ASSERT_EQUAL(DispBuild::OutOfRange, buildOnly(s, intentOf(DispIntentKind::ModeAir, 341)));
+  TEST_ASSERT_EQUAL(DispBuild::OutOfRange, buildOnly(s, intentOf(DispIntentKind::ModeAir, 372)));
+  c = built(s, intentOf(DispIntentKind::ModeAir, 342));
+  TEST_ASSERT_EQUAL_INT(1, c.controlMode);
+  TEST_ASSERT_EQUAL_INT(3, c.actuation);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 34.2, c.desiredAirTemperature);
+  TEST_ASSERT_EQUAL_INT(1, c.skinModeEnabled);
+  // The air set point is still not changed while the skin rules.
+  TEST_ASSERT_EQUAL(DispBuild::NotRunning, buildOnly(s, intentOf(DispIntentKind::AirSetpoint, 342)));
+}
+
+void test_the_skin_mode_switch(void)
+{
+  DispState s = idleState();
+  TEST_ASSERT_EQUAL(DispBuild::NoProbe, buildOnly(s, intentOf(DispIntentKind::SkinEnable)));
+  s.skinProbeState = SKIN_PROBE_VALID;
+  HmiCommand c     = built(s, intentOf(DispIntentKind::SkinEnable));
+  TEST_ASSERT_EQUAL_INT(1, c.skinModeEnabled);
+  TEST_ASSERT_EQUAL_INT(0, c.actuation); // switches nothing on
+  TEST_ASSERT_EQUAL_INT(1, c.controlMode);
+
+  // Off with nothing running, or running by air: only the switch changes.
+  s.skinModeEnabled = 1;
+  s.actuation       = 1;
+  c = built(s, intentOf(DispIntentKind::SkinDisable, 0));
+  TEST_ASSERT_EQUAL_INT(0, c.skinModeEnabled);
+  TEST_ASSERT_EQUAL_INT(1, c.controlMode);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 33.0, c.desiredAirTemperature);
+  // Off while the skin rules: the control goes on by air with the set point
+  // given, and is never left regulating by a mode that is switched off.
+  s.controlMode = 0;
+  TEST_ASSERT_EQUAL(DispBuild::OutOfRange, buildOnly(s, intentOf(DispIntentKind::SkinDisable, 0)));
+  c = built(s, intentOf(DispIntentKind::SkinDisable, 336));
+  TEST_ASSERT_EQUAL_INT(0, c.skinModeEnabled);
+  TEST_ASSERT_EQUAL_INT(1, c.controlMode);
+  TEST_ASSERT_EQUAL_INT(1, c.actuation);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 33.6, c.desiredAirTemperature);
+}
+
+void test_state_matches_the_skin_intents(void)
+{
+  DispState s       = idleState();
+  s.actuation       = 1;
+  s.controlMode     = 0;
+  s.skinModeEnabled = 1;
+  s.skinSetpoint    = 37.0;
+  TEST_ASSERT_FALSE(dispStateMatches(s, intentOf(DispIntentKind::TemperatureOnSkin)));
+  TEST_ASSERT_FALSE(dispStateMatches(s, intentOf(DispIntentKind::ModeSkin)));
+  s.skinSetpoint = 36.5;
+  TEST_ASSERT_TRUE(dispStateMatches(s, intentOf(DispIntentKind::TemperatureOnSkin)));
+  TEST_ASSERT_TRUE(dispStateMatches(s, intentOf(DispIntentKind::ModeSkin)));
+  TEST_ASSERT_TRUE(dispStateMatches(s, intentOf(DispIntentKind::SkinEnable)));
+  TEST_ASSERT_FALSE(dispStateMatches(s, intentOf(DispIntentKind::SkinDisable, 336)));
+  TEST_ASSERT_FALSE(dispStateMatches(s, intentOf(DispIntentKind::ModeAir, 330)));
+  s.controlMode = 1;
+  TEST_ASSERT_TRUE(dispStateMatches(s, intentOf(DispIntentKind::ModeAir, 330)));
+  TEST_ASSERT_FALSE(dispStateMatches(s, intentOf(DispIntentKind::ModeAir, 332)));
+  TEST_ASSERT_FALSE(dispStateMatches(s, intentOf(DispIntentKind::TemperatureOnSkin)));
+  s.skinModeEnabled = 0;
+  TEST_ASSERT_TRUE(dispStateMatches(s, intentOf(DispIntentKind::SkinDisable, 336)));
+  s.actuation = 0;
+  TEST_ASSERT_FALSE(dispStateMatches(s, intentOf(DispIntentKind::ModeSkin)));
 }
 
 void test_state_matches(void)
@@ -492,6 +605,10 @@ int main(void)
   RUN_TEST(test_actuation_composition);
   RUN_TEST(test_temperature_on_sets_air_mode);
   RUN_TEST(test_untouched_fields_keep_the_board_values);
+  RUN_TEST(test_temperature_on_by_skin_needs_a_valid_probe);
+  RUN_TEST(test_mode_changes_while_the_temperature_runs);
+  RUN_TEST(test_the_skin_mode_switch);
+  RUN_TEST(test_state_matches_the_skin_intents);
   RUN_TEST(test_state_matches);
   RUN_TEST(test_sender_repeats_until_confirmed);
   RUN_TEST(test_sender_fails_after_give_up);
