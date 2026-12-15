@@ -75,6 +75,13 @@ lv_chart_series_t *s_ppg_series;
 lv_obj_t *s_vit_cont;
 lv_obj_t *s_vit_pr, *s_vit_spo2, *s_vit_pi;
 bool s_ppg_shown;
+// The board sends 50 samples a second. A trace that stops moving while the
+// probe still reads "on the baby" (the SpO2 path of the board silent, the
+// link kept alive by CTRL,STATE) would look like a current pleth: after
+// kPpgStaleMs with no sample it is blanked until samples come again.
+constexpr uint32_t kPpgStaleMs = 1000;
+uint32_t s_ppg_last_ms;
+bool s_ppg_blank;
 
 // --- Building ---------------------------------------------------------------
 
@@ -450,7 +457,7 @@ void ScreenLock_Refresh(const UiFrame &frame)
   // Set points: the row of the mode that rules, only with its control on.
   // Shown while the last state says so, also with the link lost (values
   // "--"), as the boxes of the main screen.
-  const bool known    = snap.state_known;
+  const bool known    = snap.state_seen;
   const bool t_on     = known && uiTempOn(st);
   const bool air_mode = st.controlMode == kUiModeAir;
   const bool rows_on[3] = {t_on && air_mode, t_on && !air_mode, known && uiHumOn(st)};
@@ -552,13 +559,18 @@ void ScreenLock_DrainPpg(bool show)
     }
     return;
   }
+  const uint32_t now = UiRoot_NowMs();
   if (!s_ppg_shown) {
     uiSetHidden(s_ppg_frame, false);
     uiSetHidden(s_ppg_chart, false);
-    s_ppg_shown = true;
+    s_ppg_shown   = true;
+    s_ppg_last_ms = now;
+    s_ppg_blank   = false;
   }
   uint8_t v = 0;
   while (fifo->pop(&v)) {
+    s_ppg_last_ms = now;
+    s_ppg_blank   = false;
     lv_chart_set_next_value(s_ppg_chart, s_ppg_series, v);
     // Keep the gap blank ahead of the cursor: only the point entering the gap
     // is blanked, the others were in earlier samples. start_point itself, not
@@ -567,5 +579,9 @@ void ScreenLock_DrainPpg(bool show)
     // id so that LVGL repaints the point, not only stores it.
     const uint16_t blank = (s_ppg_series->start_point + kPpgGap - 1) % kPpgPoints;
     lv_chart_set_value_by_id(s_ppg_chart, s_ppg_series, blank, LV_CHART_POINT_NONE);
+  }
+  if (!s_ppg_blank && now - s_ppg_last_ms > kPpgStaleMs) {
+    lv_chart_set_all_value(s_ppg_chart, s_ppg_series, LV_CHART_POINT_NONE);
+    s_ppg_blank = true;
   }
 }
