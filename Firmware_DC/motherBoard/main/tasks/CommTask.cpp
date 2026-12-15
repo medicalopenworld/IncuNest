@@ -385,6 +385,10 @@ void handleCommand(const char *line)
   portEXIT_CRITICAL(&s_mux);
   publishApplied();
 
+  if (r.setpointRejected || r.humidityRejected) {
+    ESP_LOGW(TAG, "command: set point out of range ignored (air %.2f, skin %.2f, humidity %.2f)",
+             cmd.desiredAirTemperature, cmd.desiredSkinTemperature, cmd.desiredHumidity);
+  }
   if (r.actuationTurnedOn || r.modeChanged || r.setpointChanged || r.humidityChanged) {
     ESP_LOGI(TAG, "command: act=%d mode=%d -> temperature=%d (%.2f C) humidity=%d (%u %%), "
                   "photo=%d",
