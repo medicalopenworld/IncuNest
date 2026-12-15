@@ -7,7 +7,8 @@
  * Stage D1 (plan pantalla_dc_plan.md, approved by Alex on 2026-12-14). The
  * pure decisions live in components/incunest_dc_display_logic; this task
  * owns the UART and the timing:
- *   received  CTRL,STATE, CTRL,TEL, CTRL,DUTY, CTRL,TIME and CTRL,ALM; any
+ *   received  CTRL,STATE, CTRL,TEL, CTRL,DUTY, CTRL,TIME, CTRL,ALM (and
+ *             ALM_HISTORY, ALM_DESC: D2), CTRL,PROBE, CTRL,VIT, CTRL,PPG (D3); any
  *             other line is counted and dropped (only its tag is logged:
  *             some carry personal data). Only a valid CTRL,STATE keeps the
  *             link alive (DispLinkWatch): without it the display has neither
@@ -33,6 +34,7 @@
 #include "disp_alarm_view.h"
 #include "disp_board_state.h"
 #include "disp_command.h"
+#include "disp_vitals.h"
 
 struct BoardClock {
   uint32_t rtc_epoch_boot; // what the RTC of this board held at start, 0: nothing
@@ -48,6 +50,7 @@ struct BoardLinkCounters {
   uint32_t rx_malformed; // a known message that did not parse
   uint32_t rx_ignored;   // valid lines this stage does not use
   uint32_t rx_noise;     // not starting with "CTRL,"
+  uint32_t rx_ppg;       // CTRL,PPG samples received
   uint32_t tx_commands;  // command lines sent
   uint32_t tx_heartbeats;
   uint32_t uart_overflows;
@@ -72,6 +75,15 @@ struct DispLinkSnapshot {
   DispDuty duty;
 
   DispAlarmTable alarms; // texts of the CTRL,ALM lines
+  // Pulse oximeter (stage D3): last CTRL,PROBE and CTRL,VIT. The waveform
+  // comes through Communication_PpgFifo().
+  bool probe_known;
+  uint32_t probe_age_ms;
+  uint8_t probe;
+  bool vit_known;
+  uint32_t vit_age_ms;
+  DispVit vit;
+  uint32_t ppg_dropped; // samples lost to a full queue
 
   // Last CTRL,ALM_HISTORY and CTRL,ALM_DESC, with a count that goes up with
   // each (0: none since start).
@@ -118,6 +130,13 @@ void Communication_RequestAlarmDesc(int id);
 // HMI,ALM_TEST: the board runs its alarm test, or refuses it while any alarm
 // is present.
 void Communication_AlarmTest(void);
+
+// Bench only: a made-up pulse oximeter for `seconds` (the real lines of the
+// board are dropped meanwhile), then CTRL,PROBE,4.
+void Communication_BenchVitals(uint32_t seconds);
+
+// The CTRL,PPG samples, in order, for the one consumer (the lock screen).
+DispPpgFifo *Communication_PpgFifo(void);
 
 // Pauses the display's own link-lost signal (DispLinkBuzzer::pause()).
 void Communication_PauseLinkBuzzer(void);

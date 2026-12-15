@@ -89,6 +89,21 @@ class Bench:
     def freeze(self, ms):
         return self._req(self.display, "/debug/act", f"freeze {ms}".encode())
 
+    def vitsim(self, seconds):
+        """A made-up pulse oximeter on the display for so many seconds."""
+        return self._req(self.display, "/debug/act", f"vitsim {seconds}".encode())
+
+    def press(self, x, y, ms):
+        """A touch held for ms, without waiting for it to end."""
+        return self._req(self.display, "/debug/act", f"touch {x} {y} {ms}".encode())
+
+    def image(self):
+        """The screen as a PIL image (RGB)."""
+        import io
+        from PIL import Image
+        data = self._req(self.display, "/debug/screenshot", timeout=30)
+        return Image.open(io.BytesIO(data)).convert("RGB")
+
     def shot(self, path):
         data = self._req(self.display, "/debug/screenshot", timeout=30)  # a BMP
         if path.lower().endswith(".png"):

@@ -19,6 +19,8 @@
  */
 #include "protocol/CommTask.h"
 
+#include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -90,6 +92,15 @@ struct Core {
 
   DispAlarmTable alarms;
 
+  // Pulse oximeter (stage D3). The waveform does not pass through here: it
+  // goes to s_ppg, outside the lock.
+  bool probe_known;
+  uint32_t probe_ms;
+  uint8_t probe;
+  bool vit_known;
+  uint32_t vit_ms;
+  DispVit vit;
+
   // Answers to HMI,ALM_HISTORY_REQ and HMI,ALM_DESC_REQ (stage D2); each
   // count goes up with every answer, so a screen sees a new one.
   DispAlarmHistory history;
@@ -104,6 +115,15 @@ struct Core {
 };
 
 Core s_core;
+DispPpgFifo s_ppg; // CTRL,PPG samples for the lock screen chart
+
+// Bench only (POST /debug/act "vitsim <s>"): a made-up pulse oximeter for so
+// many seconds, so that the lock screen can be tested without a probe. While
+// it runs the real CTRL,PROBE / VIT / PPG of the board are dropped.
+std::atomic<uint32_t> s_vitsim_until_ms{0};
+std::atomic<bool> s_vitsim_start{false};
+bool s_vitsim_active    = false; // task only
+bool s_line_from_vitsim = false; // task only: the line being handled is made up
 StaticSemaphore_t s_lock_buf;
 SemaphoreHandle_t s_lock = nullptr;
 
@@ -219,7 +239,9 @@ void offerRtcTime(uint32_t now)
   s_core.clock.seeds_sent++;
 }
 
-enum class LineKind : uint8_t { Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc };
+enum class LineKind : uint8_t {
+  Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc, Probe, Vit, Ppg
+};
 
 // What one line said, parsed outside the lock.
 struct Parsed {
@@ -232,6 +254,9 @@ struct Parsed {
     DispAlarm alarm;
     DispAlarmHistory history;
     DispAlarmDesc desc;
+    uint8_t probe;
+    DispVit vit;
+    uint8_t ppg;
   } u;
 };
 
@@ -247,7 +272,16 @@ void parseLine(const char *line, Parsed *p)
     return;
   }
   bool ok = true;
-  if (startsWith(line, "CTRL,STATE,")) {
+  if (startsWith(line, "CTRL,PPG,")) { // first: 50 lines a second
+    p->kind = LineKind::Ppg;
+    ok      = dispParsePpg(line, &p->u.ppg);
+  } else if (startsWith(line, "CTRL,VIT,")) {
+    p->kind = LineKind::Vit;
+    ok      = dispParseVit(line, &p->u.vit);
+  } else if (startsWith(line, "CTRL,PROBE,")) {
+    p->kind = LineKind::Probe;
+    ok      = dispParseProbe(line, &p->u.probe);
+  } else if (startsWith(line, "CTRL,STATE,")) {
     p->kind = LineKind::State;
     ok      = dispParseState(line, &p->u.state);
   } else if (startsWith(line, "CTRL,TEL,")) {
@@ -288,6 +322,10 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
 {
   static Parsed p; // a union of a few hundred bytes: off the stack of the task
   parseLine(line, &p);
+  if (s_vitsim_active && !s_line_from_vitsim &&
+      (p.kind == LineKind::Probe || p.kind == LineKind::Vit || p.kind == LineKind::Ppg)) {
+    return false; // the bench simulator owns the pulse oximeter now
+  }
 
   bool board_has_no_time = false;
   {
@@ -343,7 +381,23 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       s_core.desc = p.u.desc;
       s_core.desc_seq++;
       break;
+    case LineKind::Probe:
+      s_core.probe       = p.u.probe;
+      s_core.probe_known = true;
+      s_core.probe_ms    = now;
+      break;
+    case LineKind::Vit:
+      s_core.vit       = p.u.vit;
+      s_core.vit_known = true;
+      s_core.vit_ms    = now;
+      break;
+    case LineKind::Ppg:
+      s_core.counters.rx_ppg++;
+      break;
     }
+  }
+  if (p.kind == LineKind::Ppg) {
+    s_ppg.push(p.u.ppg); // lock-free; a full queue counts the drop
   }
   // Only a valid CTRL,STATE is a sign of life (above); a malformed line may
   // be damage on the wire, not the board talking.
@@ -397,6 +451,49 @@ void readUart(uint32_t now, TaskLog *log, bool *seed_wanted)
     // Lines dropped for length are counted by the reader itself.
     Locked lock;
     s_core.counters.rx_too_long = s_reader.too_long();
+  }
+}
+
+// The bench simulator of the pulse oximeter: a pleth-like wave at 140 bpm,
+// 50 samples a second, CTRL,VIT once a second, CTRL,PROBE,2 at the start and
+// CTRL,PROBE,4 (removed) at the end.
+void benchVitals(uint32_t now, TaskLog *log)
+{
+  static uint32_t next_ppg_ms = 0, next_vit_ms = 0, t0 = 0;
+  char line[40];
+  auto feed = [&](const char *l) {
+    s_line_from_vitsim = true;
+    handleLine(l, now, log);
+    s_line_from_vitsim = false;
+  };
+  if (s_vitsim_start.exchange(false)) {
+    s_vitsim_active = true;
+    t0 = next_ppg_ms = next_vit_ms = now;
+    feed("CTRL,PROBE,2");
+  }
+  if (!s_vitsim_active) {
+    return;
+  }
+  if (static_cast<int32_t>(now - s_vitsim_until_ms.load()) >= 0) {
+    feed("CTRL,PROBE,4");
+    s_vitsim_active = false;
+    return;
+  }
+  while (static_cast<int32_t>(now - next_ppg_ms) >= 0) {
+    const float period = 60000.0f / 140.0f;
+    const float x      = fmodf(static_cast<float>(next_ppg_ms - t0), period) / period;
+    const float a      = (x - 0.15f) / 0.07f;
+    const float b      = (x - 0.45f) / 0.09f;
+    const float v      = 40.0f + 170.0f * (expf(-a * a) + 0.35f * expf(-b * b));
+    snprintf(line, sizeof(line), "CTRL,PPG,%d", static_cast<int>(v));
+    feed(line);
+    next_ppg_ms += 20;
+  }
+  if (static_cast<int32_t>(now - next_vit_ms) >= 0) {
+    const unsigned hr = 138 + (now / 1000) % 5;
+    snprintf(line, sizeof(line), "CTRL,VIT,%u,97,%.2f", hr, 1.25 + ((now / 1000) % 3) * 0.1);
+    feed(line);
+    next_vit_ms += 1000;
   }
 }
 
@@ -494,6 +591,7 @@ void Communication_Task(void *)
     bool seed_wanted = false;
     readUart(now, &log, &seed_wanted);
     now = nowMs();
+    benchVitals(now, &log);
 
     bool alive = false, lost = false, buzzer_on = false, state_known = false;
     char command[DispCommandSender::kLineMax];
@@ -512,6 +610,8 @@ void Communication_Task(void *)
         s_core.tel_known        = false;
         s_core.duty_known       = false;
         s_core.clock.time_known = false;
+        s_core.probe_known      = false;
+        s_core.vit_known        = false;
       }
       s_core.buzzer.update(lost, now);
       buzzer_on   = s_core.buzzer.on(now);
@@ -658,6 +758,17 @@ void Communication_Start(void)
   }
 }
 
+void Communication_BenchVitals(uint32_t seconds)
+{
+  s_vitsim_until_ms.store(nowMs() + seconds * 1000u);
+  s_vitsim_start.store(true);
+}
+
+DispPpgFifo *Communication_PpgFifo(void)
+{
+  return &s_ppg;
+}
+
 void Communication_Snapshot(DispLinkSnapshot *out)
 {
   if (out == nullptr) {
@@ -668,6 +779,8 @@ void Communication_Snapshot(DispLinkSnapshot *out)
     out->state_age_ms = kAgeUnknown;
     out->tel_age_ms   = kAgeUnknown;
     out->duty_age_ms  = kAgeUnknown;
+    out->probe_age_ms = kAgeUnknown;
+    out->vit_age_ms   = kAgeUnknown;
     out->clock.board_time_age_ms = kAgeUnknown;
     return;
   }
@@ -690,6 +803,14 @@ void Communication_Snapshot(DispLinkSnapshot *out)
   out->duty_known  = s_core.duty_known;
   out->duty_age_ms = s_core.duty_known ? now - s_core.duty_ms : kAgeUnknown;
   out->duty        = s_core.duty;
+
+  out->probe_known  = s_core.probe_known;
+  out->probe_age_ms = s_core.probe_known ? now - s_core.probe_ms : kAgeUnknown;
+  out->probe        = s_core.probe;
+  out->vit_known    = s_core.vit_known;
+  out->vit_age_ms   = s_core.vit_known ? now - s_core.vit_ms : kAgeUnknown;
+  out->vit          = s_core.vit;
+  out->ppg_dropped  = s_ppg.dropped();
 
   out->alarms      = s_core.alarms;
   out->history     = s_core.history;
