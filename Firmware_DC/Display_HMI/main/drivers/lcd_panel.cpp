@@ -4,7 +4,9 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 
 #include <atomic>
 
@@ -27,9 +29,15 @@ constexpr uint32_t kFramePclk =
 constexpr uint32_t kFrameUs =
     static_cast<uint32_t>(static_cast<uint64_t>(kFramePclk) * 1000000ull / DISPLAY_FREQ_WRITE);
 
-DispLcdSync s_sync(kFramePclk, DISPLAY_FREQ_WRITE);
+// One line of the stream, and what goes by between two refills of the
+// bounce buffers.
+constexpr uint32_t kLinePclk = static_cast<uint32_t>(
+    DISPLAY_WIDTH + DISPLAY_HSYNC_FRONT_PORCH + DISPLAY_HSYNC_PULSE_WIDTH + DISPLAY_HSYNC_BACK_PORCH);
 
-// Bench aids (lcdPanelBenchNet, lcdPanelBenchRestarts).
+DispLcdSync s_sync(kFramePclk, DISPLAY_FREQ_WRITE, kLinePclk * BOUNCE_BUF_LINES);
+
+// Bench aids (lcdPanelBenchNet, lcdPanelBenchRestarts, lcdPanelBenchShift,
+// lcdPanelBenchHard).
 std::atomic<bool> s_net_on{true};
 std::atomic<uint32_t> s_bench_left{0};
 std::atomic<uint32_t> s_bench_period_ms{0};
@@ -38,6 +46,39 @@ uint32_t s_bench_last_ms = 0;
 // Bench trace of the VSYNC interrupts (lcdPanelTrace).
 int16_t s_trace_delta[kLcdTraceLen];
 uint8_t s_trace_restart[kLcdTraceLen];
+uint16_t s_trace_gap[kLcdTraceLen];
+// Bench orders: the picture shifted on purpose (lcdPanelBenchShift) and the
+// transfer started from scratch (lcdPanelBenchHard).
+std::atomic<uint32_t> s_bench_shift_us{0};
+std::atomic<uint32_t> s_bench_shift_left{0};
+std::atomic<bool> s_bench_hard{false};
+
+// Starts the transfer to the panel from scratch, as at power-up: controller
+// stopped and reset, both bounce buffers filled, DMA and controller started.
+// The picture is in its place by construction, whenever it is done.
+//
+// Done inside the interrupt of a refill (this is called from there): no
+// other refill can be waiting then (the next one is a millisecond away and
+// the DMA is reset before it), so none slips in after the start and leaves
+// the refills one buffer ahead (seen 3 times in 18 when done from a task:
+// gdma_reset does not clear a pending interrupt). The restart asked for on
+// top is done by the driver at the first VSYNC of the new frame, before any
+// pixel: it sets its count of refills, which says which buffer is next,
+// back to zero.
+//
+// esp_lcd_panel_init is not declared safe for an interrupt. In ESP-IDF 6.0.1
+// what it does for an RGB panel is write registers of the controller inside
+// short critical sections, fill the two bounce buffers and start the DMA
+// (rgb_panel_init in esp_lcd_panel_rgb.c; no power management lock here,
+// CONFIG_PM_ENABLE is off): nothing that waits. To be read again with every
+// new version of ESP-IDF. It keeps the interrupts of this core off for
+// 1.35 ms (bench), as two refills do: a last resort, not a routine.
+void hardRestartFromRefill(esp_lcd_panel_handle_t panel)
+{
+  esp_lcd_panel_init(panel); // 1.35 ms on the bench: two refills and the registers
+  esp_lcd_rgb_panel_restart(panel);
+  s_sync.hardRestarted();
+}
 int64_t s_trace_prev_us = 0;
 std::atomic<uint32_t> s_trace_n{0};
 
@@ -63,19 +104,29 @@ bool on_vsync(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t
   if (restart) {
     esp_lcd_rgb_panel_restart(panel);
   }
+  const uint32_t left = s_bench_shift_left.load(std::memory_order_relaxed);
+  if (left > 0) {
+    s_bench_shift_left.store(left - 1, std::memory_order_relaxed);
+    esp_rom_delay_us(s_bench_shift_us.load(std::memory_order_relaxed));
+    esp_lcd_rgb_panel_restart(panel);
+  }
   int64_t d = now - s_trace_prev_us - static_cast<int64_t>(kFrameUs);
   d         = d > 30000 ? 30000 : d < -30000 ? -30000 : d;
   const uint32_t i   = s_trace_n.load(std::memory_order_relaxed);
   s_trace_delta[i % kLcdTraceLen]   = static_cast<int16_t>(d);
   s_trace_restart[i % kLcdTraceLen] = restart ? 1 : 0;
+  s_trace_gap[i % kLcdTraceLen]     = static_cast<uint16_t>(s_sync.gapUs());
   s_trace_prev_us                   = now;
   s_trace_n.store(i + 1, std::memory_order_relaxed);
   return false;
 }
 
-bool on_frame_done(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *)
+bool on_frame_done(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *, void *)
 {
-  s_sync.frameDone();
+  const bool hard = s_sync.frameDone(esp_timer_get_time()) && s_net_on.load(std::memory_order_relaxed);
+  if (hard || s_bench_hard.exchange(false, std::memory_order_relaxed)) {
+    hardRestartFromRefill(panel);
+  }
   return false;
 }
 
@@ -140,6 +191,7 @@ esp_err_t lcdPanelInit(void)
     s_panel = nullptr;
     return err;
   }
+  s_sync.setRefill(kLinePclk * static_cast<uint32_t>(s_bounce_lines));
   esp_lcd_rgb_panel_event_callbacks_t cbs = {};
   cbs.on_vsync                            = on_vsync;
   cbs.on_frame_buf_complete               = on_frame_done;
@@ -203,7 +255,18 @@ void lcdPanelBenchRestarts(uint32_t count, uint32_t period_ms)
   s_bench_left.store(count, std::memory_order_relaxed);
 }
 
-int lcdPanelTrace(int16_t *delta_us, uint8_t *restarted, int max)
+void lcdPanelBenchHard(void)
+{
+  s_bench_hard.store(true, std::memory_order_relaxed);
+}
+
+void lcdPanelBenchShift(uint32_t late_us, uint32_t frames)
+{
+  s_bench_shift_us.store(late_us, std::memory_order_relaxed);
+  s_bench_shift_left.store(frames, std::memory_order_relaxed);
+}
+
+int lcdPanelTrace(int16_t *delta_us, uint8_t *restarted, uint16_t *gap_us, int max)
 {
   // Read while the interrupt writes: a bench aid, an entry may be torn.
   const uint32_t n = s_trace_n.load(std::memory_order_relaxed);
@@ -213,6 +276,7 @@ int lcdPanelTrace(int16_t *delta_us, uint8_t *restarted, int max)
     const uint32_t i = (n - static_cast<uint32_t>(count) + static_cast<uint32_t>(k)) % kLcdTraceLen;
     delta_us[k]      = s_trace_delta[i];
     restarted[k]     = s_trace_restart[i];
+    gap_us[k]        = s_trace_gap[i];
   }
   return count;
 }
@@ -220,6 +284,7 @@ int lcdPanelTrace(int16_t *delta_us, uint8_t *restarted, int max)
 LcdSyncStatus lcdPanelSyncStatus(void)
 {
   const DispLcdSync::Stats st = s_sync.stats();
-  return {st.frames,   st.done,     st.late,       st.worst_late_us, st.restarts,
-          st.requests, st.mismatches, st.skipped,  st.ref_resets,    st.pending};
+  return {st.frames,     st.done,    st.late,       st.worst_late_us, st.restarts,
+          st.requests,   st.mismatches, st.skipped, st.ref_resets,    st.shifted,
+          st.hards,      st.gap_us,  st.gap_ref_us, st.pending};
 }

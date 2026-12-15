@@ -56,8 +56,11 @@ constexpr TickType_t kPanelWait       = pdMS_TO_TICKS(5000);
 // "vitsim <s>" and "svcsim <id> <hours> <threshold>" make up what the board
 // would say (pulse oximeter, service hours of one actuator); "trendsim
 // <hours>" fills the 24 h trend with made-up curves; "lcdrestart <count>
-// <period ms>" restarts the transfer to the panel that many times and
-// "lcdsync on|off" switches the net of the panel (drivers/lcd_panel.h).
+// <period ms>" restarts the transfer to the panel that many times,
+// "lcdsync on|off" switches the net of the panel, "lcdshift <us> <frames>"
+// shifts the picture on purpose, "lcdhard" starts the transfer from scratch
+// (drivers/lcd_panel.h) and "lcdhog <copies>" copies the whole frame buffer
+// in a row (debug/screen_grab.h).
 bool hmiBenchAct(const char *line)
 {
   unsigned x = 0, y = 0, ms = 150;
@@ -97,6 +100,22 @@ bool hmiBenchAct(const char *line)
       return false;
     }
     lcdPanelBenchRestarts(count, period);
+    return true;
+  }
+  unsigned copies = 0;
+  if (sscanf(line, "lcdhog %u", &copies) == 1) {
+    return copies >= 1 && copies <= 20 && hmiScreenBenchHog(copies);
+  }
+  if (strncmp(line, "lcdhard", 7) == 0) {
+    lcdPanelBenchHard();
+    return true;
+  }
+  unsigned late = 0, frames = 0;
+  if (sscanf(line, "lcdshift %u %u", &late, &frames) == 2) {
+    if (late > 20000 || frames == 0 || frames > 500) {
+      return false;
+    }
+    lcdPanelBenchShift(late, frames);
     return true;
   }
   if (strncmp(line, "lcdsync on", 10) == 0 || strncmp(line, "lcdsync off", 11) == 0) {

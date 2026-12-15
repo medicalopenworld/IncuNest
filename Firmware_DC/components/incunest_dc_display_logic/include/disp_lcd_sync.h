@@ -37,6 +37,38 @@
  *   - as in the current display, every kWindowMs the frames sent whole are
  *     counted against the VSYNCs: a difference means lost refills.
  *
+ * That net alone was not enough (bench, 2026-12-16). With the picture
+ * shifted the refills come at another time of the frame, one of them is
+ * still copying when the VSYNC comes, and then every VSYNC interrupt is late:
+ * the restart waited for one in time that never came, and the picture stayed
+ * shifted with the net on. So the place of the picture is also measured, and
+ * there is a second way back:
+ *   - the refill that hands over the end of a frame comes two refills before
+ *     the VSYNC interrupt (they are chained: each waits for the one before).
+ *     That gap was 1970 to 1973 us on the bench with the picture in its
+ *     place, under the load of a screenshot too (a slow refill only makes it
+ *     shorter, so the longest of some frames is taken), and 1962, 1945,
+ *     2400, 2800, 2955... with it shifted;
+ *   - it is not taken against the VSYNC interrupt itself, which waits for a
+ *     refill and so moves with a small shift (the gap between the two stayed
+ *     at 1971 with the picture 8 us aside), nor against its usual time,
+ *     which follows it. It is taken against a grid of whole frames laid when
+ *     the transfer starts and never touched again: the timer and the pixel
+ *     clock come from the same oscillator, so the grid does not drift;
+ *   - the gap of the first frames after the transfer starts (at power-up, or
+ *     from scratch later) is the reference: the picture is in its place then
+ *     by construction. The longest one of the first seconds, since at
+ *     power-up the refills run slow for a while. Its value depends on how
+ *     late the interrupt the grid was laid in came, so it is only compared
+ *     with itself. A different one later asks for a restart;
+ *   - when a restart has waited too long for a VSYNC in time, or the gap
+ *     stays wrong after restarts, the transfer is started from scratch, as at
+ *     power-up (controller stopped and reset): that puts the picture in its
+ *     place whenever it is done, at the price of one broken frame. frameDone()
+ *     says when, since it must be done from the interrupt of a refill (see
+ *     drivers/lcd_panel.cpp of the display). Done from there, 30 of 30
+ *     shifted pictures came back on the bench.
+ *
  * "In time" is told against the time the interrupt usually comes at, a whole
  * number of frames before: the interrupt clock and the pixel clock come from
  * the same oscillator. That reference follows the interrupts slowly (down
@@ -44,9 +76,9 @@
  * one that comes much earlier is as suspect as a late one, since half a
  * frame late and half a frame early look the same.
  *
- * Pure logic, tested on the PC (test_dc_disp_lcd_sync). vsync() and
- * frameDone() are called from interrupts, request() and poll() from tasks:
- * what they share is atomic.
+ * Pure logic, tested on the PC (test_dc_disp_lcd_sync). vsync(), frameDone()
+ * and hardRestarted() are called from interrupts, request() and poll() from
+ * tasks: what they share is atomic.
  */
 #pragma once
 
@@ -71,15 +103,46 @@ class DispLcdSync {
   static constexpr uint32_t kLostFrames = 150;
   static constexpr uint32_t kWindowMs    = 3000;
   static constexpr uint32_t kMismatchMax = 2; // read skew between the two counts
+  // The gap between the end of a frame and its VSYNC: the longest of this
+  // many frames is looked at (half a second).
+  static constexpr uint32_t kGapFrames = 25;
+  // Farther than this from the reference, the picture is not in its place
+  // (in place it stayed within 2 us; the least shift seen moved it by 7).
+  static constexpr int32_t kGapTolUs = 4;
+  // Groups of frames after the first one in which the reference of the gap
+  // can still go up, and by how much each time. Fewer than the frames the
+  // reference of the interrupt takes, so that it is settled when the restart
+  // that follows is done.
+  static constexpr uint32_t kGapLearnWindows = 6;
+  static constexpr int32_t kGapSettleUs      = 40;
+  // Groups of frames in a row with a wrong gap after which the transfer is
+  // started from scratch: the first one asks for a restart, the second says
+  // that it was not done or did not help.
+  static constexpr uint32_t kHardWindows = 2;
+  // VSYNCs in a row with a restart waiting and none of them in time, after
+  // which the transfer is started from scratch (a second and a half).
+  static constexpr uint32_t kStuckFrames = 75;
 
   // One frame of the stream: its pixel clocks, blanking included, and the
   // frequency of that clock. The frame need not be a whole number of
-  // microseconds.
-  DispLcdSync(uint32_t frame_pclk, uint32_t pclk_hz)
+  // microseconds. refill_pclk: the pixel clocks between two refills of the
+  // bounce buffers (their lines, blanking included); 0 if there are none,
+  // and then the place of the picture is not measured.
+  DispLcdSync(uint32_t frame_pclk, uint32_t pclk_hz, uint32_t refill_pclk = 0)
       : frame_us_(static_cast<uint32_t>(static_cast<uint64_t>(frame_pclk) * 1000000u / pclk_hz)),
         frame_rem_(static_cast<uint32_t>(static_cast<uint64_t>(frame_pclk) * 1000000u % pclk_hz)),
-        pclk_hz_(pclk_hz)
+        pclk_hz_(pclk_hz),
+        gap_nominal_us_(
+            static_cast<uint32_t>(static_cast<uint64_t>(refill_pclk) * 2000000u / pclk_hz))
   {
+  }
+
+  // Before the first interrupt, should the bounce buffers have turned out
+  // to be of another size than the one given at the start.
+  void setRefill(uint32_t refill_pclk)
+  {
+    gap_nominal_us_ =
+        static_cast<uint32_t>(static_cast<uint64_t>(refill_pclk) * 2000000u / pclk_hz_);
   }
 
   // VSYNC interrupt. true: restart the transfer now, in this interrupt (it
@@ -87,8 +150,21 @@ class DispLcdSync {
   bool vsync(int64_t now_us)
   {
     frames_.fetch_add(1, std::memory_order_relaxed);
+    if (rehome_.exchange(false, std::memory_order_relaxed)) {
+      // The transfer was started from scratch: the frames are at another
+      // time now, and the gap is to be found again.
+      anchored_ = false;
+    }
     if (!anchored_) {
       anchor(now_us);
+      // The transfer has just started: the grid of the gap is laid here and
+      // the gap of the frames that follow is the one of a picture in its
+      // place.
+      base_us_  = now_us;
+      base_rem_ = 0;
+      have_g0_  = false;
+      gap_ref_.store(0, std::memory_order_relaxed);
+      gapWindow();
       return false; // the first one: nothing to tell its time by
     }
     const int64_t t    = static_cast<int64_t>(frame_us_);
@@ -98,7 +174,23 @@ class DispLcdSync {
     ref_rem_ += static_cast<uint64_t>(n) * frame_rem_;
     ref_us_ += n * t + static_cast<int64_t>(ref_rem_ / pclk_hz_);
     ref_rem_ %= pclk_hz_;
+    base_rem_ += static_cast<uint64_t>(n) * frame_rem_;
+    base_us_ += n * t + static_cast<int64_t>(base_rem_ / pclk_hz_);
+    base_rem_ %= pclk_hz_;
     const int64_t off = now_us - ref_us_; // within half a frame either way
+    // The gap of the frame that ends here, as its distance from two refills.
+    bool has_gap = false;
+    int32_t dev  = 0;
+    if (gap_nominal_us_ > 0 && fresh_done_.exchange(false, std::memory_order_relaxed)) {
+      const int32_t f = static_cast<int32_t>(frame_us_);
+      const int32_t d = static_cast<int32_t>(static_cast<uint32_t>(base_us_) -
+                                             done_us_.load(std::memory_order_relaxed));
+      const int32_t g = ((d % f) + f) % f;
+      dev             = g - static_cast<int32_t>(gap_nominal_us_);
+      dev             = dev > f / 2 ? dev - f : dev < -f / 2 ? dev + f : dev;
+      has_gap         = true;
+      gap_us_.store(static_cast<uint32_t>(g), std::memory_order_relaxed);
+    }
     const bool near   = off >= -kEarlyUs && off <= kEarlyUs;
     if (near) {
       far_run_ = 0;
@@ -116,8 +208,16 @@ class DispLcdSync {
       ref_resets_.fetch_add(1, std::memory_order_relaxed);
       return false;
     }
+    if (has_gap) {
+      watchGap(dev);
+    }
     if (warm_ > 0) {
-      warm_--;
+      if (--warm_ == 0) {
+        // Whatever happened while the reference was being found (the gap
+        // can only ask for a start from scratch meanwhile), go on from a
+        // restart done in time.
+        want_.store(true, std::memory_order_relaxed);
+      }
       return false;
     }
     if (gone > 1) {
@@ -132,17 +232,42 @@ class DispLcdSync {
         worst_late_us_.store(e, std::memory_order_relaxed);
       }
       want_.store(true, std::memory_order_relaxed);
-      return false;
-    }
-    if (off <= kInTimeUs && want_.exchange(false, std::memory_order_relaxed)) {
+    } else if (off <= kInTimeUs && want_.exchange(false, std::memory_order_relaxed)) {
       restarts_.fetch_add(1, std::memory_order_relaxed);
+      stuck_ = 0;
+      gapWindow();
       return true;
+    }
+    if (!want_.load(std::memory_order_relaxed)) {
+      stuck_ = 0;
+    } else if (++stuck_ >= kStuckFrames) {
+      stuck_ = 0;
+      hard_.store(true, std::memory_order_relaxed);
     }
     return false;
   }
 
-  // "A whole frame was handed to the DMA" interrupt.
-  void frameDone() { done_.fetch_add(1, std::memory_order_relaxed); }
+  // The gap of the last frame, in microseconds (bench trace).
+  uint32_t gapUs() const { return gap_us_.load(std::memory_order_relaxed); }
+
+  // "A whole frame was handed to the DMA" interrupt (the one of the refill
+  // that takes its last lines). true: start the transfer from scratch now,
+  // from this interrupt, and then call hardRestarted().
+  bool frameDone(int64_t now_us)
+  {
+    done_us_.store(static_cast<uint32_t>(now_us), std::memory_order_relaxed);
+    fresh_done_.store(true, std::memory_order_relaxed);
+    done_.fetch_add(1, std::memory_order_relaxed);
+    return hard_.exchange(false, std::memory_order_relaxed);
+  }
+
+  // The transfer was started from scratch (same interrupt as frameDone()).
+  void hardRestarted()
+  {
+    hards_.fetch_add(1, std::memory_order_relaxed);
+    want_.store(false, std::memory_order_relaxed);
+    rehome_.store(true, std::memory_order_relaxed);
+  }
 
   // Any task: restart the transfer at the next VSYNC that comes in time.
   void request()
@@ -185,6 +310,10 @@ class DispLcdSync {
     uint32_t mismatches;    // windows with frames not sent whole
     uint32_t skipped;       // VSYNCs with no interrupt of their own
     uint32_t ref_resets;    // times the reference was lost and taken anew
+    uint32_t shifted;       // groups of frames whose gap said "not in its place"
+    uint32_t hards;         // times the transfer was started from scratch
+    uint32_t gap_us;        // the gap of the last group of frames, against the grid
+    uint32_t gap_ref_us;    // the same with the picture in its place (0: not known yet)
     bool pending;           // a restart is wanted and not done yet
   };
   Stats stats() const
@@ -198,6 +327,10 @@ class DispLcdSync {
             mismatches_,
             skipped_.load(std::memory_order_relaxed),
             ref_resets_.load(std::memory_order_relaxed),
+            shifted_.load(std::memory_order_relaxed),
+            hards_.load(std::memory_order_relaxed),
+            gap_best_.load(std::memory_order_relaxed),
+            gap_ref_.load(std::memory_order_relaxed),
             want_.load(std::memory_order_relaxed)};
   }
 
@@ -211,19 +344,86 @@ class DispLcdSync {
     prev_us_  = now_us;
     far_run_  = 0;
     warm_     = kWarmFrames;
+    stuck_     = 0;
+    shift_run_ = 0;
+  }
+
+  // A new group of frames for the gap.
+  void gapWindow() { win_n_ = 0; }
+
+  // The gap of one frame (interrupt). A slow refill makes it shorter, never
+  // longer: the longest of a group is the gap.
+  void watchGap(int32_t dev)
+  {
+    if (win_n_ == 0 || dev > win_max_) {
+      win_max_ = dev;
+    }
+    if (++win_n_ < kGapFrames) {
+      return;
+    }
+    const int32_t d = win_max_;
+    gapWindow();
+    const int32_t f = static_cast<int32_t>(frame_us_);
+    const uint32_t g =
+        static_cast<uint32_t>(((static_cast<int32_t>(gap_nominal_us_) + d) % f + f) % f);
+    gap_best_.store(g, std::memory_order_relaxed);
+    if (!have_g0_) {
+      // The first group after the transfer started.
+      g0_      = d;
+      have_g0_ = true;
+      learn_   = kGapLearnWindows;
+      gap_ref_.store(g, std::memory_order_relaxed);
+      return;
+    }
+    if (learn_ > 0) {
+      // Right after power-up the refills run slow for seconds on end (the
+      // first screen is drawn, the radio starts) and the gap of a group
+      // comes out short: 5, 8, 14, 14 us over two refills in the first two
+      // seconds of a start on the bench. The reference is the longest one.
+      --learn_;
+      if (d <= g0_) {
+        shift_run_ = 0;
+        return;
+      }
+      if (d - g0_ <= kGapSettleUs) {
+        g0_ = d;
+        gap_ref_.store(g, std::memory_order_relaxed);
+        shift_run_ = 0;
+        return;
+      }
+    } else if (d - g0_ <= kGapTolUs && g0_ - d <= kGapTolUs) {
+      shift_run_ = 0;
+      return;
+    }
+    shifted_.fetch_add(1, std::memory_order_relaxed);
+    want_.store(true, std::memory_order_relaxed);
+    if (++shift_run_ >= kHardWindows) {
+      shift_run_ = 0;
+      hard_.store(true, std::memory_order_relaxed);
+    }
   }
 
   const uint32_t frame_us_;
   const uint32_t frame_rem_; // what is left of the frame, in 1/pclk_hz_ of a microsecond
   const uint32_t pclk_hz_;
+  uint32_t gap_nominal_us_; // two refills; 0: the gap is not measured
   // Interrupt only.
   bool anchored_     = false;
   int64_t ref_us_    = 0; // usual time of the interrupt, moved on a frame at a time
   uint64_t ref_rem_  = 0; // frame_rem_ carried over
   int ref_frac_      = 0; // eighths of a microsecond on top of it
+  uint32_t learn_    = 0; // groups of frames the reference of the gap can still go up in
+  int64_t base_us_   = 0; // the grid of the gap: whole frames on, never adjusted
+  uint64_t base_rem_ = 0;
   int64_t prev_us_   = 0;
   uint32_t far_run_  = 0;
   uint32_t warm_     = 0;
+  uint32_t stuck_    = 0; // VSYNCs in a row with a restart waiting
+  uint32_t win_n_    = 0; // frames of the group so far
+  int32_t win_max_   = 0; // their longest gap, from two refills
+  bool have_g0_      = false;
+  int32_t g0_        = 0; // the gap with the picture in its place
+  uint32_t shift_run_ = 0;
   // Shared.
   std::atomic<uint32_t> frames_{0};
   std::atomic<uint32_t> done_{0};
@@ -234,6 +434,15 @@ class DispLcdSync {
   std::atomic<uint32_t> skipped_{0};
   std::atomic<uint32_t> ref_resets_{0};
   std::atomic<bool> want_{false};
+  std::atomic<bool> hard_{false};
+  std::atomic<bool> rehome_{false};
+  std::atomic<bool> fresh_done_{false};
+  std::atomic<uint32_t> done_us_{0};
+  std::atomic<uint32_t> gap_us_{0};
+  std::atomic<uint32_t> gap_best_{0};
+  std::atomic<uint32_t> gap_ref_{0};
+  std::atomic<uint32_t> shifted_{0};
+  std::atomic<uint32_t> hards_{0};
   // UI task only.
   bool window_open_    = false;
   uint32_t window_ms_  = 0;

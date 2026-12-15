@@ -20,6 +20,26 @@ uint16_t *s_copy = nullptr;
 
 } // namespace
 
+bool hmiScreenBenchHog(unsigned copies)
+{
+  esp_lcd_panel_handle_t panel = lcdPanelHandle();
+  void *fb                     = nullptr;
+  if (panel == nullptr || esp_lcd_rgb_panel_get_frame_buffer(panel, 1, &fb) != ESP_OK ||
+      fb == nullptr) {
+    return false;
+  }
+  if (s_copy == nullptr) {
+    s_copy = static_cast<uint16_t *>(heap_caps_malloc(kFrameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (s_copy == nullptr) {
+      return false;
+    }
+  }
+  for (unsigned i = 0; i < copies; i++) {
+    memcpy(s_copy, fb, kFrameBytes);
+  }
+  return true;
+}
+
 const uint16_t *hmiScreenGrab(int *width, int *height)
 {
   esp_lcd_panel_handle_t panel = lcdPanelHandle();

@@ -19,3 +19,8 @@
 // never holds half a redraw; it holds the lock for the time of one copy
 // (tens of milliseconds), and nothing else.
 const uint16_t *hmiScreenGrab(int *width, int *height);
+
+// Bench aid: copies the whole frame buffer that many times in a row, with no
+// pause and no restart asked for: what left the picture shifted for good
+// before the net of the panel (the refills of the panel fall behind).
+bool hmiScreenBenchHog(unsigned copies);
