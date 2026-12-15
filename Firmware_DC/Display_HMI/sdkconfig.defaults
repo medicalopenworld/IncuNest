@@ -39,9 +39,13 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
 #  - CONFIG_LCD_RGB_ISR_IRAM_SAFE: not needed once the cache stays on, and it
 #    costs internal RAM, the scarce resource here.
 #  - CONFIG_LCD_RGB_RESTART_IN_VSYNC: the driver already restarts the
-#    transfer in the next frame when it sees a missed copy.
+#    transfer when it sees a missed copy. Enabled for a day (2026-12-15), it
+#    restarted the transfer at every frame and the image flickered now and
+#    then (a late restart shows one shifted frame). Left off. The shifted
+#    image it was meant for came from the bench screenshot, which now copies
+#    the frame in steps and restarts the transfer after it (screen_grab.cpp).
 # Not covered: the copy can still be late when PSRAM is busy (WiFi buffers
-# live there too). Not yet seen on the bench with this firmware.
+# live there too).
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
 
 # --- FreeRTOS tick: 1 kHz, as in the current firmware (arduino-esp32); the
@@ -77,9 +81,3 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 # showing old values. A hung interface task is caught by the board instead: it
 # watches the loop count of HMI,HB (IEC 60601-2-19 201.12.2.101).
 CONFIG_ESP_TASK_WDT_PANIC=y
-
-# The RGB panel restarts its DMA at every VSYNC (bench, 2026-12-15: the image
-# of the main screen was left shifted up by some hundred lines). With bounce
-# buffers, a refill that comes late (interrupt latency, PSRAM busy) shifts the
-# frame for good, until the next restart; with this, for one frame at most.
-CONFIG_LCD_RGB_RESTART_IN_VSYNC=y
