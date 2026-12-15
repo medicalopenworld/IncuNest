@@ -83,6 +83,7 @@ struct Core {
   DispLinkBuzzer buzzer;
 
   bool state_known;
+  bool state_seen; // a CTRL,STATE ever: not cleared when the link is lost
   uint32_t state_ms;
   DispState state;
 
@@ -395,6 +396,7 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       // b): the inability to receive ALARM CONDITIONS is a failure).
       s_core.state       = p.u.state;
       s_core.state_known = true;
+      s_core.state_seen  = true;
       s_core.state_ms    = now;
       s_core.watch.line(now);
       break;
@@ -877,6 +879,7 @@ void Communication_Snapshot(DispLinkSnapshot *out)
   // The last values are copied even when not known (flags false), never
   // zeroed: a screen must look at the flags, and the bench sees what came.
   out->state_known  = s_core.state_known;
+  out->state_seen   = s_core.state_seen;
   out->state_age_ms = s_core.state_known ? now - s_core.state_ms : kAgeUnknown;
   out->state        = s_core.state;
 
