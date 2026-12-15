@@ -1087,7 +1087,7 @@ Columna E1.2: «sí» si cubre lógica que E1.2 porta; si no, la etapa.
 | `test_rtc_store` | Guardado de la hora y el huso | sí (D6: `test_dc_disp_rtc_store`) |
 | `test_rtc_write_policy` | Cuándo se escribe el RTC | sí (D6: `test_dc_disp_rtc_policy`) |
 | `test_sb_env` | Parseo de `CTRL,ENV` | no, sin decidir |
-| `test_service_state` | Estado de servicio en la pantalla | sí |
+| `test_service_state` | Estado de servicio en la pantalla | sí (D6: `test_dc_disp_service`) |
 | `test_spo2_probe` | Contrato de `CTRL,PROBE` | sí |
 | `test_touch_sim` | Toques simulados (control remoto de la pantalla) | no, E1.3 |
 | `test_trend_clock` | Reloj de las tendencias | sí |
