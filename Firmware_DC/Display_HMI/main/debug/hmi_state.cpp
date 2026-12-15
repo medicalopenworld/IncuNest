@@ -94,6 +94,14 @@ size_t hmiStateJson(char *buf, size_t len)
   const char *t_tz   = SettingsStore_KeyType(kDispKeyRtcTz, &v_tz);
   const char *t_dark = SettingsStore_KeyType("dark_mode", &v_dark);
 
+  long svc_h[SVC_COUNT], svc_t[SVC_COUNT];
+  for (uint8_t i = 0; i < SVC_COUNT; i++) {
+    uint32_t h = 0, t = 0;
+    const bool known = link->service.get(i, &h, &t);
+    svc_h[i]         = known ? static_cast<long>(h) : -1;
+    svc_t[i]         = known ? static_cast<long>(t) : -1;
+  }
+
   // Nothing personal here: no alarm texts, no baby (activeSeq is left out),
   // no line of the board.
   const DispState &st     = link->state;
@@ -129,7 +137,11 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"load_errors\":%d,\"writes\":%lu,\"failures\":%lu,\"rtc_writes\":%lu,\"rtc_errors\":%lu,"
       "\"max_write_ms\":%lu,\"time_req\":%d,\"tx_language\":%lu,"
       "\"nvs\":{\"lang\":[\"%s\",%lu],\"hum_en\":[\"%s\",%lu],\"hum_en_frc\":[\"%s\",%lu],"
-      "\"svc_en\":[\"%s\",%lu],\"rtc_tz\":[\"%s\",%lu],\"dark_mode\":[\"%s\",%lu]}}}",
+      "\"svc_en\":[\"%s\",%lu],\"rtc_tz\":[\"%s\",%lu],\"dark_mode\":[\"%s\",%lu]}},"
+      // Stage D6: service by hours of use (hours and threshold per actuator,
+      // -1 for one the board said nothing of).
+      "\"service\":{\"open\":%d,\"due\":%lu,\"done\":%d,\"hours\":[%ld,%ld,%ld,%ld],"
+      "\"thr\":[%ld,%ld,%ld,%ld]}}",
       // ui, touch
       b(ui.panel_ok), b(ui.backlight_ok), b(ui.touch_ok), ui.bounce_lines, UiRoot_LockMode(),
       UiRoot_WizardStep(), UiRoot_ExitOpen(),
@@ -177,7 +189,10 @@ size_t hmiStateJson(char *buf, size_t len)
       ul(store.failures), ul(store.rtc_writes), ul(store.rtc_errors), ul(store.max_write_ms),
       static_cast<int>(link->time_req), ul(c.tx_language),
       t_lang, ul(v_lang), t_hum, ul(v_hum), t_frc, ul(v_frc), t_svc, ul(v_svc), t_tz, ul(v_tz),
-      t_dark, ul(v_dark));
+      t_dark, ul(v_dark),
+      // service
+      UiRoot_ServiceOpen(), ul(link->service.dueMask()), static_cast<int>(link->service.done()),
+      svc_h[0], svc_h[1], svc_h[2], svc_h[3], svc_t[0], svc_t[1], svc_t[2], svc_t[3]);
   heap_caps_free(link);
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }

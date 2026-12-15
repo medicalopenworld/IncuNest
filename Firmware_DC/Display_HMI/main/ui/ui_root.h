@@ -41,8 +41,9 @@ struct UiFrame {
   bool state_live;
   // The heater power of the last CTRL,DUTY may be shown as current (same rule).
   bool duty_live;
-  // The HUMIDITY CONTROL setting of the display (stage D6).
+  // The HUMIDITY CONTROL and SERVICE REMINDER settings of the display (D6).
   bool humidity_enabled;
+  bool service_reminder;
 };
 
 constexpr uint32_t kUiRefreshMs = 200;
@@ -83,3 +84,4 @@ int UiRoot_LockMode(void);
 // whether the exit dialog is open (1 or 0), readable from any task (bench).
 int UiRoot_WizardStep(void);
 int UiRoot_ExitOpen(void);
+int UiRoot_ServiceOpen(void); // the ACTUATOR SERVICE view (stage D6)

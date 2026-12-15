@@ -21,6 +21,7 @@
 #include "ui/screen_lock.h"
 #include "ui/screen_main.h"
 #include "ui/settings_dialog.h"
+#include "ui/service_dialog.h"
 #include "ui/theme.h"
 #include "ui/time_dialog.h"
 
@@ -44,6 +45,7 @@ bool s_lock_shown = false; // the lock screen is the one loaded
 std::atomic<uint8_t> s_lock_mode_pub{0}; // for the bench (another task)
 std::atomic<uint8_t> s_wizard_step_pub{0};
 std::atomic<uint8_t> s_exit_open_pub{0};
+std::atomic<uint8_t> s_service_open_pub{0};
 
 // --- Result of the last command (a chip at the bottom of the top layer) -----
 //
@@ -199,6 +201,7 @@ void refresh_cb(lv_timer_t *)
   UiFrame frame  = {};
   frame.snap     = &s_snap;
   frame.humidity_enabled = settings.humidity_enabled;
+  frame.service_reminder = settings.service_reminder;
   frame.now_ms   = now;
   // A measurement or a state older than the link timeout is not current: the
   // screen says "--" instead of showing an old figure as if it were live.
@@ -221,6 +224,8 @@ void refresh_cb(lv_timer_t *)
   SettingsDialog_Refresh(frame);
   MenuDialog_Refresh(frame);
   TimeDialog_Refresh(frame);
+  ServiceDialog_Refresh(frame);
+  s_service_open_pub.store(ServiceDialog_IsOpen() ? 1 : 0, std::memory_order_relaxed);
   s_wizard_step_pub.store(static_cast<uint8_t>(BabyWizard_Step()), std::memory_order_relaxed);
   s_exit_open_pub.store(BabyExit_IsOpen() ? 1 : 0, std::memory_order_relaxed);
   LinkLostLayer_Refresh(frame);
@@ -246,11 +251,13 @@ void lock_cb(lv_timer_t *)
     PhotoWarning_Hide();
     ConfirmOff_Hide();
     TimeDialog_Close(); // a date half typed is not kept behind the lock
+    ServiceDialog_Close(); // nor a DONE half confirmed
     lv_scr_load(s_lock_screen);
     s_lock_shown = true;
   } else if (!locked && s_lock_shown) {
     lv_scr_load(s_main_screen);
     s_lock_shown = false;
+    ServiceDialog_NoteUnlocked(); // the service reminder may open now
   }
   ScreenLock_ShowPrompt(s_lock.mode(), s_lock.holdPermille(now));
   s_lock_mode_pub.store(static_cast<uint8_t>(s_lock.mode()), std::memory_order_relaxed);
@@ -294,6 +301,11 @@ int UiRoot_WizardStep(void)
   return s_wizard_step_pub.load(std::memory_order_relaxed);
 }
 
+int UiRoot_ServiceOpen(void)
+{
+  return s_service_open_pub.load(std::memory_order_relaxed);
+}
+
 int UiRoot_ExitOpen(void)
 {
   return s_exit_open_pub.load(std::memory_order_relaxed);
@@ -315,6 +327,7 @@ void UiRoot_Create(void)
   BabyScreen_Create(screen);
   SettingsDialog_Create(screen);
   TimeDialog_Create(screen);
+  ServiceDialog_Create(screen);
   BabyWizard_Create(screen);
   BabyExit_Create(screen);
   s_main_screen = screen;

@@ -612,6 +612,10 @@ UI_STR(STR_HUM_ON_CANNOT_DISABLE,
                                "Humidity is on:\nturn it off before disabling its control",
                                "Humidite en marche :\neteignez-la avant de desactiver son controle",
                                "Humidade ligada:\ndesligue-a antes de desativar o seu controlo")
+UI_STR(STR_SVC_NOT_LOGGED,     "Servicio NO registrado:\nla placa no lo confirmo",
+                               "Service NOT recorded:\nthe board did not confirm it",
+                               "Entretien NON enregistre :\nla carte ne l'a pas confirme",
+                               "Manutencao NAO registada:\na placa nao a confirmou")
 
 // ------------------------------------------------------- tendencia
 UI_STR(STR_TREND,              "Tendencia",    "Trend",       "Tendance",    "Tendencia")

@@ -14,6 +14,7 @@
 #include "ui/alarm_layer.h"
 #include "ui/baby_widgets.h"
 #include "ui/screen_main.h"
+#include "ui/service_dialog.h"
 #include "ui/theme.h"
 #include "ui/ui_text.h"
 
@@ -27,8 +28,8 @@ constexpr int kCardW = 780, kCardH = 460;
 constexpr int kRowX = 0, kRowY = 70, kRowW = 240, kRowH = 54, kRowStep = 64;
 constexpr int kPaneX = 256, kPaneY = 70, kPaneW = 504, kPaneH = 362;
 
-enum Section { kInfo, kLanguage, kModes, kSectionCount };
-const ui_str_id_t kSectionTitle[kSectionCount] = {STR_INFO, STR_LANGUAGE, STR_MODES};
+enum Section { kInfo, kLanguage, kModes, kMaintenance, kSectionCount };
+const ui_str_id_t kSectionTitle[kSectionCount] = {STR_INFO, STR_LANGUAGE, STR_MODES, STR_MAINT_UC};
 
 // Each language in its own name, whatever the language in force: someone who
 // cannot read the language of the screen must still find theirs. ASCII only,
@@ -56,6 +57,11 @@ lv_obj_t *s_skin_label  = nullptr;
 lv_obj_t *s_skin_switch = nullptr;
 lv_obj_t *s_hum_label   = nullptr;
 lv_obj_t *s_hum_switch  = nullptr;
+
+// MAINTENANCE
+lv_obj_t *s_svc_label  = nullptr;
+lv_obj_t *s_svc_switch = nullptr;
+lv_obj_t *s_svc_open   = nullptr;
 
 UiFrame s_frame_copy   = {};
 const UiFrame *s_frame = nullptr;
@@ -155,6 +161,24 @@ void hum_switch_cb(lv_event_t *)
   }
 }
 
+// ---- MAINTENANCE ---------------------------------------------------------------------
+
+void svc_switch_cb(lv_event_t *)
+{
+  // The display's own setting: nothing goes to the board. The next refresh
+  // puts the switch where the setting is.
+  const bool want = lv_obj_has_state(s_svc_switch, LV_STATE_CHECKED);
+  if (!SettingsStore_Set(DispSettingKey::ServiceReminder, want ? 1 : 0)) {
+    UiRoot_Toast(UiRoot_Text(STR_SETTING_NOT_SAVED));
+  }
+}
+
+void svc_open_cb(lv_event_t *)
+{
+  SettingsDialog_Close();
+  ServiceDialog_Open();
+}
+
 // ---- Building ------------------------------------------------------------------------
 
 lv_obj_t *pane_create(int section)
@@ -235,6 +259,16 @@ void build_modes()
   s_skin_switch  = strip_switch(row, skin_switch_cb);
   row            = strip(pane, 82, 70, &lv_font_montserrat_18, &s_hum_label);
   s_hum_switch   = strip_switch(row, hum_switch_cb);
+}
+
+void build_maintenance()
+{
+  lv_obj_t *pane = pane_create(kMaintenance);
+  lv_obj_t *row  = strip(pane, 0, 70, &lv_font_montserrat_18, &s_svc_label);
+  s_svc_switch   = strip_switch(row, svc_switch_cb);
+  // The hours of the actuators and DONE: the ACTUATOR SERVICE view.
+  s_svc_open = button(pane, 300, 46, blue(), "", svc_open_cb);
+  lv_obj_align(s_svc_open, LV_ALIGN_TOP_MID, 0, 100);
 }
 
 // ---- Refreshing ----------------------------------------------------------------------
@@ -322,6 +356,15 @@ void refresh_modes(const UiFrame &frame)
   set_checked(s_hum_switch, SettingsStore_Get().humidity_enabled);
 }
 
+void refresh_maintenance(const UiFrame &frame)
+{
+  uiSetText(s_svc_label, UiRoot_Text(STR_SVC_SWITCH));
+  set_checked(s_svc_switch, SettingsStore_Get().service_reminder);
+  uiSetText(lv_obj_get_child(s_svc_open, 0), UiRoot_Text(STR_SVC_BUTTON_UC));
+  // Amber while something is due, as the SERVICE button of the current display.
+  uiSetBgColor(s_svc_open, frame.snap->service.dueMask() != 0 ? lv_color_hex(0xB26A00) : blue());
+}
+
 } // namespace
 
 void SettingsDialog_Create(lv_obj_t *screen)
@@ -339,6 +382,7 @@ void SettingsDialog_Create(lv_obj_t *screen)
   build_info();
   build_language();
   build_modes();
+  build_maintenance();
   show_section(kInfo);
 }
 
@@ -384,6 +428,9 @@ void SettingsDialog_Refresh(const UiFrame &frame)
     break;
   case kModes:
     refresh_modes(frame);
+    break;
+  case kMaintenance:
+    refresh_maintenance(frame);
     break;
   default:
     break;

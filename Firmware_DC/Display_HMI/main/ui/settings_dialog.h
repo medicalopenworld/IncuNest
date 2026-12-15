@@ -14,8 +14,11 @@
  *             humidity panel is not shown. It cannot be disabled while the
  *             humidity runs.
  *
- * WIFI, HARDWARE TEST and DARK MODE of the current display are not here yet;
- * MAINTENANCE comes with the service view.
+ *   MAINTENANCE  SERVICE REMINDER, the display's own setting, and the way
+ *             into the ACTUATOR SERVICE view (ui/service_dialog). The
+ *             cleaning and weighing reminders come with their stage.
+ *
+ * WIFI, HARDWARE TEST and DARK MODE of the current display are not here yet.
  *
  * Every function runs in the user-interface task with the LVGL lock held.
  */

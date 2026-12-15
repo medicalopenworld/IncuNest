@@ -129,6 +129,8 @@ struct Core {
   BoardClock clock; // board_time_age_ms is filled in the snapshot
   uint32_t time_ms; // when clock.board_time arrived
   DispTimeRequest time_req; // HMI,SET_TIME waiting for its CTRL,TIME_ACK (D6)
+  DispServiceData service;  // CTRL,SERVICE, and a DONE waiting for it (D6)
+  bool service_wanted;      // a screen asked for a fresh report
 
   BoardLinkCounters counters;
 };
@@ -193,6 +195,9 @@ constexpr uint32_t kRtcRetryMs = 60000;
 // The language is sent again to a board that reports another one, at most
 // this often (dispLanguageNeedsSync).
 constexpr uint32_t kLangSyncMs = 1000;
+// HMI,SERVICE_REQ while the service hours are not known (30 s in the
+// current display, servicePollData).
+constexpr uint32_t kServiceReqMs = 30000;
 
 // Restarts of the display since it was powered on, for HMI,BOOT. Kept in RTC
 // memory, which survives a software reset but not a power cut: the count of
@@ -324,7 +329,7 @@ void offerRtcTime(uint32_t now)
 enum class LineKind : uint8_t {
   Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc, Probe, Vit, Ppg,
   ProfileList, ProfileAck, ProfileRange, ProfileHistory, WeightHistory,
-  TimeAck
+  TimeAck, Service
 };
 
 // What one line said, parsed outside the lock.
@@ -347,6 +352,7 @@ struct Parsed {
     DispProfileHistory profile_history;
     DispWeightHistory weight_history;
     int time_ack;
+    ServiceReport service;
   } u;
 };
 
@@ -410,6 +416,9 @@ void parseLine(const char *line, Parsed *p)
   } else if (startsWith(line, "CTRL,WEIGHT_HISTORY,")) {
     p->kind = LineKind::WeightHistory;
     ok      = dispParseWeightHistory(line, &p->u.weight_history);
+  } else if (startsWith(line, "CTRL,SERVICE,")) {
+    p->kind = LineKind::Service;
+    ok      = service_proto_parse_report(line, &p->u.service); // whole or not at all
   } else {
     p->kind = LineKind::Ignored;
   }
@@ -525,6 +534,9 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
     case LineKind::TimeAck:
       // Taken only by an order that waits for it (DispTimeRequest).
       s_core.time_req.onAck(p.u.time_ack);
+      break;
+    case LineKind::Service:
+      s_core.service.apply(p.u.service);
       break;
     }
   }
@@ -715,6 +727,8 @@ void Communication_Task(void *)
   bool ui_ready_sent  = false;
   bool boot_sent      = false;
   uint32_t next_beat  = nowMs();
+  // Not at once: HMI,UI_READY already brings the first report.
+  uint32_t next_service_req = nowMs() + kServiceReqMs;
   uint32_t lang_sync_ms = nowMs() - kLangSyncMs;
 
   // The board may still be starting (on the V19 a restart of the board also
@@ -751,6 +765,7 @@ void Communication_Task(void *)
     const int own_language = SettingsStore_Get().language;
 
     bool alive = false, lost = false, buzzer_on = false, state_known = false;
+    bool ask_service = false;
     char command[DispCommandSender::kLineMax];
     command[0] = '\0';
     char lang_line[DispCommandSender::kLineMax];
@@ -759,6 +774,7 @@ void Communication_Task(void *)
       Locked lock;
       s_core.watch.poll(now);
       s_core.time_req.poll(now);
+      s_core.service.poll(now);
       alive = s_core.watch.alive(now);
       lost  = s_core.watch.lost(now);
       if (!alive) {
@@ -772,6 +788,19 @@ void Communication_Task(void *)
         s_core.clock.time_known = false;
         s_core.probe_known      = false;
         s_core.vit_known        = false;
+        s_core.service.reset(); // hours of a board that is not heard
+      }
+      // The board reports by itself after HMI,UI_READY and every hour. It is
+      // asked when a screen wants it fresh, and now and then while nothing
+      // is known (a link that came back does not get a second UI_READY).
+      if (s_core.state_known) {
+        if (s_core.service_wanted) {
+          s_core.service_wanted = false;
+          next_service_req      = now + kServiceReqMs;
+          ask_service           = true;
+        } else if (!s_core.service.hasData() && due(now, &next_service_req, kServiceReqMs)) {
+          ask_service = true;
+        }
       }
       s_core.buzzer.update(lost, now);
       buzzer_on   = s_core.buzzer.on(now);
@@ -850,6 +879,9 @@ void Communication_Task(void *)
     }
     if (lang_line[0] != '\0') {
       sendLine(lang_line);
+    }
+    if (ask_service) {
+      sendLine(SERVICE_PROTO_REQ_LINE);
     }
     sendAlarmRequests(state_known, now, &log);
 
@@ -953,6 +985,19 @@ void Communication_BenchVitals(uint32_t seconds)
   s_vitsim_start.store(true);
 }
 
+bool Communication_BenchService(unsigned id, uint32_t hours, uint32_t threshold_h)
+{
+  if (s_lock == nullptr || id >= SVC_COUNT) {
+    return false;
+  }
+  ServiceReport r = {};
+  r.n             = 1;
+  r.entry[0]      = ServiceEntry{static_cast<uint8_t>(id), hours, threshold_h};
+  Locked lock;
+  s_core.service.apply(r);
+  return true;
+}
+
 DispPpgFifo *Communication_PpgFifo(void)
 {
   return &s_ppg;
@@ -1016,6 +1061,7 @@ void Communication_Snapshot(DispLinkSnapshot *out)
   out->clock = s_core.clock;
   out->clock.board_time_age_ms = s_core.clock.time_known ? now - s_core.time_ms : kAgeUnknown;
   out->time_req                = s_core.time_req.status();
+  out->service                 = s_core.service;
   out->counters = s_core.counters;
 }
 
@@ -1101,6 +1147,44 @@ bool Communication_SetTime(const DispTimeFields &fields)
     return false;
   }
   return s_core.time_req.start(nowMs());
+}
+
+bool Communication_ServiceDone(uint8_t id)
+{
+  char line[kProfileOrderLen];
+  const int n = service_proto_build_done(line, sizeof(line), id);
+  if (s_lock == nullptr || n <= 0) {
+    return false;
+  }
+  line[n - 1] = '\0'; // the order queue adds the end of line
+  Locked lock;
+  // Only on a link whose state is known: the queue drops the order
+  // otherwise, and the operator would wait for nothing.
+  if (!s_core.state_known || s_core.service.done() == DispServiceData::Done::Waiting) {
+    return false;
+  }
+  if (!Communication_SendProfileOrder(line)) {
+    return false;
+  }
+  return s_core.service.startDone(id, nowMs());
+}
+
+void Communication_AcknowledgeService(void)
+{
+  if (s_lock == nullptr) {
+    return;
+  }
+  Locked lock;
+  s_core.service.acknowledgeDone();
+}
+
+void Communication_RequestService(void)
+{
+  if (s_lock == nullptr) {
+    return;
+  }
+  Locked lock;
+  s_core.service_wanted = true;
 }
 
 void Communication_AcknowledgeTime(void)

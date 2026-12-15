@@ -49,7 +49,9 @@ constexpr TickType_t kPanelWait       = pdMS_TO_TICKS(5000);
 
 // POST /debug/act on the display: "touch <x> <y> [ms]" (default 150 ms),
 // "drag <x0> <y0> <x1> <y1> <ms>" and
-// "freeze <ms>", so that the bench can drive the screens without a finger.
+// "freeze <ms>", so that the bench can drive the screens without a finger;
+// "vitsim <s>" and "svcsim <id> <hours> <threshold>" make up what the board
+// would say (pulse oximeter, service hours of one actuator).
 bool hmiBenchAct(const char *line)
 {
   unsigned x = 0, y = 0, ms = 150;
@@ -78,6 +80,10 @@ bool hmiBenchAct(const char *line)
   if (sscanf(line, "vitsim %u", &seconds) == 1 && seconds > 0 && seconds <= 3600) {
     Communication_BenchVitals(seconds);
     return true;
+  }
+  unsigned id = 0, hours = 0, threshold = 0;
+  if (sscanf(line, "svcsim %u %u %u", &id, &hours, &threshold) == 3) {
+    return Communication_BenchService(id, hours, threshold);
   }
   return false;
 }
