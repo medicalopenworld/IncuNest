@@ -121,6 +121,67 @@ void test_ppg_parse(void)
   TEST_ASSERT_EQUAL_UINT8(9, v);
 }
 
+// --- What the lock screen shows ------------------------------------------------
+
+void test_vitals_text_shown_with_the_probe_on_and_the_link_alive(void)
+{
+  DispVitalsText v = {};
+  const DispVit m  = {162, 98, 0.72f};
+  dispVitalsText(true, true, 2, true, 500, m, &v);
+  TEST_ASSERT_TRUE(v.show);
+  TEST_ASSERT_EQUAL_STRING("162", v.pr);
+  TEST_ASSERT_EQUAL_STRING("98", v.spo2);
+  TEST_ASSERT_EQUAL_STRING("0.72", v.pi);
+  const DispVit big = {120, 95, 4.84f};
+  dispVitalsText(true, true, 2, true, 500, big, &v);
+  TEST_ASSERT_EQUAL_STRING("4.8", v.pi);
+  const DispVit edge = {120, 95, 0.996f};
+  dispVitalsText(true, true, 2, true, 500, edge, &v);
+  TEST_ASSERT_EQUAL_STRING("1.0", v.pi);
+}
+
+void test_vitals_text_hidden_without_contact_or_link(void)
+{
+  DispVitalsText v = {};
+  const DispVit m  = {162, 98, 0.72f};
+  for (int s = 0; s <= 6; s++) {
+    dispVitalsText(true, true, static_cast<uint8_t>(s), true, 500, m, &v);
+    TEST_ASSERT_EQUAL(s == 2, v.show);
+    if (s != 2) {
+      TEST_ASSERT_EQUAL_STRING("--", v.pr); // never a figure without contact
+    }
+  }
+  dispVitalsText(true, false, 2, true, 500, m, &v);
+  TEST_ASSERT_FALSE(v.show);
+  dispVitalsText(false, true, 2, true, 500, m, &v);
+  TEST_ASSERT_FALSE(v.show);
+  TEST_ASSERT_EQUAL_STRING("--", v.spo2);
+}
+
+void test_vitals_text_dashes_for_no_value_or_old(void)
+{
+  DispVitalsText v = {};
+  const DispVit none = {0, 0, NAN};
+  dispVitalsText(true, true, 2, true, 500, none, &v);
+  TEST_ASSERT_TRUE(v.show);
+  TEST_ASSERT_EQUAL_STRING("--", v.pr);
+  TEST_ASSERT_EQUAL_STRING("--", v.spo2);
+  TEST_ASSERT_EQUAL_STRING("--", v.pi);
+  const DispVit zero_pi = {150, 97, 0.0f};
+  dispVitalsText(true, true, 2, true, 500, zero_pi, &v);
+  TEST_ASSERT_EQUAL_STRING("--", v.pi);
+  const DispVit m = {162, 98, 0.72f};
+  dispVitalsText(true, true, 2, true, kDispVitStaleMs, m, &v);
+  TEST_ASSERT_EQUAL_STRING("162", v.pr);
+  dispVitalsText(true, true, 2, true, kDispVitStaleMs + 1, m, &v);
+  TEST_ASSERT_TRUE(v.show); // the chart may still run
+  TEST_ASSERT_EQUAL_STRING("--", v.pr);
+  TEST_ASSERT_EQUAL_STRING("--", v.spo2);
+  TEST_ASSERT_EQUAL_STRING("--", v.pi);
+  dispVitalsText(true, true, 2, false, 0, m, &v);
+  TEST_ASSERT_EQUAL_STRING("--", v.pr);
+}
+
 // --- Queue -----------------------------------------------------------------------
 
 void test_fifo_empty_order_full(void)
@@ -214,6 +275,9 @@ int main(void)
   RUN_TEST(test_probe_parse);
   RUN_TEST(test_only_state_2_is_on_the_baby);
   RUN_TEST(test_ppg_parse);
+  RUN_TEST(test_vitals_text_shown_with_the_probe_on_and_the_link_alive);
+  RUN_TEST(test_vitals_text_hidden_without_contact_or_link);
+  RUN_TEST(test_vitals_text_dashes_for_no_value_or_old);
   RUN_TEST(test_fifo_empty_order_full);
   RUN_TEST(test_fifo_capacity_across_the_end_of_the_array);
   RUN_TEST(test_fifo_survives_counter_wraparound);

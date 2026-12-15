@@ -49,6 +49,28 @@ bool dispParsePpg(const char *line, uint8_t *sample);
 // display, test_spo2_probe): an unknown value never shows numbers.
 bool dispProbeApplied(bool known, uint8_t state);
 
+// What the lock screen shows of the pulse oximeter.
+struct DispVitalsText {
+  bool show;     // the frame, the chart and the readings
+  char pr[8];    // pulse rate, "--" without a value
+  char spo2[8];
+  char pi[8];
+};
+
+// A CTRL,VIT older than this is not current (the board sends one a second
+// while the probe is applied).
+inline constexpr uint32_t kDispVitStaleMs = 3000;
+
+// Rules of the current display (UITask.cpp, lock screen), plus two of DC:
+//   - shown only with the probe on the baby (state 2) and the link alive: a
+//     link that went quiet would otherwise freeze the last figures on screen
+//     (the current display has no timeout: it waits for a CTRL,PROBE);
+//   - each reading "--" when 0 / not positive / NaN, or when the last
+//     CTRL,VIT is older than kDispVitStaleMs;
+//   - PR and SpO2 as integers; PI "%.2f" below 0.995, "%.1f" from there.
+void dispVitalsText(bool link_alive, bool probe_known, uint8_t probe, bool vit_known,
+                    uint32_t vit_age_ms, const DispVit &vit, DispVitalsText *out);
+
 // The waveform from the link task to the interface: one producer, one
 // consumer, no lock (head and tail each written by one side, counters that
 // wrap freely; the length divides 256). Atomics with release / acquire: the

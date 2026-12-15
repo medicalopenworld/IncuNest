@@ -217,10 +217,12 @@ UI_STR(STR_TARGET_HUM,         "HUMEDAD OBJETIVO:",
 UI_STR(STR_STATUS_COLON,       "ESTADO:",      "STATUS:",     "ETAT:",       "ESTADO:")
 
 // ------------------------------------------------------- pantalla de bloqueo
-UI_STR(STR_UNLOCK_HINT,        "PRESIONA 2 SEG\nPARA DESBLOQUEAR",
-                               "PRESS 2 SEC \nTO UNLOCK",
-                               "APPUYEZ 2 SEG\nPOUR DEVERROUILLER",
-                               "PRIMA 2 SEG\nPARA DESBLOQUEAR")
+// 1.5 s, as the hold really lasts (disp_autolock kHoldMs); the current
+// display says 2 s with a hold of 1.5 s.
+UI_STR(STR_UNLOCK_HINT,        "MANTEN PULSADO 1,5 SEG\nPARA DESBLOQUEAR",
+                               "HOLD 1.5 SEC\nTO UNLOCK",
+                               "APPUYEZ 1,5 SEC\nPOUR DEVERROUILLER",
+                               "PRIMA 1,5 SEG\nPARA DESBLOQUEAR")
 UI_STR(STR_PHOTO_LOCK,         "FOTOTERAPIA:", "PHOTOTHERAPY:","PHOTOTHERAPIE:","FOTOTERAPIA:")
 UI_STR(STR_TREND_UC,           "TENDENCIA",    "TREND",       "TENDANCE",    "TENDENCIA")
 UI_STR(STR_BABIES,             "Bebes",        "Babies",      "Bebes",       "Bebes")

@@ -2,6 +2,7 @@
 
 #include <cerrno>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -110,6 +111,32 @@ bool dispParsePpg(const char *line, uint8_t *sample)
 bool dispProbeApplied(bool known, uint8_t state)
 {
   return known && state == kDispProbeApplied;
+}
+
+void dispVitalsText(bool link_alive, bool probe_known, uint8_t probe, bool vit_known,
+                    uint32_t vit_age_ms, const DispVit &vit, DispVitalsText *out)
+{
+  if (out == nullptr) {
+    return;
+  }
+  out->show        = link_alive && dispProbeApplied(probe_known, probe);
+  const bool fresh = out->show && vit_known && vit_age_ms <= kDispVitStaleMs;
+  if (fresh && vit.hr > 0) {
+    snprintf(out->pr, sizeof(out->pr), "%u", static_cast<unsigned>(vit.hr));
+  } else {
+    snprintf(out->pr, sizeof(out->pr), "--");
+  }
+  if (fresh && vit.spo2 > 0) {
+    snprintf(out->spo2, sizeof(out->spo2), "%u", static_cast<unsigned>(vit.spo2));
+  } else {
+    snprintf(out->spo2, sizeof(out->spo2), "--");
+  }
+  if (fresh && vit.pi > 0.0f) { // false for NaN too
+    snprintf(out->pi, sizeof(out->pi), vit.pi < 0.995f ? "%.2f" : "%.1f",
+             static_cast<double>(vit.pi));
+  } else {
+    snprintf(out->pi, sizeof(out->pi), "--");
+  }
 }
 
 bool DispPpgFifo::push(uint8_t v)

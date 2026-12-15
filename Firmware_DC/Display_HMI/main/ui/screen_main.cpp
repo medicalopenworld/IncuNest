@@ -10,6 +10,7 @@
 #include "ui/confirm_off.h"
 #include "ui/photo_warning.h"
 #include "ui/theme.h"
+#include "ui/ui_text.h"
 
 LV_IMG_DECLARE(ui_img_1084506651);         // wind vector: the air panel
 LV_IMG_DECLARE(ui_img_bebe_icon_png);      // baby: the skin panel
@@ -17,16 +18,11 @@ LV_IMG_DECLARE(ui_img_gota_png);           // drop: the humidity panel
 LV_IMG_DECLARE(ui_img_flecha_png);         // arrow from measurement to set point
 LV_IMG_DECLARE(ui_img_triangulo_abajo_png);
 LV_IMG_DECLARE(ui_img_triangulo_arriba_png);
+LV_IMG_DECLARE(ui_img_candado_png);        // padlock: locks the screen (D3)
 
 namespace {
 
-// Field actuation of CTRL,STATE: actuation::k* of hmi_link.h
-// (components/incunest_dc_hmi_link), the writer of the line.
-constexpr int kActTemperature    = 1;
-constexpr int kActHumidity       = 2;
-constexpr int kActTempAndHumidity = 3;
-// Field controlMode of CTRL,STATE.
-constexpr int kModeAir = 1;
+constexpr int kModeAir = kUiModeAir;
 
 // Step of the phototherapy minutes, as the current display
 // (PHOTO_TIMER_STEP_MINUTES of include/main.h).
@@ -136,12 +132,12 @@ int tenths_of(double celsius)
 
 bool temp_on(const DispState &st)
 {
-  return st.actuation == kActTemperature || st.actuation == kActTempAndHumidity;
+  return uiTempOn(st);
 }
 
 bool hum_on(const DispState &st)
 {
-  return st.actuation == kActHumidity || st.actuation == kActTempAndHumidity;
+  return uiHumOn(st);
 }
 
 // The intent still in flight, if it is of one of these kinds.
@@ -408,6 +404,16 @@ void create_heading()
   s_clock_time    = make_label(clock, 14, -11, &lv_font_montserrat_26, LV_ALIGN_LEFT_MID);
   s_clock_date    = make_label(clock, 14, 11, &lv_font_montserrat_14, LV_ALIGN_LEFT_MID);
 
+  // Padlock: locks the screen at once, as the current one (at the centre of
+  // the heading). The screen also locks by itself after 20 s without a touch
+  // (disp_autolock).
+  lv_obj_t *pad = lv_img_create(s_screen);
+  lv_img_set_src(pad, &ui_img_candado_png);
+  lv_obj_align(pad, LV_ALIGN_CENTER, 0, 28 - 240);
+  lv_obj_add_flag(pad, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(pad, 16);
+  lv_obj_add_event_cb(pad, [](lv_event_t *) { UiRoot_LockNow(); }, LV_EVENT_CLICKED, nullptr);
+
   // Alarm button: opens the list of the alarm layer. Its badge says how many
   // alarms are present (red) or that there is none (green check).
   lv_obj_t *btn = lv_btn_create(s_screen);
@@ -588,25 +594,15 @@ void refresh_photo_step(lv_obj_t *btn, bool usable)
 
 void refresh_clock(const DispLinkSnapshot &snap)
 {
-  const BoardClock &c = snap.clock;
-  if (!c.time_known || c.board_time.epoch == 0) {
+  char time_text[32];
+  char date_text[40];
+  if (!uiClockText(snap.clock, time_text, sizeof(time_text), date_text, sizeof(date_text))) {
     uiSetText(s_clock_time, "--:--");
     uiSetText(s_clock_date, UiRoot_Text(STR_NO_TIME));
     return;
   }
-  // Local civil time: the board's epoch plus its time-zone offset, moved on by
-  // the age of the CTRL,TIME it came in.
-  const time_t t = static_cast<time_t>(c.board_time.epoch) +
-                   static_cast<time_t>(c.board_time.tz_quarters) * 900 +
-                   static_cast<time_t>(c.board_time_age_ms / 1000u);
-  struct tm tm_utc = {};
-  gmtime_r(&t, &tm_utc);
-  char text[48];
-  snprintf(text, sizeof(text), "%02d:%02d", tm_utc.tm_hour, tm_utc.tm_min);
-  uiSetText(s_clock_time, text);
-  snprintf(text, sizeof(text), "%02d/%02d/%04d", tm_utc.tm_mday, tm_utc.tm_mon + 1,
-           tm_utc.tm_year + 1900);
-  uiSetText(s_clock_date, text);
+  uiSetText(s_clock_time, time_text);
+  uiSetText(s_clock_date, date_text);
 }
 
 void refresh_badge(const DispLinkSnapshot &snap, bool state_live)

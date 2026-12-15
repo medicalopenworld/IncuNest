@@ -18,6 +18,7 @@ idf_component_register(
     "tasks/UITask.cpp"
     "ui/ui_root.cpp"
     "ui/screen_main.cpp"
+    "ui/screen_lock.cpp"
     "ui/alarm_layer.cpp"
     "ui/link_lost_layer.cpp"
     "ui/photo_warning.cpp"
