@@ -15,6 +15,7 @@
 #include "ui/settings_dialog.h"
 #include "ui/theme.h"
 #include "ui/time_dialog.h"
+#include "ui/trend_dialog.h"
 
 namespace {
 
@@ -174,7 +175,7 @@ bool something_else_open()
 {
   return MenuDialog_IsOpen() || SettingsDialog_IsOpen() || TimeDialog_IsOpen() ||
          BabyScreen_IsOpen() || BabyWizard_IsOpen() || BabyExit_IsOpen() ||
-         AlarmLayer_ListOpen();
+         AlarmLayer_ListOpen() || TrendDialog_IsOpen();
 }
 
 } // namespace

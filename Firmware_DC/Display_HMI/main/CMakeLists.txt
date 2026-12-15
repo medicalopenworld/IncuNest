@@ -30,6 +30,7 @@ idf_component_register(
     "ui/baby_exit.cpp"
     "ui/settings_dialog.cpp"
     "ui/time_dialog.cpp"
+    "ui/trend_dialog.cpp"
     "ui/service_dialog.cpp"
     ${UI_ASSETS}
   INCLUDE_DIRS "."

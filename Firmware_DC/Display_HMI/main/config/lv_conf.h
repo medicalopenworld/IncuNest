@@ -240,7 +240,7 @@
 #define LV_USE_BTNMATRIX  1   /* keypad of the Babies screen (D4) */
 #define LV_USE_CANVAS     0
 #define LV_USE_CHECKBOX   0
-#define LV_USE_DROPDOWN   0
+#define LV_USE_DROPDOWN   1   /* window of the TREND view (D7) */
 #define LV_USE_LINE       0
 #define LV_USE_ROLLER     0
 #define LV_USE_SLIDER     0

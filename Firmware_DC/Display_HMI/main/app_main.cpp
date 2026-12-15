@@ -32,6 +32,7 @@
 #include "config/display_config.h"
 #include "debug/hmi_state.h"
 #include "debug/screen_grab.h"
+#include "ui/trend_dialog.h"
 #include "drivers/stc8.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
@@ -51,7 +52,8 @@ constexpr TickType_t kPanelWait       = pdMS_TO_TICKS(5000);
 // "drag <x0> <y0> <x1> <y1> <ms>" and
 // "freeze <ms>", so that the bench can drive the screens without a finger;
 // "vitsim <s>" and "svcsim <id> <hours> <threshold>" make up what the board
-// would say (pulse oximeter, service hours of one actuator).
+// would say (pulse oximeter, service hours of one actuator); "trendsim
+// <hours>" fills the 24 h trend with made-up curves.
 bool hmiBenchAct(const char *line)
 {
   unsigned x = 0, y = 0, ms = 150;
@@ -84,6 +86,9 @@ bool hmiBenchAct(const char *line)
   unsigned id = 0, hours = 0, threshold = 0;
   if (sscanf(line, "svcsim %u %u %u", &id, &hours, &threshold) == 3) {
     return Communication_BenchService(id, hours, threshold);
+  }
+  if (sscanf(line, "trendsim %u", &hours) == 1) {
+    return TrendDialog_BenchFill(hours);
   }
   return false;
 }
