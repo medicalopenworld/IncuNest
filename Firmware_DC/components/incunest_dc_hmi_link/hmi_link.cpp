@@ -221,9 +221,13 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
 
   if (s->temperatureControl) {
     // controlMode 1 = air, 0 = skin (main.cpp:1295).
-    const float setpoint = static_cast<float>(s->controlMode ? cmd.desiredAirTemperature
-                                                             : cmd.desiredSkinTemperature);
-    if (setpoint != s->desiredControlTemperature) {
+    const double requested = s->controlMode ? cmd.desiredAirTemperature
+                                            : cmd.desiredSkinTemperature;
+    const float setpoint   = static_cast<float>(requested);
+    if (requested < settings_defaults::kAirSetpointMin ||
+        requested > settings_defaults::kAirSetpointMax) {
+      r.setpointRejected = true;
+    } else if (setpoint != s->desiredControlTemperature) {
       s->desiredControlTemperature = setpoint;
       kvSetFloat(kv, NS_CFG, KEY_CTRL_TEMP, setpoint);
       r.setpointChanged = true;
@@ -231,8 +235,13 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
   }
   if (s->humidityControl) {
     // Stored with putUChar: the fraction is dropped, as in the current firmware.
-    const uint8_t humidity = static_cast<uint8_t>(cmd.desiredHumidity);
-    if (humidity != s->desiredControlHumidity) {
+    // Out of 0..100 it is ignored: converting such a double to uint8_t is
+    // undefined behaviour.
+    const bool humidity_ok = cmd.desiredHumidity >= 0.0 && cmd.desiredHumidity <= 100.0;
+    const uint8_t humidity = humidity_ok ? static_cast<uint8_t>(cmd.desiredHumidity) : 0;
+    if (!humidity_ok) {
+      r.humidityRejected = true;
+    } else if (humidity != s->desiredControlHumidity) {
       s->desiredControlHumidity = humidity;
       kv.setU8(NS_CFG, KEY_CTRL_HUM, humidity);
       r.humidityChanged = true;

@@ -23,11 +23,14 @@ menu "IncuNest-DC bench network (debug only)"
     config INCUNEST_DC_BENCH_HTTP_PASSWORD
         string "HTTP password"
         depends on INCUNEST_DC_BENCH_NET
-        default "changeme"
+        default ""
         help
-            Public default, the same the current firmware ships with. It only
-            keeps other devices on the bench network from updating the board
-            by accident: it is not a security measure.
+            No default on purpose: set it in the local sdkconfig (idf.py
+            menuconfig), which is not versioned, as the current firmware keeps
+            its real password in the unversioned Credentials.h. While it is
+            empty or "changeme" the HTTP server does not start (the board
+            still joins the network), so a build of the committed tree never
+            offers POST /update or POST /debug/act behind a public password.
 
     config INCUNEST_DC_BENCH_LOG_BYTES
         int "Size of the log kept in memory, in bytes"
