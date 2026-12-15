@@ -7,7 +7,10 @@
  *     HMI,WEIGHT_HISTORY_REQ) and their answers;
  *   - the baby in charge (activeSeq): the one the assistant chose, stamped
  *     when a therapy starts and cleared when the last one stops. It protects
- *     the profile from being evicted and goes in CTRL,STATE;
+ *     the profile from being evicted and goes in CTRL,STATE. Unlike the
+ *     current firmware (stage D5 of the display, Alex 2026-12-15): the choice
+ *     is used once, HMI,PROFILE_SELECT,0 chooses nobody, and a baby chosen
+ *     while a therapy runs for nobody takes charge with the next command;
  *   - the minutes of each therapy (phototherapy, temperature, humidity) of
  *     each baby: added up in memory and written to the store when the therapy
  *     stops and every 10 minutes while it runs, never once a minute (flash
@@ -53,9 +56,13 @@ public:
   // "HMI,WEIGHT_HISTORY_REQ".
   BabyLineResult handleLine(const char *line);
 
-  // With every valid command of the display: is any therapy ordered on?
-  // On the edge to on, the baby the assistant chose becomes the baby in
-  // charge; on the edge to off, nobody is.
+  // With every valid command of the display, and when the board itself ends
+  // the last therapy: is any therapy ordered on? What the assistant chose
+  // since the last time (a baby, or nobody with HMI,PROFILE_SELECT,0) takes
+  // charge on the edge to on, or on any command while a therapy runs with
+  // nobody in charge; a baby in charge is never replaced while a therapy
+  // runs. On the edge to off nobody is in charge and a choice not applied is
+  // forgotten.
   void onCommand(bool anyTherapyNow);
 
   // Every pass of the task. photoExposure: the lamp really lit for the baby
@@ -92,6 +99,7 @@ private:
   SendFn send_;
   uint32_t wizardSeq_   = 0;
   uint16_t wizardGrams_ = 0;
+  bool choicePending_   = false; // wizardSeq_ (0: nobody) waits for a therapy
   bool anyTherapy_      = false;
   Accumulator photo_;
   Accumulator thermo_;
