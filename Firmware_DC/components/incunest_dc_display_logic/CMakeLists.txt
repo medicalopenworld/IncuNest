@@ -17,6 +17,7 @@ idf_component_register(
     "disp_rtc.cpp"
     "disp_settings.cpp"
     "disp_time_entry.cpp"
+    "disp_service.cpp"
   INCLUDE_DIRS "include"
   REQUIRES incunest_dc_logic incunest_dc_protocol incunest_dc_settings
 )
