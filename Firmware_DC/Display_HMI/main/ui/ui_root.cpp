@@ -9,13 +9,17 @@
 
 #include "protocol.h"
 #include "ui/alarm_layer.h"
+#include "ui/baby_exit.h"
+#include "ui/baby_identity.h"
 #include "ui/baby_screen.h"
+#include "ui/baby_wizard.h"
 #include "ui/confirm_off.h"
 #include "ui/link_lost_layer.h"
 #include "ui/menu_dialog.h"
 #include "ui/photo_warning.h"
 #include "ui/screen_lock.h"
 #include "ui/screen_main.h"
+#include "ui/settings_dialog.h"
 #include "ui/theme.h"
 
 namespace {
@@ -35,6 +39,8 @@ lv_obj_t *s_lock_screen  = nullptr;
 DispAutolock s_lock;
 bool s_lock_shown = false; // the lock screen is the one loaded
 std::atomic<uint8_t> s_lock_mode_pub{0}; // for the bench (another task)
+std::atomic<uint8_t> s_wizard_step_pub{0};
+std::atomic<uint8_t> s_exit_open_pub{0};
 
 // --- Result of the last command (a chip at the bottom of the top layer) -----
 //
@@ -78,6 +84,30 @@ void status_create()
   lv_obj_set_style_text_color(s_status_label, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
   lv_label_set_text(s_status_label, "");
   lv_obj_center(s_status_label);
+}
+
+// --- Notices (stage D5) -----------------------------------------------------------
+//
+// As the toast of the current display (UI_ShowToast of UITask.cpp): orange,
+// at the bottom of the top layer.
+lv_obj_t *s_toast       = nullptr;
+uint32_t s_toast_until  = 0;
+
+void toast_create()
+{
+  s_toast = lv_label_create(lv_layer_top());
+  lv_obj_set_width(s_toast, 460);
+  lv_label_set_long_mode(s_toast, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_align(s_toast, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_set_style_text_font(s_toast, &lv_font_montserrat_20, LV_PART_MAIN);
+  lv_obj_set_style_text_color(s_toast, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(s_toast, lv_color_hex(0xFF8C00), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(s_toast, LV_OPA_90, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(s_toast, 16, LV_PART_MAIN);
+  lv_obj_set_style_radius(s_toast, 8, LV_PART_MAIN);
+  lv_label_set_text(s_toast, "");
+  lv_obj_align(s_toast, LV_ALIGN_BOTTOM_MID, 0, -24);
+  lv_obj_add_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
 }
 
 void status_show(ui_str_id_t text, lv_color_t bg)
@@ -163,14 +193,25 @@ void refresh_cb(lv_timer_t *)
   frame.duty_live = s_snap.alive && s_snap.duty_known &&
                     s_snap.duty_age_ms <= PROTO_BOARD_LINK_TIMEOUT_MS;
 
+  // Before the screens: their headings name the baby in charge.
+  BabyIdentity_Refresh(frame);
   ScreenMain_Refresh(frame);
   ScreenLock_Refresh(frame);
   PhotoWarning_Refresh(frame);
   ConfirmOff_Refresh(frame);
   BabyScreen_Refresh(frame);
+  BabyWizard_Refresh(frame);
+  BabyExit_Refresh(frame);
+  SettingsDialog_Refresh(frame);
+  s_wizard_step_pub.store(static_cast<uint8_t>(BabyWizard_Step()), std::memory_order_relaxed);
+  s_exit_open_pub.store(BabyExit_IsOpen() ? 1 : 0, std::memory_order_relaxed);
   LinkLostLayer_Refresh(frame);
   AlarmLayer_Refresh(frame);
   status_refresh(now);
+  if (!lv_obj_has_flag(s_toast, LV_OBJ_FLAG_HIDDEN) &&
+      static_cast<int32_t>(now - s_toast_until) >= 0) {
+    lv_obj_add_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
+  }
 }
 
 void lock_cb(lv_timer_t *)
@@ -229,6 +270,16 @@ int UiRoot_LockMode(void)
   return s_lock_mode_pub.load(std::memory_order_relaxed);
 }
 
+int UiRoot_WizardStep(void)
+{
+  return s_wizard_step_pub.load(std::memory_order_relaxed);
+}
+
+int UiRoot_ExitOpen(void)
+{
+  return s_exit_open_pub.load(std::memory_order_relaxed);
+}
+
 void UiRoot_Create(void)
 {
   lv_disp_t *disp = lv_disp_get_default();
@@ -243,12 +294,16 @@ void UiRoot_Create(void)
   ConfirmOff_Create(screen);
   MenuDialog_Create(screen);
   BabyScreen_Create(screen);
+  SettingsDialog_Create(screen);
+  BabyWizard_Create(screen);
+  BabyExit_Create(screen);
   s_main_screen = screen;
   s_lock_screen = ScreenLock_Create();
 
   // Top layer, bottom to top: the alarm band is created last so that it is
   // drawn above everything else.
   status_create();
+  toast_create();
   LinkLostLayer_Create();
   AlarmLayer_Create();
 
@@ -269,6 +324,14 @@ ui_lang_t UiRoot_Lang(void)
 const char *UiRoot_Text(ui_str_id_t id)
 {
   return UI_StrIn(id, s_lang);
+}
+
+void UiRoot_Toast(const char *text, uint32_t ms)
+{
+  lv_label_set_text(s_toast, text);
+  lv_obj_clear_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_align(s_toast, LV_ALIGN_BOTTOM_MID, 0, -24);
+  s_toast_until = UiRoot_NowMs() + ms;
 }
 
 uint32_t UiRoot_NowMs(void)

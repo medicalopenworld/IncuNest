@@ -25,6 +25,11 @@ idf_component_register(
     "ui/confirm_off.cpp"
     "ui/menu_dialog.cpp"
     "ui/baby_screen.cpp"
+    "ui/baby_widgets.cpp"
+    "ui/baby_identity.cpp"
+    "ui/baby_wizard.cpp"
+    "ui/baby_exit.cpp"
+    "ui/settings_dialog.cpp"
     ${UI_ASSETS}
   INCLUDE_DIRS "."
   PRIV_REQUIRES

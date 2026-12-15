@@ -6,7 +6,12 @@
 #include <ctime>
 
 #include "disp_command.h"
+#include "disp_profile.h"
+#include "disp_wizard.h"
+#include "protocol.h"
 #include "ui/alarm_layer.h"
+#include "ui/baby_identity.h"
+#include "ui/baby_wizard.h"
 #include "ui/confirm_off.h"
 #include "ui/menu_dialog.h"
 #include "ui/photo_warning.h"
@@ -52,6 +57,8 @@ lv_obj_t *s_clock_date;
 lv_obj_t *s_badge_alarm;
 lv_obj_t *s_badge_alarm_label;
 lv_obj_t *s_badge_ok;
+lv_obj_t *s_patient_name;   // the baby in charge (stage D5)
+lv_obj_t *s_patient_detail;
 
 // What each section shows below its header strip: hidden while its therapy
 // is off, as in the current display (Alex, 2026-12-15).
@@ -172,11 +179,51 @@ void temp_toggle_cb(lv_event_t *)
     UiRoot_Submit(intent);
     return;
   }
-  // Without a current state this is refused by the sender (NoState or
-  // StaleState) and the screen says the board is not answering.
-  DispIntent intent  = {};
-  intent.kind        = DispIntentKind::TemperatureOn; // air mode only in D1
-  intent.air_tenths  = s_air_tenths;
+  if (!s_state_live) {
+    // Refused by the sender (NoState or StaleState): the screen says the
+    // board is not answering.
+    DispIntent intent = {};
+    intent.kind       = DispIntentKind::TemperatureOn;
+    intent.air_tenths = s_air_tenths;
+    UiRoot_Submit(intent);
+    return;
+  }
+  // The wizard first (stage D5): which baby it is for, and the air set point
+  // proposed for it. By skin only when the board was last left regulating by
+  // skin, with its switch on and a valid probe.
+  BabyWizardStart start = {};
+  start.target          = dispWizardThermalTarget(s_snap->state);
+  start.air_tenths      = s_air_tenths;
+  BabyWizard_TurnOn(start);
+}
+
+// A touch on the air or the skin panel chooses what the temperature is
+// regulated by, as in the current display; only while it runs.
+void air_panel_cb(lv_event_t *)
+{
+  if (!s_state_live || !temp_on(s_snap->state) || s_snap->state.controlMode == kModeAir) {
+    return;
+  }
+  DispIntent intent = {};
+  intent.kind       = DispIntentKind::ModeAir;
+  intent.air_tenths = s_air_tenths; // the last air set point used
+  UiRoot_Submit(intent);
+}
+
+void skin_panel_cb(lv_event_t *)
+{
+  if (!s_state_live || !temp_on(s_snap->state) || s_snap->state.controlMode != kModeAir) {
+    return;
+  }
+  if (s_snap->state.skinModeEnabled == 0) {
+    return; // the skin mode is switched on in the settings first
+  }
+  if (s_snap->state.skinProbeState != SKIN_PROBE_VALID) {
+    UiRoot_Toast(UiRoot_Text(STR_SKIN_MODE_UNAVAILABLE), 4000);
+    return;
+  }
+  DispIntent intent = {};
+  intent.kind       = DispIntentKind::ModeSkin; // set point fixed at 36.5
   UiRoot_Submit(intent);
 }
 
@@ -194,7 +241,7 @@ void temp_arrow_cb(lv_event_t *e)
     return;
   }
   if (st.controlMode != kModeAir) {
-    return; // the skin set point is not set by the display in D1
+    return; // the skin set point is fixed (36.5, decision A5)
   }
   // Step from what was last asked if it is still in flight, so that two quick
   // touches make two steps; otherwise from what the board reports.
@@ -217,11 +264,20 @@ void hum_toggle_cb(lv_event_t *)
   DispIntent intent = {};
   if (s_state_live && hum_on(s_snap->state)) {
     intent.kind = DispIntentKind::HumidityOff; // no confirmation (decision A6)
-  } else {
-    intent.kind         = DispIntentKind::HumidityOn;
-    intent.humidity_pct = s_hum_pct;
+    UiRoot_Submit(intent);
+    return;
   }
-  UiRoot_Submit(intent);
+  if (!s_state_live) {
+    intent.kind         = DispIntentKind::HumidityOn; // refused: no state
+    intent.humidity_pct = s_hum_pct;
+    UiRoot_Submit(intent);
+    return;
+  }
+  // The wizard first, unless a baby is already in charge (stage D5).
+  BabyWizardStart start = {};
+  start.target          = DispWizTarget::Humidity;
+  start.humidity_pct    = s_hum_pct;
+  BabyWizard_TurnOn(start);
 }
 
 void hum_arrow_cb(lv_event_t *e)
@@ -263,10 +319,14 @@ void photo_toggle_cb(lv_event_t *)
     UiRoot_Submit(intent);
     return;
   }
-  // The eye protection warning comes first; only its TURN ON asks for the
-  // lamp (IEC 60601-2-50 201.7.2.101).
-  // The minutes are chosen in the warning: the panel is hidden while off.
-  PhotoWarning_Show(&s_photo_minutes);
+  // The wizard first, unless a baby is already in charge (stage D5); then
+  // the eye protection warning, and only its TURN ON asks for the lamp
+  // (IEC 60601-2-50 201.7.2.101). The minutes are chosen in the warning: the
+  // panel is hidden while off.
+  BabyWizardStart start = {};
+  start.target          = DispWizTarget::Phototherapy;
+  start.photo_minutes   = &s_photo_minutes;
+  BabyWizard_TurnOn(start);
 }
 
 void photo_step_cb(lv_event_t *e)
@@ -394,6 +454,7 @@ lv_obj_t *make_power_bar(lv_obj_t *parent, int x, int y)
   lv_obj_set_align(bar, LV_ALIGN_CENTER);
   lv_obj_set_style_bg_color(bar, theme::powerBar(), LV_PART_INDICATOR);
   lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
+  lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE); // a touch on it is the panel's
   lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
   return bar;
 }
@@ -414,6 +475,27 @@ void create_heading()
   lv_obj_add_flag(pad, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_ext_click_area(pad, 16);
   lv_obj_add_event_cb(pad, [](lv_event_t *) { UiRoot_LockNow(); }, LV_EVENT_CLICKED, nullptr);
+
+  // The baby in charge while a therapy runs (stage D5): name and, below, the
+  // corrected age and the days of life. Between the padlock and the alarm
+  // button, as in the current display; it takes no touch.
+  lv_obj_t *patient = make_cont(s_screen, 170, 44, 154, theme::kHeadingRowY);
+  s_patient_name    = lv_label_create(patient);
+  lv_obj_set_width(s_patient_name, 170);
+  lv_label_set_long_mode(s_patient_name, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_align(s_patient_name, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_set_style_text_font(s_patient_name, &lv_font_montserrat_18, LV_PART_MAIN);
+  lv_label_set_text(s_patient_name, "");
+  lv_obj_align(s_patient_name, LV_ALIGN_TOP_MID, 0, 0);
+  s_patient_detail = lv_label_create(patient);
+  lv_obj_set_width(s_patient_detail, 170);
+  lv_label_set_long_mode(s_patient_detail, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_align(s_patient_detail, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_set_style_text_font(s_patient_detail, &lv_font_montserrat_12, LV_PART_MAIN);
+  lv_obj_set_style_text_color(s_patient_detail, lv_color_hex(0x555555), LV_PART_MAIN);
+  lv_label_set_text(s_patient_detail, "");
+  lv_obj_align(s_patient_detail, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_add_flag(patient, LV_OBJ_FLAG_HIDDEN);
 
   // Menu button (stage D4): opens the menu, as in the current display.
   lv_obj_t *menu = lv_btn_create(s_screen);
@@ -495,6 +577,8 @@ void create_temperature()
   lv_obj_t *air = make_cont(body, 354, 136, 0, -83);
   s_air_panel   = make_card(air, 350, 127, 0, 0);
   lv_obj_set_style_bg_color(s_air_panel, theme::panelInactive(), LV_PART_MAIN);
+  lv_obj_add_flag(s_air_panel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(s_air_panel, air_panel_cb, LV_EVENT_CLICKED, nullptr);
   s_air_title = make_label(air, -50, -42, &lv_font_montserrat_20);
   make_img(air, &ui_img_1084506651, 0, -42);
   s_air_measured = make_label(air, -115, 15, &lv_font_montserrat_30);
@@ -503,10 +587,12 @@ void create_temperature()
   s_air_power = make_power_bar(air, theme::kPowerBarX, 10);
 
   // Skin panel: measurement always; set point only when the board runs in
-  // skin mode (not selectable from this display in D1).
+  // skin mode.
   lv_obj_t *skin = make_cont(body, 359, 134, 0, 138);
   s_skin_panel   = make_card(skin, 350, 127, 0, 0);
   lv_obj_set_style_bg_color(s_skin_panel, theme::panelInactive(), LV_PART_MAIN);
+  lv_obj_add_flag(s_skin_panel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(s_skin_panel, skin_panel_cb, LV_EVENT_CLICKED, nullptr);
   s_skin_title = make_label(skin, -50, -42, &lv_font_montserrat_20);
   make_img(skin, &ui_img_bebe_icon_png, 25, -42);
   s_skin_measured = make_label(skin, -115, 15, &lv_font_montserrat_30);
@@ -663,7 +749,28 @@ void refresh_badge(const DispLinkSnapshot &snap, bool state_live)
   uiSetHidden(s_badge_ok, count != 0);
 }
 
+// The baby the board has in charge, with the name the display knows for it.
+// Nothing when no therapy runs, nobody is in charge or the name is not known
+// here (never a guess).
+void refresh_patient(uint32_t seq)
+{
+  lv_obj_t *box = lv_obj_get_parent(s_patient_name);
+  char name[kDispBabyNameLen], detail[48];
+  if (seq == 0 || !BabyIdentity_Get(seq, name, sizeof(name), detail, sizeof(detail))) {
+    uiSetHidden(box, true);
+    return;
+  }
+  uiSetText(s_patient_name, name);
+  uiSetText(s_patient_detail, detail);
+  uiSetHidden(box, false);
+}
+
 } // namespace
+
+int ScreenMain_AirProposal(void)
+{
+  return s_air_tenths;
+}
 
 lv_obj_t *ScreenMain_Create(void)
 {
@@ -690,17 +797,19 @@ void ScreenMain_Refresh(const UiFrame &frame)
   const bool p_on     = sl && st.phototherapy != 0;
   // Shown while the last state says the therapy is on, also with the link
   // lost (its values then read "--"): a box that vanished would say "off".
-  const bool known = snap.state_known;
+  const bool known    = snap.state_known;
+  const bool air_mode = st.controlMode == kModeAir;
+  char text[64]; // longest: "<temperature> - <skin>" in French
   uiSetHidden(s_temp_body, !(known && temp_on(st)));
   uiSetHidden(s_photo_body, !(known && st.phototherapy != 0));
   uiSetHidden(s_hum_body, !(known && hum_on(st)));
-  const bool air_mode = st.controlMode == kModeAir;
-  char text[64]; // longest: "<temperature> - <skin>" in French
 
   // Proposals: born from the first state, then they follow the board while
-  // its control runs.
+  // its control runs. The air one only while the air rules: by skin the
+  // board may hold no air set point at all (0 after a restart), and the last
+  // one used here is what a touch on the air panel goes back to.
   if (sl) {
-    if (!s_proposals_ready || t_on) {
+    if (!s_proposals_ready || (t_on && air_mode)) {
       s_air_tenths = grid_nearest(tenths_of(st.airSetpoint), kDispAirMinTenths,
                                   kDispAirMaxTenths, kDispAirStepTenths);
     }
@@ -713,6 +822,7 @@ void ScreenMain_Refresh(const UiFrame &frame)
 
   refresh_clock(snap);
   refresh_badge(snap, sl);
+  refresh_patient(sl ? dispLiveBaby(st) : 0);
 
   // --- Temperature ---
   refresh_toggle(s_temp_toggle, s_temp_toggle_label, sl, t_on);
@@ -782,7 +892,7 @@ void ScreenMain_Refresh(const UiFrame &frame)
   uiSetBarValue(s_skin_power, power_live ? duty : 0);
 
   // Arrows: with a state, off (to prepare the proposal) or running in air
-  // mode. Not in skin mode: its set point is fixed at 36.5 in D1.
+  // mode. Not in skin mode: its set point is fixed at 36.5.
   const bool temp_arrows = sl && s_proposals_ready && (!t_on || air_mode);
   refresh_arrow(s_temp_down, temp_arrows);
   refresh_arrow(s_temp_up, temp_arrows);

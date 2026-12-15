@@ -3,9 +3,12 @@
 #include <cmath>
 #include <cstdio>
 
+#include "disp_profile.h"
 #include "disp_vitals.h"
+#include "disp_wizard.h"
 #include "protocol/CommTask.h"
 #include "ui/alarm_layer.h"
+#include "ui/baby_identity.h"
 #include "ui/theme.h"
 #include "ui/ui_text.h"
 
@@ -53,6 +56,7 @@ lv_obj_t *s_screen;
 lv_obj_t *s_time, *s_date;
 lv_obj_t *s_air_title, *s_air_value;
 lv_obj_t *s_skin_title, *s_skin_value;
+lv_obj_t *s_patient_name, *s_patient_detail;
 lv_obj_t *s_hum_title, *s_hum_value;
 // Set point rows: [0] air, [1] skin, [2] humidity.
 lv_obj_t *s_target[3];
@@ -149,6 +153,18 @@ void create_heading()
   lv_obj_align(s_time, LV_ALIGN_CENTER, 173 - 400, 18 - 240);
   s_date = label(s_screen, &lv_font_montserrat_14, dateGrey());
   lv_obj_align(s_date, LV_ALIGN_CENTER, 173 - 400, 40 - 240);
+
+  // The baby in charge (stage D5), where the current display has it.
+  s_patient_name = label(s_screen, &lv_font_montserrat_20, white());
+  lv_obj_set_width(s_patient_name, 340);
+  lv_label_set_long_mode(s_patient_name, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(s_patient_name, 350, 6);
+  lv_obj_add_flag(s_patient_name, LV_OBJ_FLAG_HIDDEN);
+  s_patient_detail = label(s_screen, &lv_font_montserrat_14, lv_color_hex(0xBBBBBB));
+  lv_obj_set_width(s_patient_detail, 340);
+  lv_label_set_long_mode(s_patient_detail, LV_LABEL_LONG_CLIP);
+  lv_obj_set_pos(s_patient_detail, 350, 32);
+  lv_obj_add_flag(s_patient_detail, LV_OBJ_FLAG_HIDDEN);
 }
 
 void create_readings()
@@ -423,6 +439,19 @@ void ScreenLock_Refresh(const UiFrame &frame)
   } else {
     uiSetText(s_time, "--:--");
     uiSetText(s_date, UiRoot_Text(STR_NO_TIME));
+  }
+
+  {
+    char name[kDispBabyNameLen], detail[48];
+    const uint32_t seq = sl ? dispLiveBaby(st) : 0;
+    const bool shown =
+        seq != 0 && BabyIdentity_Get(seq, name, sizeof(name), detail, sizeof(detail));
+    if (shown) {
+      uiSetText(s_patient_name, name);
+      uiSetText(s_patient_detail, detail);
+    }
+    uiSetHidden(s_patient_name, !shown);
+    uiSetHidden(s_patient_detail, !shown);
   }
 
   // Readings, always shown (201.12.1.105); "--" when not current.
