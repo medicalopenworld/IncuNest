@@ -447,7 +447,9 @@ void create_temperature()
 {
   lv_obj_t *cont = make_cont(s_screen, 381, 421, -200, 24);
 
-  s_temp_card = make_card(cont, 376, 421, 0, 0);
+  // The card starts where its header strip starts, as in the current display
+  // (it stood 10 px above it: bench, 2026-12-15).
+  s_temp_card = make_card(cont, 376, 411, 0, 5);
   lv_obj_set_style_bg_color(s_temp_card, theme::panelInactive(), LV_PART_MAIN);
 
   make_card(cont, 376, 50, 0, -176); // header strip (Panel4)
@@ -492,15 +494,19 @@ void create_phototherapy()
   s_photo_title  = make_label(head, 20, 1, nullptr, LV_ALIGN_LEFT_MID);
   s_photo_toggle = make_toggle(head, 83, 1, photo_toggle_cb, &s_photo_toggle_label);
 
-  lv_obj_t *timer = make_cont(s_screen, 384, 120, 191, -81);
-  s_photo_panel   = make_card(timer, 376, 110, 0, 0);
+  // The panel starts under its header strip and ends where it ended (it was
+  // drawn over the bottom of the header: bench, 2026-12-15). Behind the
+  // header, which it now overlaps.
+  lv_obj_t *timer = make_cont(s_screen, 384, 152, 191, -102);
+  lv_obj_move_background(timer);
+  s_photo_panel = make_card(timer, 376, 152, 0, 0);
   lv_obj_set_style_bg_color(s_photo_panel, theme::panelInactive(), LV_PART_MAIN);
 
   for (int i = 0; i < 2; i++) {
     const int dir = i == 0 ? -1 : +1;
     lv_obj_t *btn = lv_btn_create(timer);
     lv_obj_set_size(btn, 50, 40);
-    lv_obj_set_pos(btn, dir * 100, -15);
+    lv_obj_set_pos(btn, dir * 100, 6);
     lv_obj_set_align(btn, LV_ALIGN_CENTER);
     lv_obj_set_style_bg_color(btn, theme::panelLightGray(), LV_PART_MAIN);
     lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN);
@@ -513,14 +519,14 @@ void create_phototherapy()
     lv_obj_center(l);
     (dir < 0 ? s_photo_minus : s_photo_plus) = btn;
   }
-  s_photo_value = make_label(timer, 0, -15, &lv_font_montserrat_26);
-  s_photo_state = make_label(timer, 0, 28, &lv_font_montserrat_18);
+  s_photo_value = make_label(timer, 0, 6, &lv_font_montserrat_26);
+  s_photo_state = make_label(timer, 0, 49, &lv_font_montserrat_18);
 }
 
 void create_humidity()
 {
   lv_obj_t *cont = make_cont(s_screen, 378, 248, 190, 111);
-  s_hum_card     = make_card(cont, 376, 236, 2, -4);
+  s_hum_card     = make_card(cont, 376, 237, 2, -5); // top with the header
   lv_obj_set_style_bg_color(s_hum_card, theme::panelInactive(), LV_PART_MAIN);
   make_card(cont, 376, 51, 2, -98); // header strip (Panel6)
   s_hum_header_title = make_label(cont, 20, -98, nullptr, LV_ALIGN_LEFT_MID);
