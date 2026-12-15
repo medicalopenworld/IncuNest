@@ -14,6 +14,7 @@ INCUNEST_BENCH_PASS (defaults: the bench ones).
     python bench.py touch 700 40           # touch the display
     python bench.py shot out.png           # display screenshot
     python bench.py flash-display app.bin  # upload over WiFi and wait for the link
+    python bench.py flash-board app.bin    # the same for the motherBoard
 
 As a module: `import bench; b = bench.Bench(); b.touch(700, 40)`.
 """
@@ -109,6 +110,13 @@ class Bench:
         time.sleep(8)
         return self.wait_link(timeout)
 
+    def flash_board(self, image, timeout=120):
+        with open(image, "rb") as f:
+            body = f.read()
+        print(self._req(self.board, "/update", body, "application/octet-stream", timeout=180).decode().strip())
+        time.sleep(10)
+        return self.wait_link(timeout)
+
     def wait_link(self, timeout=60):
         end = time.time() + timeout
         while time.time() < end:
@@ -156,6 +164,8 @@ def main(argv):
         print(b.freeze(int(args[0])).decode().strip())
     elif cmd == "shot":
         print(b.shot(args[0]))
+    elif cmd == "flash-board":
+        print("link back" if b.flash_board(args[0]) else "NO LINK")
     elif cmd == "flash-display":
         print("link back" if b.flash_display(args[0]) else "NO LINK")
     else:
