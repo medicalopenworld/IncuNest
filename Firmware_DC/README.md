@@ -588,10 +588,16 @@ La placa se une a la red WiFi que el firmware actual dejó guardada en la NVS
 | `POST /update` | Graba la imagen enviada como cuerpo de la petición y reinicia |
 | `POST /restart` | Reinicio por software |
 
+La contraseña no está en el repositorio: se pone en el `sdkconfig` local
+(`idf.py menuconfig`, «IncuNest-DC bench network», `HTTP password`), que no se
+versiona, igual que el firmware actual guarda la suya en `Credentials.h`. Con
+la contraseña vacía o `changeme` la placa se une a la red pero no arranca el
+servidor HTTP (lo dice el registro con la etiqueta `BENCH`).
+
 Grabar por WiFi (la IP se busca por MAC con `arp -a`):
 
 ```
-curl -u incunest:changeme -X POST -H "Content-Type: application/octet-stream" --data-binary @build/incunest_dc_motherboard.bin http://<ip>/update
+curl -u incunest:<contraseña> -X POST -H "Content-Type: application/octet-stream" --data-binary @build/incunest_dc_motherboard.bin http://<ip>/update
 ```
 
 Protecciones de la actualización: solo acepta una imagen del mismo proyecto

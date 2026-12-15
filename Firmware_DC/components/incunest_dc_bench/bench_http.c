@@ -427,6 +427,16 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
 {
   s_config = *config;
 
+  /* The committed tree carries no password: without one set in the local
+   * sdkconfig, the server would hand firmware update and actuator orders to
+   * anyone on the network who knows the public default. */
+  if (CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD[0] == '\0' ||
+      strcmp(CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD, "changeme") == 0) {
+    ESP_LOGE(TAG, "no bench HTTP password set (CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD in the "
+                  "local sdkconfig): HTTP server off");
+    return false;
+  }
+
   char plain[sizeof(CONFIG_INCUNEST_DC_BENCH_HTTP_USER) +
              sizeof(CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD)];
   snprintf(plain, sizeof(plain), "%s:%s", CONFIG_INCUNEST_DC_BENCH_HTTP_USER,
