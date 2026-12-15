@@ -89,6 +89,10 @@ lv_obj_t *s_desc_close_label = nullptr;
 // at once when it is opened.
 const DispLinkSnapshot *s_snap = nullptr;
 bool s_tel_live                = false;
+// The last CTRL,STATE is current. Without it a SILENCE / RESUME / RESET would
+// be dropped by the comm task (no state to send it on) with nothing on the
+// screen to say so, and the list may be an old one: the buttons are hidden.
+bool s_state_live              = false;
 
 // Log: asked when the centre opens and again whenever the set of listed
 // alarms changes while it is open.
@@ -748,8 +752,9 @@ void refresh_center(const DispLinkSnapshot &snap, uint32_t now)
       continue;
     }
     const DispAlarmRow &row = s_list.row(i);
+    const DispAlarmButton button = s_state_live ? row.button : DispAlarmButton::None;
     r.id                    = row.id;
-    r.action                = row.button;
+    r.action                = button;
     row_title(row, snap.alarms, title, sizeof(title));
     uiSetText(r.title, title);
     if (row.silenced) {
@@ -759,8 +764,8 @@ void refresh_center(const DispLinkSnapshot &snap, uint32_t now)
     }
     uiSetText(r.sub, sub);
     uiSetBgColor(r.stripe, priority_on(row.priority));
-    uiSetHidden(r.btn, row.button == DispAlarmButton::None);
-    uiSetText(r.btn_label, button_text(row.button));
+    uiSetHidden(r.btn, button == DispAlarmButton::None);
+    uiSetText(r.btn_label, button_text(button));
     place(r.obj, y);
     uiSetHidden(r.obj, false);
     y += kRowH + kGap;
@@ -838,6 +843,7 @@ void AlarmLayer_Refresh(const UiFrame &frame)
   const DispLinkSnapshot &snap = *frame.snap;
   s_snap                       = frame.snap;
   s_tel_live                   = frame.tel_live;
+  s_state_live                 = frame.state_live;
 
   // The list follows the board's state. With no state since the link came up
   // there is nothing to show; with the link lost the last list stays (below
@@ -866,9 +872,9 @@ void AlarmLayer_Refresh(const UiFrame &frame)
     uiSetText(s_count, count);
 
     s_head_id     = head->id;
-    s_head_action = head->button;
-    uiSetHidden(s_head_btn, head->button == DispAlarmButton::None);
-    uiSetText(s_head_label, button_text(head->button));
+    s_head_action = s_state_live ? head->button : DispAlarmButton::None;
+    uiSetHidden(s_head_btn, s_head_action == DispAlarmButton::None);
+    uiSetText(s_head_label, button_text(s_head_action));
     set_band_priority(head->priority);
     show_band(true);
   } else if (testing) {
