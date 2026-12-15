@@ -669,6 +669,7 @@ lv_obj_t *ScreenMain_Create(void)
 {
   s_screen = lv_obj_create(nullptr);
   lv_obj_clear_flag(s_screen, LV_OBJ_FLAG_SCROLLABLE);
+  theme::firmwareMark(s_screen, lv_color_hex(0x909090));
   create_heading();
   create_temperature();
   create_phototherapy();
