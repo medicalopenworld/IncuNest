@@ -34,6 +34,7 @@
 #include "disp_alarm_view.h"
 #include "disp_board_state.h"
 #include "disp_command.h"
+#include "disp_profile.h"
 #include "disp_vitals.h"
 
 struct BoardClock {
@@ -140,3 +141,17 @@ DispPpgFifo *Communication_PpgFifo(void);
 
 // Pauses the display's own link-lost signal (DispLinkBuzzer::pause()).
 void Communication_PauseLinkBuzzer(void);
+
+// Stage D4, baby profiles. An order (built with disp_profile, no '\n') goes
+// to the board when its state is known; false when the queue is full. The
+// answers are kept with a count each that goes up with every answer: a screen
+// notes the counts when it sends and takes the first answer after them.
+struct DispProfileReplies {
+  uint32_t list_seq, history_seq, weight_seq, ack_seq, range_seq;
+  uint32_t ack; // seq of the last CTRL,PROFILE_ACK (0: refused)
+};
+bool Communication_SendProfileOrder(const char *line);
+void Communication_ProfileReplies(DispProfileReplies *out);
+void Communication_ProfileList(DispProfileList *out);
+void Communication_ProfileHistory(DispProfileHistory *out);
+void Communication_WeightHistory(DispWeightHistory *out);

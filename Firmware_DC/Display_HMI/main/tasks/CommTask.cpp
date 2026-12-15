@@ -69,6 +69,10 @@ constexpr uint32_t kHeartbeatPeriodMs = 1000;
 constexpr uint32_t kLogEveryMs        = 10000; // at most one log line per kind and period
 
 constexpr int kAlarmRequestSlots = 8;
+// Profile orders of the Babies screen: one at a time is waited for, a few
+// may queue (an order and its follow-up).
+constexpr int kProfileOrderSlots = 4;
+constexpr size_t kProfileOrderLen = 64;
 constexpr uint32_t kAgeUnknown   = UINT32_MAX; // age of something never received
 
 // --- state shared with the other tasks (under s_lock) -----------------------
@@ -108,6 +112,18 @@ struct Core {
   DispAlarmDesc desc;
   uint32_t desc_seq;
 
+  // Answers to the profile orders (stage D4); each count goes up with every
+  // answer. They carry names: never logged (decision A8).
+  DispProfileList profile_list;
+  uint32_t profile_list_seq;
+  DispProfileHistory profile_history;
+  uint32_t profile_history_seq;
+  DispWeightHistory weight_history;
+  uint32_t weight_history_seq;
+  uint32_t profile_ack;
+  uint32_t profile_ack_seq;
+  uint32_t profile_range_seq;
+
   BoardClock clock; // board_time_age_ms is filled in the snapshot
   uint32_t time_ms; // when clock.board_time arrived
 
@@ -140,6 +156,13 @@ struct AlarmRequest {
   int id;
   bool silence;
 };
+
+struct ProfileOrder {
+  char line[kProfileOrderLen];
+};
+StaticQueue_t s_profile_orders_buf;
+uint8_t s_profile_orders_storage[kProfileOrderSlots * sizeof(ProfileOrder)];
+QueueHandle_t s_profile_orders = nullptr;
 StaticQueue_t s_requests_buf;
 uint8_t s_requests_storage[kAlarmRequestSlots * sizeof(AlarmRequest)];
 QueueHandle_t s_requests = nullptr;
@@ -240,7 +263,8 @@ void offerRtcTime(uint32_t now)
 }
 
 enum class LineKind : uint8_t {
-  Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc, Probe, Vit, Ppg
+  Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc, Probe, Vit, Ppg,
+  ProfileList, ProfileAck, ProfileRange, ProfileHistory, WeightHistory
 };
 
 // What one line said, parsed outside the lock.
@@ -257,6 +281,11 @@ struct Parsed {
     uint8_t probe;
     DispVit vit;
     uint8_t ppg;
+    DispProfileList profile_list;
+    uint32_t profile_ack;
+    DispProfileRange profile_range;
+    DispProfileHistory profile_history;
+    DispWeightHistory weight_history;
   } u;
 };
 
@@ -302,6 +331,21 @@ void parseLine(const char *line, Parsed *p)
   } else if (startsWith(line, "CTRL,ALM_DESC,")) {
     p->kind = LineKind::Desc;
     ok      = dispParseAlarmDesc(line, &p->u.desc);
+  } else if (startsWith(line, "CTRL,PROFILE_LIST,")) {
+    p->kind = LineKind::ProfileList;
+    ok      = dispParseProfileList(line, &p->u.profile_list);
+  } else if (startsWith(line, "CTRL,PROFILE_ACK,")) {
+    p->kind = LineKind::ProfileAck;
+    ok      = dispParseProfileAck(line, &p->u.profile_ack);
+  } else if (startsWith(line, "CTRL,PROFILE_RANGE,")) {
+    p->kind = LineKind::ProfileRange;
+    ok      = dispParseProfileRange(line, &p->u.profile_range);
+  } else if (startsWith(line, "CTRL,PROFILE_HISTORY,")) {
+    p->kind = LineKind::ProfileHistory;
+    ok      = dispParseProfileHistory(line, &p->u.profile_history);
+  } else if (startsWith(line, "CTRL,WEIGHT_HISTORY,")) {
+    p->kind = LineKind::WeightHistory;
+    ok      = dispParseWeightHistory(line, &p->u.weight_history);
   } else {
     p->kind = LineKind::Ignored;
   }
@@ -393,6 +437,25 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       break;
     case LineKind::Ppg:
       s_core.counters.rx_ppg++;
+      break;
+    case LineKind::ProfileList:
+      s_core.profile_list = p.u.profile_list;
+      s_core.profile_list_seq++;
+      break;
+    case LineKind::ProfileAck:
+      s_core.profile_ack = p.u.profile_ack;
+      s_core.profile_ack_seq++;
+      break;
+    case LineKind::ProfileRange:
+      s_core.profile_range_seq++; // the set point is the wizard's (D5)
+      break;
+    case LineKind::ProfileHistory:
+      s_core.profile_history = p.u.profile_history;
+      s_core.profile_history_seq++;
+      break;
+    case LineKind::WeightHistory:
+      s_core.weight_history = p.u.weight_history;
+      s_core.weight_history_seq++;
       break;
     }
   }
@@ -498,6 +561,24 @@ void benchVitals(uint32_t now, TaskLog *log)
 }
 
 // --- transmission -----------------------------------------------------------
+
+void sendProfileOrders(bool state_known, uint32_t now, TaskLog *log)
+{
+  ProfileOrder o;
+  while (xQueueReceive(s_profile_orders, &o, 0) == pdTRUE) {
+    if (!state_known) {
+      // As the alarm requests: nothing on a link whose state is not known.
+      // The screen waits with a time limit and says so.
+      if (logDue(&log->request_ms, now)) {
+        ESP_LOGW(TAG, "profile order dropped: state of the board not known");
+      }
+      continue;
+    }
+    char msg[kProfileOrderLen + 2];
+    snprintf(msg, sizeof(msg), "%s\n", o.line);
+    sendLine(msg);
+  }
+}
 
 void sendAlarmRequests(bool state_known, uint32_t now, TaskLog *log)
 {
@@ -665,6 +746,7 @@ void Communication_Task(void *)
       sendLine(command);
     }
     sendAlarmRequests(state_known, now, &log);
+    sendProfileOrders(state_known, now, &log);
 
     if (state_known && !ui_ready_sent && UI_IsReady()) {
       // Once, after the first state and with the screens up: the board then
@@ -696,6 +778,8 @@ void Communication_Start(void)
     return; // already started
   }
   s_lock     = xSemaphoreCreateMutexStatic(&s_lock_buf);
+  s_profile_orders = xQueueCreateStatic(kProfileOrderSlots, sizeof(ProfileOrder),
+                                        s_profile_orders_storage, &s_profile_orders_buf);
   s_requests = xQueueCreateStatic(kAlarmRequestSlots, sizeof(AlarmRequest), s_requests_storage,
                                   &s_requests_buf);
   dispAlarmTableClear(&s_core.alarms);
@@ -892,6 +976,57 @@ void Communication_RequestAlarmDesc(int id)
 void Communication_AlarmTest(void)
 {
   queueAlarmRequest(AlarmRequest{AlarmRequestKind::Test, 0, false});
+}
+
+bool Communication_SendProfileOrder(const char *line)
+{
+  ProfileOrder o;
+  if (s_profile_orders == nullptr || line == nullptr || strlen(line) >= sizeof(o.line)) {
+    return false;
+  }
+  strcpy(o.line, line);
+  return xQueueSend(s_profile_orders, &o, 0) == pdTRUE;
+}
+
+void Communication_ProfileReplies(DispProfileReplies *out)
+{
+  if (s_lock == nullptr || out == nullptr) {
+    return;
+  }
+  Locked lock;
+  out->list_seq    = s_core.profile_list_seq;
+  out->history_seq = s_core.profile_history_seq;
+  out->weight_seq  = s_core.weight_history_seq;
+  out->ack_seq     = s_core.profile_ack_seq;
+  out->ack         = s_core.profile_ack;
+  out->range_seq   = s_core.profile_range_seq;
+}
+
+void Communication_ProfileList(DispProfileList *out)
+{
+  if (s_lock == nullptr || out == nullptr) {
+    return;
+  }
+  Locked lock;
+  *out = s_core.profile_list;
+}
+
+void Communication_ProfileHistory(DispProfileHistory *out)
+{
+  if (s_lock == nullptr || out == nullptr) {
+    return;
+  }
+  Locked lock;
+  *out = s_core.profile_history;
+}
+
+void Communication_WeightHistory(DispWeightHistory *out)
+{
+  if (s_lock == nullptr || out == nullptr) {
+    return;
+  }
+  Locked lock;
+  *out = s_core.weight_history;
 }
 
 void Communication_PauseLinkBuzzer(void)
