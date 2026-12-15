@@ -35,7 +35,11 @@ DISPLAY_MAC = "98-88-e0-11-cc-64"  # display ...CC:64 of the bench
 
 def _auth_header():
     user = os.environ.get("INCUNEST_BENCH_USER", "incunest")
-    password = os.environ.get("INCUNEST_BENCH_PASS", "changeme")
+    # No default: the boards refuse to serve HTTP with the public "changeme"
+    # (incunest_dc_bench); the password is the one set in the local sdkconfig.
+    password = os.environ.get("INCUNEST_BENCH_PASS")
+    if not password:
+        sys.exit("set INCUNEST_BENCH_PASS to the bench HTTP password of the local sdkconfig")
     return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
 
 
