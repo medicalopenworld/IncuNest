@@ -48,8 +48,8 @@ constexpr uint32_t kUiRefreshMs = 200;
 // Creates every screen and layer and starts the refresh timer.
 void UiRoot_Create(void);
 
-// Language of the texts: the one the board reports (CTRL,STATE field
-// language), the fallback of the catalogue until the first state.
+// Language of the texts: the display's own setting (system/settings_store.h,
+// stage D6), read from NVS before the screens are built.
 ui_lang_t UiRoot_Lang(void);
 const char *UiRoot_Text(ui_str_id_t id);
 

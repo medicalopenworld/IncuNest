@@ -8,6 +8,7 @@
 #include "lvgl.h"
 
 #include "protocol.h"
+#include "system/settings_store.h"
 #include "ui/alarm_layer.h"
 #include "ui/baby_exit.h"
 #include "ui/baby_identity.h"
@@ -177,8 +178,11 @@ void refresh_cb(lv_timer_t *)
   Communication_Snapshot(&s_snap);
   const uint32_t now = UiRoot_NowMs();
 
-  if (s_snap.state_known && UI_LangIsValid(s_snap.state.language)) {
-    s_lang = static_cast<ui_lang_t>(s_snap.state.language);
+  // The language is the display's own setting (stage D6), not what the board
+  // reports: the link task sends it to the board.
+  const DispSettings settings = SettingsStore_Get();
+  if (UI_LangIsValid(settings.language)) {
+    s_lang = static_cast<ui_lang_t>(settings.language);
   }
 
   UiFrame frame  = {};

@@ -1,12 +1,14 @@
 /*
- * IncuNest-DC Display_HMI — entry point (stage D1).
+ * IncuNest-DC Display_HMI — entry point.
  *
  * Start order, and why:
  *   1. I2C bus, then the board microcontroller (stc8Init): buzzer silent and
  *      backlight on before any screen needs them. Called here and not from
  *      the user-interface task because the link task drives the same
  *      microcontroller (buzzer) and must find it ready whatever the state of
- *      the screens. stc8Init takes no heap block (static mutex).
+ *      the screens. stc8Init takes no heap block (static mutex). Then the
+ *      settings kept in NVS (stage D6): the screens are built in the stored
+ *      language. The task that writes them starts after the panel.
  *   2. The user interface: the panel takes its bounce buffers first, two
  *      large contiguous blocks of internal RAM that WiFi would fragment.
  *   3. The link with the motherBoard, once the panel is up (its task starts
@@ -35,6 +37,7 @@
 #include "incunest_dc_mem.h"
 #include "protocol/CommTask.h"
 #include "system/i2c_bus.h"
+#include "system/settings_store.h"
 #include "tasks/UITask.h"
 
 namespace {
@@ -125,6 +128,11 @@ extern "C" void app_main(void)
     ESP_LOGE(TAG, "board microcontroller not answering: no backlight, no buzzer");
   }
 
+  // The settings before the screens: they are built in the stored language.
+  // NVS takes a few small blocks only; its writing task starts after the
+  // panel has its buffers.
+  SettingsStore_Load();
+
   // The panel first: its bounce buffers need two large contiguous blocks of
   // internal RAM, which WiFi would fragment.
   UI_Start();
@@ -132,6 +140,7 @@ extern "C" void app_main(void)
     vTaskDelay(10);
   }
   incunest_dc_mem_log("panel");
+  SettingsStore_Start();
 
   Communication_Start();
 

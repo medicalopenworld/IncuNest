@@ -18,6 +18,8 @@
 
 #include <cstdint>
 
+// Its COMM_STATUS_* macros have the names of enumerators of control_types.h:
+// a file that needs both reads control_types.h first.
 #include "protocol.h"
 
 constexpr uint8_t PCF8563_I2C_ADDR       = 0x51;

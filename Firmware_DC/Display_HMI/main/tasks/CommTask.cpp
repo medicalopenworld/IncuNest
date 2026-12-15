@@ -45,7 +45,8 @@
 #include "drivers/rtc_pcf8563.h"
 #include "drivers/stc8.h"
 #include "protocol.h"
-#include "system/rtc_store.h"
+#include "disp_time_entry.h"
+#include "system/settings_store.h"
 #include "tasks/UITask.h"
 
 namespace {
@@ -127,6 +128,7 @@ struct Core {
 
   BoardClock clock; // board_time_age_ms is filled in the snapshot
   uint32_t time_ms; // when clock.board_time arrived
+  DispTimeRequest time_req; // HMI,SET_TIME waiting for its CTRL,TIME_ACK (D6)
 
   BoardLinkCounters counters;
 };
@@ -173,10 +175,24 @@ QueueHandle_t s_uart_events = nullptr;
 // The line buffer (1.5 kB) is static, never on the stack of the task.
 DispLineReader s_reader;
 
-// RTC of this board, read once at start, before the task exists.
+// RTC of this board: what the chip held at s_rtc_boot_ms, read once at start
+// (before the task exists) and again each time the chip is written, and the
+// word stored next to it. The chip is not read again to know its time: it is
+// brought to now with the clock of the ESP32, whose drift against the crystal
+// is seconds a month.
 uint32_t s_rtc_epoch_boot = 0; // 0: nothing that can be trusted
 uint32_t s_rtc_boot_ms    = 0;
 RtcStoredTz s_rtc_tz      = {0, TZ_SOURCE_NONE, PROTO_TIME_SOURCE_NONE};
+// Writing the chip (stage D6) is the work of the store task; one at a time,
+// and after a failure not again for a while (a chip that is not there would
+// otherwise be tried at every broadcast).
+bool s_rtc_write_pending    = false;
+bool s_rtc_write_held       = false;
+uint32_t s_rtc_write_held_ms = 0;
+constexpr uint32_t kRtcRetryMs = 60000;
+// The language is sent again to a board that reports another one, at most
+// this often (dispLanguageNeedsSync).
+constexpr uint32_t kLangSyncMs = 1000;
 
 // Restarts of the display since it was powered on, for HMI,BOOT. Kept in RTC
 // memory, which survives a software reset but not a power cut: the count of
@@ -246,6 +262,48 @@ void logTag(const char *what, const char *line, uint32_t *last_ms, uint32_t now)
 
 // --- reception --------------------------------------------------------------
 
+// The board has broadcast its time: written to the RTC if it is worth it
+// (rtcShouldWrite), by the store task. The triple of rtc_tz goes with it.
+void maybeWriteRtc(const DispTime &t, uint32_t now)
+{
+  if (s_rtc_write_pending) {
+    return;
+  }
+  if (s_rtc_write_held && now - s_rtc_write_held_ms < kRtcRetryMs) {
+    return;
+  }
+  s_rtc_write_held        = false;
+  const uint32_t chip_now = s_rtc_epoch_boot == 0 ? 0 : s_rtc_epoch_boot + (now - s_rtc_boot_ms) / 1000u;
+  const auto src          = static_cast<Proto_TimeSource>(t.time_source);
+  if (!rtcShouldWrite(t.epoch, src, chip_now, s_rtc_tz.src)) {
+    return;
+  }
+  const RtcStoredTz tz = {static_cast<int8_t>(t.tz_quarters), static_cast<uint8_t>(t.tz_source), src};
+  s_rtc_write_pending  = SettingsStore_QueueRtcWrite(t.epoch, now, tz);
+}
+
+// What became of the write queued above.
+void takeRtcOutcome(uint32_t now)
+{
+  RtcWriteOutcome o;
+  if (!SettingsStore_TakeRtcOutcome(&o)) {
+    return;
+  }
+  s_rtc_write_pending = false;
+  if (!o.chip_ok) {
+    s_rtc_write_held    = true;
+    s_rtc_write_held_ms = now;
+    return;
+  }
+  s_rtc_epoch_boot = o.epoch;
+  s_rtc_boot_ms    = o.at_ms;
+  // Also when rtc_tz could not be stored: the chip does hold a time of this
+  // rank now, and it must not be written again at every broadcast.
+  s_rtc_tz = o.tz;
+  Locked lock;
+  s_core.clock.rtc_writes++;
+}
+
 // Offers the board the time the RTC kept, brought to now with the clock of
 // the ESP32 so that the I2C bus is not used again for it.
 void offerRtcTime(uint32_t now)
@@ -265,7 +323,8 @@ void offerRtcTime(uint32_t now)
 
 enum class LineKind : uint8_t {
   Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc, Probe, Vit, Ppg,
-  ProfileList, ProfileAck, ProfileRange, ProfileHistory, WeightHistory
+  ProfileList, ProfileAck, ProfileRange, ProfileHistory, WeightHistory,
+  TimeAck
 };
 
 // What one line said, parsed outside the lock.
@@ -287,6 +346,7 @@ struct Parsed {
     DispProfileRange profile_range;
     DispProfileHistory profile_history;
     DispWeightHistory weight_history;
+    int time_ack;
   } u;
 };
 
@@ -320,6 +380,9 @@ void parseLine(const char *line, Parsed *p)
   } else if (startsWith(line, "CTRL,DUTY,")) {
     p->kind = LineKind::Duty;
     ok      = dispParseDuty(line, &p->u.duty);
+  } else if (startsWith(line, "CTRL,TIME_ACK,")) {
+    p->kind = LineKind::TimeAck;
+    ok      = dispParseTimeAck(line, &p->u.time_ack);
   } else if (startsWith(line, "CTRL,TIME,")) {
     p->kind = LineKind::Time;
     ok      = dispParseTime(line, &p->u.time);
@@ -459,7 +522,14 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       s_core.weight_history = p.u.weight_history;
       s_core.weight_history_seq++;
       break;
+    case LineKind::TimeAck:
+      // Taken only by an order that waits for it (DispTimeRequest).
+      s_core.time_req.onAck(p.u.time_ack);
+      break;
     }
+  }
+  if (p.kind == LineKind::Time) {
+    maybeWriteRtc(p.u.time, now);
   }
   if (p.kind == LineKind::Ppg) {
     s_ppg.push(p.u.ppg); // lock-free; a full queue counts the drop
@@ -645,6 +715,7 @@ void Communication_Task(void *)
   bool ui_ready_sent  = false;
   bool boot_sent      = false;
   uint32_t next_beat  = nowMs();
+  uint32_t lang_sync_ms = nowMs() - kLangSyncMs;
 
   // The board may still be starting (on the V19 a restart of the board also
   // restarts this display): offered now and again each time the board says
@@ -676,12 +747,18 @@ void Communication_Task(void *)
     now = nowMs();
     benchVitals(now, &log);
 
+    takeRtcOutcome(now);
+    const int own_language = SettingsStore_Get().language;
+
     bool alive = false, lost = false, buzzer_on = false, state_known = false;
     char command[DispCommandSender::kLineMax];
     command[0] = '\0';
+    char lang_line[DispCommandSender::kLineMax];
+    lang_line[0] = '\0';
     {
       Locked lock;
       s_core.watch.poll(now);
+      s_core.time_req.poll(now);
       alive = s_core.watch.alive(now);
       lost  = s_core.watch.lost(now);
       if (!alive) {
@@ -704,6 +781,25 @@ void Communication_Task(void *)
       if (line != nullptr) {
         snprintf(command, sizeof(command), "%s", line);
         s_core.counters.tx_commands++;
+      }
+      // The language belongs to the display (its NVS); the board keeps a copy
+      // in RAM for the alarm texts and loses it when it restarts. Sent again
+      // while the board reports another one. Never while an order of the
+      // operator is pending: this line is built on the last state, which does
+      // not report that order yet, and would undo it.
+      if (state_known && s_core.sender.status() != DispCommandSender::Status::Pending &&
+          dispLanguageNeedsSync(&s_core.state, now - s_core.state_ms, own_language) &&
+          now - lang_sync_ms >= kLangSyncMs) {
+        DispIntent intent = {};
+        intent.kind       = DispIntentKind::Language;
+        intent.language   = own_language;
+        if (dispBuildCommand(&s_core.state, now - s_core.state_ms, intent, lang_line,
+                             sizeof(lang_line)) == DispBuild::Ok) {
+          lang_sync_ms = now;
+          s_core.counters.tx_language++;
+        } else {
+          lang_line[0] = '\0';
+        }
       }
       if (!board_seen && s_core.watch.seen()) {
         board_seen = true;
@@ -751,6 +847,9 @@ void Communication_Task(void *)
     sendProfileOrders(state_known, now, &log);
     if (command[0] != '\0') {
       sendLine(command);
+    }
+    if (lang_line[0] != '\0') {
+      sendLine(lang_line);
     }
     sendAlarmRequests(state_known, now, &log);
 
@@ -826,7 +925,7 @@ void Communication_Start(void)
   // off. Read once, here; a chip that is missing, has a flat cell or holds
   // something that cannot be trusted is not an error: the unit starts with
   // no date.
-  s_rtc_tz           = rtcStoreLoad();
+  s_rtc_tz           = SettingsStore_RtcTzAtBoot();
   uint32_t rtc_epoch = 0;
   if (rtcRead(&rtc_epoch)) {
     s_rtc_epoch_boot = rtc_epoch;
@@ -916,6 +1015,7 @@ void Communication_Snapshot(DispLinkSnapshot *out)
 
   out->clock = s_core.clock;
   out->clock.board_time_age_ms = s_core.clock.time_known ? now - s_core.time_ms : kAgeUnknown;
+  out->time_req                = s_core.time_req.status();
   out->counters = s_core.counters;
 }
 
@@ -982,6 +1082,34 @@ void Communication_RequestAlarmDesc(int id)
 void Communication_AlarmTest(void)
 {
   queueAlarmRequest(AlarmRequest{AlarmRequestKind::Test, 0, false});
+}
+
+bool Communication_SetTime(const DispTimeFields &fields)
+{
+  char line[kProfileOrderLen];
+  const int n = dispBuildSetTime(fields, line, sizeof(line));
+  if (s_lock == nullptr || n <= 0) {
+    return false;
+  }
+  line[n - 1] = '\0'; // the order queue adds the end of line
+  Locked lock;
+  if (s_core.time_req.status() == DispTimeRequest::Status::Waiting) {
+    return false;
+  }
+  // Same queue as the profile orders: sent in the order the screens asked.
+  if (!Communication_SendProfileOrder(line)) {
+    return false;
+  }
+  return s_core.time_req.start(nowMs());
+}
+
+void Communication_AcknowledgeTime(void)
+{
+  if (s_lock == nullptr) {
+    return;
+  }
+  Locked lock;
+  s_core.time_req.acknowledge();
 }
 
 bool Communication_SendProfileOrder(const char *line)
