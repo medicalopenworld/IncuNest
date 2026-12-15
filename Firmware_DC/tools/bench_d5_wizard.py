@@ -19,7 +19,7 @@ Checks, on the bench board and display (tools/bench.py finds them):
   3. 1850 g: the summary, with a proposed set point;
   4. CANCEL: the wizard closes, the board holds nobody as its choice, nobody
      is in charge and nothing is on;
-  5. SETTINGS shows the SKIN MODE row; without a valid skin probe the switch
+  5. SETTINGS > MODES shows the SKIN MODE row; without a valid skin probe the switch
      is refused, with one it goes on and off again;
   6. the test baby is discharged from the Babies screen.
 Needs at most two active babies on the board. Screenshots go to the folder
@@ -40,8 +40,9 @@ MENU = (756, 27)
 MENU_BABIES = (303, 235)
 MENU_SETTINGS = (497, 235)
 BABIES_CLOSE = (698, 57)
-SETTINGS_CLOSE = (748, 42)
-SKIN_SWITCH = (711, 159)
+SETTINGS_CLOSE = (758, 42)
+SETTINGS_MODES = (140, 245)  # the MODES row of the settings card (stage D6)
+SKIN_SWITCH = (727, 125)
 # Wizard, small card (640 x 420).
 WIZ_NEW_BABY = (550, 402)
 WIZ_GIRL = (399, 220)
@@ -170,6 +171,7 @@ def main(out):
     # 5. Settings: the SKIN MODE row.
     b.touch(*MENU, settle=0.8)
     b.touch(*MENU_SETTINGS, settle=1.0)
+    b.touch(*SETTINGS_MODES, settle=0.8)
     shot("d5_5_settings.png")
     st = state()
     if st["skin_probe"] == SKIN_PROBE_VALID:

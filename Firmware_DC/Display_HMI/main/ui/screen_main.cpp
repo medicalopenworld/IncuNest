@@ -7,6 +7,7 @@
 
 #include "disp_command.h"
 #include "disp_profile.h"
+#include "disp_settings.h"
 #include "disp_wizard.h"
 #include "protocol.h"
 #include "ui/alarm_layer.h"
@@ -65,6 +66,7 @@ lv_obj_t *s_patient_detail;
 lv_obj_t *s_temp_body;
 lv_obj_t *s_photo_body;
 lv_obj_t *s_hum_body;
+lv_obj_t *s_hum_cont; // header and body: hidden with HUMIDITY CONTROL disabled
 lv_obj_t *s_temp_card;      // Panel1 of the current display
 lv_obj_t *s_temp_toggle;
 lv_obj_t *s_temp_toggle_label;
@@ -646,6 +648,7 @@ void create_phototherapy()
 void create_humidity()
 {
   lv_obj_t *cont = make_cont(s_screen, 378, 248, 190, 111);
+  s_hum_cont     = cont;
   s_hum_body     = make_cont(cont, 378, 248, 0, 0);
   // From the top of its header strip down to the bottom of the temperature
   // card: the arrows stood partly below it (bench, 2026-12-15).
@@ -803,6 +806,9 @@ void ScreenMain_Refresh(const UiFrame &frame)
   uiSetHidden(s_temp_body, !(known && temp_on(st)));
   uiSetHidden(s_photo_body, !(known && st.phototherapy != 0));
   uiSetHidden(s_hum_body, !(known && hum_on(st)));
+  // HUMIDITY CONTROL disabled hides the whole panel, never a humidifier that
+  // the board says is running (dispHumidityPanelVisible).
+  uiSetHidden(s_hum_cont, !dispHumidityPanelVisible(frame.humidity_enabled, known, hum_on(st)));
 
   // Proposals: born from the first state, then they follow the board while
   // its control runs. The air one only while the air rules: by skin the

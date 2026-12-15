@@ -10,8 +10,8 @@
  *
  * Layers, from bottom to top:
  *   the main screen (screen_main), with its dialogs (photo_warning,
- *   confirm_off, menu_dialog, baby_screen, settings_dialog, baby_wizard and
- *   baby_exit) as children of the screen, or the lock screen (screen_lock,
+ *   confirm_off, menu_dialog, baby_screen, settings_dialog, time_dialog,
+ *   baby_wizard and baby_exit) as children of the screen, or the lock screen (screen_lock,
  *   stage D3: 20 s without a touch or the padlock; disp_autolock decides);
  *   on lv_layer_top(): the result of the last command, the notices
  *   (UiRoot_Toast), the link-lost band
@@ -41,6 +41,8 @@ struct UiFrame {
   bool state_live;
   // The heater power of the last CTRL,DUTY may be shown as current (same rule).
   bool duty_live;
+  // The HUMIDITY CONTROL setting of the display (stage D6).
+  bool humidity_enabled;
 };
 
 constexpr uint32_t kUiRefreshMs = 200;

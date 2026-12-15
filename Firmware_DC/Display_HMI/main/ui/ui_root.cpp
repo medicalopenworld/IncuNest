@@ -22,6 +22,7 @@
 #include "ui/screen_main.h"
 #include "ui/settings_dialog.h"
 #include "ui/theme.h"
+#include "ui/time_dialog.h"
 
 namespace {
 
@@ -29,6 +30,7 @@ namespace {
 DispLinkSnapshot s_snap = {};
 
 ui_lang_t s_lang = UI_LANG_FALLBACK;
+uint32_t s_store_failures = 0;
 
 // --- Lock (stage D3) ----------------------------------------------------------
 //
@@ -185,8 +187,18 @@ void refresh_cb(lv_timer_t *)
     s_lang = static_cast<ui_lang_t>(settings.language);
   }
 
+  // A setting that could not be written went back to what it was (the store
+  // task): the operator is told.
+  SettingsStoreStatus store = {};
+  SettingsStore_Status(&store);
+  if (store.failures != s_store_failures) {
+    s_store_failures = store.failures;
+    UiRoot_Toast(UiRoot_Text(STR_SETTING_NOT_SAVED), 4000);
+  }
+
   UiFrame frame  = {};
   frame.snap     = &s_snap;
+  frame.humidity_enabled = settings.humidity_enabled;
   frame.now_ms   = now;
   // A measurement or a state older than the link timeout is not current: the
   // screen says "--" instead of showing an old figure as if it were live.
@@ -207,6 +219,8 @@ void refresh_cb(lv_timer_t *)
   BabyWizard_Refresh(frame);
   BabyExit_Refresh(frame);
   SettingsDialog_Refresh(frame);
+  MenuDialog_Refresh(frame);
+  TimeDialog_Refresh(frame);
   s_wizard_step_pub.store(static_cast<uint8_t>(BabyWizard_Step()), std::memory_order_relaxed);
   s_exit_open_pub.store(BabyExit_IsOpen() ? 1 : 0, std::memory_order_relaxed);
   LinkLostLayer_Refresh(frame);
@@ -231,6 +245,7 @@ void lock_cb(lv_timer_t *)
     // would be found half done after the unlock. Nothing is sent.
     PhotoWarning_Hide();
     ConfirmOff_Hide();
+    TimeDialog_Close(); // a date half typed is not kept behind the lock
     lv_scr_load(s_lock_screen);
     s_lock_shown = true;
   } else if (!locked && s_lock_shown) {
@@ -299,6 +314,7 @@ void UiRoot_Create(void)
   MenuDialog_Create(screen);
   BabyScreen_Create(screen);
   SettingsDialog_Create(screen);
+  TimeDialog_Create(screen);
   BabyWizard_Create(screen);
   BabyExit_Create(screen);
   s_main_screen = screen;

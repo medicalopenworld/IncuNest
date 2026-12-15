@@ -602,6 +602,16 @@ UI_STR(STR_MINUTE_OUT_OF_RANGE,"Minuto fuera de rango (00-59)",
 UI_STR(STR_SENDING,            "Enviando...",  "Sending...",  "Envoi...",    "A enviar...")
 UI_STR(STR_TIME_SET,           "Hora ajustada","Time set",    "Heure ajustee","Hora acertada")
 UI_STR(STR_TIME_REJECTED,      "Hora rechazada","Time rejected","Heure rejetee","Hora recusada")
+// Stage D6 of IncuNest-DC (not in the current display).
+UI_STR(STR_SETTING_NOT_SAVED,  "No se pudo guardar el ajuste",
+                               "The setting could not be saved",
+                               "Le reglage n'a pas pu etre enregistre",
+                               "Nao foi possivel guardar a definicao")
+UI_STR(STR_HUM_ON_CANNOT_DISABLE,
+                               "Humedad encendida:\napagala antes de deshabilitar su control",
+                               "Humidity is on:\nturn it off before disabling its control",
+                               "Humidite en marche :\neteignez-la avant de desactiver son controle",
+                               "Humidade ligada:\ndesligue-a antes de desativar o seu controlo")
 
 // ------------------------------------------------------- tendencia
 UI_STR(STR_TREND,              "Tendencia",    "Trend",       "Tendance",    "Tendencia")
