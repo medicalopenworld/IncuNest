@@ -703,7 +703,8 @@ void TrendDialog_Refresh(const UiFrame &frame)
       s_need_redraw = true;
     }
 
-    // Another baby in charge: none of what was recorded is theirs.
+    // Another baby takes charge: none of what was recorded is theirs. The
+    // same one back after a pause keeps it (DispTrendFeed::babyChanged).
     if (s_feed.babyChanged(frame.state_live, snap.state.activeSeq)) {
       trend_store_clear(&s_model->store);
       trend_events_init(&s_model->events);

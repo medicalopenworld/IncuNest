@@ -134,23 +134,48 @@ void test_no_more_marks_than_room(void)
   TEST_ASSERT_EQUAL(0, f.alarmEdges(true, 0x0000FFFEu, e, 2));
 }
 
-void test_the_first_baby_known_is_not_a_change(void)
+void test_a_baby_in_charge_in_the_first_state_is_not_a_change(void)
 {
+  // The display restarted in the middle of a therapy.
   DispTrendFeed f;
   TEST_ASSERT_FALSE(f.babyChanged(false, 7)); // not current: says nothing
   TEST_ASSERT_FALSE(f.babyChanged(true, 7));
   TEST_ASSERT_FALSE(f.babyChanged(true, 7));
+  TEST_ASSERT_TRUE(f.babyChanged(true, 9)); // and it is remembered
 }
 
-void test_every_change_of_the_baby_in_charge_empties(void)
+void test_the_first_baby_after_nobody_empties_the_warm_up(void)
+{
+  DispTrendFeed f;
+  TEST_ASSERT_FALSE(f.babyChanged(true, 0));
+  TEST_ASSERT_FALSE(f.babyChanged(true, 0));
+  TEST_ASSERT_TRUE(f.babyChanged(true, 7));
+  TEST_ASSERT_FALSE(f.babyChanged(true, 7));
+}
+
+void test_the_same_baby_back_in_charge_keeps_the_trend(void)
 {
   DispTrendFeed f;
   f.babyChanged(true, 0);
-  TEST_ASSERT_TRUE(f.babyChanged(true, 7));  // nobody -> a baby
-  TEST_ASSERT_FALSE(f.babyChanged(true, 7));
-  TEST_ASSERT_TRUE(f.babyChanged(true, 9));  // another baby
-  TEST_ASSERT_TRUE(f.babyChanged(true, 0));  // discharged
+  TEST_ASSERT_TRUE(f.babyChanged(true, 7));
+  // The last therapy stops: nobody in charge. Nothing is emptied.
   TEST_ASSERT_FALSE(f.babyChanged(true, 0));
+  TEST_ASSERT_FALSE(f.babyChanged(true, 0));
+  // Out with the mother and back.
+  TEST_ASSERT_FALSE(f.babyChanged(true, 7));
+  TEST_ASSERT_FALSE(f.babyChanged(true, 0));
+  TEST_ASSERT_FALSE(f.babyChanged(true, 7));
+}
+
+void test_another_baby_empties_also_after_a_pause(void)
+{
+  DispTrendFeed f;
+  f.babyChanged(true, 7);
+  TEST_ASSERT_TRUE(f.babyChanged(true, 9));  // straight to another baby
+  TEST_ASSERT_FALSE(f.babyChanged(true, 0)); // discharged: stays until the next
+  TEST_ASSERT_TRUE(f.babyChanged(true, 7));  // the next one, even one known before
+  TEST_ASSERT_FALSE(f.babyChanged(true, 0));
+  TEST_ASSERT_TRUE(f.babyChanged(true, 9));
 }
 
 void test_a_board_restart_with_the_same_baby_keeps_the_trend(void)
@@ -178,8 +203,10 @@ int main(void)
   RUN_TEST(test_raised_and_cleared_in_one_change_by_id);
   RUN_TEST(test_a_state_that_is_not_current_marks_nothing_and_keeps_the_mask);
   RUN_TEST(test_no_more_marks_than_room);
-  RUN_TEST(test_the_first_baby_known_is_not_a_change);
-  RUN_TEST(test_every_change_of_the_baby_in_charge_empties);
+  RUN_TEST(test_a_baby_in_charge_in_the_first_state_is_not_a_change);
+  RUN_TEST(test_the_first_baby_after_nobody_empties_the_warm_up);
+  RUN_TEST(test_the_same_baby_back_in_charge_keeps_the_trend);
+  RUN_TEST(test_another_baby_empties_also_after_a_pause);
   RUN_TEST(test_a_board_restart_with_the_same_baby_keeps_the_trend);
   return UNITY_END();
 }

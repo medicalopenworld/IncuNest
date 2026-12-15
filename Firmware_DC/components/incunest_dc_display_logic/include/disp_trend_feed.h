@@ -6,7 +6,7 @@
  * The current display takes the alarm marks from a queue the link task fills
  * and never empties the trend: the next baby sees the curves of the one
  * before. Here the marks come from the state the screens already read, and
- * the trend is emptied whenever the baby in charge changes (decision of Alex,
+ * the trend is emptied when another baby takes charge (decisions of Alex,
  * 2026-12-15).
  *
  * Pure logic: no LVGL, no RTOS, tested on the PC (test_dc_disp_trend_feed).
@@ -40,13 +40,23 @@ class DispTrendFeed {
   // back. Returns how many were written (never more than max).
   int alarmEdges(bool state_live, uint32_t alarm_mask, DispTrendEdge *out, int max);
 
-  // true when the baby in charge (activeSeq, 0: nobody) is another than the
-  // last one known: the trend is to be emptied. The first one known is not a
-  // change, and a state that is not current says nothing.
+  // true when a baby takes charge (activeSeq, 0: nobody) who is not the last
+  // one that had it: the trend is to be emptied, none of it is theirs.
+  //   - On the board a baby is in charge only while a therapy is on, so
+  //     "nobody" comes with every pause: it empties nothing, and the same
+  //     baby back in charge (out with the mother for a while) finds their
+  //     trend. After a discharge the trend of that baby stays until the next
+  //     one takes charge.
+  //   - The first baby after the display started with nobody in charge
+  //     empties it too: what was recorded is the warm-up of an empty
+  //     incubator.
+  //   - A baby already in charge in the first state the display sees is not
+  //     a change (the display restarted in the middle of a therapy), and a
+  //     state that is not current says nothing.
   bool babyChanged(bool state_live, uint32_t active_seq);
 
  private:
   uint32_t mask_   = 0;
-  bool baby_known_ = false;
-  uint32_t baby_   = 0;
+  bool state_seen_    = false; // a current state was seen since the start
+  uint32_t last_baby_ = 0;     // the last baby in charge, 0: none yet
 };

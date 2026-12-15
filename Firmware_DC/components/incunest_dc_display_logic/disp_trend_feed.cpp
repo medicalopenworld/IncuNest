@@ -48,14 +48,11 @@ bool DispTrendFeed::babyChanged(bool state_live, uint32_t active_seq)
   if (!state_live) {
     return false;
   }
-  if (!baby_known_) {
-    baby_known_ = true;
-    baby_       = active_seq;
+  const bool first = !state_seen_;
+  state_seen_      = true;
+  if (active_seq == 0 || active_seq == last_baby_) {
     return false;
   }
-  if (active_seq == baby_) {
-    return false;
-  }
-  baby_ = active_seq;
-  return true;
+  last_baby_ = active_seq;
+  return !first;
 }

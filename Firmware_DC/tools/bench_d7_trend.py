@@ -23,7 +23,8 @@ Checks:
 Not covered here (they need somebody at the bench): the mark of a real alarm
 and the view closing for it or for a lost link (the buzzer sounds), the set
 point lines with a therapy on, and the trend emptied when another baby
-takes charge (a baby takes charge only when a therapy is started).
+takes charge and kept when the same one comes back (a baby takes charge
+only when a therapy is started).
 Screenshots go to the folder given (default: the current one).
 
     python bench_d7_trend.py [out_dir]
