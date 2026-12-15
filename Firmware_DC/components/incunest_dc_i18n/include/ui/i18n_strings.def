@@ -535,6 +535,11 @@ UI_STR(STR_PROPOSED_AIR_TEMP,  "Temperatura de aire propuesta",
                                "Proposed air temperature",
                                "Temperature d'air proposee",
                                "Temperatura de ar proposta")
+// Solo en DC: por piel el resumen ensena la consigna que APPLY ordena.
+UI_STR(STR_SKIN_SETPOINT_FIXED, "Consigna de piel (fija)",
+                               "Skin setpoint (fixed)",
+                               "Consigne de peau (fixe)",
+                               "Valor definido de pele (fixo)")
 UI_STR(STR_RANGE_FMT,          "rango %.1f - %.1f C",
                                "range %.1f - %.1f C",
                                "plage %.1f - %.1f C",

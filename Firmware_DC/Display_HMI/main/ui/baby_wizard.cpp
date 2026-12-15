@@ -318,6 +318,31 @@ void build_sex()
   lv_obj_align(skip, LV_ALIGN_BOTTOM_RIGHT, -10, -10);
 }
 
+// The blue box of the summary: the set point in large figures, what it is,
+// and below that the range it comes from when there is one.
+void summary_panel(int y, int h, int tenths, const char *caption, const char *range)
+{
+  lv_obj_t *p = lv_obj_create(s_card.content);
+  lv_obj_set_size(p, 620, h);
+  lv_obj_align(p, LV_ALIGN_TOP_MID, 0, y);
+  lv_obj_set_style_radius(p, 10, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(p, lv_color_hex(0xE3F0FF), LV_PART_MAIN);
+  lv_obj_set_style_border_width(p, 2, LV_PART_MAIN);
+  lv_obj_set_style_border_color(p, blue(), LV_PART_MAIN);
+  lv_obj_set_style_pad_all(p, 0, LV_PART_MAIN);
+  lv_obj_clear_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+  char text[16];
+  snprintf(text, sizeof(text), "%d.%d C", tenths / 10, tenths % 10);
+  lv_obj_t *v = label(p, &lv_font_montserrat_48, blue(), text);
+  lv_obj_align(v, LV_ALIGN_LEFT_MID, 12, 0);
+  lv_obj_t *t = label(p, &lv_font_montserrat_16, ink(), caption);
+  lv_obj_align(t, LV_ALIGN_RIGHT_MID, -12, range != nullptr ? -14 : 0);
+  if (range != nullptr) {
+    lv_obj_t *r = label(p, &lv_font_montserrat_16, ink(), range);
+    lv_obj_align(r, LV_ALIGN_RIGHT_MID, -12, 14);
+  }
+}
+
 void build_summary()
 {
   set_card(true);
@@ -336,36 +361,22 @@ void build_summary()
     lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, 274);
     y = 296;
   }
-  const bool skin = s_wiz.target() == DispWizTarget::Skin;
-  if (s_wiz.hasRange()) {
-    lv_obj_t *p = lv_obj_create(s_card.content);
-    lv_obj_set_size(p, 620, probe ? 86 : 200);
-    lv_obj_align(p, LV_ALIGN_TOP_MID, 0, y);
-    lv_obj_set_style_radius(p, 10, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(p, lv_color_hex(0xE3F0FF), LV_PART_MAIN);
-    lv_obj_set_style_border_width(p, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(p, blue(), LV_PART_MAIN);
-    lv_obj_set_style_pad_all(p, 0, LV_PART_MAIN);
-    lv_obj_clear_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+  // The figure is always the set point APPLY will order. By skin that is the
+  // fixed skin set point, whatever the range: the board proposes an air
+  // temperature, and showing it here would promise a regulation APPLY does
+  // not start. The current display shows the air proposal in both modes.
+  if (s_wiz.target() == DispWizTarget::Skin) {
+    summary_panel(y, probe ? 86 : 200, kDispSkinFixedTenths, T(STR_SKIN_SETPOINT_FIXED), nullptr);
+  } else if (s_wiz.hasRange()) {
     char text[64];
-    // The set point APPLY will order: the proposal of the board put on the
-    // 0.2 grid of the display, never below 30.0 (disp_wizard.h).
-    const int sp = s_wiz.proposalTenths();
-    snprintf(text, sizeof(text), "%d.%d C", sp / 10, sp % 10);
-    lv_obj_t *v = label(p, &lv_font_montserrat_48, blue(), text);
-    lv_obj_align(v, LV_ALIGN_LEFT_MID, 12, 0);
-    lv_obj_t *t = label(p, &lv_font_montserrat_16, ink(), T(STR_PROPOSED_AIR_TEMP));
-    lv_obj_align(t, LV_ALIGN_RIGHT_MID, -12, -14);
     snprintf(text, sizeof(text), T(STR_RANGE_FMT), s_wiz.range().lo_tenths / 10.0,
              s_wiz.range().hi_tenths / 10.0);
-    lv_obj_t *r = label(p, &lv_font_montserrat_16, ink(), text);
-    lv_obj_align(r, LV_ALIGN_RIGHT_MID, -12, 14);
+    // The proposal of the board put on the 0.2 grid of the display, never
+    // below 30.0 (disp_wizard.h).
+    summary_panel(y, probe ? 86 : 200, s_wiz.proposalTenths(), T(STR_PROPOSED_AIR_TEMP), text);
   } else {
-    // By skin the range is only shown, never a condition: the skin set point
-    // is fixed. The current display says here that the skin mode cannot be
-    // activated, and then activates it with SKIP.
     lv_obj_t *t = label(s_card.content, &lv_font_montserrat_16, lv_color_hex(0x000000),
-                        T(skin ? STR_SKIN_NO_AUTO_RANGE_TOAST : STR_NO_RANGE_AIR_MANUAL));
+                        T(STR_NO_RANGE_AIR_MANUAL));
     lv_obj_set_width(t, 700);
     lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
