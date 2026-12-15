@@ -171,6 +171,10 @@ void create_readings()
     const int cy        = kRowCy[i];
     s_target[i]         = group(280, cy - 65, 270, 110);
     lv_obj_t *arrow     = image_at(s_target[i], &ui_img_flecha_png, 310, cy, 100);
+    // Scaled from its left edge: LVGL scales about the pivot (the centre by
+    // default) and keeps the box of the full image, so the 39 % arrow sat in
+    // the middle of a 134 px box, over the value (bench, 2026-12-15).
+    lv_img_set_pivot(arrow, 0, ui_img_flecha_png.header.h / 2);
     lv_obj_align(arrow, LV_ALIGN_LEFT_MID, 10, 10); // inside the group
     s_target_title[i] = label(s_target[i], &lv_font_montserrat_18, white());
     lv_obj_align(s_target_title[i], LV_ALIGN_TOP_LEFT, 70, 8);
