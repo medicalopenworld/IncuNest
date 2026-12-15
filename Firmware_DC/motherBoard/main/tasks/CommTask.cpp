@@ -26,7 +26,7 @@
 #include "service_store.h"
 #include "usage_hours.h"
 #include "settings_keys.h"
-#include "system/nvs_kv_store.h"
+#include "nvs_kv_store.h"
 #include "system/system_clock.h"
 
 namespace {
