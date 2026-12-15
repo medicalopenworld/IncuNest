@@ -595,9 +595,57 @@ void test_sender_across_the_wrap_of_the_counter(void)
   TEST_ASSERT_EQUAL(DispCommandSender::Status::Failed, tx.status());
 }
 
+// ---- The language (stage D6) ---------------------------------------------------------
+
+void test_language_intent_changes_only_the_language(void)
+{
+  DispState s        = idleState();
+  s.actuation        = 3;
+  s.airSetpoint      = 34.6;
+  s.humiditySetpoint = 70;
+  s.phototherapy     = 1;
+  s.skinModeEnabled  = 1;
+  s.language         = 1;
+  DispIntent i = intentOf(DispIntentKind::Language);
+  i.language   = 2;
+  const HmiCommand c = built(s, i);
+  TEST_ASSERT_EQUAL_INT(2, c.language);
+  TEST_ASSERT_EQUAL_INT(3, c.actuation);
+  TEST_ASSERT_EQUAL_INT(1, c.phototherapyMode);
+  TEST_ASSERT_EQUAL_INT(1, c.skinModeEnabled);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 34.6, c.desiredAirTemperature);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 70.0, c.desiredHumidity);
+
+  TEST_ASSERT_FALSE(dispStateMatches(s, i));
+  s.language = 2;
+  TEST_ASSERT_TRUE(dispStateMatches(s, i));
+
+  char line[96];
+  i.language = -1;
+  TEST_ASSERT_EQUAL(DispBuild::OutOfRange, dispBuildCommand(&s, 0, i, line, sizeof(line)));
+  i.language = 4;
+  TEST_ASSERT_EQUAL(DispBuild::OutOfRange, dispBuildCommand(&s, 0, i, line, sizeof(line)));
+}
+
+void test_language_is_sent_again_when_the_board_reports_another(void)
+{
+  DispState s = idleState();
+  s.language  = 1;
+  TEST_ASSERT_FALSE(dispLanguageNeedsSync(&s, 0, 1));
+  TEST_ASSERT_TRUE(dispLanguageNeedsSync(&s, 0, 0));
+  TEST_ASSERT_TRUE(dispLanguageNeedsSync(&s, kDispStateMaxAgeMs, 3));
+  // Never on a stale or missing state, nor for a language that is not one.
+  TEST_ASSERT_FALSE(dispLanguageNeedsSync(&s, kDispStateMaxAgeMs + 1, 3));
+  TEST_ASSERT_FALSE(dispLanguageNeedsSync(nullptr, 0, 3));
+  TEST_ASSERT_FALSE(dispLanguageNeedsSync(&s, 0, 4));
+  TEST_ASSERT_FALSE(dispLanguageNeedsSync(&s, 0, -1));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
+  RUN_TEST(test_language_intent_changes_only_the_language);
+  RUN_TEST(test_language_is_sent_again_when_the_board_reports_another);
   RUN_TEST(test_no_command_without_state_or_with_a_stale_one);
   RUN_TEST(test_air_range_and_step_in_tenths);
   RUN_TEST(test_humidity_and_photo_ranges);

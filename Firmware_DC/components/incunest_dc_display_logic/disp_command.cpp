@@ -3,7 +3,8 @@
 #include <cmath>
 #include <cstdio>
 
-#include "protocol.h" // SKIN_PROBE_VALID
+#include "control_types.h" // NUM_LANGUAGES
+#include "protocol.h"      // SKIN_PROBE_VALID
 
 namespace {
 
@@ -61,6 +62,11 @@ bool probeValid(const DispState &s)
   return s.skinProbeState == SKIN_PROBE_VALID;
 }
 
+bool langValid(int language)
+{
+  return language >= 0 && language < NUM_LANGUAGES;
+}
+
 bool skinFixed(const DispState &s)
 {
   return toTenths(s.skinSetpoint) == kDispSkinFixedTenths;
@@ -74,6 +80,12 @@ int32_t since(uint32_t now_ms, uint32_t then_ms)
 }
 
 } // namespace
+
+bool dispLanguageNeedsSync(const DispState *state, uint32_t state_age_ms, int own_language)
+{
+  return state != nullptr && state_age_ms <= kDispStateMaxAgeMs && langValid(own_language) &&
+         state->language != own_language;
+}
 
 DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const DispIntent &intent,
                            char *out, size_t len)
@@ -105,6 +117,7 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
   bool set_hum  = false;
   int air_tenths = 0;
   int hum_pct    = 0;
+  int language   = s.language;
 
   switch (intent.kind) {
   case DispIntentKind::TemperatureOn:
@@ -217,6 +230,12 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
       air_tenths = intent.air_tenths;
     }
     break;
+  case DispIntentKind::Language:
+    if (!langValid(intent.language)) {
+      return DispBuild::OutOfRange;
+    }
+    language = intent.language;
+    break;
   default:
     return DispBuild::OutOfRange;
   }
@@ -251,7 +270,7 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
   // HMI,ALM_SILENCE (IEC 60601-1-8 6.8.1: pausing one condition must not
   // affect the signals of the others).
   const int n = snprintf(out, len, "HMI,%d,%d,%d,%s,%s,%s,%d,0,%d,%d\n", act, skin_en, mode, air_txt,
-                         skin_txt, hum_txt, photo, s.language, photo_min);
+                         skin_txt, hum_txt, photo, language, photo_min);
   if (n <= 0 || static_cast<size_t>(n) >= len) {
     out[0] = '\0';
     return DispBuild::TooLong;
@@ -299,6 +318,8 @@ bool dispStateMatches(const DispState &state, const DispIntent &intent)
     return state.skinModeEnabled != 0;
   case DispIntentKind::SkinDisable:
     return state.skinModeEnabled == 0 && (!tempOn(state) || state.controlMode == kModeAir);
+  case DispIntentKind::Language:
+    return state.language == intent.language;
   default:
     return false;
   }

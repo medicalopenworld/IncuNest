@@ -1079,13 +1079,13 @@ Columna E1.2: «sí» si cubre lógica que E1.2 porta; si no, la etapa.
 | `test_bmp565` | Codificación BMP de capturas de pantalla | no, E1.3 (capturas por red) |
 | `test_family_view` | Cuándo se pinta el aviso a la familia | no, E1.3 |
 | `test_hmi_fs_format` | Formato de la partición de ficheros de la pantalla | sí |
-| `test_hum_en_policy` | Habilitación del control de humedad | sí |
+| `test_hum_en_policy` | Habilitación del control de humedad | sí (D6: `test_dc_disp_settings`) |
 | `test_maintenance_seq` | Alta frente a descarte de identidad no confirmada | sí |
 | `test_patient_session` | Sesión de paciente: edad, acumuladores, NVS | sí |
 | `test_ppg_fifo` | FIFO de muestras PPG | sí |
-| `test_rtc_pcf8563_codec` | Registros del RTC PCF8563 | sí |
-| `test_rtc_store` | Guardado de la hora y el huso | sí |
-| `test_rtc_write_policy` | Cuándo se escribe el RTC | sí |
+| `test_rtc_pcf8563_codec` | Registros del RTC PCF8563 | sí (D6: `test_dc_disp_rtc_codec`) |
+| `test_rtc_store` | Guardado de la hora y el huso | sí (D6: `test_dc_disp_rtc_store`) |
+| `test_rtc_write_policy` | Cuándo se escribe el RTC | sí (D6: `test_dc_disp_rtc_policy`) |
 | `test_sb_env` | Parseo de `CTRL,ENV` | no, sin decidir |
 | `test_service_state` | Estado de servicio en la pantalla | sí |
 | `test_spo2_probe` | Contrato de `CTRL,PROBE` | sí |

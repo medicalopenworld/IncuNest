@@ -10,7 +10,6 @@ idf_component_register(
     "drivers/gt911.cpp"
     "drivers/lcd_panel.cpp"
     "drivers/rtc_pcf8563.cpp"
-    "drivers/rtc_pcf8563_codec.cpp"
     "drivers/stc8.cpp"
     "system/i2c_bus.cpp"
     "system/rtc_store.cpp"

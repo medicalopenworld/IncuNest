@@ -1,6 +1,6 @@
 #include "drivers/rtc_pcf8563.h"
 
-#include "drivers/rtc_pcf8563_codec.h"
+#include "disp_rtc.h"
 #include "system/i2c_bus.h"
 
 namespace {

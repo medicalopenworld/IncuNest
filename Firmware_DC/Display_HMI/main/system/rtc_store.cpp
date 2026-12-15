@@ -9,37 +9,7 @@ namespace {
 constexpr char NS_CFG[]     = "hmi_cfg";
 constexpr char KEY_RTC_TZ[] = "rtc_tz";
 
-// Offset to unsigned so that the quarters fit in a byte.
-constexpr int kTzBias = 48;
-// "Something is written here": without it UTC-12 with unknown sources would
-// pack as 0 and look like an empty NVS.
-constexpr uint32_t kMagic = 1u << 16;
-
 } // namespace
-
-bool rtcStoreUnpack(uint32_t word, RtcStoredTz *out)
-{
-  if (out == nullptr) {
-    return false;
-  }
-  out->tzQuarters = 0;
-  out->tzSource   = TZ_SOURCE_NONE;
-  out->src        = PROTO_TIME_SOURCE_NONE;
-  if ((word & kMagic) == 0) {
-    return false;
-  }
-  const int quarters    = static_cast<int>(word & 0xFFu) - kTzBias;
-  const unsigned source = (word >> 8) & 0x0Fu;
-  const unsigned rank   = (word >> 12) & 0x0Fu;
-  if (quarters < PROTO_TZ_QUARTERS_MIN || quarters > PROTO_TZ_QUARTERS_MAX ||
-      source > TZ_SOURCE_MANUAL || rank > PROTO_TIME_SOURCE_MANUAL) {
-    return false;
-  }
-  out->tzQuarters = static_cast<int8_t>(quarters);
-  out->tzSource   = static_cast<uint8_t>(source);
-  out->src        = static_cast<Proto_TimeSource>(rank);
-  return true;
-}
 
 RtcStoredTz rtcStoreLoad(void)
 {
