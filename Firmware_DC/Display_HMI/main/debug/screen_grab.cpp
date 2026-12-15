@@ -46,7 +46,14 @@ const uint16_t *hmiScreenGrab(int *width, int *height)
   // transfer is restarted afterwards anyway, in case a refill was missed all
   // the same: through the net of the panel, which does it in a VSYNC that
   // comes in time (a restart done late shifted the image for good too).
-  constexpr size_t kStepBytes = static_cast<size_t>(DISPLAY_WIDTH) * 16 * sizeof(uint16_t);
+  //
+  // Four lines a step: with sixteen the panel still lost whole frames (21 in
+  // ten copies, interrupts up to 14 ms late); with four, none, and the copy
+  // stays within the 0.4 ms the refill has to spare (bench, 2026-12-15). What
+  // still makes the picture flicker during a screenshot is not this copy but
+  // the second the 768 kB take to leave by WiFi (refills 0.3 to 1 ms late in
+  // half of the frames): a cost of this bench tool, left as it is.
+  constexpr size_t kStepBytes = static_cast<size_t>(DISPLAY_WIDTH) * 4 * sizeof(uint16_t);
   LVGL_Lock();
   for (size_t off = 0; off < kFrameBytes; off += kStepBytes) {
     const size_t n = kFrameBytes - off < kStepBytes ? kFrameBytes - off : kStepBytes;
