@@ -24,6 +24,10 @@ void AlarmLayer_Create(void);
 
 void AlarmLayer_Refresh(const UiFrame &frame);
 
+// AlarmPriority of the alarm at the head of the list, -1 when there is none
+// (the colour of the badge of the alarm button of the main screen).
+int AlarmLayer_HighestPriority(void);
+
 // Opens the list (the alarm button of the main screen). With no alarm it says
 // so.
 void AlarmLayer_OpenList(void);

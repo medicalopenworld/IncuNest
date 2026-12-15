@@ -340,6 +340,8 @@ UI_STR(STR_NO_ALARMS_RECORDED, "Todavia no ha saltado ninguna alarma",
                                "Ainda nao ocorreu nenhum alarme")
 UI_STR(STR_UNRESOLVED,         "sin resolver", "unresolved",  "non resolue", "por resolver")
 UI_STR(STR_RESOLVED,           "resuelta",     "resolved",    "resolue",     "resolvido")
+// Abbreviation of "limit" in the alarm log (stage D2 of the DC display).
+UI_STR(STR_LIMIT_SHORT,        "lim",          "lim",         "lim",         "lim")
 UI_STR(STR_CLOSE_UC,           "CERRAR",       "CLOSE",       "FERMER",      "FECHAR")
 UI_STR(STR_COULD_NOT_READ_LOG, "No se pudo leer el registro",
                                "Could not read the log",

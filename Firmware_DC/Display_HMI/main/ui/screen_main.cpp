@@ -603,6 +603,22 @@ void refresh_badge(const DispLinkSnapshot &snap, bool state_live)
     char text[12];
     snprintf(text, sizeof(text), "%d", count);
     uiSetText(s_badge_alarm_label, text);
+    // The colour of the highest priority present, as the band (IEC 60601-1-8
+    // Table 2): red, yellow or cyan.
+    switch (AlarmLayer_HighestPriority()) {
+      case ALARM_PRIORITY_HIGH:
+        uiSetBgColor(s_badge_alarm, theme::alarmHighOn());
+        uiSetTextColor(s_badge_alarm_label, theme::alarmHighText());
+        break;
+      case ALARM_PRIORITY_MEDIUM:
+        uiSetBgColor(s_badge_alarm, theme::alarmMediumOn());
+        uiSetTextColor(s_badge_alarm_label, theme::alarmMediumText());
+        break;
+      default:
+        uiSetBgColor(s_badge_alarm, theme::alarmLow());
+        uiSetTextColor(s_badge_alarm_label, theme::alarmLowText());
+        break;
+    }
   }
   uiSetHidden(s_badge_alarm, count == 0);
   uiSetHidden(s_badge_ok, count != 0);
