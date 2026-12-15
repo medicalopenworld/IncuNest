@@ -369,6 +369,16 @@ void test_phototherapy_order_and_language(void)
   TEST_ASSERT_FALSE(s.phototherapy);
   TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_PHOTO_ACTIVE));
   TEST_ASSERT_FALSE(r.languageChanged);
+
+  // A language that is not one is not adopted; the rest of the line is.
+  for (const char *line : {"HMI,0,0,1,36,35,70,1,0,4,30", "HMI,0,0,1,36,35,70,1,0,-1,30",
+                           "HMI,0,0,1,36,35,70,1,0,255,30"}) {
+    s.phototherapy = false;
+    r = hmiApplyCommand(cmdOf(line), false, &s, &p, kv);
+    TEST_ASSERT_FALSE_MESSAGE(r.languageChanged, line);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(3, s.language, line);
+    TEST_ASSERT_TRUE_MESSAGE(s.phototherapy, line);
+  }
 }
 
 // ---- CTRL,STATE (E12-A3-01) -----------------------------------------------------------

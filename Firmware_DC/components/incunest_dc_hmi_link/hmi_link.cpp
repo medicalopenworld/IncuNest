@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "civil_time.h"                         // civil_to_unix_utc
+#include "control_types.h"                      // NUM_LANGUAGES
 #include "kv_float.h"
 #include "modules/control/photo_expiry_latch.h" // photo_hmi_fields_valid
 #include "service_hours_proto.h"                // service_proto_is_req
@@ -273,10 +274,16 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
     persisted->phototherapy = cmd.phototherapyMode;
   }
 
-  const uint8_t language = static_cast<uint8_t>(cmd.language);
-  if (s->language != language) {
-    s->language       = language;
-    r.languageChanged = true;
+  // A language that is not one is not adopted (the current firmware takes
+  // any number, and its alarm texts then fall back to English while the
+  // state reports a language the display cannot read): the rest of the
+  // command is applied and the language stays as it was.
+  if (cmd.language >= 0 && cmd.language < NUM_LANGUAGES) {
+    const uint8_t language = static_cast<uint8_t>(cmd.language);
+    if (s->language != language) {
+      s->language       = language;
+      r.languageChanged = true;
+    }
   }
   return r;
 }
