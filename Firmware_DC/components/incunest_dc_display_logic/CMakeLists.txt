@@ -11,6 +11,7 @@ idf_component_register(
     "disp_alarm_view.cpp"
     "disp_link_buzzer.cpp"
     "disp_vitals.cpp"
+    "disp_autolock.cpp"
   INCLUDE_DIRS "include"
   REQUIRES incunest_dc_logic incunest_dc_protocol
 )
