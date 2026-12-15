@@ -18,6 +18,14 @@ idf_component_register(
     "disp_settings.cpp"
     "disp_time_entry.cpp"
     "disp_service.cpp"
+    "disp_trend_types.cpp"
+    "disp_trend_store.cpp"
+    "disp_trend_events.cpp"
+    "disp_trend_clock.cpp"
+    "disp_trend_model.cpp"
+    "disp_trend_decimate.cpp"
+    "disp_trend_policy.cpp"
+    "disp_trend_feed.cpp"
   INCLUDE_DIRS "include"
   REQUIRES incunest_dc_logic incunest_dc_protocol incunest_dc_settings
 )
