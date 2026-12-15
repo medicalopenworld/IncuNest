@@ -556,8 +556,12 @@ void ScreenLock_DrainPpg(bool show)
   uint8_t v = 0;
   while (fifo->pop(&v)) {
     lv_chart_set_next_value(s_ppg_chart, s_ppg_series, v);
-    // Keep the gap blank ahead of the cursor.
-    const uint16_t start = lv_chart_get_x_start_point(s_ppg_chart, s_ppg_series);
-    s_ppg_series->y_points[(start + kPpgGap - 1) % kPpgPoints] = LV_CHART_POINT_NONE;
+    // Keep the gap blank ahead of the cursor: only the point entering the gap
+    // is blanked, the others were in earlier samples. start_point itself, not
+    // lv_chart_get_x_start_point(), which returns 0 in CIRCULAR mode (bench,
+    // 2026-12-15: a fixed blank near the left edge and no gap ahead). Set by
+    // id so that LVGL repaints the point, not only stores it.
+    const uint16_t blank = (s_ppg_series->start_point + kPpgGap - 1) % kPpgPoints;
+    lv_chart_set_value_by_id(s_ppg_chart, s_ppg_series, blank, LV_CHART_POINT_NONE);
   }
 }
