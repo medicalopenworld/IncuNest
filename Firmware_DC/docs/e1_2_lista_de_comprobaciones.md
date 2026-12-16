@@ -1007,6 +1007,14 @@ Lo que el firmware actual hace y se deja a propósito para otra etapa.
 | SensorBoard v2 por USB: `CTRL,ENV`, alarmas 18, 19 y 22, fusión de los tres SHT40 | Sin decidir |
 | OTA (WiFi y GPRS), marca de imagen | Fuera de E1 |
 
+### Pendientes apuntados para el test de hardware (E1.5)
+
+- **Polaridad de la alimentación de la fototerapia** (pedido por Alex, 2026-12-16):
+  el test de hardware debe detectar la alimentación de la fototerapia conectada
+  con la polaridad cambiada. Según Alex, hoy parece que no lo detecta. Falta
+  comprobar cómo lo mira el test actual (`FactoryTest.cpp`) y con qué medida se
+  puede distinguir (la corriente de la lámpara, INA3221).
+
 ---
 
 ## Anexo A. Tests de host del firmware actual
