@@ -89,6 +89,60 @@ std::atomic<int64_t> s_bench_touch_until_us{0}; // esp_timer time, 0 = none
 std::atomic<uint32_t> s_bench_drag_to_xy{0};
 std::atomic<int64_t> s_bench_drag_from_us{0};
 std::atomic<uint32_t> s_bench_freeze_ms{0};
+std::atomic<int> s_bench_marks{-1}; // 1 = show, 0 = hide, -1 = nothing asked
+
+// Bench only ("lcdmarks on|off"): an L in each corner of the panel, flush
+// with its edges, on the system layer (over everything else). Each arm is a
+// line of 1 pixel on the outermost row or column, 2 dark pixels and a line
+// of 3: a picture shifted by a single pixel loses the thin line on one side,
+// which the eye tells at once and a screenshot never shows (it reads the
+// frame buffer, not the glass). Called by the interface task, LVGL locked.
+void bench_marks(bool on)
+{
+  constexpr lv_coord_t kArm = 40, kThick = 6;
+  static lv_obj_t *s_marks = nullptr;
+  if (s_marks == nullptr) {
+    if (!on) {
+      return;
+    }
+    s_marks = lv_obj_create(lv_layer_sys());
+    lv_obj_remove_style_all(s_marks);
+    lv_obj_set_size(s_marks, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    lv_obj_clear_flag(s_marks, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    const auto rect = [](lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h, uint32_t rgb) {
+      lv_obj_t *r = lv_obj_create(s_marks);
+      lv_obj_remove_style_all(r);
+      lv_obj_set_pos(r, x, y);
+      lv_obj_set_size(r, w, h);
+      lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_PART_MAIN);
+      lv_obj_set_style_bg_color(r, lv_color_hex(rgb), LV_PART_MAIN);
+      lv_obj_clear_flag(r, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    };
+    constexpr lv_coord_t kW = DISPLAY_WIDTH, kH = DISPLAY_HEIGHT;
+    // The dark grounds first, the lines over them.
+    for (int pass = 0; pass < 2; pass++) {
+      for (int corner = 0; corner < 4; corner++) {
+        const bool right = (corner & 1) != 0, bottom = (corner & 2) != 0;
+        const lv_coord_t ax = right ? kW - kArm : 0, ay = bottom ? kH - kArm : 0;
+        const lv_coord_t tx = right ? kW - kThick : 0, ty = bottom ? kH - kThick : 0;
+        if (pass == 0) {
+          rect(ax, ty, kArm, kThick, 0x000000);
+          rect(tx, ay, kThick, kArm, 0x000000);
+        } else {
+          rect(ax, bottom ? kH - 1 : 0, kArm, 1, 0xFF0000);
+          rect(ax, bottom ? kH - kThick : 3, kArm, 3, 0xFF0000);
+          rect(right ? kW - 1 : 0, ay, 1, kArm, 0xFF0000);
+          rect(right ? kW - kThick : 3, ay, 3, kArm, 0xFF0000);
+        }
+      }
+    }
+  }
+  if (on) {
+    lv_obj_clear_flag(s_marks, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(s_marks, LV_OBJ_FLAG_HIDDEN);
+  }
+}
 
 void my_touchpad_read(lv_indev_drv_t *, lv_indev_data_t *data)
 {
@@ -174,6 +228,10 @@ void UI_Task(void *)
       vTaskDelay(pdMS_TO_TICKS(freeze));
     }
     LVGL_Lock();
+    const int marks = s_bench_marks.exchange(-1, std::memory_order_relaxed);
+    if (marks >= 0) {
+      bench_marks(marks != 0);
+    }
     lv_timer_handler();
     LVGL_Unlock();
     // Counted after a whole pass: if lv_timer_handler() hangs, the count
@@ -233,6 +291,11 @@ void UI_BenchDrag(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint32_t m
 void UI_BenchFreeze(uint32_t ms)
 {
   s_bench_freeze_ms.store(ms, std::memory_order_relaxed);
+}
+
+void UI_BenchMarks(bool on)
+{
+  s_bench_marks.store(on ? 1 : 0, std::memory_order_relaxed);
 }
 
 uint32_t UI_LoopCount(void)

@@ -59,8 +59,9 @@ constexpr TickType_t kPanelWait       = pdMS_TO_TICKS(5000);
 // <period ms>" restarts the transfer to the panel that many times,
 // "lcdsync on|off" switches the net of the panel, "lcdshift <us> <frames>"
 // shifts the picture on purpose, "lcdhard" starts the transfer from scratch
-// (drivers/lcd_panel.h) and "lcdhog <copies>" copies the whole frame buffer
-// in a row (debug/screen_grab.h).
+// (drivers/lcd_panel.h), "lcdhog <copies>" copies the whole frame buffer
+// in a row (debug/screen_grab.h) and "lcdmarks on|off" shows a mark in each
+// corner of the panel (tasks/UITask.h).
 bool hmiBenchAct(const char *line)
 {
   unsigned x = 0, y = 0, ms = 150;
@@ -120,6 +121,10 @@ bool hmiBenchAct(const char *line)
   }
   if (strncmp(line, "lcdsync on", 10) == 0 || strncmp(line, "lcdsync off", 11) == 0) {
     lcdPanelBenchNet(line[9] == 'n');
+    return true;
+  }
+  if (strncmp(line, "lcdmarks on", 11) == 0 || strncmp(line, "lcdmarks off", 12) == 0) {
+    UI_BenchMarks(line[10] == 'n');
     return true;
   }
   if (sscanf(line, "trendsim %u", &hours) == 1) {

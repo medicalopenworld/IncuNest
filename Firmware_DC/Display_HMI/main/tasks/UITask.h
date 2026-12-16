@@ -54,6 +54,9 @@ void UI_BenchDrag(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint32_t m
 // Stops the interface loop for ms, outside the LVGL lock, as a hung
 // interface would: the loop count of HMI,HB stops moving meanwhile.
 void UI_BenchFreeze(uint32_t ms);
+// Shows or hides a mark in each corner of the panel, flush with its edges:
+// what a person looks at to tell whether the picture is in its place.
+void UI_BenchMarks(bool on);
 
 void LVGL_Lock(void);
 void LVGL_Unlock(void);
