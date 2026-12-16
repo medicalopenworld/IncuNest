@@ -68,6 +68,10 @@ struct DispLinkSnapshot {
   uint32_t silence_ms;
 
   bool state_known;    // a CTRL,STATE since the link came up
+  // A CTRL,STATE was ever received: `state` then holds the last one, also
+  // with the link lost (state_known false). For what must not vanish with
+  // the link, such as the box of a therapy the last state said was on.
+  bool state_seen;
   uint32_t state_age_ms;
   DispState state;
 

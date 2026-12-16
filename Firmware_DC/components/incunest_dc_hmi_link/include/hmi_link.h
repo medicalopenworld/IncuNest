@@ -130,6 +130,13 @@ struct HmiApplyResult {
   bool setpointChanged;   // temperature set point changed, and stored
   bool humidityChanged;   // humidity set point changed, and stored
   bool languageChanged;
+  // A set point outside its range was ignored (the previous one stays): the
+  // temperature outside kAirSetpointMin..kAirSetpointMax, the window the board
+  // also enforces when it loads the stored value at boot, or the humidity
+  // outside 0..100 %. The line has no checksum, so one wrong digit (36.5 ->
+  // 96.5) must not reach the heater loop, the deviation alarms or the NVS.
+  bool setpointRejected;
+  bool humidityRejected;
 };
 
 // Communication_Receiver() for one valid command, on the applied state s:

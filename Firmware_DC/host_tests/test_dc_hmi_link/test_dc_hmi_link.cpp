@@ -199,6 +199,42 @@ void test_starting_air_control_stores_like_the_current_firmware(void)
   TEST_ASSERT_EQUAL_INT(3, kv.writes);
 }
 
+void test_an_out_of_range_setpoint_is_ignored(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  hmiApplyCommand(cmdOf("HMI,3,0,1,36.50,35.00,65,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(65, s.desiredControlHumidity);
+  const int writes = kv.writes;
+
+  // One wrong digit in air mode, and a humidity the cast cannot hold.
+  HmiApplyResult r = hmiApplyCommand(cmdOf("HMI,3,0,1,96.50,35.00,300,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_TRUE(r.setpointRejected);
+  TEST_ASSERT_TRUE(r.humidityRejected);
+  TEST_ASSERT_FALSE(r.setpointChanged);
+  TEST_ASSERT_FALSE(r.humidityChanged);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(65, s.desiredControlHumidity);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
+  TEST_ASSERT_EQUAL_INT(writes, kv.writes);
+
+  // Skin mode, below the window; a negative humidity.
+  r = hmiApplyCommand(cmdOf("HMI,3,1,0,36.50,25.00,-5,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_TRUE(r.setpointRejected);
+  TEST_ASSERT_TRUE(r.humidityRejected);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(65, s.desiredControlHumidity);
+
+  // The edges of the window are accepted.
+  r = hmiApplyCommand(cmdOf("HMI,3,0,1,39.00,35.00,100,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_FALSE(r.setpointRejected);
+  TEST_ASSERT_FALSE(r.humidityRejected);
+  TEST_ASSERT_EQUAL_FLOAT(39.0f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(100, s.desiredControlHumidity);
+}
+
 void test_the_repeated_command_writes_nothing(void)
 {
   FakeKvStore kv;
@@ -505,6 +541,7 @@ int main(void)
   RUN_TEST(test_set_time);
   RUN_TEST(test_line_tag_keeps_no_fields);
   RUN_TEST(test_starting_air_control_stores_like_the_current_firmware);
+  RUN_TEST(test_an_out_of_range_setpoint_is_ignored);
   RUN_TEST(test_the_repeated_command_writes_nothing);
   RUN_TEST(test_skin_mode_takes_the_skin_setpoint_and_stores_the_mode);
   RUN_TEST(test_humidity_is_stored_only_under_humidity_control);

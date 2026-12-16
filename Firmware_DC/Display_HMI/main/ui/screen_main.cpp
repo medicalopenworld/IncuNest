@@ -800,7 +800,7 @@ void ScreenMain_Refresh(const UiFrame &frame)
   const bool p_on     = sl && st.phototherapy != 0;
   // Shown while the last state says the therapy is on, also with the link
   // lost (its values then read "--"): a box that vanished would say "off".
-  const bool known    = snap.state_known;
+  const bool known    = snap.state_seen;
   const bool air_mode = st.controlMode == kModeAir;
   char text[64]; // longest: "<temperature> - <skin>" in French
   uiSetHidden(s_temp_body, !(known && temp_on(st)));

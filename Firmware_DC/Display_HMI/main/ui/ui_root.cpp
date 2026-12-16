@@ -252,6 +252,11 @@ void lock_cb(lv_timer_t *)
     ConfirmOff_Hide();
     TimeDialog_Close(); // a date half typed is not kept behind the lock
     ServiceDialog_Close(); // nor a DONE half confirmed
+    // The baby profiles too: a discharge outcome panel left open would take
+    // one touch after the unlock to discharge the baby. An order already
+    // sent goes on at the board (BabyScreen_Close).
+    BabyScreen_Close();
+    MenuDialog_Close();
     lv_scr_load(s_lock_screen);
     s_lock_shown = true;
   } else if (!locked && s_lock_shown) {
