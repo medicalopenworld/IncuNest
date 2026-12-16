@@ -377,7 +377,7 @@ struct InaReadLock {
   InaReadLock(const InaReadLock &) = delete;
   InaReadLock &operator=(const InaReadLock &) = delete;
 };
-}  // namespace
+} // namespace
 
 double measureMeanConsumption(bool sensor, int shunt) {
   if (digitalCurrentSensorPresent[sensor]) {

@@ -562,8 +562,8 @@ static FtestStatus ftest_actuators(char *detail, FtestCascade *cascade) {
   // The errors of this run, not the new ones: a lamp with its supply reversed
   // (0 A) or unplugged has its bit set since the cold start (ftest_errors.h).
   bool critical = false;
-  const long raised =
-      ftest_errors_of_run(&HW_error, [&critical]() { critical = actuatorsTest(); });
+  const long raised = ftest_errors_of_run(
+      &HW_error, [&critical]() { critical = actuatorsTest(); });
   const bool failed = critical || (raised & kFtestActuatorBitsMask) != 0;
   cascade->actuators = failed ? FTEST_DEP_FAILED : FTEST_DEP_OK;
   D("h=%.2fA p=%.2fA f=%.2fA", in3.heater_current_test,

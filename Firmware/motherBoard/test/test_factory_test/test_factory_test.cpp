@@ -16,7 +16,7 @@ void tearDown(void) {}
 void test_errors_of_run_sees_a_fault_already_there(void) {
   const long kLamp = 1L << 12;
   const long kOther = 1L << 3;
-  long errors = kLamp | kOther;  // left by the cold start
+  long errors = kLamp | kOther; // left by the cold start
   auto lamp_fails = [&errors]() { errors |= 1L << 12; };
   TEST_ASSERT_EQUAL(kLamp, ftest_errors_of_run(&errors, lamp_fails));
   TEST_ASSERT_EQUAL(kLamp, ftest_errors_of_run(&errors, lamp_fails));
