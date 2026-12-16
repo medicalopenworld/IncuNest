@@ -261,6 +261,12 @@ void lock_cb(lv_timer_t *)
     // sent goes on at the board (BabyScreen_Close).
     BabyScreen_Close();
     MenuDialog_Close();
+    SettingsDialog_Close();
+    // The exit dialog and the baby wizard stay behind the lock, as in the
+    // current display: the exit dialog is offered once per switching off,
+    // and the wizard waits while the baby is weighed. The exit dialog goes
+    // back to its first question, two touches away from a discharge.
+    BabyExit_NoteLocked();
     lv_scr_load(s_lock_screen);
     s_lock_shown = true;
   } else if (!locked && s_lock_shown) {
