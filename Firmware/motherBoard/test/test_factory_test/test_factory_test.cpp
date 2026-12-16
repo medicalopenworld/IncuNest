@@ -3,10 +3,31 @@
 #include <cstring>
 
 #include "factory_test.h"
+#include "modules/factory_test/ftest_errors.h"
 #include "modules/factory_test/ftest_summary.h"
 
 void setUp(void) {}
 void tearDown(void) {}
+
+// ---------------------------------------------------------------------------
+// The verdict of a run comes from the errors of that run (ftest_errors.h).
+// ---------------------------------------------------------------------------
+
+void test_errors_of_run_sees_a_fault_already_there(void) {
+  const long kLamp = 1L << 12;
+  const long kOther = 1L << 3;
+  long errors = kLamp | kOther;  // left by the cold start
+  auto lamp_fails = [&errors]() { errors |= 1L << 12; };
+  TEST_ASSERT_EQUAL(kLamp, ftest_errors_of_run(&errors, lamp_fails));
+  TEST_ASSERT_EQUAL(kLamp, ftest_errors_of_run(&errors, lamp_fails));
+  TEST_ASSERT_EQUAL_MESSAGE(kLamp | kOther, errors, "the record is kept");
+}
+
+void test_errors_of_run_passes_once_repaired(void) {
+  long errors = 1L << 12;
+  TEST_ASSERT_EQUAL(0, ftest_errors_of_run(&errors, []() {}));
+  TEST_ASSERT_EQUAL(1L << 12, errors);
+}
 
 // ---------------------------------------------------------------------------
 // Tabla: rangos, flags y claves (factory-test-protocol, "Consulta de la
@@ -467,6 +488,8 @@ int main(void) {
   RUN_TEST(test_summary_running_wait_confirm_do_not_count);
   RUN_TEST(test_summary_ignores_non_mb_ids);
   RUN_TEST(test_summary_second_final_notification_is_ignored);
+  RUN_TEST(test_errors_of_run_sees_a_fault_already_there);
+  RUN_TEST(test_errors_of_run_passes_once_repaired);
   RUN_TEST(test_summary_counts_warn_as_final);
   RUN_TEST(test_summary_merge_single_moves_bit_from_fail_to_pass);
   RUN_TEST(test_summary_merge_single_skip_only_marks_run);

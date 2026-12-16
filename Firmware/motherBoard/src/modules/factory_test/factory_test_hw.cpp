@@ -58,6 +58,7 @@
 #include "esp_mac.h"
 
 #include "factory_test_hw.h"
+#include "ftest_errors.h"
 #include "ftest_sim_activation.h"
 #include "main.h"
 #include "modules/sensorboard_comm/sensorboard_comm.h"
@@ -137,15 +138,14 @@ static FtestStatus ftest_ina3221(char *detail, FtestCascade *, uint32_t) {
 }
 
 // ---------------------------------------------------------------------------
-// 2: STANDBY (ACTIVO) -- reusa testStandByCurrent(), cualquier bit nuevo en
-// HW_error es FAIL (design.md D10: los unicos que puede levantar esta llamada
-// son DEFECTIVE_CURRENT_SENSOR y STANDBY_CONSUMPTION_MAX_ERROR).
+// 2: STANDBY (active) -- runs testStandByCurrent(). Any error raised by this
+// run is a FAIL, also one already in HW_error since start-up (ftest_errors.h;
+// design.md D10: the only ones it can raise are DEFECTIVE_CURRENT_SENSOR and
+// STANDBY_CONSUMPTION_MAX_ERROR).
 static FtestStatus ftest_standby(char *detail, FtestCascade *) {
-  const long before = HW_error;
-  testStandByCurrent();
-  const bool newBit = (HW_error & ~before) != 0;
+  const long raised = ftest_errors_of_run(&HW_error, testStandByCurrent);
   D("i=%.3fA", in3.system_current_standby_test);
-  return newBit ? FTEST_FAIL : FTEST_PASS;
+  return raised != 0 ? FTEST_FAIL : FTEST_PASS;
 }
 
 // ---------------------------------------------------------------------------
@@ -559,10 +559,12 @@ static FtestStatus ftest_sb_camera(char *detail, FtestCascade *cascade,
 // 12: ACTUATORS (ACTIVO) -- reusa actuatorsTest() tal cual (design.md,
 // Non-Goals).
 static FtestStatus ftest_actuators(char *detail, FtestCascade *cascade) {
-  const long before = HW_error;
-  const bool critical = actuatorsTest();
-  const bool newActuatorBit = (HW_error & ~before & kFtestActuatorBitsMask) != 0;
-  const bool failed = critical || newActuatorBit;
+  // The errors of this run, not the new ones: a lamp with its supply reversed
+  // (0 A) or unplugged has its bit set since the cold start (ftest_errors.h).
+  bool critical = false;
+  const long raised =
+      ftest_errors_of_run(&HW_error, [&critical]() { critical = actuatorsTest(); });
+  const bool failed = critical || (raised & kFtestActuatorBitsMask) != 0;
   cascade->actuators = failed ? FTEST_DEP_FAILED : FTEST_DEP_OK;
   D("h=%.2fA p=%.2fA f=%.2fA", in3.heater_current_test,
     in3.phototherapy_current_test, in3.fan_current_test);

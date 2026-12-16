@@ -168,13 +168,18 @@ al operario: el test de fábrica no hace preguntas de audio.
 
 ### Requirement: Tests de actuadores y humidificador reutilizan el autotest
 
-`ACTUATORS` SHALL invocar `actuatorsTest()` y dar FAIL si aparece en
-`HW_error` cualquier bit nuevo de calefactor, fototerapia o ventilador
-respecto al valor previo a la llamada. `FAN_RPM` SHALL exigir
+`ACTUATORS` SHALL invocar `actuatorsTest()` y dar FAIL si esa
+ejecución levanta en `HW_error` cualquier bit de calefactor, fototerapia o
+ventilador, aunque el bit ya estuviera puesto antes de la llamada (por el
+autotest de arranque o por un test anterior). `FAN_RPM` SHALL exigir
 `in3.fanHasSpeedFeedback && in3.fan_rpm >= FAN_MIN_RPM` tras `ACTUATORS`.
 `HUMID_USB` SHALL devolver SKIP con `detail = omitido` sin tocar `USB_EN`
 mientras el jig de fábrica no pueda medir el humidificador. `STANDBY` SHALL
-invocar `testStandByCurrent()` con el mismo criterio de bits nuevos.
+invocar `testStandByCurrent()` con el mismo criterio.
+
+#### Scenario: Fototerapia al revés o desconectada desde el arranque
+- **WHEN** la lámpara no toma corriente ya en el arranque en frío y después se lanza `ACTUATORS`, una o más veces
+- **THEN** `ACTUATORS` da FAIL todas las veces, con `p=0.00A` en el detalle
 
 #### Scenario: Ventilador sin tacómetro
 - **WHEN** `ACTUATORS` pasa pero `in3.fanHasSpeedFeedback` queda false

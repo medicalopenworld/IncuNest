@@ -12,7 +12,7 @@ extern long HW_error;
 
 // Autotest de arranque, reutilizado tal cual: true = fallo critico
 // (calefactor fuera de rango), false en cualquier otro caso (incluye "algun
-// otro actuador fallo" -- el detalle esta en los bits nuevos de HW_error).
+// otro actuador fallo" -- el detalle esta en los bits que levanta en HW_error).
 bool actuatorsTest();
 void testStandByCurrent();
 
