@@ -361,8 +361,27 @@ double measureStabilizedCurrent(bool sensor, int shunt, float offsetCurrent,
   return curr;
 }
 
+// One reading of an INA3221 is two I2C transactions: select the register, then
+// read it. The Wire lock covers each one, not the pair. The hardware test
+// reads currents while sensors_Task reads voltages from the same chip, and the
+// register changed in between: the 12.00 V of the rail came back as 12.00 A of
+// the phototherapy lamp (INC 00375, 2026-12-16). This lock covers the pair.
+namespace {
+SemaphoreHandle_t inaReadMutex() {
+  static SemaphoreHandle_t mutex = xSemaphoreCreateMutex();
+  return mutex;
+}
+struct InaReadLock {
+  InaReadLock() { xSemaphoreTake(inaReadMutex(), portMAX_DELAY); }
+  ~InaReadLock() { xSemaphoreGive(inaReadMutex()); }
+  InaReadLock(const InaReadLock &) = delete;
+  InaReadLock &operator=(const InaReadLock &) = delete;
+};
+} // namespace
+
 double measureMeanConsumption(bool sensor, int shunt) {
   if (digitalCurrentSensorPresent[sensor]) {
+    InaReadLock lock;
     if (sensor == SECUNDARY) {
       return (secundaryDigitalCurrentSensor.getCurrent(
           ina3221_ch_t(shunt))); // Amperes
@@ -375,6 +394,7 @@ double measureMeanConsumption(bool sensor, int shunt) {
 
 float measureMeanVoltage(bool sensor, int shunt) {
   if (digitalCurrentSensorPresent[sensor]) {
+    InaReadLock lock;
     if (sensor) {
       return (secundaryDigitalCurrentSensor.getVoltage(
           ina3221_ch_t(shunt))); // Volts
