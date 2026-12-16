@@ -50,6 +50,12 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
 # copies much of it, WiFi buffers), which shows as a brief shake; the net
 # only sees to it that the image does not stay shifted.
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+# --- Data cache with lines of 64 bytes. The interrupt that feeds the panel
+# copies 24 lines of the frame buffer out of PSRAM every millisecond, through
+# the data cache: with lines of 64 bytes it asks PSRAM for half as many
+# blocks. The ESP-FAQ of Espressif gives it as required for a bounce buffer
+# over a PSRAM frame buffer ("otherwise the screen may drift").
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 
 # --- FreeRTOS tick: 1 kHz, as in the current firmware (arduino-esp32); the
 # ESP-IDF default is 100 Hz.

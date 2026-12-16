@@ -46,9 +46,10 @@
  *   - the refill that hands over the end of a frame comes two refills before
  *     the VSYNC interrupt (they are chained: each waits for the one before).
  *     That gap was 1970 to 1973 us on the bench with the picture in its
- *     place, under the load of a screenshot too (a slow refill only makes it
- *     shorter, so the longest of some frames is taken), and 1962, 1945,
- *     2400, 2800, 2955... with it shifted;
+ *     place, and 1962, 1945, 2400, 2800, 2955... with it shifted. A refill
+ *     that runs slow makes it shorter and one that finds its lines in the
+ *     cache makes it longer, so what is looked at is the value most frames
+ *     of a group agree on;
  *   - it is not taken against the VSYNC interrupt itself, which waits for a
  *     refill and so moves with a small shift (the gap between the two stayed
  *     at 1971 with the picture 8 us aside), nor against its usual time,
@@ -57,8 +58,8 @@
  *     clock come from the same oscillator, so the grid does not drift;
  *   - the gap of the first frames after the transfer starts (at power-up, or
  *     from scratch later) is the reference: the picture is in its place then
- *     by construction. The longest one of the first seconds, since at
- *     power-up the refills run slow for a while. Its value depends on how
+ *     by construction. The longest one agreed on in the first seconds, since
+ *     at power-up the refills run slow for a while. Its value depends on how
  *     late the interrupt the grid was laid in came, so it is only compared
  *     with itself. A different one later asks for a restart;
  *   - when a restart has waited too long for a VSYNC in time, or the gap
@@ -103,12 +104,19 @@ class DispLcdSync {
   static constexpr uint32_t kLostFrames = 150;
   static constexpr uint32_t kWindowMs    = 3000;
   static constexpr uint32_t kMismatchMax = 2; // read skew between the two counts
-  // The gap between the end of a frame and its VSYNC: the longest of this
-  // many frames is looked at (half a second).
+  // The gap between the end of a frame and its VSYNC is looked at in groups
+  // of this many frames (half a second).
   static constexpr uint32_t kGapFrames = 25;
-  // Farther than this from the reference, the picture is not in its place
-  // (in place it stayed within 2 us; the least shift seen moved it by 7).
+  // Frames within this of each other agree, and farther than this from the
+  // reference a frame is not in its place (in place most frames stayed
+  // within 2 us; the least shift seen moved them by 7).
   static constexpr int32_t kGapTolUs = 4;
+  // Frames of a group that must agree for it to say where the picture is
+  // (most of them), and frames at the reference that are enough to say that
+  // it is in its place (idle, 15 to 18 of 25 were there on the bench; under
+  // load fewer, and the others anywhere).
+  static constexpr uint32_t kGapQuorum = 13;
+  static constexpr uint32_t kGapSeen   = 6;
   // Groups of frames after the first one in which the reference of the gap
   // can still go up, and by how much each time. Fewer than the frames the
   // reference of the interrupt takes, so that it is settled when the restart
@@ -351,56 +359,90 @@ class DispLcdSync {
   // A new group of frames for the gap.
   void gapWindow() { win_n_ = 0; }
 
-  // The gap of one frame (interrupt). A slow refill makes it shorter, never
-  // longer: the longest of a group is the gap.
+  // The gap of one frame (interrupt). A refill that runs slow makes it
+  // shorter, by any amount; one that finds its lines in the cache makes it
+  // longer (seen with cache lines of 64 bytes: 44 to 200 us, one frame now
+  // and then). So neither the longest nor the mean of a group says where the
+  // picture is: the value most of its frames agree on does.
   void watchGap(int32_t dev)
   {
-    if (win_n_ == 0 || dev > win_max_) {
-      win_max_ = dev;
-    }
+    win_[win_n_] = static_cast<int16_t>(dev > 30000 ? 30000 : dev < -30000 ? -30000 : dev);
     if (++win_n_ < kGapFrames) {
       return;
     }
-    const int32_t d = win_max_;
     gapWindow();
-    const int32_t f = static_cast<int32_t>(frame_us_);
-    const uint32_t g =
-        static_cast<uint32_t>(((static_cast<int32_t>(gap_nominal_us_) + d) % f + f) % f);
-    gap_best_.store(g, std::memory_order_relaxed);
+    // The value with most frames within kGapTolUs of it, and how many.
+    int32_t best    = 0;
+    uint32_t best_n = 0;
+    for (uint32_t i = 0; i < kGapFrames; i++) {
+      const uint32_t n = near(win_[i]);
+      if (n > best_n) {
+        best_n = n;
+        best   = win_[i];
+      }
+    }
+    const bool agreed = best_n >= kGapQuorum;
     if (!have_g0_) {
-      // The first group after the transfer started.
-      g0_      = d;
-      have_g0_ = true;
-      learn_   = kGapLearnWindows;
-      gap_ref_.store(g, std::memory_order_relaxed);
+      // The first group after the transfer started in which most frames
+      // agree.
+      if (agreed) {
+        g0_      = best;
+        have_g0_ = true;
+        learn_   = kGapLearnWindows;
+        gap_ref_.store(gapOf(best), std::memory_order_relaxed);
+        gap_best_.store(gapOf(best), std::memory_order_relaxed);
+      }
       return;
     }
     if (learn_ > 0) {
       // Right after power-up the refills run slow for seconds on end (the
-      // first screen is drawn, the radio starts) and the gap of a group
-      // comes out short: 5, 8, 14, 14 us over two refills in the first two
-      // seconds of a start on the bench. The reference is the longest one.
+      // first screen is drawn, the radio starts) and whole groups come out
+      // short: 5, 8, 14, 14 us over two refills in the first two seconds of
+      // a start on the bench. The reference is the longest one agreed on.
       --learn_;
-      if (d <= g0_) {
+      if (!agreed || best <= g0_) {
         shift_run_ = 0;
         return;
       }
-      if (d - g0_ <= kGapSettleUs) {
-        g0_ = d;
-        gap_ref_.store(g, std::memory_order_relaxed);
+      if (best - g0_ <= kGapSettleUs) {
+        g0_ = best;
+        gap_ref_.store(gapOf(best), std::memory_order_relaxed);
+        gap_best_.store(gapOf(best), std::memory_order_relaxed);
         shift_run_ = 0;
         return;
       }
-    } else if (d - g0_ <= kGapTolUs && g0_ - d <= kGapTolUs) {
+    } else if (near(g0_) >= kGapSeen) {
+      gap_best_.store(gapOf(g0_), std::memory_order_relaxed);
       shift_run_ = 0;
       return;
+    } else if (!agreed) {
+      return; // too busy to tell: neither in its place nor anywhere else
     }
+    gap_best_.store(gapOf(best), std::memory_order_relaxed);
     shifted_.fetch_add(1, std::memory_order_relaxed);
     want_.store(true, std::memory_order_relaxed);
     if (++shift_run_ >= kHardWindows) {
       shift_run_ = 0;
       hard_.store(true, std::memory_order_relaxed);
     }
+  }
+
+  // How many frames of the group are within kGapTolUs of this value.
+  uint32_t near(int32_t v) const
+  {
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < kGapFrames; i++) {
+      const int32_t d = win_[i] - v;
+      n += (d <= kGapTolUs && d >= -kGapTolUs) ? 1u : 0u;
+    }
+    return n;
+  }
+
+  // From microseconds over two refills to the gap itself.
+  uint32_t gapOf(int32_t dev) const
+  {
+    const int32_t f = static_cast<int32_t>(frame_us_);
+    return static_cast<uint32_t>(((static_cast<int32_t>(gap_nominal_us_) + dev) % f + f) % f);
   }
 
   const uint32_t frame_us_;
@@ -420,7 +462,7 @@ class DispLcdSync {
   uint32_t warm_     = 0;
   uint32_t stuck_    = 0; // VSYNCs in a row with a restart waiting
   uint32_t win_n_    = 0; // frames of the group so far
-  int32_t win_max_   = 0; // their longest gap, from two refills
+  int16_t win_[kGapFrames] = {}; // their gaps, in microseconds over two refills
   bool have_g0_      = false;
   int32_t g0_        = 0; // the gap with the picture in its place
   uint32_t shift_run_ = 0;

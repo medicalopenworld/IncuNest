@@ -326,8 +326,8 @@ void test_the_gap_does_not_get_used_to_a_small_shift(void)
 
 void test_slow_refills_are_not_a_shift(void)
 {
-  // A transfer over WiFi: most refills late, by any amount. The gap is the
-  // longest of the group, and one frame at its time is enough.
+  // A transfer over WiFi: most refills late, by any amount. The frames do
+  // not agree on any other value, so nothing is said.
   DispLcdSync s(kFramePclk, kPclkHz, kRefillPclk);
   int64_t t = warm(s);
   for (int i = 0; i < 500; i++) {
@@ -336,6 +336,65 @@ void test_slow_refills_are_not_a_shift(void)
   }
   TEST_ASSERT_EQUAL_UINT32(0, s.stats().shifted);
   TEST_ASSERT_EQUAL_UINT32(1, s.stats().restarts);
+}
+
+void test_fast_refills_are_not_a_shift_and_not_a_reference(void)
+{
+  // Seen on the bench with cache lines of 64 bytes: now and then a refill
+  // finds its lines in the cache and the gap of that frame is 44 to 200 us
+  // longer. The longest of a group was the gap then, and one such frame at
+  // the start gave a wrong reference and a start from scratch a second later.
+  DispLcdSync s(kFramePclk, kPclkHz, kRefillPclk);
+  int64_t t = kT0;
+  for (int i = 0; i < static_cast<int>(DispLcdSync::kWarmFrames) + 1; i++) {
+    TEST_ASSERT_FALSE(frame(s, t, (i % 11) == 3 ? kGap + 47 + 30 * (i % 6) : kGap));
+    t += kT;
+  }
+  TEST_ASSERT_TRUE(frame(s, t)); // the restart that ends the search
+  t += kT;
+  for (int i = 0; i < 600; i++) {
+    TEST_ASSERT_FALSE(frame(s, t, (i % 9) == 2 ? kGap + 44 + 20 * (i % 8) : kGap));
+    t += kT;
+  }
+  const DispLcdSync::Stats st = s.stats();
+  TEST_ASSERT_EQUAL_UINT32(0, st.shifted);
+  TEST_ASSERT_EQUAL_UINT32(kGap, st.gap_ref_us);
+  TEST_ASSERT_EQUAL_UINT32(kGap, st.gap_us);
+  TEST_ASSERT_EQUAL_UINT32(1, st.restarts);
+}
+
+void test_a_group_that_does_not_agree_says_nothing(void)
+{
+  // Shifted, but under such a load that no value is agreed on: nothing is
+  // done until the frames agree again, and then it is seen.
+  DispLcdSync s(kFramePclk, kPclkHz, kRefillPclk);
+  int64_t t = warm(s);
+  for (int i = 0; i < 100; i++) {
+    TEST_ASSERT_FALSE(frame(s, t, kGap + 600 - 17 * (i % 23)));
+    t += kT;
+  }
+  TEST_ASSERT_EQUAL_UINT32(0, s.stats().shifted);
+  int n = 0;
+  while (!frame(s, t, kGap + 600)) {
+    t += kT;
+    TEST_ASSERT_LESS_THAN(2 * static_cast<int>(DispLcdSync::kGapFrames) + 2, ++n);
+  }
+  TEST_ASSERT_EQUAL_UINT32(1, s.stats().shifted);
+}
+
+void test_the_reference_waits_for_frames_that_agree(void)
+{
+  // A start so busy that the frames do not agree: no reference yet.
+  DispLcdSync s(kFramePclk, kPclkHz, kRefillPclk);
+  int64_t t = kT0;
+  for (int i = 0; i < 60; i++) {
+    TEST_ASSERT_FALSE(frame(s, t, kGap - 9 * (i % 19)));
+    t += kT;
+  }
+  TEST_ASSERT_EQUAL_UINT32(0, s.stats().gap_ref_us);
+  run(s, t, 2 * static_cast<int>(DispLcdSync::kGapFrames));
+  TEST_ASSERT_EQUAL_UINT32(kGap, s.stats().gap_ref_us);
+  TEST_ASSERT_EQUAL_UINT32(0, s.stats().shifted);
 }
 
 void test_a_gap_that_stays_wrong_starts_from_scratch(void)
@@ -460,7 +519,7 @@ void test_the_reference_stops_going_up(void)
   DispLcdSync s(kFramePclk, kPclkHz, kRefillPclk);
   int64_t t = warm(s);
   t         = run(s, t, 100);
-  for (uint32_t i = 0; i < DispLcdSync::kGapFrames + 2; i++) {
+  for (uint32_t i = 0; i < 2 * DispLcdSync::kGapFrames + 2; i++) {
     frame(s, t, kGap + 9);
     t += kT;
   }
@@ -555,6 +614,9 @@ int main(void)
   RUN_TEST(test_a_wrong_gap_asks_for_a_restart);
   RUN_TEST(test_the_gap_does_not_get_used_to_a_small_shift);
   RUN_TEST(test_slow_refills_are_not_a_shift);
+  RUN_TEST(test_fast_refills_are_not_a_shift_and_not_a_reference);
+  RUN_TEST(test_a_group_that_does_not_agree_says_nothing);
+  RUN_TEST(test_the_reference_waits_for_frames_that_agree);
   RUN_TEST(test_a_gap_that_stays_wrong_starts_from_scratch);
   RUN_TEST(test_a_restart_that_waits_too_long_starts_from_scratch);
   RUN_TEST(test_a_second_of_late_vsyncs_does_not_start_from_scratch);
