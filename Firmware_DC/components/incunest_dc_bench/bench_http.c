@@ -266,16 +266,50 @@ static size_t receive(httpd_req_t *req, char *buf, size_t want)
   return 0;
 }
 
-/* true if the start of the image is an application of this same project. */
-static bool same_project(const char *image, size_t len)
+/* The project name every Arduino build of the current firmware carries. */
+#define CURRENT_FW_PROJECT "arduino-lib-builder"
+
+/*
+ * true if the request asks, on purpose, to go back to the current firmware:
+ * POST /update?image=current. Without it only this project is taken.
+ */
+static bool asks_current_firmware(httpd_req_t *req)
+{
+  char query[32];
+  char value[12];
+  return httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+         httpd_query_key_value(query, "image", value, sizeof(value)) == ESP_OK &&
+         strcmp(value, "current") == 0;
+}
+
+/*
+ * true if the start of the image is an application of this same project or,
+ * when asked for, of the current firmware. The two boards of the current
+ * firmware share the project name, so the flash size the image was built for
+ * must be the one of this board (motherBoard 8 MB, display 16 MB).
+ */
+static bool image_accepted(const char *image, size_t len, bool current_firmware)
 {
   if (len < APP_DESC_END || (uint8_t)image[0] != ESP_IMAGE_HEADER_MAGIC) {
     return false;
   }
   esp_app_desc_t desc;
   memcpy(&desc, image + APP_DESC_OFFSET, sizeof(desc));
-  return desc.magic_word == ESP_APP_DESC_MAGIC_WORD &&
-         strncmp(desc.project_name, esp_app_get_description()->project_name,
+  if (desc.magic_word != ESP_APP_DESC_MAGIC_WORD) {
+    return false;
+  }
+  if (current_firmware) {
+    esp_image_header_t mine;
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    if (running == NULL || esp_partition_read(running, 0, &mine, sizeof(mine)) != ESP_OK) {
+      return false;
+    }
+    esp_image_header_t theirs;
+    memcpy(&theirs, image, sizeof(theirs));
+    return theirs.spi_size == mine.spi_size &&
+           strncmp(desc.project_name, CURRENT_FW_PROJECT, sizeof(desc.project_name)) == 0;
+  }
+  return strncmp(desc.project_name, esp_app_get_description()->project_name,
                  sizeof(desc.project_name)) == 0;
 }
 
@@ -313,7 +347,7 @@ static esp_err_t update_post(httpd_req_t *req)
     }
     have += n;
   }
-  if (failure == NULL && !same_project(buf, have)) {
+  if (failure == NULL && !image_accepted(buf, have, asks_current_firmware(req))) {
     failure = "not a firmware image of this board\n";
     status = "400 Bad Request";
   }
