@@ -21,6 +21,12 @@
 void BabyExit_Create(lv_obj_t *screen);
 bool BabyExit_IsOpen(void);
 
+// The automatic lock came down on the dialog. It is not closed, because the
+// offer is made once per switching off; it goes back to its first question,
+// so that no single touch after the unlock discharges the baby. An order
+// already sent keeps waiting for its answer.
+void BabyExit_NoteLocked(void);
+
 // Watches the therapies going off and opens the dialog; then waits for the
 // answers of the board (every refresh of ui_root).
 void BabyExit_Refresh(const UiFrame &frame);

@@ -226,6 +226,14 @@ bool BabyExit_IsOpen(void)
   return s_st != St::Closed;
 }
 
+void BabyExit_NoteLocked(void)
+{
+  if (s_st == St::Outcome || s_st == St::Cause) {
+    s_st = St::Reason;
+    rebuild();
+  }
+}
+
 void BabyExit_Refresh(const UiFrame &frame)
 {
   s_frame_copy = frame;
