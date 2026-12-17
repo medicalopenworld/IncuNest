@@ -103,7 +103,12 @@ void AlarmDetectors::checkBattery(const AlarmInputs &in, uint32_t now_ms)
 // thermal cut-out is the last barrier.
 void AlarmDetectors::checkThermalCutouts(const AlarmInputs &in, uint32_t now_ms)
 {
-  air_cutout_  = aboveWithHysteresis(air_cutout_, in.air_c, in.air_cutout_c, kAirCutoutHystC);
+  // Withdrawn below the limit minus the hysteresis, and never above 39 C.
+  const float air_rearm_c = in.air_cutout_c - kAirCutoutHystC < kAirCutoutRearmMaxC
+                                ? in.air_cutout_c - kAirCutoutHystC
+                                : kAirCutoutRearmMaxC;
+  air_cutout_ = aboveWithHysteresis(air_cutout_, airCutoutTemperature(in), in.air_cutout_c,
+                                    in.air_cutout_c - air_rearm_c);
   skin_cutout_ = aboveWithHysteresis(skin_cutout_, in.skin_c, in.skin_cutout_c, kSkinCutoutHystC);
   declare(ALARM_AIR_THERMAL_CUTOUT, air_cutout_, now_ms);
   declare(ALARM_SKIN_THERMAL_CUTOUT, skin_cutout_, now_ms);

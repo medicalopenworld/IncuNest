@@ -1131,9 +1131,12 @@ Ninguna se ha resuelto aquí. Las tablas usan el valor del código.
    `docs/alarms_normative_analysis.md` §2.3 dice que 201.15.4.2.1 aa)/bb) exige
    que la alarma siga hasta un reset manual. Hay que decidir qué hace DC y
    corregir los documentos.
+   **Decidido por Alex el 2026-12-17:** en DC, sí (DIF-159). El calefactor
+   vuelve solo y la alarma queda hasta que alguien la quita en la pantalla.
 2. **Rearme del calefactor tras un corte.** El análisis normativo (§2.3) dice
    que no se restaura hasta un reset manual o hasta bajar de 39 °C. El código
    lo restaura al bajar de 40 − 0,5 = 39,5 °C (`security.cpp:268`).
+   **Decidido por Alex el 2026-12-17:** en DC, a 39 °C como máximo (DIF-158).
 3. **Corte de aire por defecto.** Banco §6 dice 38 °C; el código arranca en
    40 °C (`main.h:398`) con techo 40 (desviación normativa consciente,
    `known_issues.md` #19). Las unidades con 38 guardado se quedan en 38. ¿Con
@@ -1222,6 +1225,8 @@ Ninguna se ha resuelto aquí. Las tablas usan el valor del código.
 22. **Fuera del banco:** niveles sonoros (≥ 65 dB(A) a 3 m, ≤ 80 dB(A) dentro)
     y canal de corte térmico independiente del termostato (hoy el corte lee el
     mismo sensor que el PID; el SHTC3 solo se publica como telemetría).
+    **En DC, desde el 2026-12-17:** el corte de aire mira también el SHTC3
+    (DIF-160); un corte por hardware queda por hablar con Pablo.
 23. **Apartado «Fuera del alcance del banco» de banco desactualizado:** dice
     que no se detecta el corto de la sonda de piel ni existe la prueba de
     función de alarma; las dos están implementadas (`docs/alarms.md` §9).

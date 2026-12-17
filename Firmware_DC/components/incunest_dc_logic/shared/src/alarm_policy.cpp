@@ -61,26 +61,26 @@ AlarmPriority alarm_priority(AlarmId id) {
 // acto humano. Eso solo esta justificado cuando lo que hay que revisar NO se
 // puede comprobar con el equipo funcionando.
 //
-// **Los cortes termicos NO son latching** (decision del responsable del
-// producto, 2026-09-11). Al bajar la temperatura, el equipo vuelve solo a
-// regulacion normal y el aviso se retira con ella. Antes si lo eran, apoyandose
-// en que 201.15.4.2.1 aa)/bb) pide que un corte auto-rearmable "opere
-// continuamente hasta reset manual" — pero el episodio NO se pierde por
-// retirarlo: `publishAlarmChanges()` lo escribe en el registro persistido de
-// alarmas (6.12.2, `alarm_history_record_raise`), que el operador consulta en
-// el centro de alarmas. La constancia la da el registro; obligar ademas a
-// reconocer un aviso cuya causa ya no existe solo anade una alarma atascada.
+// **The thermal cut-outs DO latch** since 2026-12-17 (DC, DIF-159).
+// IEC 60601-2-19 201.15.4.2.1 aa)/bb) allows either a cut-out that does not
+// reset by itself, or one that resets by itself between 34 and 39 C with the
+// alarm going on until it is reset by hand. DC takes the second: the heater
+// comes back by itself when the air cools (alarm_machine_heater_must_cut()
+// looks at the present condition, not at the latch), but the alarm stays
+// until someone resets it on the display. From 2026-09-11 to 2026-12-17 (and
+// in ARD) the alarm went away by itself and was left only in the alarm log:
+// at night an overheating could go by without anybody knowing.
 //
-// **ALARM_HEATER_FAULT si lo es**, y es la unica. La declara UNICAMENTE el
-// autotest de arranque (`initHardware.cpp`) cuando la corriente del calefactor
-// se sale de rango, que es la firma de un calefactor mal cableado. Revisar ese
-// cableado exige el equipo APAGADO, asi que la instruccion correcta para el
-// operador es apagar, revisar y volver a encender — y el arranque siguiente
-// vuelve a medir. Su condicion no se retira nunca mientras el equipo sigue
-// encendido, asi que el reset manual la rechaza por si solo: no hay forma de
-// hacerla desaparecer con un boton, que es justo lo que se quiere.
+// **ALARM_HEATER_FAULT latches too**, for another reason. Only the start-up
+// self-test (`initHardware.cpp`) raises it, when the heater current is out of
+// range: the mark of a badly wired heater. Checking that wiring needs the unit
+// OFF, so the right instruction is to switch off, check and switch on again,
+// and the next start-up measures again. Its condition never goes away while
+// the unit stays on, so the manual reset refuses it by itself: no button can
+// make it disappear, which is what is wanted.
 bool alarm_is_latching(AlarmId id) {
-  return id == ALARM_HEATER_FAULT;
+  return id == ALARM_HEATER_FAULT || id == ALARM_AIR_THERMAL_CUTOUT ||
+         id == ALARM_SKIN_THERMAL_CUTOUT;
 }
 
 // ANUNCIO INMEDIATO: sin retardo, pase lo que pase.

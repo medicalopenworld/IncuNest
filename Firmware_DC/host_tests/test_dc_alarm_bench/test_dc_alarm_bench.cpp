@@ -130,10 +130,14 @@ void test_made_up_cutout_through_the_engine(void)
   AlarmOutputs o = engine.cycle(in, 1000, 0, 127);
   TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
   TEST_ASSERT_TRUE(o.heater_must_cut);
-  // When its time is over the real 25 degC is seen again and the alarm goes.
+  // When its time is over the real 25 degC is seen again: the heater comes
+  // back and the alarm stays latched until a manual reset (DIF-159).
   in = alarmInputsAllWell(11000);
   sim.apply(&in, 11000);
   o = engine.cycle(in, 11000, 0, 127);
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_EQUAL_INT(1, engine.resetLatched(ALARM_AIR_THERMAL_CUTOUT, 11010, nullptr));
   TEST_ASSERT_FALSE(present(ALARM_AIR_THERMAL_CUTOUT));
 }
 

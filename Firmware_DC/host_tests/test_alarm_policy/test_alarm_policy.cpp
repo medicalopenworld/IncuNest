@@ -116,29 +116,16 @@ void test_out_of_range_defaults_to_high(void) {
   TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_HIGH, alarm_priority((AlarmId)999));
 }
 
-// Solo el fallo de corriente del calefactor es latching: es el unico que exige
-// revisar algo con el equipo APAGADO (el cableado), asi que la instruccion al
-// operador es apagar, revisar y volver a encender.
-//
-// Los cortes termicos NO lo son: al enfriarse, el equipo vuelve solo y el aviso
-// con el. El episodio queda en el registro de alarmas (6.12.2), que es donde
-// tiene que quedar. Ver alarm_is_latching() en shared/src/alarm_policy.cpp.
-void test_only_the_heater_current_fault_latches(void) {
-  TEST_ASSERT_TRUE(alarm_is_latching(ALARM_HEATER_FAULT));
+// Latching: the heater current fault (its wiring is checked with the unit
+// OFF) and the two thermal cut-outs, whose alarm goes on until it is reset by
+// hand while the heater comes back by itself (201.15.4.2.1 aa)/bb), DIF-159).
+void test_only_the_heater_fault_and_the_cutouts_latch(void) {
   for (int id = ALARM_NONE + 1; id < ALARM_COUNT; ++id) {
-    if (id == ALARM_HEATER_FAULT) {
-      continue;
-    }
-    TEST_ASSERT_FALSE(alarm_is_latching((AlarmId)id));
+    const bool expected = id == ALARM_HEATER_FAULT ||
+                          id == ALARM_AIR_THERMAL_CUTOUT ||
+                          id == ALARM_SKIN_THERMAL_CUTOUT;
+    TEST_ASSERT_EQUAL(expected, alarm_is_latching((AlarmId)id));
   }
-}
-
-// Y en particular NO lo son los cortes termicos, que es el cambio del
-// 2026-09-11: un equipo que se enfria tiene que recuperarse sin que nadie
-// pulse nada.
-void test_thermal_cutouts_do_not_latch(void) {
-  TEST_ASSERT_FALSE(alarm_is_latching(ALARM_AIR_THERMAL_CUTOUT));
-  TEST_ASSERT_FALSE(alarm_is_latching(ALARM_SKIN_THERMAL_CUTOUT));
 }
 
 // ENCLAVAMIENTO Y ANUNCIO INMEDIATO SON POLITICAS DISTINTAS.
@@ -151,7 +138,6 @@ void test_thermal_cutouts_do_not_latch(void) {
 // retrasa el aviso de un corte termico o se enclava lo que no debe.
 void test_latching_and_immediate_announcement_are_independent(void) {
   TEST_ASSERT_TRUE(alarm_announces_immediately(ALARM_AIR_THERMAL_CUTOUT));
-  TEST_ASSERT_FALSE(alarm_is_latching(ALARM_AIR_THERMAL_CUTOUT));
 
   TEST_ASSERT_TRUE(alarm_is_latching(ALARM_HEATER_FAULT));
   TEST_ASSERT_FALSE(alarm_announces_immediately(ALARM_HEATER_FAULT));
@@ -266,8 +252,7 @@ int main(void) {
   RUN_TEST(test_priority_distribution);
   RUN_TEST(test_heater_and_its_sensor_are_separate_conditions);
   RUN_TEST(test_out_of_range_defaults_to_high);
-  RUN_TEST(test_only_the_heater_current_fault_latches);
-  RUN_TEST(test_thermal_cutouts_do_not_latch);
+  RUN_TEST(test_only_the_heater_fault_and_the_cutouts_latch);
   RUN_TEST(test_latching_and_immediate_announcement_are_independent);
   RUN_TEST(test_conditions_that_must_cut_the_heater);
   RUN_TEST(test_cold_side_deviation_never_cuts_the_heater);
