@@ -22,6 +22,7 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "nvs.h"
 
 #include "config/board.h"
 #include "debug/board_state.h"
@@ -146,10 +147,39 @@ bool benchCrash(const char *arg)
   return false;
 }
 
-// POST /debug/act: the bench orders of the actuators, and two that are not of
+// "serial=<n> 1234": writes the serial number of a unit that has none (0 or
+// not written), as the flasher of the factory does, so that a bench board can
+// register in ThingsBoard. Never overwrites a serial already set. Read at the
+// next start-up: restart the board after it (/restart).
+bool benchSerial(const char *arg)
+{
+  long serial = 0;
+  int code    = 0;
+  if (sscanf(arg, "%ld %d", &serial, &code) != 2 || code != 1234 || serial <= 0 ||
+      serial > 99999) {
+    return false;
+  }
+  nvs_handle_t h;
+  if (nvs_open("mb_cfg", NVS_READWRITE, &h) != ESP_OK) {
+    return false;
+  }
+  int32_t current = 0;
+  const esp_err_t got = nvs_get_i32(h, "serial", &current);
+  bool ok             = false;
+  if (got == ESP_ERR_NVS_NOT_FOUND || (got == ESP_OK && current == 0)) {
+    ok = nvs_set_i32(h, "serial", static_cast<int32_t>(serial)) == ESP_OK && nvs_commit(h) == ESP_OK;
+  }
+  nvs_close(h);
+  ESP_LOGW(TAG, "bench: serial %ld %s (stored %" PRId32 ")", serial, ok ? "written" : "refused",
+           current);
+  return ok;
+}
+
+// POST /debug/act: the bench orders of the actuators, and three that are not of
 // an actuator: "baby_wipe=1234" wipes every baby profile, history and weight
 // curve (to leave the bench clean after a test), and "crash=<kind> 1234"
-// restarts the board on purpose (benchCrash()).
+// restarts the board on purpose (benchCrash()); "serial=<n> 1234" sets the
+// serial number of a unit that has none (benchSerial()).
 bool benchActLine(const char *line)
 {
   static const char kWipe[]  = "baby_wipe=";
@@ -159,6 +189,10 @@ bool benchActLine(const char *line)
   }
   if (strncmp(line, kCrash, sizeof(kCrash) - 1) == 0) {
     return benchCrash(line + sizeof(kCrash) - 1);
+  }
+  static const char kSerial[] = "serial=";
+  if (strncmp(line, kSerial, sizeof(kSerial) - 1) == 0) {
+    return benchSerial(line + sizeof(kSerial) - 1);
   }
   return actuatorsBenchCommand(line);
 }
