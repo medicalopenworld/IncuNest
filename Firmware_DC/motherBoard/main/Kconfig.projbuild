@@ -21,4 +21,15 @@ menu "IncuNest-DC ThingsBoard"
         default 8883
         depends on INCUNEST_DC_TB
 
+    config INCUNEST_DC_TB_PLAIN_BENCH
+        bool "BENCH ONLY: plain MQTT without TLS"
+        default n
+        depends on INCUNEST_DC_TB && INCUNEST_DC_BENCH_NET
+        help
+            Finding H-109: the server answers MQTT only on its plain port.
+            This sends everything in clear, the provisioning secret and the
+            token included, as the current firmware does. Only to test the
+            client on the bench while the server is fixed; set the port to
+            1883 with it. Never for a unit in use.
+
 endmenu

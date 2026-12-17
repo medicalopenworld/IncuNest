@@ -43,6 +43,11 @@ const char *TAG = "TB";
 #if defined(CONFIG_INCUNEST_DC_TB) && CONFIG_INCUNEST_DC_TB
 constexpr bool kEnabled  = true;
 constexpr uint32_t kPort = CONFIG_INCUNEST_DC_TB_PORT;
+#if CONFIG_INCUNEST_DC_TB_PLAIN_BENCH
+constexpr const char *kTransportName = "PLAIN, bench only";
+#else
+constexpr const char *kTransportName = "TLS";
+#endif
 #else
 constexpr bool kEnabled  = false;
 constexpr uint32_t kPort = 0;
@@ -229,10 +234,15 @@ bool startClient(Mode mode)
   esp_mqtt_client_config_t cfg = {};
   cfg.broker.address.hostname  = kHost;
   cfg.broker.address.port      = kPort;
+#if CONFIG_INCUNEST_DC_TB_PLAIN_BENCH
+  // Bench test only (finding H-109): plain MQTT, as the current firmware.
+  cfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
+#else
   cfg.broker.address.transport = MQTT_TRANSPORT_OVER_SSL;
   // The certificate of the server is checked against the ESP-IDF bundle,
   // and its name against the host: never an unchecked TLS session.
   cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
+#endif
   cfg.credentials.username = (mode == Mode::Provision) ? kTbProvisionUser : s_token;
   cfg.session.keepalive    = 60;
   // The client task decides when to try again (kRetryMs), for both modes.
@@ -508,7 +518,7 @@ void sessionStep(uint32_t now)
     s_schedule.connected();
     setState(TbClientState::Connected);
     withStatus([](TbClientStatus &s) { s.connects++; });
-    ESP_LOGI(TAG, "connected to ThingsBoard (TLS)");
+    ESP_LOGI(TAG, "connected to ThingsBoard (%s)", kTransportName);
   }
   const bool never_open = !s_open && static_cast<uint32_t>(now - s_started_ms) >= kConnectTimeoutMs;
   if (ev.refused || ev.disconnected || never_open) {
@@ -553,6 +563,9 @@ void tbTask(void *)
   ESP_LOGI(TAG, "ThingsBoard client on port %u, %s, provisioning secrets %s",
            static_cast<unsigned>(kPort), s_has_token ? "token stored" : "no token",
            kSecrets ? "built in" : "not built in");
+#if CONFIG_INCUNEST_DC_TB_PLAIN_BENCH
+  ESP_LOGW(TAG, "PLAIN MQTT WITHOUT TLS: bench test only (H-109), never for a unit in use");
+#endif
 
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(kLoopMs));
