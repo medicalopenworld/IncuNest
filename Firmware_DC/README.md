@@ -645,6 +645,11 @@ Protecciones de la actualización: solo acepta una imagen del mismo proyecto
 nueva no consigue dirección IP en 120 s en su primer arranque, el cargador
 vuelve a la anterior (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`).
 
+Para volver al firmware actual hay que pedirlo expresamente, con
+`/update?image=current`: entonces sólo se acepta una imagen del firmware actual
+y para el tamaño de flash de esa placa. No comprueba la versión de hardware
+(V18, V19): eso es cosa de quien graba.
+
 Probado en la V19 el 2026-12-11: actualización por WiFi (unos 7 s), rechazo de
 la imagen de la pantalla y vuelta atrás con una imagen hecha a propósito para
 no encontrar la red.

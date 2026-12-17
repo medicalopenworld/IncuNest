@@ -53,6 +53,9 @@ typedef struct {
    * copy belongs to the board and stays valid until the next call (the HTTP
    * server handles one request at a time). */
   const uint16_t *(*screen_grab)(int *width, int *height);
+  /* true: /debug/state does not measure the largest free blocks (it says -1):
+   * for a board with an RGB panel, see incunest_dc_mem.h. */
+  bool mem_counters_only;
 } incunest_dc_bench_config_t;
 
 /* Starts keeping the log in memory. Call it as early as possible. */

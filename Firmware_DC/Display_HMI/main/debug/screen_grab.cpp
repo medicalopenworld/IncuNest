@@ -20,6 +20,26 @@ uint16_t *s_copy = nullptr;
 
 } // namespace
 
+bool hmiScreenBenchHog(unsigned copies)
+{
+  esp_lcd_panel_handle_t panel = lcdPanelHandle();
+  void *fb                     = nullptr;
+  if (panel == nullptr || esp_lcd_rgb_panel_get_frame_buffer(panel, 1, &fb) != ESP_OK ||
+      fb == nullptr) {
+    return false;
+  }
+  if (s_copy == nullptr) {
+    s_copy = static_cast<uint16_t *>(heap_caps_malloc(kFrameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (s_copy == nullptr) {
+      return false;
+    }
+  }
+  for (unsigned i = 0; i < copies; i++) {
+    memcpy(s_copy, fb, kFrameBytes);
+  }
+  return true;
+}
+
 const uint16_t *hmiScreenGrab(int *width, int *height)
 {
   esp_lcd_panel_handle_t panel = lcdPanelHandle();
@@ -43,9 +63,17 @@ const uint16_t *hmiScreenGrab(int *width, int *height)
   // In steps, with a pause between them: the panel reads the same frame
   // buffer out of PSRAM, 24 lines at a time, and one 750 kB copy in a row left
   // it without data and the image shifted for good (bench, 2026-12-15). The
-  // transfer is restarted afterwards anyway (at the next VSYNC), in case a
-  // refill was missed all the same.
-  constexpr size_t kStepBytes = static_cast<size_t>(DISPLAY_WIDTH) * 16 * sizeof(uint16_t);
+  // transfer is restarted afterwards anyway, in case a refill was missed all
+  // the same: through the net of the panel, which does it in a VSYNC that
+  // comes in time (a restart done late shifted the image for good too).
+  //
+  // Four lines a step: with sixteen the panel still lost whole frames (21 in
+  // ten copies, interrupts up to 14 ms late); with four, none, and the copy
+  // stays within the 0.4 ms the refill has to spare (bench, 2026-12-15). What
+  // still makes the picture flicker during a screenshot is not this copy but
+  // the second the 768 kB take to leave by WiFi (refills 0.3 to 1 ms late in
+  // half of the frames): a cost of this bench tool, left as it is.
+  constexpr size_t kStepBytes = static_cast<size_t>(DISPLAY_WIDTH) * 4 * sizeof(uint16_t);
   LVGL_Lock();
   for (size_t off = 0; off < kFrameBytes; off += kStepBytes) {
     const size_t n = kFrameBytes - off < kStepBytes ? kFrameBytes - off : kStepBytes;
@@ -53,7 +81,7 @@ const uint16_t *hmiScreenGrab(int *width, int *height)
     vTaskDelay(1);
   }
   LVGL_Unlock();
-  esp_lcd_rgb_panel_restart(panel);
+  lcdPanelRequestRestart();
   *width  = DISPLAY_WIDTH;
   *height = DISPLAY_HEIGHT;
   return s_copy;

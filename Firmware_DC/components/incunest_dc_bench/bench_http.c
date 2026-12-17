@@ -117,7 +117,13 @@ static esp_err_t state_get(httpd_req_t *req)
   uint8_t mac[6] = {0};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   incunest_dc_mem_t mem;
-  incunest_dc_mem_read(&mem);
+  if (s_config.mem_counters_only) {
+    incunest_dc_mem_read_counters(&mem);
+  } else {
+    incunest_dc_mem_read(&mem);
+  }
+  const long internal_largest = mem.largest_measured ? (long)mem.internal_largest : -1L;
+  const long psram_largest    = mem.largest_measured ? (long)mem.psram_largest : -1L;
   wifi_ap_record_t ap = {0};
   int rssi = (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) ? ap.rssi : 0;
   esp_netif_ip_info_t ip = {0};
@@ -135,11 +141,11 @@ static esp_err_t state_get(httpd_req_t *req)
              mac[1], mac[2], mac[3], mac[4], mac[5], running ? running->label : "?",
              esp_timer_get_time() / 1000000, (int)esp_reset_reason());
   n = append(buf, STATE_BYTES, n,
-             ",\"mem\":{\"internal_free\":%u,\"internal_largest\":%u,\"internal_min_free\":%u,"
-             "\"psram_total\":%u,\"psram_free\":%u,\"psram_largest\":%u,\"psram_min_free\":%u}",
-             (unsigned)mem.internal_free, (unsigned)mem.internal_largest,
-             (unsigned)mem.internal_min_free, (unsigned)mem.psram_total, (unsigned)mem.psram_free,
-             (unsigned)mem.psram_largest, (unsigned)mem.psram_min_free);
+             ",\"mem\":{\"internal_free\":%u,\"internal_largest\":%ld,\"internal_min_free\":%u,"
+             "\"psram_total\":%u,\"psram_free\":%u,\"psram_largest\":%ld,\"psram_min_free\":%u}",
+             (unsigned)mem.internal_free, internal_largest, (unsigned)mem.internal_min_free,
+             (unsigned)mem.psram_total, (unsigned)mem.psram_free, psram_largest,
+             (unsigned)mem.psram_min_free);
   n = append(buf, STATE_BYTES, n, ",\"wifi\":{\"rssi\":%d,\"ip\":\"" IPSTR "\"}", rssi,
              IP2STR(&ip.ip));
   if (s_config.state_extra != NULL && n + 3 < STATE_BYTES) {
@@ -260,16 +266,50 @@ static size_t receive(httpd_req_t *req, char *buf, size_t want)
   return 0;
 }
 
-/* true if the start of the image is an application of this same project. */
-static bool same_project(const char *image, size_t len)
+/* The project name every Arduino build of the current firmware carries. */
+#define CURRENT_FW_PROJECT "arduino-lib-builder"
+
+/*
+ * true if the request asks, on purpose, to go back to the current firmware:
+ * POST /update?image=current. Without it only this project is taken.
+ */
+static bool asks_current_firmware(httpd_req_t *req)
+{
+  char query[32];
+  char value[12];
+  return httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+         httpd_query_key_value(query, "image", value, sizeof(value)) == ESP_OK &&
+         strcmp(value, "current") == 0;
+}
+
+/*
+ * true if the start of the image is an application of this same project or,
+ * when asked for, of the current firmware. The two boards of the current
+ * firmware share the project name, so the flash size the image was built for
+ * must be the one of this board (motherBoard 8 MB, display 16 MB).
+ */
+static bool image_accepted(const char *image, size_t len, bool current_firmware)
 {
   if (len < APP_DESC_END || (uint8_t)image[0] != ESP_IMAGE_HEADER_MAGIC) {
     return false;
   }
   esp_app_desc_t desc;
   memcpy(&desc, image + APP_DESC_OFFSET, sizeof(desc));
-  return desc.magic_word == ESP_APP_DESC_MAGIC_WORD &&
-         strncmp(desc.project_name, esp_app_get_description()->project_name,
+  if (desc.magic_word != ESP_APP_DESC_MAGIC_WORD) {
+    return false;
+  }
+  if (current_firmware) {
+    esp_image_header_t mine;
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    if (running == NULL || esp_partition_read(running, 0, &mine, sizeof(mine)) != ESP_OK) {
+      return false;
+    }
+    esp_image_header_t theirs;
+    memcpy(&theirs, image, sizeof(theirs));
+    return theirs.spi_size == mine.spi_size &&
+           strncmp(desc.project_name, CURRENT_FW_PROJECT, sizeof(desc.project_name)) == 0;
+  }
+  return strncmp(desc.project_name, esp_app_get_description()->project_name,
                  sizeof(desc.project_name)) == 0;
 }
 
@@ -307,7 +347,7 @@ static esp_err_t update_post(httpd_req_t *req)
     }
     have += n;
   }
-  if (failure == NULL && !same_project(buf, have)) {
+  if (failure == NULL && !image_accepted(buf, have, asks_current_firmware(req))) {
     failure = "not a firmware image of this board\n";
     status = "400 Bad Request";
   }

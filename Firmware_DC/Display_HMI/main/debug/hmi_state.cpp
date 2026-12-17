@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 
 #include "drivers/gt911.h"
+#include "drivers/lcd_panel.h"
 #include "drivers/stc8.h"
 #include "protocol/CommTask.h"
 #include "tasks/UITask.h"
@@ -130,7 +131,7 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"alarm_texts_mask\":%lu},"
       "\"clock\":{\"rtc_epoch_boot\":%lu,\"seeds_sent\":%lu,\"time_known\":%s,"
       "\"board_epoch\":%lu,\"board_src\":%d,\"tzq\":%d,\"tzsrc\":%d,\"age_ms\":%lu},"
-      "\"sys\":{\"stc8_failures\":%u,\"internal_free\":%u,\"internal_largest\":%u,"
+      "\"sys\":{\"stc8_failures\":%u,\"internal_free\":%u,\"internal_largest\":%d,"
       "\"stack_free_comm\":%ld,\"stack_free_ui\":%ld,\"stack_free_store\":%ld},"
       // Stage D6: what the display holds in NVS, as RAM has it and as the
       // flash has it (type and value of each key: "-" when missing).
@@ -181,8 +182,9 @@ size_t hmiStateJson(char *buf, size_t len)
       link->clock.board_time.tz_quarters, link->clock.board_time.tz_source,
       ul(link->clock.board_time_age_ms),
       // sys
-      stc8Failures(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
-      static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+      // The largest free block is not measured while the panel runs (-1):
+      // the heap would be walked with the interrupts off (incunest_dc_mem.h).
+      stc8Failures(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), -1,
       stackFree("comm"), stackFree("ui"), stackFree("store"),
       // store
       b(store.nvs_ok), static_cast<unsigned>(settings.language), settings.humidity_enabled ? 1 : 0,
@@ -215,5 +217,54 @@ size_t hmiStateJson(char *buf, size_t len)
   if (m <= 0 || static_cast<size_t>(n + m) >= len) {
     return 0;
   }
-  return static_cast<size_t>(n + m);
+
+  // The net that keeps the picture of the panel in its place.
+  const LcdSyncStatus ls = lcdPanelSyncStatus();
+  const int k = snprintf(
+      buf + n + m - 1, len - static_cast<size_t>(n + m - 1),
+      ",\"lcd\":{\"frames\":%lu,\"done\":%lu,\"late\":%lu,\"worst_late_us\":%lu,"
+      "\"restarts\":%lu,\"requests\":%lu,\"mismatches\":%lu,\"skipped\":%lu,"
+      "\"ref_resets\":%lu,\"shifted\":%lu,\"hards\":%lu,\"gap_us\":%lu,\"gap_ref_us\":%lu,"
+      "\"pending\":%d,\"trace\":[",
+      ul(ls.frames), ul(ls.done), ul(ls.late), ul(ls.worst_late_us), ul(ls.restarts), ul(ls.requests),
+      ul(ls.mismatches), ul(ls.skipped), ul(ls.ref_resets), ul(ls.shifted), ul(ls.hards),
+      ul(ls.gap_us), ul(ls.gap_ref_us), ls.pending ? 1 : 0);
+  if (k <= 0 || static_cast<size_t>(n + m - 1 + k) >= len) {
+    return 0;
+  }
+  // The last VSYNC interrupts: microseconds off one frame, "r" after the
+  // ones the transfer was restarted in (as text: it is a JSON string list);
+  // and, in "gap", the gap of each of those frames (disp_lcd_sync.h).
+  size_t at = static_cast<size_t>(n + m - 1 + k);
+  static int16_t trace_d[kLcdTraceLen];
+  static uint8_t trace_r[kLcdTraceLen];
+  static uint16_t trace_g[kLcdTraceLen];
+  const int tn = lcdPanelTrace(trace_d, trace_r, trace_g, kLcdTraceLen);
+  for (int i = 0; i < tn; i++) {
+    const int w = snprintf(buf + at, len - at, "%s\"%d%s\"", i == 0 ? "" : ",", trace_d[i],
+                           trace_r[i] ? "r" : "");
+    if (w <= 0 || at + static_cast<size_t>(w) + 4 >= len) {
+      return 0;
+    }
+    at += static_cast<size_t>(w);
+  }
+  {
+    const int w = snprintf(buf + at, len - at, "],\"gap\":[");
+    if (w <= 0 || at + static_cast<size_t>(w) + 4 >= len) {
+      return 0;
+    }
+    at += static_cast<size_t>(w);
+  }
+  for (int i = 0; i < tn; i++) {
+    const int w = snprintf(buf + at, len - at, "%s%u", i == 0 ? "" : ",", trace_g[i]);
+    if (w <= 0 || at + static_cast<size_t>(w) + 4 >= len) {
+      return 0;
+    }
+    at += static_cast<size_t>(w);
+  }
+  const int w = snprintf(buf + at, len - at, "]}}");
+  if (w <= 0 || at + static_cast<size_t>(w) >= len) {
+    return 0;
+  }
+  return at + static_cast<size_t>(w);
 }

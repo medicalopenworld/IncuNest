@@ -38,15 +38,24 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
 # Not enabled, on purpose:
 #  - CONFIG_LCD_RGB_ISR_IRAM_SAFE: not needed once the cache stays on, and it
 #    costs internal RAM, the scarce resource here.
-#  - CONFIG_LCD_RGB_RESTART_IN_VSYNC: the driver already restarts the
-#    transfer when it sees a missed copy. Enabled for a day (2026-12-15), it
+#  - CONFIG_LCD_RGB_RESTART_IN_VSYNC: enabled for a day (2026-12-15), it
 #    restarted the transfer at every frame and the image flickered now and
-#    then (a late restart shows one shifted frame). Left off. The shifted
-#    image it was meant for came from the bench screenshot, which now copies
-#    the frame in steps and restarts the transfer after it (screen_grab.cpp).
-# Not covered: the copy can still be late when PSRAM is busy (WiFi buffers
-# live there too).
+#    then (a late restart shows one shifted frame). Left off. Without it the
+#    driver restarts the transfer only when it counts a missed copy, in a
+#    VSYNC interrupt that may be late, and then the image stays shifted for
+#    good: seen on the bench the same day, after a screenshot. What puts it
+#    back is the net of drivers/lcd_panel.cpp (disp_lcd_sync.h), which
+#    restarts the transfer only in a VSYNC interrupt that came in time.
+# Not covered: the copy can still be late when PSRAM is busy (a task that
+# copies much of it, WiFi buffers), which shows as a brief shake; the net
+# only sees to it that the image does not stay shifted.
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+# --- Data cache with lines of 64 bytes. The interrupt that feeds the panel
+# copies 24 lines of the frame buffer out of PSRAM every millisecond, through
+# the data cache: with lines of 64 bytes it asks PSRAM for half as many
+# blocks. The ESP-FAQ of Espressif gives it as required for a bounce buffer
+# over a PSRAM frame buffer ("otherwise the screen may drift").
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 
 # --- FreeRTOS tick: 1 kHz, as in the current firmware (arduino-esp32); the
 # ESP-IDF default is 100 Hz.

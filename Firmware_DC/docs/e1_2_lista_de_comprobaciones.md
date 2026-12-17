@@ -1007,6 +1007,21 @@ Lo que el firmware actual hace y se deja a propósito para otra etapa.
 | SensorBoard v2 por USB: `CTRL,ENV`, alarmas 18, 19 y 22, fusión de los tres SHT40 | Sin decidir |
 | OTA (WiFi y GPRS), marca de imagen | Fuera de E1 |
 
+### Pendientes apuntados para el test de hardware (E1.5)
+
+- **Polaridad de la alimentación de la fototerapia** (pedido por Alex, 2026-12-16):
+  el test de hardware debe detectar la alimentación de la fototerapia conectada
+  con la polaridad cambiada.
+  - Medido en la V19 del banco con DC (2026-12-16, 10 % de PWM durante 5 s):
+    bien conectada, 12,06 V y 0,10 a 0,13 A; al revés, 12,07 V y 0,000 A. Basta
+    con exigir una corriente mínima (ARD usa unos 0,049 A a ese PWM). La tensión
+    no distingue los dos casos.
+  - Por qué ARD no lo detecta (leído, sin reproducir; H-107): su test sólo
+    cuenta los errores nuevos de `HW_error`, que no se borra nunca. Si la
+    lámpara ya estaba al revés al arrancar, el test da PASS.
+  - Para DC: cada ejecución se juzga por sus propias medidas. El aviso debe decir
+    «lámpara al revés o desconectada».
+
 ---
 
 ## Anexo A. Tests de host del firmware actual

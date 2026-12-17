@@ -19,6 +19,7 @@
 #include <cinttypes>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
@@ -33,6 +34,7 @@
 #include "debug/hmi_state.h"
 #include "debug/screen_grab.h"
 #include "ui/trend_dialog.h"
+#include "drivers/lcd_panel.h"
 #include "drivers/stc8.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
@@ -53,7 +55,13 @@ constexpr TickType_t kPanelWait       = pdMS_TO_TICKS(5000);
 // "freeze <ms>", so that the bench can drive the screens without a finger;
 // "vitsim <s>" and "svcsim <id> <hours> <threshold>" make up what the board
 // would say (pulse oximeter, service hours of one actuator); "trendsim
-// <hours>" fills the 24 h trend with made-up curves.
+// <hours>" fills the 24 h trend with made-up curves; "lcdrestart <count>
+// <period ms>" restarts the transfer to the panel that many times,
+// "lcdsync on|off" switches the net of the panel, "lcdshift <us> <frames>"
+// shifts the picture on purpose, "lcdhard" starts the transfer from scratch
+// (drivers/lcd_panel.h), "lcdhog <copies>" copies the whole frame buffer
+// in a row (debug/screen_grab.h) and "lcdmarks on|off" shows a mark in each
+// corner of the panel (tasks/UITask.h).
 bool hmiBenchAct(const char *line)
 {
   unsigned x = 0, y = 0, ms = 150;
@@ -87,6 +95,38 @@ bool hmiBenchAct(const char *line)
   if (sscanf(line, "svcsim %u %u %u", &id, &hours, &threshold) == 3) {
     return Communication_BenchService(id, hours, threshold);
   }
+  unsigned count = 0, period = 0;
+  if (sscanf(line, "lcdrestart %u %u", &count, &period) == 2) {
+    if (count > 10000 || period < 20 || period > 60000) {
+      return false;
+    }
+    lcdPanelBenchRestarts(count, period);
+    return true;
+  }
+  unsigned copies = 0;
+  if (sscanf(line, "lcdhog %u", &copies) == 1) {
+    return copies >= 1 && copies <= 20 && hmiScreenBenchHog(copies);
+  }
+  if (strncmp(line, "lcdhard", 7) == 0) {
+    lcdPanelBenchHard();
+    return true;
+  }
+  unsigned late = 0, frames = 0;
+  if (sscanf(line, "lcdshift %u %u", &late, &frames) == 2) {
+    if (late > 20000 || frames == 0 || frames > 500) {
+      return false;
+    }
+    lcdPanelBenchShift(late, frames);
+    return true;
+  }
+  if (strncmp(line, "lcdsync on", 10) == 0 || strncmp(line, "lcdsync off", 11) == 0) {
+    lcdPanelBenchNet(line[9] == 'n');
+    return true;
+  }
+  if (strncmp(line, "lcdmarks on", 11) == 0 || strncmp(line, "lcdmarks off", 12) == 0) {
+    UI_BenchMarks(line[10] == 'n');
+    return true;
+  }
   if (sscanf(line, "trendsim %u", &hours) == 1) {
     return TrendDialog_BenchFill(hours);
   }
@@ -103,6 +143,7 @@ const incunest_dc_bench_config_t kBench = {
     nullptr,           // sim_line: not offered by the display
     hmiBenchAct,       // act_line: simulated touches and a hung interface
     hmiScreenGrab,     // screen_grab: GET /debug/screenshot
+    true,              // mem_counters_only: no heap walk while the panel runs
 };
 
 void log_identity()
@@ -150,7 +191,9 @@ extern "C" void app_main(void)
   for (TickType_t waited = 0; !UI_IsLcdPanelReady() && waited < kPanelWait; waited += 10) {
     vTaskDelay(10);
   }
-  incunest_dc_mem_log("panel");
+  // From here on the panel is fed by an interrupt with 0.4 ms to spare: no
+  // heap walk any more (incunest_dc_mem.h).
+  incunest_dc_mem_log_counters("panel");
   SettingsStore_Start();
 
   Communication_Start();
@@ -160,6 +203,6 @@ extern "C" void app_main(void)
 
   for (;;) {
     vTaskDelay(kMemReportPeriod);
-    incunest_dc_mem_log("idle");
+    incunest_dc_mem_log_counters("idle");
   }
 }
