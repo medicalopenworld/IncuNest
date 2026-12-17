@@ -423,6 +423,68 @@ static esp_err_t act_post(httpd_req_t *req)
   return line_post(req, s_config.act_line);
 }
 
+static void put_le16(uint8_t *p, uint32_t v)
+{
+  p[0] = (uint8_t)v;
+  p[1] = (uint8_t)(v >> 8);
+}
+
+static void put_le32(uint8_t *p, uint32_t v)
+{
+  put_le16(p, v);
+  put_le16(p + 2, v >> 16);
+}
+
+/* GET /debug/screenshot: the copy of the screen the board hands over, sent
+ * as a top-down 16-bit BMP with RGB565 bit fields, rows in chunks straight
+ * from the copy (no second buffer). */
+static esp_err_t screenshot_get(httpd_req_t *req)
+{
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  if (s_config.screen_grab == NULL) {
+    return reply(req, "404 Not Found", "this board has no screen\n");
+  }
+  int w = 0;
+  int h = 0;
+  const uint16_t *px = s_config.screen_grab(&w, &h);
+  if (px == NULL || w <= 0 || h <= 0 || (w % 2) != 0) {
+    return reply(req, "503 Service Unavailable", "screen not available\n");
+  }
+  enum { HEADER_BYTES = 14 + 40 + 12 };
+  const uint32_t row_bytes = (uint32_t)w * 2u; /* w even: rows already 4-byte aligned */
+  const uint32_t image_bytes = row_bytes * (uint32_t)h;
+  uint8_t hdr[HEADER_BYTES] = {0};
+  hdr[0] = 'B';
+  hdr[1] = 'M';
+  put_le32(hdr + 2, HEADER_BYTES + image_bytes);
+  put_le32(hdr + 10, HEADER_BYTES);
+  put_le32(hdr + 14, 40);
+  put_le32(hdr + 18, (uint32_t)w);
+  put_le32(hdr + 22, (uint32_t)(-h)); /* negative height: top row first */
+  put_le16(hdr + 26, 1);
+  put_le16(hdr + 28, 16);
+  put_le32(hdr + 30, 3); /* BI_BITFIELDS */
+  put_le32(hdr + 34, image_bytes);
+  put_le32(hdr + 54, 0xF800); /* red */
+  put_le32(hdr + 58, 0x07E0); /* green */
+  put_le32(hdr + 62, 0x001F); /* blue */
+
+  httpd_resp_set_type(req, "image/bmp");
+  esp_err_t err = httpd_resp_send_chunk(req, (const char *)hdr, sizeof(hdr));
+  const int rows_per_chunk = 8;
+  for (int y = 0; err == ESP_OK && y < h; y += rows_per_chunk) {
+    const int rows = (h - y < rows_per_chunk) ? h - y : rows_per_chunk;
+    err = httpd_resp_send_chunk(req, (const char *)(px + (size_t)y * (size_t)w),
+                                (ssize_t)(row_bytes * (uint32_t)rows));
+  }
+  if (err == ESP_OK) {
+    err = httpd_resp_send_chunk(req, NULL, 0);
+  }
+  return err;
+}
+
 bool bench_http_start(const incunest_dc_bench_config_t *config)
 {
   s_config = *config;
@@ -447,6 +509,7 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
   httpd_config_t http = HTTPD_DEFAULT_CONFIG();
   http.stack_size = 6144; /* the update handler writes to flash and logs */
   http.lru_purge_enable = true;
+  http.max_uri_handlers = 12; /* 9 routes today; the default (8) is already full */
   http.recv_wait_timeout = 10;
   httpd_handle_t server = NULL;
   if (httpd_start(&server, &http) != ESP_OK) {
@@ -462,6 +525,7 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
       {.uri = "/debug/inject", .method = HTTP_POST, .handler = inject_post},
       {.uri = "/debug/sim", .method = HTTP_POST, .handler = sim_post},
       {.uri = "/debug/act", .method = HTTP_POST, .handler = act_post},
+      {.uri = "/debug/screenshot", .method = HTTP_GET, .handler = screenshot_get},
   };
   for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
     httpd_register_uri_handler(server, &routes[i]);

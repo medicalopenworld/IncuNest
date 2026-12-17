@@ -1,21 +1,35 @@
+# Images and fonts of the screens, converted to C arrays (ui/assets): every
+# file there is built in, so adding one is enough.
+file(GLOB UI_ASSETS "${CMAKE_CURRENT_LIST_DIR}/ui/assets/*.c")
+
 idf_component_register(
   SRCS
     "app_main.cpp"
     "debug/hmi_state.cpp"
-    "drivers/backlight.cpp"
+    "debug/screen_grab.cpp"
     "drivers/gt911.cpp"
     "drivers/lcd_panel.cpp"
     "drivers/rtc_pcf8563.cpp"
     "drivers/rtc_pcf8563_codec.cpp"
+    "drivers/stc8.cpp"
     "system/i2c_bus.cpp"
     "system/rtc_store.cpp"
     "tasks/CommTask.cpp"
     "tasks/UITask.cpp"
-    "ui/main_screen.cpp"
+    "ui/ui_root.cpp"
+    "ui/screen_main.cpp"
+    "ui/alarm_layer.cpp"
+    "ui/link_lost_layer.cpp"
+    "ui/photo_warning.cpp"
+    "ui/confirm_off.cpp"
+    ${UI_ASSETS}
   INCLUDE_DIRS "."
   PRIV_REQUIRES
     incunest_dc_bench
     incunest_dc_diag
+    incunest_dc_display_logic
+    incunest_dc_i18n
+    incunest_dc_logic
     incunest_dc_protocol
     lvgl
     esp_driver_i2c

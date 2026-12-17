@@ -67,3 +67,6 @@ CONFIG_INCUNEST_DC_BENCH_NET=y
 # --- A new image must prove itself (reach the network) or the bootloader
 # goes back to the previous one.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Optimised for speed: built with the default -Og, LVGL drew about 27 us per
+# pixel and a full screen took some 10 s (bench, 2026-12-14).
+CONFIG_COMPILER_OPTIMIZATION_PERF=y

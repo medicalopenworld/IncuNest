@@ -1,0 +1,779 @@
+#include "ui/screen_main.h"
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <ctime>
+
+#include "disp_command.h"
+#include "ui/alarm_layer.h"
+#include "ui/confirm_off.h"
+#include "ui/photo_warning.h"
+#include "ui/theme.h"
+
+LV_IMG_DECLARE(ui_img_1084506651);         // wind vector: the air panel
+LV_IMG_DECLARE(ui_img_bebe_icon_png);      // baby: the skin panel
+LV_IMG_DECLARE(ui_img_gota_png);           // drop: the humidity panel
+LV_IMG_DECLARE(ui_img_flecha_png);         // arrow from measurement to set point
+LV_IMG_DECLARE(ui_img_triangulo_abajo_png);
+LV_IMG_DECLARE(ui_img_triangulo_arriba_png);
+
+namespace {
+
+// Field actuation of CTRL,STATE: actuation::k* of hmi_link.h
+// (components/incunest_dc_hmi_link), the writer of the line.
+constexpr int kActTemperature    = 1;
+constexpr int kActHumidity       = 2;
+constexpr int kActTempAndHumidity = 3;
+// Field controlMode of CTRL,STATE.
+constexpr int kModeAir = 1;
+
+// Step of the phototherapy minutes, as the current display
+// (PHOTO_TIMER_STEP_MINUTES of include/main.h).
+constexpr int kPhotoStepMinutes = 20;
+
+// --- What the screen knows between refreshes --------------------------------
+
+const DispLinkSnapshot *s_snap = nullptr; // static in ui_root, valid for ever
+bool s_state_live              = false;
+
+// Set points the operator prepares while a control is off; TURN ON sends
+// them. While the control runs they follow what the board reports, so after
+// switching off the proposal is the value last used. Before the first state
+// they do not exist (s_proposals_ready false): no value is ever invented.
+bool s_proposals_ready = false;
+int s_air_tenths       = kDispAirMinTenths;
+int s_hum_pct          = kDispHumMinPct;
+int s_photo_minutes    = kDispPhotoMinMinutes;
+
+// --- Widgets ----------------------------------------------------------------
+
+lv_obj_t *s_screen;
+
+lv_obj_t *s_clock_time;
+lv_obj_t *s_clock_date;
+lv_obj_t *s_badge_alarm;
+lv_obj_t *s_badge_alarm_label;
+lv_obj_t *s_badge_ok;
+
+lv_obj_t *s_temp_card;      // Panel1 of the current display
+lv_obj_t *s_temp_toggle;
+lv_obj_t *s_temp_toggle_label;
+lv_obj_t *s_temp_title;     // title and mode (IEC 60601-2-19 201.12.2.102)
+lv_obj_t *s_air_panel;
+lv_obj_t *s_air_title;
+lv_obj_t *s_air_measured;
+lv_obj_t *s_air_set;
+lv_obj_t *s_air_power;
+lv_obj_t *s_skin_panel;
+lv_obj_t *s_skin_title;
+lv_obj_t *s_skin_measured;
+lv_obj_t *s_skin_set;
+lv_obj_t *s_skin_power;
+lv_obj_t *s_temp_set_label;
+lv_obj_t *s_temp_down;
+lv_obj_t *s_temp_up;
+
+lv_obj_t *s_photo_title;
+lv_obj_t *s_photo_toggle;
+lv_obj_t *s_photo_toggle_label;
+lv_obj_t *s_photo_panel;
+lv_obj_t *s_photo_minus;
+lv_obj_t *s_photo_plus;
+lv_obj_t *s_photo_value;
+lv_obj_t *s_photo_state;
+
+lv_obj_t *s_hum_card;       // Panel3 of the current display
+lv_obj_t *s_hum_header_title;
+lv_obj_t *s_hum_toggle;
+lv_obj_t *s_hum_toggle_label;
+lv_obj_t *s_hum_title;
+lv_obj_t *s_hum_measured;
+lv_obj_t *s_hum_set;
+lv_obj_t *s_hum_down;
+lv_obj_t *s_hum_up;
+
+// --- Pure helpers -----------------------------------------------------------
+
+int clamp_int(int v, int lo, int hi)
+{
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// Values on the grid lo, lo + step, ... hi: the only ones a command may carry
+// (dispBuildCommand() rejects anything off its step).
+int grid_nearest(int v, int lo, int hi, int step)
+{
+  v = clamp_int(v, lo, hi);
+  const int k = (v - lo + step / 2) / step;
+  return clamp_int(lo + k * step, lo, hi);
+}
+
+// The next grid value above (dir > 0) or below (dir < 0) v, strictly. A value
+// off the grid (a set point written by another display) goes to the grid
+// value next to it in the direction asked, never two steps.
+int grid_next(int v, int lo, int hi, int step, int dir)
+{
+  v = clamp_int(v, lo, hi);
+  int g;
+  if (dir > 0) {
+    g = lo + ((v - lo) / step + 1) * step;
+  } else {
+    g = (v > lo) ? lo + ((v - lo - 1) / step) * step : lo;
+  }
+  return clamp_int(g, lo, hi);
+}
+
+int tenths_of(double celsius)
+{
+  return static_cast<int>(std::lround(celsius * 10.0));
+}
+
+bool temp_on(const DispState &st)
+{
+  return st.actuation == kActTemperature || st.actuation == kActTempAndHumidity;
+}
+
+bool hum_on(const DispState &st)
+{
+  return st.actuation == kActHumidity || st.actuation == kActTempAndHumidity;
+}
+
+// The intent still in flight, if it is of one of these kinds.
+const DispIntent *pending_of(DispIntentKind a, DispIntentKind b)
+{
+  if (s_snap == nullptr || s_snap->cmd_status != DispCommandSender::Status::Pending) {
+    return nullptr;
+  }
+  const DispIntent &i = s_snap->cmd_intent;
+  return (i.kind == a || i.kind == b) ? &i : nullptr;
+}
+
+void format_tenths(int tenths, char *out, size_t len)
+{
+  const int a = tenths < 0 ? -tenths : tenths;
+  // With the unit, as the current display writes it ("34.8°C").
+  snprintf(out, len, "%s%d.%d\xC2\xB0" "C", tenths < 0 ? "-" : "", a / 10, a % 10);
+}
+
+// --- Events -----------------------------------------------------------------
+
+void temp_toggle_cb(lv_event_t *)
+{
+  if (s_state_live && temp_on(s_snap->state)) {
+    ConfirmOff_Show(DispIntentKind::TemperatureOff); // decision A6
+    return;
+  }
+  // Without a current state this is refused by the sender (NoState or
+  // StaleState) and the screen says the board is not answering.
+  DispIntent intent  = {};
+  intent.kind        = DispIntentKind::TemperatureOn; // air mode only in D1
+  intent.air_tenths  = s_air_tenths;
+  UiRoot_Submit(intent);
+}
+
+void temp_arrow_cb(lv_event_t *e)
+{
+  const int dir = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+  if (!s_state_live || !s_proposals_ready) {
+    return;
+  }
+  const DispState &st = s_snap->state;
+  if (!temp_on(st)) {
+    // Off: only the proposal changes; nothing is sent until TURN ON.
+    s_air_tenths = grid_next(s_air_tenths, kDispAirMinTenths, kDispAirMaxTenths,
+                             kDispAirStepTenths, dir);
+    return;
+  }
+  if (st.controlMode != kModeAir) {
+    return; // the skin set point is not set by the display in D1
+  }
+  // Step from what was last asked if it is still in flight, so that two quick
+  // touches make two steps; otherwise from what the board reports.
+  const DispIntent *p =
+      pending_of(DispIntentKind::AirSetpoint, DispIntentKind::TemperatureOn);
+  const int base = p ? p->air_tenths : tenths_of(st.airSetpoint);
+  const int next =
+      grid_next(base, kDispAirMinTenths, kDispAirMaxTenths, kDispAirStepTenths, dir);
+  if (next == base) {
+    return; // already at the limit (37.0 at most, decision A5)
+  }
+  DispIntent intent = {};
+  intent.kind       = DispIntentKind::AirSetpoint;
+  intent.air_tenths = next;
+  UiRoot_Submit(intent);
+}
+
+void hum_toggle_cb(lv_event_t *)
+{
+  DispIntent intent = {};
+  if (s_state_live && hum_on(s_snap->state)) {
+    intent.kind = DispIntentKind::HumidityOff; // no confirmation (decision A6)
+  } else {
+    intent.kind         = DispIntentKind::HumidityOn;
+    intent.humidity_pct = s_hum_pct;
+  }
+  UiRoot_Submit(intent);
+}
+
+void hum_arrow_cb(lv_event_t *e)
+{
+  const int dir = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+  if (!s_state_live || !s_proposals_ready) {
+    return;
+  }
+  const DispState &st = s_snap->state;
+  if (!hum_on(st)) {
+    s_hum_pct = grid_next(s_hum_pct, kDispHumMinPct, kDispHumMaxPct, kDispHumStepPct, dir);
+    return;
+  }
+  const DispIntent *p =
+      pending_of(DispIntentKind::HumiditySetpoint, DispIntentKind::HumidityOn);
+  const int base = p ? p->humidity_pct : static_cast<int>(std::lround(st.humiditySetpoint));
+  const int next = grid_next(base, kDispHumMinPct, kDispHumMaxPct, kDispHumStepPct, dir);
+  if (next == base) {
+    return;
+  }
+  DispIntent intent   = {};
+  intent.kind         = DispIntentKind::HumiditySetpoint;
+  intent.humidity_pct = next;
+  UiRoot_Submit(intent);
+}
+
+void photo_toggle_cb(lv_event_t *)
+{
+  if (s_state_live && s_snap->state.phototherapy != 0) {
+    ConfirmOff_Show(DispIntentKind::PhototherapyOff); // decision A6
+    return;
+  }
+  if (!s_state_live) {
+    // No warning for a lamp that cannot be switched on: the sender refuses
+    // and the screen says the board is not answering.
+    DispIntent intent    = {};
+    intent.kind          = DispIntentKind::PhototherapyOn;
+    intent.photo_minutes = s_photo_minutes;
+    UiRoot_Submit(intent);
+    return;
+  }
+  // The eye protection warning comes first; only its TURN ON asks for the
+  // lamp (IEC 60601-2-50 201.7.2.101).
+  PhotoWarning_Show(s_photo_minutes);
+}
+
+void photo_step_cb(lv_event_t *e)
+{
+  const int dir = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+  if (s_state_live && s_snap->state.phototherapy != 0) {
+    return; // the board counts the running session; it is not changed here
+  }
+  s_photo_minutes = clamp_int(s_photo_minutes + dir * kPhotoStepMinutes, kDispPhotoMinMinutes,
+                              kDispPhotoMaxMinutes);
+}
+
+void alarm_btn_cb(lv_event_t *)
+{
+  AlarmLayer_OpenList();
+}
+
+// --- Creation helpers -------------------------------------------------------
+
+lv_obj_t *make_cont(lv_obj_t *parent, int w, int h, int x, int y)
+{
+  lv_obj_t *o = lv_obj_create(parent);
+  lv_obj_remove_style_all(o);
+  lv_obj_set_size(o, w, h);
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_align(o, LV_ALIGN_CENTER);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+  return o;
+}
+
+// A themed card (white with a border), as the lv_obj panels of the current
+// display.
+lv_obj_t *make_card(lv_obj_t *parent, int w, int h, int x, int y)
+{
+  lv_obj_t *o = lv_obj_create(parent);
+  lv_obj_set_size(o, w, h);
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_align(o, LV_ALIGN_CENTER);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+  return o;
+}
+
+lv_obj_t *make_label(lv_obj_t *parent, int x, int y, const lv_font_t *font,
+                     lv_align_t align = LV_ALIGN_CENTER)
+{
+  lv_obj_t *l = lv_label_create(parent);
+  lv_obj_set_pos(l, x, y);
+  lv_obj_set_align(l, align);
+  if (font != nullptr) {
+    lv_obj_set_style_text_font(l, font, LV_PART_MAIN);
+  }
+  lv_label_set_text(l, theme::kNoData);
+  return l;
+}
+
+lv_obj_t *make_img(lv_obj_t *parent, const lv_img_dsc_t *src, int x, int y)
+{
+  lv_obj_t *img = lv_img_create(parent);
+  lv_img_set_src(img, src);
+  lv_obj_set_pos(img, x, y);
+  lv_obj_set_align(img, LV_ALIGN_CENTER);
+  lv_obj_clear_flag(img, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+  return img;
+}
+
+// The arrow between a measurement and its set point (zoomed and recoloured
+// as in the current display).
+void make_flow_arrow(lv_obj_t *parent)
+{
+  lv_obj_t *a = make_img(parent, &ui_img_flecha_png, -15, 15);
+  lv_img_set_zoom(a, 150);
+  lv_obj_set_style_img_recolor(a, lv_color_hex(0x303030), LV_PART_MAIN);
+  lv_obj_set_style_img_recolor_opa(a, LV_OPA_COVER, LV_PART_MAIN);
+}
+
+// Toggle of a control: 160 x 39, blue with "TURN ON" or red with "TURN OFF"
+// (create_main_toggle_buttons() of ElementsCreation.cpp).
+lv_obj_t *make_toggle(lv_obj_t *parent, int x, int y, lv_event_cb_t cb, lv_obj_t **label)
+{
+  lv_obj_t *btn = lv_btn_create(parent);
+  lv_obj_set_size(btn, 160, 39);
+  lv_obj_set_pos(btn, x, y);
+  lv_obj_set_align(btn, LV_ALIGN_CENTER);
+  lv_obj_set_style_bg_color(btn, theme::toggleUnknown(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_radius(btn, 8, LV_PART_MAIN);
+  lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN);
+  lv_obj_set_ext_click_area(btn, theme::kTouchExtNarrow);
+  lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
+  *label = lv_label_create(btn);
+  lv_obj_set_style_text_font(*label, &lv_font_montserrat_16, LV_PART_MAIN);
+  lv_obj_set_style_text_color(*label, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+  lv_label_set_text(*label, theme::kNoData);
+  lv_obj_center(*label);
+  return btn;
+}
+
+// Set point arrow: a 60 x 60 square that takes the touch, with the triangle of
+// the current display on it.
+lv_obj_t *make_arrow(lv_obj_t *parent, int x, int y, int dir, lv_event_cb_t cb)
+{
+  lv_obj_t *sq = lv_obj_create(parent);
+  lv_obj_set_size(sq, 60, 60);
+  lv_obj_set_pos(sq, x, y);
+  lv_obj_set_align(sq, LV_ALIGN_CENTER);
+  lv_obj_clear_flag(sq, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(sq, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_pad_all(sq, 0, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(sq, theme::panelInactive(), LV_PART_MAIN);
+  lv_obj_set_ext_click_area(sq, theme::kTouchExtMedium);
+  lv_obj_add_event_cb(sq, cb, LV_EVENT_CLICKED, reinterpret_cast<void *>(static_cast<intptr_t>(dir)));
+  lv_obj_t *img =
+      make_img(sq, dir > 0 ? &ui_img_triangulo_arriba_png : &ui_img_triangulo_abajo_png, 0, 0);
+  lv_obj_clear_flag(img, LV_OBJ_FLAG_CLICKABLE);
+  return sq;
+}
+
+lv_obj_t *make_power_bar(lv_obj_t *parent, int x, int y)
+{
+  lv_obj_t *bar = lv_bar_create(parent);
+  lv_bar_set_range(bar, 0, theme::kPowerBarMax);
+  lv_bar_set_value(bar, 0, LV_ANIM_OFF);
+  lv_obj_set_size(bar, theme::kPowerBarWidth, theme::kPowerBarHeight); // taller: vertical
+  lv_obj_set_pos(bar, x, y);
+  lv_obj_set_align(bar, LV_ALIGN_CENTER);
+  lv_obj_set_style_bg_color(bar, theme::powerBar(), LV_PART_INDICATOR);
+  lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
+  lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
+  return bar;
+}
+
+void create_heading()
+{
+  // Clock of the board (CTRL,TIME): time over date, as the current heading.
+  lv_obj_t *clock = make_cont(s_screen, 180, 55, theme::kHeadingClockX, -211);
+  s_clock_time    = make_label(clock, 14, -11, &lv_font_montserrat_26, LV_ALIGN_LEFT_MID);
+  s_clock_date    = make_label(clock, 14, 11, &lv_font_montserrat_14, LV_ALIGN_LEFT_MID);
+
+  // Alarm button: opens the list of the alarm layer. Its badge says how many
+  // alarms are present (red) or that there is none (green check).
+  lv_obj_t *btn = lv_btn_create(s_screen);
+  lv_obj_set_size(btn, theme::kHeadingBtnW, theme::kHeadingBtnH);
+  lv_obj_set_pos(btn, theme::kHeadingAlarmX, theme::kHeadingRowY);
+  lv_obj_set_align(btn, LV_ALIGN_CENTER);
+  lv_obj_set_style_radius(btn, 8, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(btn, theme::headingButton(), LV_PART_MAIN);
+  lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN);
+  lv_obj_set_ext_click_area(btn, 8);
+  lv_obj_add_event_cb(btn, alarm_btn_cb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t *sym = lv_label_create(btn);
+  lv_label_set_text(sym, LV_SYMBOL_BELL);
+  lv_obj_set_style_text_font(sym, &lv_font_montserrat_28, LV_PART_MAIN);
+  lv_obj_set_style_text_color(sym, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+  lv_obj_center(sym);
+
+  const int bx = theme::kHeadingAlarmX + theme::kHeadingBtnW / 2 - 4;
+  const int by = theme::kHeadingRowY + theme::kHeadingBtnH / 2 - 10;
+  for (int i = 0; i < 2; i++) {
+    lv_obj_t *b = make_cont(s_screen, theme::kHeadingBadgeD, theme::kHeadingBadgeD, bx, by);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, i == 0 ? theme::badgeAlarm() : theme::badgeOk(), LV_PART_MAIN);
+    lv_obj_set_style_border_color(b, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+    lv_obj_set_style_border_width(b, 2, LV_PART_MAIN);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *l = lv_label_create(b);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_color(l, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+    lv_label_set_text(l, i == 0 ? "0" : LV_SYMBOL_OK);
+    lv_obj_center(l);
+    if (i == 0) {
+      s_badge_alarm       = b;
+      s_badge_alarm_label = l;
+    } else {
+      s_badge_ok = b;
+    }
+  }
+}
+
+void create_temperature()
+{
+  lv_obj_t *cont = make_cont(s_screen, 381, 421, -200, 24);
+
+  s_temp_card = make_card(cont, 376, 421, 0, 0);
+  lv_obj_set_style_bg_color(s_temp_card, theme::panelInactive(), LV_PART_MAIN);
+
+  make_card(cont, 376, 50, 0, -176); // header strip (Panel4)
+  s_temp_toggle = make_toggle(cont, -91, -176, temp_toggle_cb, &s_temp_toggle_label);
+  // Right-aligned so that longer translations grow towards the centre and not
+  // into the toggle.
+  s_temp_title = make_label(cont, -20, -176, nullptr, LV_ALIGN_RIGHT_MID);
+
+  // Air panel. The measurement is never hidden (201.12.1.105).
+  lv_obj_t *air = make_cont(cont, 354, 136, 0, -83);
+  s_air_panel   = make_card(air, 350, 127, 0, 0);
+  lv_obj_set_style_bg_color(s_air_panel, theme::panelInactive(), LV_PART_MAIN);
+  s_air_title = make_label(air, -50, -42, &lv_font_montserrat_20);
+  make_img(air, &ui_img_1084506651, 0, -42);
+  s_air_measured = make_label(air, -115, 15, &lv_font_montserrat_30);
+  make_flow_arrow(air);
+  s_air_set   = make_label(air, theme::kSetLabelX, 15, &lv_font_montserrat_30);
+  s_air_power = make_power_bar(air, theme::kPowerBarX, 10);
+
+  // Skin panel: measurement always; set point only when the board runs in
+  // skin mode (not selectable from this display in D1).
+  lv_obj_t *skin = make_cont(cont, 359, 134, 0, 138);
+  s_skin_panel   = make_card(skin, 350, 127, 0, 0);
+  lv_obj_set_style_bg_color(s_skin_panel, theme::panelInactive(), LV_PART_MAIN);
+  s_skin_title = make_label(skin, -50, -42, &lv_font_montserrat_20);
+  make_img(skin, &ui_img_bebe_icon_png, 25, -42);
+  s_skin_measured = make_label(skin, -115, 15, &lv_font_montserrat_30);
+  make_flow_arrow(skin);
+  s_skin_set   = make_label(skin, theme::kSetLabelX, 15, &lv_font_montserrat_30);
+  s_skin_power = make_power_bar(skin, theme::kPowerBarX, 10);
+
+  // Set point row between the two panels.
+  s_temp_set_label = make_label(cont, 0, 25, nullptr);
+  s_temp_down      = make_arrow(cont, -68, 26, -1, temp_arrow_cb);
+  s_temp_up        = make_arrow(cont, 67, 26, +1, temp_arrow_cb);
+}
+
+void create_phototherapy()
+{
+  lv_obj_t *head = make_cont(s_screen, 384, 54, 193, -153);
+  make_card(head, 376, 52, -2, 1); // header strip (Panel2)
+  s_photo_title  = make_label(head, 20, 1, nullptr, LV_ALIGN_LEFT_MID);
+  s_photo_toggle = make_toggle(head, 83, 1, photo_toggle_cb, &s_photo_toggle_label);
+
+  lv_obj_t *timer = make_cont(s_screen, 384, 120, 191, -81);
+  s_photo_panel   = make_card(timer, 376, 110, 0, 0);
+  lv_obj_set_style_bg_color(s_photo_panel, theme::panelInactive(), LV_PART_MAIN);
+
+  for (int i = 0; i < 2; i++) {
+    const int dir = i == 0 ? -1 : +1;
+    lv_obj_t *btn = lv_btn_create(timer);
+    lv_obj_set_size(btn, 50, 40);
+    lv_obj_set_pos(btn, dir * 100, -15);
+    lv_obj_set_align(btn, LV_ALIGN_CENTER);
+    lv_obj_set_style_bg_color(btn, theme::panelLightGray(), LV_PART_MAIN);
+    lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN);
+    lv_obj_set_ext_click_area(btn, theme::kTouchExtMedium);
+    lv_obj_add_event_cb(btn, photo_step_cb, LV_EVENT_CLICKED,
+                        reinterpret_cast<void *>(static_cast<intptr_t>(dir)));
+    lv_obj_t *l = lv_label_create(btn);
+    lv_label_set_text(l, dir < 0 ? "-" : "+");
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_26, LV_PART_MAIN);
+    lv_obj_center(l);
+    (dir < 0 ? s_photo_minus : s_photo_plus) = btn;
+  }
+  s_photo_value = make_label(timer, 0, -15, &lv_font_montserrat_26);
+  s_photo_state = make_label(timer, 0, 28, &lv_font_montserrat_18);
+}
+
+void create_humidity()
+{
+  lv_obj_t *cont = make_cont(s_screen, 378, 248, 190, 111);
+  s_hum_card     = make_card(cont, 376, 236, 2, -4);
+  lv_obj_set_style_bg_color(s_hum_card, theme::panelInactive(), LV_PART_MAIN);
+  make_card(cont, 376, 51, 2, -98); // header strip (Panel6)
+  s_hum_header_title = make_label(cont, 20, -98, nullptr, LV_ALIGN_LEFT_MID);
+  s_hum_toggle       = make_toggle(cont, 86, -98, hum_toggle_cb, &s_hum_toggle_label);
+
+  lv_obj_t *panel = make_cont(cont, 358, 220, 0, 18);
+  s_hum_measured  = make_label(panel, -115, 15, &lv_font_montserrat_30);
+  make_img(panel, &ui_img_gota_png, 25, -42);
+  s_hum_title = make_label(panel, -65, -42, &lv_font_montserrat_20);
+  make_flow_arrow(panel);
+  s_hum_set  = make_label(panel, 115, 15, &lv_font_montserrat_30);
+  s_hum_down = make_arrow(panel, -60, 70, -1, hum_arrow_cb);
+  s_hum_up   = make_arrow(panel, 75, 70, +1, hum_arrow_cb);
+}
+
+// --- Refresh helpers ---------------------------------------------------------
+
+void refresh_toggle(lv_obj_t *btn, lv_obj_t *label, bool known, bool on)
+{
+  if (!known) {
+    // No current state: the button cannot say what a touch would do.
+    uiSetBgColor(btn, theme::toggleUnknown());
+    uiSetText(label, theme::kNoData);
+    return;
+  }
+  uiSetBgColor(btn, on ? theme::toggleTurnOff() : theme::toggleTurnOn());
+  uiSetText(label, UiRoot_Text(on ? STR_TURN_OFF : STR_TURN_ON));
+}
+
+void refresh_arrow(lv_obj_t *sq, bool usable)
+{
+  uiSetBgColor(sq, usable ? theme::panelActive() : theme::panelInactive());
+  // The black triangle alone kept looking usable with the link lost (bench,
+  // 2026-12-14): the whole square is dimmed as well.
+  uiSetOpa(sq, usable ? theme::kEnabledOpa : theme::kDisabledOpa);
+  uiSetClickable(sq, usable);
+}
+
+// The - and + of the phototherapy minutes: usable with a current state only.
+void refresh_photo_step(lv_obj_t *btn, bool usable)
+{
+  uiSetOpa(btn, usable ? theme::kEnabledOpa : theme::kDisabledOpa);
+  uiSetClickable(btn, usable);
+}
+
+void refresh_clock(const DispLinkSnapshot &snap)
+{
+  const BoardClock &c = snap.clock;
+  if (!c.time_known || c.board_time.epoch == 0) {
+    uiSetText(s_clock_time, "--:--");
+    uiSetText(s_clock_date, UiRoot_Text(STR_NO_TIME));
+    return;
+  }
+  // Local civil time: the board's epoch plus its time-zone offset, moved on by
+  // the age of the CTRL,TIME it came in.
+  const time_t t = static_cast<time_t>(c.board_time.epoch) +
+                   static_cast<time_t>(c.board_time.tz_quarters) * 900 +
+                   static_cast<time_t>(c.board_time_age_ms / 1000u);
+  struct tm tm_utc = {};
+  gmtime_r(&t, &tm_utc);
+  char text[48];
+  snprintf(text, sizeof(text), "%02d:%02d", tm_utc.tm_hour, tm_utc.tm_min);
+  uiSetText(s_clock_time, text);
+  snprintf(text, sizeof(text), "%02d/%02d/%04d", tm_utc.tm_mday, tm_utc.tm_mon + 1,
+           tm_utc.tm_year + 1900);
+  uiSetText(s_clock_date, text);
+}
+
+void refresh_badge(const DispLinkSnapshot &snap, bool state_live)
+{
+  if (!state_live) {
+    // An old count, or a green check, would be a statement about alarms the
+    // display does not know right now.
+    uiSetHidden(s_badge_alarm, true);
+    uiSetHidden(s_badge_ok, true);
+    return;
+  }
+  int count = 0;
+  const uint32_t listed = snap.state.alarmBitmask | snap.state.latchedBitmask;
+  for (int id = 1; id < ALARM_COUNT; id++) {
+    if (listed & (1u << id)) {
+      count++;
+    }
+  }
+  if (count > 0) {
+    char text[12];
+    snprintf(text, sizeof(text), "%d", count);
+    uiSetText(s_badge_alarm_label, text);
+  }
+  uiSetHidden(s_badge_alarm, count == 0);
+  uiSetHidden(s_badge_ok, count != 0);
+}
+
+} // namespace
+
+lv_obj_t *ScreenMain_Create(void)
+{
+  s_screen = lv_obj_create(nullptr);
+  lv_obj_clear_flag(s_screen, LV_OBJ_FLAG_SCROLLABLE);
+  create_heading();
+  create_temperature();
+  create_phototherapy();
+  create_humidity();
+  return s_screen;
+}
+
+void ScreenMain_Refresh(const UiFrame &frame)
+{
+  const DispLinkSnapshot &snap = *frame.snap;
+  const DispState &st          = snap.state;
+  const bool sl                = frame.state_live;
+  s_snap                       = frame.snap;
+  s_state_live                 = sl;
+
+  const bool t_on     = sl && temp_on(st);
+  const bool h_on     = sl && hum_on(st);
+  const bool p_on     = sl && st.phototherapy != 0;
+  const bool air_mode = st.controlMode == kModeAir;
+  char text[64]; // longest: "<temperature> - <skin>" in French
+
+  // Proposals: born from the first state, then they follow the board while
+  // its control runs.
+  if (sl) {
+    if (!s_proposals_ready || t_on) {
+      s_air_tenths = grid_nearest(tenths_of(st.airSetpoint), kDispAirMinTenths,
+                                  kDispAirMaxTenths, kDispAirStepTenths);
+    }
+    if (!s_proposals_ready || h_on) {
+      s_hum_pct = grid_nearest(static_cast<int>(std::lround(st.humiditySetpoint)),
+                               kDispHumMinPct, kDispHumMaxPct, kDispHumStepPct);
+    }
+    s_proposals_ready = true;
+  }
+
+  refresh_clock(snap);
+  refresh_badge(snap, sl);
+
+  // --- Temperature ---
+  refresh_toggle(s_temp_toggle, s_temp_toggle_label, sl, t_on);
+  if (t_on) {
+    snprintf(text, sizeof(text), "%s - %s", UiRoot_Text(STR_TEMPERATURE),
+             UiRoot_Text(air_mode ? STR_AIR : STR_SKIN));
+    uiSetText(s_temp_title, text);
+  } else {
+    uiSetText(s_temp_title, UiRoot_Text(STR_TEMPERATURE));
+  }
+  uiSetText(s_air_title, UiRoot_Text(STR_AIR));
+  uiSetText(s_skin_title, UiRoot_Text(STR_SKIN));
+  uiSetText(s_temp_set_label, UiRoot_Text(STR_SET));
+
+  // Measurements: "--" when not valid or not current, never an old figure.
+  if (frame.tel_live && snap.tel.air_valid) {
+    snprintf(text, sizeof(text), "%.1f\xC2\xB0" "C", static_cast<double>(snap.tel.air_c));
+    uiSetText(s_air_measured, text);
+  } else {
+    uiSetText(s_air_measured, theme::kNoData);
+  }
+  if (frame.tel_live && snap.tel.skin_valid) {
+    snprintf(text, sizeof(text), "%.1f\xC2\xB0" "C", static_cast<double>(snap.tel.skin_c));
+    uiSetText(s_skin_measured, text);
+  } else {
+    uiSetText(s_skin_measured, theme::kNoData);
+  }
+
+  // Set points. Running in air mode: what the board reports, or what was just
+  // asked while it is in flight (the result chip says it is pending). Off: the
+  // proposal TURN ON will send.
+  const bool air_running = t_on && air_mode;
+  const bool skin_running = t_on && !air_mode;
+  if (!sl || !s_proposals_ready) {
+    uiSetText(s_air_set, theme::kNoData);
+  } else if (air_running) {
+    const DispIntent *p =
+        pending_of(DispIntentKind::AirSetpoint, DispIntentKind::TemperatureOn);
+    format_tenths(p ? p->air_tenths : tenths_of(st.airSetpoint), text, sizeof(text));
+    uiSetText(s_air_set, text);
+  } else if (skin_running) {
+    uiSetText(s_air_set, theme::kNoData); // the air set point does not rule now
+  } else {
+    format_tenths(s_air_tenths, text, sizeof(text));
+    uiSetText(s_air_set, text);
+  }
+  if (skin_running) {
+    format_tenths(tenths_of(st.skinSetpoint), text, sizeof(text));
+    uiSetText(s_skin_set, text);
+  }
+  uiSetHidden(s_skin_set, !skin_running);
+
+  // The panel of the mode that rules is white; with the control off both are
+  // grey (201.12.2.102: the mode is shown).
+  uiSetBgColor(s_temp_card, t_on ? theme::panelActive() : theme::panelInactive());
+  uiSetBgColor(s_air_panel, air_running ? theme::panelActive() : theme::panelInactive());
+  uiSetBgColor(s_skin_panel, skin_running ? theme::panelActive() : theme::panelInactive());
+
+  // Heater power that the board really applies (CTRL,DUTY), next to the set
+  // point of the mode that rules.
+  // A CTRL,DUTY that stopped coming is not shown as the power applied now.
+  const bool power_live = t_on && frame.duty_live;
+  const int duty        = clamp_int(snap.duty.heater, 0, theme::kPowerBarMax);
+  uiSetHidden(s_air_power, !(power_live && air_mode));
+  uiSetHidden(s_skin_power, !(power_live && !air_mode));
+  uiSetBarValue(s_air_power, power_live ? duty : 0);
+  uiSetBarValue(s_skin_power, power_live ? duty : 0);
+
+  // Arrows: with a state, off (to prepare the proposal) or running in air
+  // mode. Not in skin mode: its set point is fixed at 36.5 in D1.
+  const bool temp_arrows = sl && s_proposals_ready && (!t_on || air_mode);
+  refresh_arrow(s_temp_down, temp_arrows);
+  refresh_arrow(s_temp_up, temp_arrows);
+
+  // --- Phototherapy ---
+  uiSetText(s_photo_title, UiRoot_Text(STR_PHOTOTHERAPY));
+  refresh_toggle(s_photo_toggle, s_photo_toggle_label, sl, p_on);
+  uiSetBgColor(s_photo_panel, p_on ? theme::panelActive() : theme::panelInactive());
+  uiSetHidden(s_photo_minus, p_on);
+  uiSetHidden(s_photo_plus, p_on);
+  refresh_photo_step(s_photo_minus, sl);
+  refresh_photo_step(s_photo_plus, sl);
+  if (p_on) {
+    // Minutes left, counted by the board (its timer, block B4). Rounded up:
+    // "0:00" while the lamp is still on would read as "finished".
+    double left = st.photoTimeRemaining;
+    if (!(left > 0.0)) {
+      left = 0.0;
+    }
+    const int minutes = static_cast<int>(std::ceil(left));
+    snprintf(text, sizeof(text), "%d:%02d", minutes / 60, minutes % 60);
+    uiSetText(s_photo_value, text);
+    uiSetText(s_photo_state, UiRoot_Text(STR_PHOTO_RUNNING));
+  } else {
+    snprintf(text, sizeof(text), "%d min", s_photo_minutes);
+    uiSetText(s_photo_value, text);
+    uiSetText(s_photo_state, "");
+  }
+
+  // --- Humidity ---
+  uiSetText(s_hum_header_title, UiRoot_Text(STR_HUMIDITY));
+  uiSetText(s_hum_title, UiRoot_Text(STR_HUMIDITY));
+  refresh_toggle(s_hum_toggle, s_hum_toggle_label, sl, h_on);
+  uiSetBgColor(s_hum_card, h_on ? theme::panelActive() : theme::panelInactive());
+  if (frame.tel_live && snap.tel.hum_valid) {
+    snprintf(text, sizeof(text), "%d%%", snap.tel.hum_pct);
+    uiSetText(s_hum_measured, text);
+  } else {
+    uiSetText(s_hum_measured, theme::kNoData);
+  }
+  if (!sl || !s_proposals_ready) {
+    uiSetText(s_hum_set, theme::kNoData);
+  } else if (h_on) {
+    const DispIntent *p =
+        pending_of(DispIntentKind::HumiditySetpoint, DispIntentKind::HumidityOn);
+    snprintf(text, sizeof(text), "%d%%",
+             p ? p->humidity_pct : static_cast<int>(std::lround(st.humiditySetpoint)));
+    uiSetText(s_hum_set, text);
+  } else {
+    snprintf(text, sizeof(text), "%d%%", s_hum_pct);
+    uiSetText(s_hum_set, text);
+  }
+  const bool hum_arrows = sl && s_proposals_ready;
+  refresh_arrow(s_hum_down, hum_arrows);
+  refresh_arrow(s_hum_up, hum_arrows);
+}

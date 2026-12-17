@@ -1,0 +1,61 @@
+/*
+ * Root of the user interface of the display (stage D1).
+ *
+ * Builds the screens and layers once and refreshes them from one LVGL timer
+ * (kRefreshMs) with a copy of what the link task knows (DispLinkSnapshot).
+ * The screens never read the link directly and never keep the state of the
+ * therapy in their widgets: the board owns that state (decision A4 of the
+ * plan), the screens only show the last copy and turn the operator's touches
+ * into intents (Communication_SubmitIntent).
+ *
+ * Layers, from bottom to top:
+ *   the main screen (screen_main), with its dialogs (photo_warning,
+ *   confirm_off) as children of the screen;
+ *   on lv_layer_top(): the result of the last command, the link-lost band
+ *   (link_lost_layer) and the alarm band with its list (alarm_layer). Being on
+ *   the top layer they stay visible on every screen and above any dialog
+ *   (IEC 60601-1-8 6.3.2).
+ *
+ * Every function here runs in the user-interface task, with the LVGL lock
+ * held (the LVGL timers run inside lv_timer_handler()).
+ */
+#pragma once
+
+#include <cstdint>
+
+#include "disp_command.h"
+#include "protocol/CommTask.h"
+#include "ui/i18n.h"
+
+// What every refresh hands on to the screens.
+struct UiFrame {
+  const DispLinkSnapshot *snap;
+  uint32_t now_ms;
+  // The measurements of CTRL,TEL may be shown as current: link alive, a TEL
+  // received and not older than the link timeout. Otherwise "--".
+  bool tel_live;
+  // The last CTRL,STATE may be shown as current (same rule).
+  bool state_live;
+  // The heater power of the last CTRL,DUTY may be shown as current (same rule).
+  bool duty_live;
+};
+
+constexpr uint32_t kUiRefreshMs = 200;
+
+// Creates every screen and layer and starts the refresh timer.
+void UiRoot_Create(void);
+
+// Language of the texts: the one the board reports (CTRL,STATE field
+// language), the fallback of the catalogue until the first state.
+ui_lang_t UiRoot_Lang(void);
+const char *UiRoot_Text(ui_str_id_t id);
+
+// Milliseconds of a monotonic clock, for the flashing and the timers of the
+// screens.
+uint32_t UiRoot_NowMs(void);
+
+// Sends an intent of the operator and shows what happens to it: pending,
+// done, or failed after DispCommandSender::kGiveUpMs. If it cannot even be
+// built (no state, a stale state) it says the board is not answering and
+// nothing is sent.
+void UiRoot_Submit(const DispIntent &intent);

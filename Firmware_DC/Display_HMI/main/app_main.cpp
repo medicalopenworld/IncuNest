@@ -1,9 +1,18 @@
 /*
- * IncuNest-DC Display_HMI — entry point (stage E1.1).
+ * IncuNest-DC Display_HMI — entry point (stage D1).
  *
- * Starts the panel, LVGL and the touch screen, the link with the motherBoard
- * and a provisional screen that shows the measurements the board sends. The
- * user interface of the product is ported later.
+ * Start order, and why:
+ *   1. I2C bus, then the board microcontroller (stc8Init): buzzer silent and
+ *      backlight on before any screen needs them. Called here and not from
+ *      the user-interface task because the link task drives the same
+ *      microcontroller (buzzer) and must find it ready whatever the state of
+ *      the screens. stc8Init takes no heap block (static mutex).
+ *   2. The user interface: the panel takes its bounce buffers first, two
+ *      large contiguous blocks of internal RAM that WiFi would fragment.
+ *   3. The link with the motherBoard, once the panel is up (its task starts
+ *      sending HMI,REQ,STATE at once, and the heartbeat carries the loop
+ *      counter of the user interface).
+ *   4. The bench network, last.
  */
 #include <cinttypes>
 #include <cstdint>
@@ -18,6 +27,8 @@
 #include "freertos/task.h"
 
 #include "debug/hmi_state.h"
+#include "debug/screen_grab.h"
+#include "drivers/stc8.h"
 #include "incunest_dc_bench.h"
 #include "incunest_dc_mem.h"
 #include "protocol/CommTask.h"
@@ -40,6 +51,7 @@ const incunest_dc_bench_config_t kBench = {
     nullptr,           // inject_line: not offered by the display
     nullptr,           // sim_line: not offered by the display
     nullptr,           // act_line: not offered by the display
+    hmiScreenGrab,     // screen_grab: GET /debug/screenshot
 };
 
 void log_identity()
@@ -69,6 +81,11 @@ extern "C" void app_main(void)
   const esp_err_t i2c_err = i2cBusInit();
   if (i2c_err != ESP_OK) {
     ESP_LOGE(TAG, "I2C bus not available: %s", esp_err_to_name(i2c_err));
+  }
+  // Up to ~740 ms while the microcontroller wakes up; false leaves the panel
+  // dark, and the user interface reports it (UiStatus::backlight_ok).
+  if (!stc8Init()) {
+    ESP_LOGE(TAG, "board microcontroller not answering: no backlight, no buzzer");
   }
 
   // The panel first: its bounce buffers need two large contiguous blocks of
