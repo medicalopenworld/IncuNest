@@ -157,5 +157,8 @@ struct DispProfileReplies {
 bool Communication_SendProfileOrder(const char *line);
 void Communication_ProfileReplies(DispProfileReplies *out);
 void Communication_ProfileList(DispProfileList *out);
+// The last CTRL,PROFILE_RANGE (stage D5): the range of neutral temperature
+// the board answers to a weight or to an age typed by hand.
+void Communication_ProfileRange(DispProfileRange *out);
 void Communication_ProfileHistory(DispProfileHistory *out);
 void Communication_WeightHistory(DispWeightHistory *out);

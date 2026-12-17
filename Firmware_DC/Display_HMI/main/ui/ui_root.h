@@ -10,9 +10,11 @@
  *
  * Layers, from bottom to top:
  *   the main screen (screen_main), with its dialogs (photo_warning,
- *   confirm_off) as children of the screen, or the lock screen (screen_lock,
+ *   confirm_off, menu_dialog, baby_screen, settings_dialog, baby_wizard and
+ *   baby_exit) as children of the screen, or the lock screen (screen_lock,
  *   stage D3: 20 s without a touch or the padlock; disp_autolock decides);
- *   on lv_layer_top(): the result of the last command, the link-lost band
+ *   on lv_layer_top(): the result of the last command, the notices
+ *   (UiRoot_Toast), the link-lost band
  *   (link_lost_layer) and the alarm band with its list (alarm_layer). Being on
  *   the top layer they stay visible on every screen and above any dialog
  *   (IEC 60601-1-8 6.3.2).
@@ -61,6 +63,11 @@ uint32_t UiRoot_NowMs(void);
 // nothing is sent.
 void UiRoot_Submit(const DispIntent &intent);
 
+// A short notice to the operator, on the top layer for `ms` (stage D5): what
+// a touch could not do and why ("Skin mode unavailable: connect the probe").
+// Not for alarms: those are the alarm layer's.
+void UiRoot_Toast(const char *text, uint32_t ms = 3000);
+
 // Lock (stage D3, disp_autolock): the padlock of the main screen, a touch on
 // the lock screen outside the prompt, and the finger on / off the prompt.
 void UiRoot_LockNow(void);
@@ -70,3 +77,7 @@ void UiRoot_HoldEnd(void);
 // DispAutolock::Mode as a number (0 unlocked, 1 locked, 2 prompt), readable
 // from any task (bench).
 int UiRoot_LockMode(void);
+// The step of the baby wizard (DispWizard::Step as a number, 0 closed) and
+// whether the exit dialog is open (1 or 0), readable from any task (bench).
+int UiRoot_WizardStep(void);
+int UiRoot_ExitOpen(void);

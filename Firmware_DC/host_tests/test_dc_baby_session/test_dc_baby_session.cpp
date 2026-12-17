@@ -323,6 +323,73 @@ void test_another_baby_chosen_while_a_therapy_runs_does_not_take_charge(void)
   TEST_ASSERT_EQUAL_UINT32(1, r.st().activeSeq()); // as the current firmware
 }
 
+// Stage D5 of the display: its SKIP tells the board that nobody was chosen
+// (the current firmware has no way to say it and credits the next therapy to
+// the baby of an earlier assistant).
+void test_the_assistant_can_choose_nobody(void)
+{
+  Rig r;
+  r.line("HMI,PROFILE_NEW,Antes,30");
+  r.se().onCommand(true);
+  r.se().onCommand(false);
+  g_sent.clear();
+  const BabyLineResult res = r.line("HMI,PROFILE_SELECT,0");
+  TEST_ASSERT_TRUE(res.ok);
+  TEST_ASSERT_EQUAL_size_t(1, g_sent.size());
+  TEST_ASSERT_EQUAL_STRING("CTRL,PROFILE_ACK,0\n", g_sent[0].c_str());
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().wizardSeq());
+  r.se().onCommand(true);
+  TEST_ASSERT_EQUAL_UINT32(0, r.st().activeSeq());
+}
+
+// A choice is used once: without a new one the next start is for nobody.
+void test_the_choice_of_the_assistant_is_used_once(void)
+{
+  Rig r;
+  r.line("HMI,PROFILE_NEW,Una vez,30");
+  r.se().onCommand(true);
+  TEST_ASSERT_EQUAL_UINT32(1, r.st().activeSeq());
+  r.se().onCommand(false);
+  r.se().onCommand(true); // no assistant in between
+  TEST_ASSERT_EQUAL_UINT32(0, r.st().activeSeq());
+}
+
+void test_a_choice_never_applied_is_forgotten_when_everything_stops(void)
+{
+  Rig r;
+  r.line("HMI,PROFILE_NEW,Uno,30");
+  r.se().onCommand(true);
+  r.line("HMI,PROFILE_NEW,Dos,30"); // registered while Uno is treated
+  r.se().onCommand(true);
+  TEST_ASSERT_EQUAL_UINT32(1, r.st().activeSeq());
+  r.se().onCommand(false);
+  r.se().onCommand(true);
+  TEST_ASSERT_EQUAL_UINT32(0, r.st().activeSeq()); // not Dos
+}
+
+// A therapy runs for nobody and a baby is identified when another is added:
+// it takes charge with that command, and the therapy already running counts
+// for it from then on.
+void test_a_baby_chosen_while_a_therapy_runs_for_nobody_takes_charge(void)
+{
+  Rig r;
+  r.se().onCommand(true); // humidity on, assistant skipped
+  uint32_t t = 0;
+  r.se().account(false, false, true, t);
+  t += 5 * kMin;
+  r.se().account(false, false, true, t);
+  r.line("HMI,PROFILE_NEW,Luego,30");
+  TEST_ASSERT_EQUAL_UINT32(0, r.st().activeSeq()); // not before a command
+  r.se().onCommand(true); // the temperature goes on as well
+  TEST_ASSERT_EQUAL_UINT32(1, r.st().activeSeq());
+  r.se().account(false, true, true, t);
+  t += 7 * kMin;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(7, r.st().findBySeq(1)->humidityMinutes); // not the first 5
+  TEST_ASSERT_EQUAL_UINT32(7, r.st().findBySeq(1)->thermoMinutes);
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().minutesLost());
+}
+
 // The board restarts with a therapy running (a reset that restores it). The
 // baby in charge is kept; the choice of the assistant, which lived in memory,
 // is not. As the current firmware does: see the note on it in the README.
@@ -480,6 +547,10 @@ int main(void)
   RUN_TEST(test_the_baby_of_the_assistant_takes_charge_when_a_therapy_starts);
   RUN_TEST(test_no_assistant_no_baby_in_charge);
   RUN_TEST(test_another_baby_chosen_while_a_therapy_runs_does_not_take_charge);
+  RUN_TEST(test_the_assistant_can_choose_nobody);
+  RUN_TEST(test_the_choice_of_the_assistant_is_used_once);
+  RUN_TEST(test_a_choice_never_applied_is_forgotten_when_everything_stops);
+  RUN_TEST(test_a_baby_chosen_while_a_therapy_runs_for_nobody_takes_charge);
   RUN_TEST(test_the_baby_in_charge_after_a_restart_of_the_board);
   RUN_TEST(test_minutes_go_to_the_baby_in_charge_when_the_therapy_stops);
   RUN_TEST(test_a_long_therapy_is_written_every_ten_minutes_and_keeps_the_rest);

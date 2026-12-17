@@ -123,6 +123,7 @@ struct Core {
   uint32_t weight_history_seq;
   uint32_t profile_ack;
   uint32_t profile_ack_seq;
+  DispProfileRange profile_range;
   uint32_t profile_range_seq;
 
   BoardClock clock; // board_time_age_ms is filled in the snapshot
@@ -449,7 +450,8 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       s_core.profile_ack_seq++;
       break;
     case LineKind::ProfileRange:
-      s_core.profile_range_seq++; // the set point is the wizard's (D5)
+      s_core.profile_range = p.u.profile_range; // for the wizard (D5)
+      s_core.profile_range_seq++;
       break;
     case LineKind::ProfileHistory:
       s_core.profile_history = p.u.profile_history;
@@ -744,11 +746,15 @@ void Communication_Task(void *)
       // the pace and decides what its time is.
       offerRtcTime(now);
     }
+    // The profile orders before the command line: the wizard says which baby
+    // a therapy is for (HMI,PROFILE_SELECT) and then switches it on, and the
+    // board must read them in that order. The screen queues them in that
+    // order, so the command can never be taken here without its SELECT.
+    sendProfileOrders(state_known, now, &log);
     if (command[0] != '\0') {
       sendLine(command);
     }
     sendAlarmRequests(state_known, now, &log);
-    sendProfileOrders(state_known, now, &log);
 
     if (state_known && !ui_ready_sent && UI_IsReady()) {
       // Once, after the first state and with the screens up: the board then
@@ -1012,6 +1018,15 @@ void Communication_ProfileList(DispProfileList *out)
   }
   Locked lock;
   *out = s_core.profile_list;
+}
+
+void Communication_ProfileRange(DispProfileRange *out)
+{
+  if (s_lock == nullptr || out == nullptr) {
+    return;
+  }
+  Locked lock;
+  *out = s_core.profile_range;
 }
 
 void Communication_ProfileHistory(DispProfileHistory *out)

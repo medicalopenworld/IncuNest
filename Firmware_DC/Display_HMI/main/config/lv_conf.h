@@ -244,7 +244,7 @@
 #define LV_USE_LINE       0
 #define LV_USE_ROLLER     0
 #define LV_USE_SLIDER     0
-#define LV_USE_SWITCH     0
+#define LV_USE_SWITCH     1   /* SKIN MODE of the settings (D5) */
 #define LV_USE_TEXTAREA   1   /* name and numbers of the Babies screen (D4) */
 #define LV_USE_TABLE      0
 

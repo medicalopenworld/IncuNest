@@ -33,3 +33,7 @@
 lv_obj_t *ScreenMain_Create(void);
 
 void ScreenMain_Refresh(const UiFrame &frame);
+
+// The air set point the main screen would switch the temperature on with, in
+// tenths of a degree C: the last one used in air mode.
+int ScreenMain_AirProposal(void);

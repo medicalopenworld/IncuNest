@@ -9,6 +9,7 @@
 
 #include "protocol/CommTask.h"
 #include "ui/alarm_layer.h"
+#include "ui/baby_widgets.h"
 #include "ui/theme.h"
 
 namespace {
@@ -26,12 +27,8 @@ constexpr uint32_t kToastRangeMs  = 2500;
 // --- Sizes and colours (current display) --------------------------------------
 constexpr int kCardW = 660, kCardH = 430;      // list and chart
 constexpr int kCardBigW = 780, kCardBigH = 460; // keypad steps
-inline lv_color_t blue() { return lv_color_hex(0x0075EE); }
-inline lv_color_t amber() { return lv_color_hex(0xE08800); }
-inline lv_color_t green() { return lv_color_hex(0x00AA00); }
-inline lv_color_t grey() { return lv_color_hex(0x888888); }
-inline lv_color_t red() { return lv_color_hex(0xAA3333); }
-inline lv_color_t ink() { return lv_color_hex(0x0B2E4F); }
+
+using namespace babyw;
 
 enum class St : uint8_t {
   Closed,
@@ -136,31 +133,6 @@ void rebuild();
 
 // --- Small widgets ----------------------------------------------------------
 
-lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, const char *text)
-{
-  lv_obj_t *l = lv_label_create(parent);
-  lv_obj_set_style_text_font(l, font, LV_PART_MAIN);
-  lv_obj_set_style_text_color(l, color, LV_PART_MAIN);
-  lv_label_set_text(l, text);
-  return l;
-}
-
-lv_obj_t *button(lv_obj_t *parent, int w, int h, lv_color_t color, const char *text,
-                 lv_event_cb_t cb, void *user = nullptr, const lv_font_t *font = &lv_font_montserrat_16)
-{
-  lv_obj_t *b = lv_btn_create(parent);
-  lv_obj_set_size(b, w, h);
-  lv_obj_set_style_radius(b, 8, LV_PART_MAIN);
-  lv_obj_set_style_shadow_width(b, 0, LV_PART_MAIN);
-  lv_obj_set_style_bg_color(b, color, LV_PART_MAIN);
-  lv_obj_t *l = label(b, font, lv_color_hex(0xFFFFFF), text);
-  lv_obj_center(l);
-  if (cb != nullptr) {
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
-  }
-  return b;
-}
-
 void toast(const char *text, uint32_t ms = kToastMs)
 {
   lv_label_set_text(s_toast, text);
@@ -171,8 +143,8 @@ void toast(const char *text, uint32_t ms = kToastMs)
 
 void set_card(bool big)
 {
-  lv_obj_set_size(s_card, big ? kCardBigW : kCardW, big ? kCardBigH : kCardH);
-  lv_obj_set_size(s_content, (big ? kCardBigW : kCardW) - 20, (big ? kCardBigH : kCardH) - 20);
+  cardSize(Card{s_overlay, s_card, s_content}, big ? kCardBigW : kCardW,
+           big ? kCardBigH : kCardH);
 }
 
 void close_cb(lv_event_t *)
@@ -203,13 +175,7 @@ void refresh_air()
     return;
   }
   char text[32];
-  const DispLinkSnapshot &snap = *s_frame->snap;
-  if (s_frame->tel_live && snap.tel.air_valid) {
-    snprintf(text, sizeof(text), "%s %.1f\xC2\xB0" "C", T(STR_AIR),
-             static_cast<double>(snap.tel.air_c));
-  } else {
-    snprintf(text, sizeof(text), "%s %s", T(STR_AIR), theme::kNoData);
-  }
+  airText(s_frame, text, sizeof(text));
   uiSetText(s_air, text);
 }
 
@@ -531,27 +497,6 @@ void open_discharge(uint32_t seq)
 
 // --- New baby: keypad steps -------------------------------------------------
 
-const char *kLetters[] = {"Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
-                          "A", "S", "D", "F", "G", "H", "J", "K", "L", "\n",
-                          "Z", "X", "C", "V", "B", "N", "M", LV_SYMBOL_BACKSPACE, "\n",
-                          " ", ""};
-const char *kDigits[] = {"1", "2", "3", "\n", "4", "5", "6", "\n", "7", "8", "9", "\n",
-                         LV_SYMBOL_BACKSPACE, "0", ""};
-
-void key_cb(lv_event_t *e)
-{
-  lv_obj_t *bm    = lv_event_get_target(e);
-  const char *txt = lv_btnmatrix_get_btn_text(bm, lv_btnmatrix_get_selected_btn(bm));
-  if (txt == nullptr || s_ta == nullptr) {
-    return;
-  }
-  if (strcmp(txt, LV_SYMBOL_BACKSPACE) == 0) {
-    lv_textarea_del_char(s_ta);
-  } else {
-    lv_textarea_add_text(s_ta, txt);
-  }
-}
-
 void new_cancel_cb(lv_event_t *)
 {
   s_st = St::Showing;
@@ -565,16 +510,7 @@ void keypad_step(const char *title, bool digits, const char *hint, const char *i
 {
   set_card(true);
   heading(title);
-  s_ta = lv_textarea_create(s_content);
-  lv_textarea_set_one_line(s_ta, true);
-  lv_textarea_set_max_length(s_ta, digits ? 5 : kDispBabyNameLen - 1);
-  lv_textarea_set_placeholder_text(s_ta, "...");
-  lv_obj_set_size(s_ta, digits ? 220 : 520, 52);
-  lv_obj_set_style_text_font(s_ta, &lv_font_montserrat_20, LV_PART_MAIN);
-  lv_obj_set_style_text_align(s_ta, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_obj_align(s_ta, LV_ALIGN_TOP_MID, 0, 40);
-  lv_obj_clear_flag(s_ta, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-  lv_textarea_set_text(s_ta, initial);
+  s_ta = keypad(s_content, digits, initial);
   lv_obj_t *h = label(s_content, &lv_font_montserrat_16, lv_color_hex(0x666666), hint);
   lv_obj_align(h, LV_ALIGN_TOP_MID, 0, 98);
 
@@ -586,13 +522,6 @@ void keypad_step(const char *title, bool digits, const char *hint, const char *i
   }
   lv_obj_t *r = button(s_content, 190, 46, green(), right, right_cb);
   lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -20, 126);
-
-  lv_obj_t *kb = lv_btnmatrix_create(s_content);
-  lv_btnmatrix_set_map(kb, digits ? kDigits : kLetters);
-  lv_obj_set_size(kb, digits ? 420 : 750, 250);
-  lv_obj_set_style_text_font(kb, &lv_font_montserrat_20, LV_PART_ITEMS);
-  lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, -4);
-  lv_obj_add_event_cb(kb, key_cb, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 
 void name_next_cb(lv_event_t *)
@@ -683,26 +612,7 @@ void build_sex()
 {
   set_card(false);
   heading(T(STR_BABY_SEX));
-  lv_obj_t *row = lv_obj_create(s_content);
-  lv_obj_remove_style_all(row);
-  lv_obj_set_size(row, 600, 110);
-  lv_obj_align(row, LV_ALIGN_CENTER, 0, -20);
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
-                        LV_FLEX_ALIGN_CENTER);
-  struct Item {
-    ui_str_id_t text;
-    uint8_t code;
-    uint32_t color;
-  };
-  static const Item kItems[3] = {{STR_SEX_MALE_UC, kDispSexBoy, 0x2F6FB0},
-                                 {STR_SEX_FEMALE_UC, kDispSexGirl, 0x2F6FB0},
-                                 {STR_SEX_UNKNOWN_UC, kDispSexNotRecorded, 0x888888}};
-  for (const Item &it : kItems) {
-    lv_obj_t *b = button(row, 190, 110, lv_color_hex(it.color), T(it.text), sex_cb,
-                         reinterpret_cast<void *>(intptr_t(it.code)), &lv_font_montserrat_20);
-    lv_obj_set_style_radius(b, 10, LV_PART_MAIN);
-  }
+  sexRow(s_content, sex_cb);
   lv_obj_t *back = button(s_content, 150, 56, grey(), T(STR_BACK_UC), back_to_name_cb);
   lv_obj_align(back, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 }
@@ -839,15 +749,15 @@ void registered_done()
 
 void after_registered()
 {
-  // A therapy running for another baby: select that one again, so that the
-  // board does not credit the next therapy to the newcomer (current display,
-  // afterRegistered()). Who is in charge comes from the board (activeSeq).
-  const uint32_t active = (s_frame != nullptr && s_frame->state_live)
-                              ? s_frame->snap->state.activeSeq
-                              : 0;
-  if (active != 0 && active != s_new_seq) {
+  // Registering left the newcomer as the choice of the board for the next
+  // therapy. The board is given back the baby in charge (current display,
+  // afterRegistered()), or nobody when there is none (stage D5): a therapy
+  // running for nobody would otherwise pass to the newcomer with the next
+  // command. Who is in charge comes from the board (activeSeq).
+  if (s_frame != nullptr && s_frame->state_live) {
+    const uint32_t active = s_frame->snap->state.activeSeq;
     char line[64];
-    if (dispBuildProfileSelect(line, sizeof(line), active) > 0) {
+    if (active != s_new_seq && dispBuildProfileSelect(line, sizeof(line), active) > 0) {
       send_line(line, kSelectWaitMs, 0);
       s_st = St::WaitSelect;
       return;
@@ -980,27 +890,10 @@ void tick(uint32_t now)
 
 void BabyScreen_Create(lv_obj_t *screen)
 {
-  s_overlay = lv_obj_create(screen);
-  lv_obj_remove_style_all(s_overlay);
-  lv_obj_set_size(s_overlay, lv_pct(100), lv_pct(100));
-  lv_obj_set_style_bg_color(s_overlay, lv_color_hex(0x000000), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(s_overlay, LV_OPA_70, LV_PART_MAIN);
-  lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_clear_flag(s_overlay, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
-
-  s_card = lv_obj_create(s_overlay);
-  lv_obj_set_style_radius(s_card, 12, LV_PART_MAIN);
-  lv_obj_set_style_bg_color(s_card, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-  lv_obj_set_style_border_width(s_card, 0, LV_PART_MAIN);
-  lv_obj_set_style_pad_all(s_card, 0, LV_PART_MAIN);
-  lv_obj_clear_flag(s_card, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_center(s_card);
-
-  s_content = lv_obj_create(s_card);
-  lv_obj_remove_style_all(s_content);
-  lv_obj_center(s_content);
-  lv_obj_clear_flag(s_content, LV_OBJ_FLAG_SCROLLABLE);
+  const Card c = cardCreate(screen);
+  s_overlay    = c.overlay;
+  s_card       = c.card;
+  s_content    = c.content;
   set_card(false);
 
   s_toast = lv_label_create(s_card);

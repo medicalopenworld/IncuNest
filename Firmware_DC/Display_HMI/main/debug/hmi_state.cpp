@@ -88,7 +88,7 @@ size_t hmiStateJson(char *buf, size_t len)
   const int n = snprintf(
       buf, len,
       ",\"hmi\":{\"ui\":{\"panel\":%s,\"backlight\":%s,\"touch\":%s,\"bounce_lines\":%d,"
-      "\"lock\":%d,\"loops\":%lu,\"refr\":{\"count\":%lu,\"last_ms\":%lu,\"last_px\":%lu,"
+      "\"lock\":%d,\"wizard\":%d,\"exit\":%d,\"loops\":%lu,\"refr\":{\"count\":%lu,\"last_ms\":%lu,\"last_px\":%lu,"
       "\"max_ms\":%lu,\"max_px\":%lu,\"sum_ms\":%lu,\"sum_kpx\":%lu,\"flush_us\":%lu}},"
       "\"touch\":{\"read_fail\":%u,\"presses\":%u,\"x\":%u,\"y\":%u},"
       "\"link\":{\"alive\":%s,\"lost\":%s,\"silence_ms\":%lu,\"state_known\":%s,"
@@ -101,7 +101,7 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"duty\":{\"heater\":%d,\"humidifier\":%d},"
       "\"spo2\":{\"probe_known\":%s,\"probe\":%d,\"probe_age_ms\":%lu,\"vit_known\":%s,"
       "\"vit_age_ms\":%lu,\"hr\":%d,\"spo2\":%d,\"pi\":%.2f,\"rx_ppg\":%lu,\"ppg_dropped\":%lu},"
-      "\"state\":{\"fields\":%d,\"actuation\":%d,\"mode\":%d,\"set_air\":%.2f,\"set_skin\":%.2f,"
+      "\"state\":{\"fields\":%d,\"actuation\":%d,\"mode\":%d,\"skin_en\":%d,\"set_air\":%.2f,\"set_skin\":%.2f,"
       "\"set_hum\":%.0f,\"photo\":%d,\"photo_left\":%.2f,\"serial\":%ld,\"hw\":%d,\"fw\":\"%s\","
       "\"language\":%d,\"skin_probe\":%d,\"alarm_count\":%d,\"alarm_mask\":%lu,"
       "\"silenced_mask\":%lu,\"latched_mask\":%lu,\"silence_left_s\":%d,\"alarm_test\":%d,"
@@ -112,6 +112,7 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"stack_free_comm\":%ld,\"stack_free_ui\":%ld}}",
       // ui, touch
       b(ui.panel_ok), b(ui.backlight_ok), b(ui.touch_ok), ui.bounce_lines, UiRoot_LockMode(),
+      UiRoot_WizardStep(), UiRoot_ExitOpen(),
       ul(UI_LoopCount()),
       ul(ui.refr_count), ul(ui.refr_last_ms), ul(ui.refr_last_px), ul(ui.refr_max_ms),
       ul(ui.refr_max_px), ul(ui.refr_sum_ms), ul(ui.refr_sum_kpx), ul(ui.flush_sum_us),
@@ -136,7 +137,7 @@ size_t hmiStateJson(char *buf, size_t len)
       std::isnan(link->vit.pi) ? -1.0 : static_cast<double>(link->vit.pi), ul(c.rx_ppg),
       ul(link->ppg_dropped),
       // state
-      st.fields, st.actuation, st.controlMode, st.airSetpoint, st.skinSetpoint,
+      st.fields, st.actuation, st.controlMode, st.skinModeEnabled, st.airSetpoint, st.skinSetpoint,
       st.humiditySetpoint, st.phototherapy, st.photoTimeRemaining, st.serialNumber, st.hwNumber,
       fw, st.language, st.skinProbeState, st.alarmCount, ul(st.alarmBitmask),
       ul(st.silencedBitmask), ul(st.latchedBitmask), st.silenceLeftS, st.alarmTest,

@@ -63,6 +63,9 @@ uint32_t s_last_line_ms = 0;
 bool s_state_requested   = false;
 bool s_service_requested = false;
 DeviceSettings s_applied = {};
+// Temperature or humidity ordered on by the last command (or resumed at
+// start-up): with the phototherapy, what keeps a baby in charge.
+bool s_thermal_ordered = false;
 HmiPersisted s_persisted;
 NvsKvStore s_kv;
 ServiceStore s_service;
@@ -331,6 +334,9 @@ void photoTimerTick(uint32_t now)
     publishApplied();
     s_state_requested = true;
     ESP_LOGW(TAG, "phototherapy timer over: phototherapy OFF");
+    // If it was the last therapy nobody is in charge any more: no command of
+    // the display comes to say so.
+    babyModuleOnCommand(s_thermal_ordered);
   }
   applyPhotoTimerEvents(ev);
 }
@@ -372,7 +378,8 @@ void handleCommand(const char *line)
   // phototherapy counts, after its timer filter. As the current firmware, it
   // is the order that counts here, not what an alarm lets run.
   const uint32_t baby_before = babyModuleActiveSeq();
-  babyModuleOnCommand((cmd.actuation & 3) != 0 || s_applied.phototherapy);
+  s_thermal_ordered          = (cmd.actuation & 3) != 0;
+  babyModuleOnCommand(s_thermal_ordered || s_applied.phototherapy);
   if (babyModuleActiveSeq() != baby_before) {
     s_state_requested = true; // field 24 of CTRL,STATE
   }
@@ -735,6 +742,7 @@ void Communication_Task(void *)
   // touches them. Before the first CTRL,STATE, which carries the baby in
   // charge. A control or the phototherapy that goes on after a reset keeps
   // its baby.
+  s_thermal_ordered = s_applied.temperatureControl;
   babyModuleInit(sendLine, s_applied.temperatureControl || s_applied.phototherapy);
 
   // In the task watchdog from here (mounting the filesystem above may take

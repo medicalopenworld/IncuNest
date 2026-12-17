@@ -5,6 +5,7 @@
 #include "lvgl.h"
 
 #include "ui/baby_screen.h"
+#include "ui/settings_dialog.h"
 #include "ui/theme.h"
 #include "ui/ui_root.h"
 
@@ -30,6 +31,12 @@ void babies_cb(lv_event_t *)
 {
   MenuDialog_Close();
   BabyScreen_Open();
+}
+
+void settings_cb(lv_event_t *)
+{
+  MenuDialog_Close();
+  SettingsDialog_Open();
 }
 
 void make_option(lv_obj_t *parent, int idx, const char *symbol, bool enabled, lv_event_cb_t cb)
@@ -118,7 +125,7 @@ void MenuDialog_Create(lv_obj_t *screen)
 
   make_option(content, 0, "", false, nullptr);
   make_option(content, 1, LV_SYMBOL_LIST, true, babies_cb);
-  make_option(content, 2, LV_SYMBOL_SETTINGS, false, nullptr);
+  make_option(content, 2, LV_SYMBOL_SETTINGS, true, settings_cb);
   make_option(content, 3, "?", false, nullptr);
 }
 

@@ -22,6 +22,7 @@ void BabySession::forget()
 {
   wizardSeq_          = 0;
   wizardGrams_        = 0;
+  choicePending_      = false;
   photo_.creditSeq    = 0;
   thermo_.creditSeq   = 0;
   humidity_.creditSeq = 0;
@@ -31,10 +32,19 @@ void BabySession::forget()
 
 void BabySession::onCommand(bool anyTherapyNow)
 {
-  if (anyTherapyNow && !anyTherapy_ && wizardSeq_ != 0) {
+  if (!anyTherapyNow) {
+    if (anyTherapy_) {
+      store_.setActiveSeq(0);
+      // A choice that was never applied does not wait for the next start.
+      choicePending_ = false;
+    }
+  } else if (choicePending_ && (!anyTherapy_ || store_.activeSeq() == 0)) {
+    // The choice of the assistant (a baby, or nobody) takes charge when a
+    // therapy starts. With one already running, only while nobody is in
+    // charge: a baby chosen or registered meanwhile never takes a therapy
+    // away from the baby it runs for.
     store_.setActiveSeq(wizardSeq_);
-  } else if (!anyTherapyNow && anyTherapy_) {
-    store_.setActiveSeq(0);
+    choicePending_ = false;
   }
   anyTherapy_ = anyTherapyNow;
 }
@@ -62,12 +72,20 @@ void BabySession::flush(Accumulator &a, uint32_t nowMs)
 
 void BabySession::update(Accumulator &a, bool on, uint32_t nowMs)
 {
+  const uint32_t inCharge = store_.activeSeq();
   if (on && !a.wasOn) {
-    a.creditSeq = store_.activeSeq();
+    a.creditSeq = inCharge;
     a.sinceMs   = nowMs;
   } else if (!on && a.wasOn) {
     flush(a, nowMs);
     a.creditSeq = 0;
+  } else if (on && a.creditSeq != inCharge) {
+    // The baby in charge changed while the therapy runs (it was running for
+    // nobody and a baby was identified, or the baby left): what is due goes
+    // to who it was for, and the count starts again for who is in charge now.
+    flush(a, nowMs);
+    a.creditSeq = inCharge;
+    a.sinceMs   = nowMs;
   } else if (on && static_cast<uint32_t>(nowMs - a.sinceMs) >= kBabyTherapyFlushMs) {
     flush(a, nowMs);
   }
@@ -127,8 +145,9 @@ BabyLineResult BabySession::handleLine(const char *line)
   case BABY_MSG_NEW: {
     const uint32_t seq = store_.createProfile(m.name, m.gestWeeks);
     if (seq != 0) {
-      wizardSeq_   = seq;
-      wizardGrams_ = 0;
+      wizardSeq_     = seq;
+      wizardGrams_   = 0;
+      choicePending_ = true;
     }
     res.seq = seq;
     res.ok  = seq != 0;
@@ -137,10 +156,14 @@ BabyLineResult BabySession::handleLine(const char *line)
     break;
   }
   case BABY_MSG_SELECT: {
-    res.ok = store_.findBySeq(m.seq) != nullptr;
+    // seq 0: the assistant chose nobody (its SKIP), so that the next therapy
+    // is not credited to the baby of an earlier assistant. Answered with
+    // ACK 0, as a refusal is: the display knows what it asked.
+    res.ok = m.seq == 0 || store_.findBySeq(m.seq) != nullptr;
     if (res.ok) {
-      wizardSeq_   = m.seq;
-      wizardGrams_ = 0;
+      wizardSeq_     = m.seq;
+      wizardGrams_   = 0;
+      choicePending_ = true;
     }
     sendAck(res.ok ? m.seq : 0);
     res.answered = true;
@@ -152,6 +175,7 @@ BabyLineResult BabySession::handleLine(const char *line)
     }
     wizardSeq_       = m.seq;
     wizardGrams_     = m.grams;
+    choicePending_   = true;
     uint16_t ageDays = 0;
     const bool ageKnown = store_.deriveAgeDays(m.seq, &ageDays);
     sendRange(m.seq, ageKnown, ageDays);
