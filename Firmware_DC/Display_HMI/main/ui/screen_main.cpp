@@ -56,6 +56,11 @@ lv_obj_t *s_badge_alarm;
 lv_obj_t *s_badge_alarm_label;
 lv_obj_t *s_badge_ok;
 
+// What each section shows below its header strip: hidden while its therapy
+// is off, as in the current display (Alex, 2026-12-15).
+lv_obj_t *s_temp_body;
+lv_obj_t *s_photo_body;
+lv_obj_t *s_hum_body;
 lv_obj_t *s_temp_card;      // Panel1 of the current display
 lv_obj_t *s_temp_toggle;
 lv_obj_t *s_temp_toggle_label;
@@ -161,7 +166,13 @@ void format_tenths(int tenths, char *out, size_t len)
 void temp_toggle_cb(lv_event_t *)
 {
   if (s_state_live && temp_on(s_snap->state)) {
-    ConfirmOff_Show(DispIntentKind::TemperatureOff); // decision A6
+    // One touch, as the current display (Alex, 2026-12-15: the confirmation
+    // of decision A6 is withdrawn for now; no standard asks for it). Risk
+    // accepted for E12: a stray touch switches the heat off; the air
+    // temperature stays on screen and its deviation alarm follows.
+    DispIntent intent = {};
+    intent.kind       = DispIntentKind::TemperatureOff;
+    UiRoot_Submit(intent);
     return;
   }
   // Without a current state this is refused by the sender (NoState or
@@ -257,7 +268,8 @@ void photo_toggle_cb(lv_event_t *)
   }
   // The eye protection warning comes first; only its TURN ON asks for the
   // lamp (IEC 60601-2-50 201.7.2.101).
-  PhotoWarning_Show(s_photo_minutes);
+  // The minutes are chosen in the warning: the panel is hidden while off.
+  PhotoWarning_Show(&s_photo_minutes);
 }
 
 void photo_step_cb(lv_event_t *e)
@@ -440,8 +452,12 @@ void create_heading()
 void create_temperature()
 {
   lv_obj_t *cont = make_cont(s_screen, 381, 421, -200, 24);
+  lv_obj_t *body = make_cont(cont, 381, 421, 0, 0);
+  s_temp_body    = body;
 
-  s_temp_card = make_card(cont, 376, 421, 0, 0);
+  // The card starts where its header strip starts, as in the current display
+  // (it stood 10 px above it: bench, 2026-12-15).
+  s_temp_card = make_card(body, 376, 411, 0, 5);
   lv_obj_set_style_bg_color(s_temp_card, theme::panelInactive(), LV_PART_MAIN);
 
   make_card(cont, 376, 50, 0, -176); // header strip (Panel4)
@@ -450,8 +466,10 @@ void create_temperature()
   // into the toggle.
   s_temp_title = make_label(cont, -20, -176, nullptr, LV_ALIGN_RIGHT_MID);
 
-  // Air panel. The measurement is never hidden (201.12.1.105).
-  lv_obj_t *air = make_cont(cont, 354, 136, 0, -83);
+  // Air panel. Hidden with the temperature off, as the current display (Alex,
+  // 2026-12-15; risk accepted for E12 against IEC 60601-2-19 201.12.1.105,
+  // which D1 read as "never hidden").
+  lv_obj_t *air = make_cont(body, 354, 136, 0, -83);
   s_air_panel   = make_card(air, 350, 127, 0, 0);
   lv_obj_set_style_bg_color(s_air_panel, theme::panelInactive(), LV_PART_MAIN);
   s_air_title = make_label(air, -50, -42, &lv_font_montserrat_20);
@@ -463,7 +481,7 @@ void create_temperature()
 
   // Skin panel: measurement always; set point only when the board runs in
   // skin mode (not selectable from this display in D1).
-  lv_obj_t *skin = make_cont(cont, 359, 134, 0, 138);
+  lv_obj_t *skin = make_cont(body, 359, 134, 0, 138);
   s_skin_panel   = make_card(skin, 350, 127, 0, 0);
   lv_obj_set_style_bg_color(s_skin_panel, theme::panelInactive(), LV_PART_MAIN);
   s_skin_title = make_label(skin, -50, -42, &lv_font_montserrat_20);
@@ -474,9 +492,9 @@ void create_temperature()
   s_skin_power = make_power_bar(skin, theme::kPowerBarX, 10);
 
   // Set point row between the two panels.
-  s_temp_set_label = make_label(cont, 0, 25, nullptr);
-  s_temp_down      = make_arrow(cont, -68, 26, -1, temp_arrow_cb);
-  s_temp_up        = make_arrow(cont, 67, 26, +1, temp_arrow_cb);
+  s_temp_set_label = make_label(body, 0, 25, nullptr);
+  s_temp_down      = make_arrow(body, -68, 26, -1, temp_arrow_cb);
+  s_temp_up        = make_arrow(body, 67, 26, +1, temp_arrow_cb);
 }
 
 void create_phototherapy()
@@ -486,15 +504,20 @@ void create_phototherapy()
   s_photo_title  = make_label(head, 20, 1, nullptr, LV_ALIGN_LEFT_MID);
   s_photo_toggle = make_toggle(head, 83, 1, photo_toggle_cb, &s_photo_toggle_label);
 
-  lv_obj_t *timer = make_cont(s_screen, 384, 120, 191, -81);
-  s_photo_panel   = make_card(timer, 376, 110, 0, 0);
+  // The panel starts under its header strip and ends where it ended (it was
+  // drawn over the bottom of the header: bench, 2026-12-15). Behind the
+  // header, which it now overlaps.
+  lv_obj_t *timer = make_cont(s_screen, 384, 152, 191, -102);
+  lv_obj_move_background(timer);
+  s_photo_body = timer;
+  s_photo_panel = make_card(timer, 376, 152, 0, 0);
   lv_obj_set_style_bg_color(s_photo_panel, theme::panelInactive(), LV_PART_MAIN);
 
   for (int i = 0; i < 2; i++) {
     const int dir = i == 0 ? -1 : +1;
     lv_obj_t *btn = lv_btn_create(timer);
     lv_obj_set_size(btn, 50, 40);
-    lv_obj_set_pos(btn, dir * 100, -15);
+    lv_obj_set_pos(btn, dir * 100, 6);
     lv_obj_set_align(btn, LV_ALIGN_CENTER);
     lv_obj_set_style_bg_color(btn, theme::panelLightGray(), LV_PART_MAIN);
     lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN);
@@ -507,20 +530,23 @@ void create_phototherapy()
     lv_obj_center(l);
     (dir < 0 ? s_photo_minus : s_photo_plus) = btn;
   }
-  s_photo_value = make_label(timer, 0, -15, &lv_font_montserrat_26);
-  s_photo_state = make_label(timer, 0, 28, &lv_font_montserrat_18);
+  s_photo_value = make_label(timer, 0, 6, &lv_font_montserrat_26);
+  s_photo_state = make_label(timer, 0, 49, &lv_font_montserrat_18);
 }
 
 void create_humidity()
 {
   lv_obj_t *cont = make_cont(s_screen, 378, 248, 190, 111);
-  s_hum_card     = make_card(cont, 376, 236, 2, -4);
+  s_hum_body     = make_cont(cont, 378, 248, 0, 0);
+  // From the top of its header strip down to the bottom of the temperature
+  // card: the arrows stood partly below it (bench, 2026-12-15).
+  s_hum_card     = make_card(s_hum_body, 376, 247, 2, 0);
   lv_obj_set_style_bg_color(s_hum_card, theme::panelInactive(), LV_PART_MAIN);
   make_card(cont, 376, 51, 2, -98); // header strip (Panel6)
   s_hum_header_title = make_label(cont, 20, -98, nullptr, LV_ALIGN_LEFT_MID);
   s_hum_toggle       = make_toggle(cont, 86, -98, hum_toggle_cb, &s_hum_toggle_label);
 
-  lv_obj_t *panel = make_cont(cont, 358, 220, 0, 18);
+  lv_obj_t *panel = make_cont(s_hum_body, 358, 220, 0, 18);
   s_hum_measured  = make_label(panel, -115, 15, &lv_font_montserrat_30);
   make_img(panel, &ui_img_gota_png, 25, -42);
   s_hum_title = make_label(panel, -65, -42, &lv_font_montserrat_20);
@@ -603,6 +629,22 @@ void refresh_badge(const DispLinkSnapshot &snap, bool state_live)
     char text[12];
     snprintf(text, sizeof(text), "%d", count);
     uiSetText(s_badge_alarm_label, text);
+    // The colour of the highest priority present, as the band (IEC 60601-1-8
+    // Table 2): red, yellow or cyan.
+    switch (AlarmLayer_HighestPriority()) {
+      case ALARM_PRIORITY_HIGH:
+        uiSetBgColor(s_badge_alarm, theme::alarmHighOn());
+        uiSetTextColor(s_badge_alarm_label, theme::alarmHighText());
+        break;
+      case ALARM_PRIORITY_MEDIUM:
+        uiSetBgColor(s_badge_alarm, theme::alarmMediumOn());
+        uiSetTextColor(s_badge_alarm_label, theme::alarmMediumText());
+        break;
+      default:
+        uiSetBgColor(s_badge_alarm, theme::alarmLow());
+        uiSetTextColor(s_badge_alarm_label, theme::alarmLowText());
+        break;
+    }
   }
   uiSetHidden(s_badge_alarm, count == 0);
   uiSetHidden(s_badge_ok, count != 0);
@@ -632,6 +674,12 @@ void ScreenMain_Refresh(const UiFrame &frame)
   const bool t_on     = sl && temp_on(st);
   const bool h_on     = sl && hum_on(st);
   const bool p_on     = sl && st.phototherapy != 0;
+  // Shown while the last state says the therapy is on, also with the link
+  // lost (its values then read "--"): a box that vanished would say "off".
+  const bool known = snap.state_seen;
+  uiSetHidden(s_temp_body, !(known && temp_on(st)));
+  uiSetHidden(s_photo_body, !(known && st.phototherapy != 0));
+  uiSetHidden(s_hum_body, !(known && hum_on(st)));
   const bool air_mode = st.controlMode == kModeAir;
   char text[64]; // longest: "<temperature> - <skin>" in French
 

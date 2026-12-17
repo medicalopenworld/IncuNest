@@ -3,6 +3,8 @@
 #include <cstring>
 
 #include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_lcd_panel_rgb.h"
 
 #include "config/display_config.h"
@@ -37,9 +39,21 @@ const uint16_t *hmiScreenGrab(int *width, int *height)
   }
   // LVGL writes into the frame buffer only from its flush, which runs under
   // this lock: the copy is one whole frame.
+  //
+  // In steps, with a pause between them: the panel reads the same frame
+  // buffer out of PSRAM, 24 lines at a time, and one 750 kB copy in a row left
+  // it without data and the image shifted for good (bench, 2026-12-15). The
+  // transfer is restarted afterwards anyway (at the next VSYNC), in case a
+  // refill was missed all the same.
+  constexpr size_t kStepBytes = static_cast<size_t>(DISPLAY_WIDTH) * 16 * sizeof(uint16_t);
   LVGL_Lock();
-  memcpy(s_copy, fb, kFrameBytes);
+  for (size_t off = 0; off < kFrameBytes; off += kStepBytes) {
+    const size_t n = kFrameBytes - off < kStepBytes ? kFrameBytes - off : kStepBytes;
+    memcpy(reinterpret_cast<uint8_t *>(s_copy) + off, static_cast<const uint8_t *>(fb) + off, n);
+    vTaskDelay(1);
+  }
   LVGL_Unlock();
+  esp_lcd_rgb_panel_restart(panel);
   *width  = DISPLAY_WIDTH;
   *height = DISPLAY_HEIGHT;
   return s_copy;

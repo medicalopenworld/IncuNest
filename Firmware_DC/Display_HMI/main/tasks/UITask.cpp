@@ -81,6 +81,11 @@ Gt911Point s_touch = {false, 0, 0};
 // controller every second loop of 5 ms gives it a fresh point each time.
 constexpr uint32_t kTouchEveryLoops = 2;
 
+// Bench aids: written by the HTTP task, read by this one.
+std::atomic<uint32_t> s_bench_touch_xy{0};      // x << 16 | y
+std::atomic<int64_t> s_bench_touch_until_us{0}; // esp_timer time, 0 = none
+std::atomic<uint32_t> s_bench_freeze_ms{0};
+
 void my_touchpad_read(lv_indev_drv_t *, lv_indev_data_t *data)
 {
   data->state = s_touch.touched ? LV_INDEV_STATE_PR : LV_INDEV_STATE_REL;
@@ -144,6 +149,14 @@ void UI_Task(void *)
       // Filtered by the driver: a finger is released only after 3 reads
       // without it (stage D1).
       gt911Read(&s_touch);
+      if (esp_timer_get_time() < s_bench_touch_until_us.load(std::memory_order_relaxed)) {
+        const uint32_t xy = s_bench_touch_xy.load(std::memory_order_relaxed);
+        s_touch           = {true, static_cast<uint16_t>(xy >> 16), static_cast<uint16_t>(xy & 0xFFFF)};
+      }
+    }
+    const uint32_t freeze = s_bench_freeze_ms.exchange(0, std::memory_order_relaxed);
+    if (freeze > 0) {
+      vTaskDelay(pdMS_TO_TICKS(freeze));
     }
     LVGL_Lock();
     lv_timer_handler();
@@ -181,6 +194,18 @@ bool UI_IsReady(void)
 UiStatus UI_Status(void)
 {
   return s_status;
+}
+
+void UI_BenchTouch(uint16_t x, uint16_t y, uint32_t ms)
+{
+  s_bench_touch_xy.store((static_cast<uint32_t>(x) << 16) | y, std::memory_order_relaxed);
+  s_bench_touch_until_us.store(esp_timer_get_time() + static_cast<int64_t>(ms) * 1000,
+                               std::memory_order_relaxed);
+}
+
+void UI_BenchFreeze(uint32_t ms)
+{
+  s_bench_freeze_ms.store(ms, std::memory_order_relaxed);
 }
 
 uint32_t UI_LoopCount(void)

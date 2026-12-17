@@ -1,6 +1,8 @@
 /*
  * Confirmation before switching a therapy off (stage D1, decision A6 of the
- * plan, approved by Alex on 2026-12-14).
+ * plan, approved by Alex on 2026-12-14). Since 2026-12-15 only the
+ * phototherapy asks: Alex withdrew it for the temperature for now (one touch,
+ * as the current display; no standard asks for it).
  *
  * In the current display one touch switches the temperature control or the
  * phototherapy off (UITask.cpp, TempToggleBtn_cb and PhotoToggleBtn_cb). A
@@ -18,7 +20,7 @@
 
 void ConfirmOff_Create(lv_obj_t *screen);
 
-// what: DispIntentKind::TemperatureOff or DispIntentKind::PhototherapyOff;
+// what: DispIntentKind::PhototherapyOff (TemperatureOff is still taken);
 // anything else is ignored.
 void ConfirmOff_Show(DispIntentKind what);
 

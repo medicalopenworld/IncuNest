@@ -45,6 +45,7 @@ enum class HmiLine {
   Command,     // the periodic command line
   UiReady,     // HMI,UI_READY: the display has just started
   ReqState,    // HMI,REQ,STATE
+  Heartbeat,   // HMI,HB,<n>: n counts the loops of the display's interface
   Boot,        // HMI,BOOT,lastReset,bootCount
   RestartAck,  // HMI,RESTART_ACK
   RtcTime,     // HMI,RTC_TIME,epoch,tzq,tzsrc
@@ -65,6 +66,36 @@ enum class HmiLine {
 };
 
 HmiLine hmiClassify(const char *line);
+
+// HMI,HB,<n>, n a decimal of 32 bits. false for anything else.
+bool hmiParseHeartbeat(const char *line, uint32_t *n);
+
+// Whether a line of the display proves that its interface is alive (stage D2,
+// IEC 60601-2-19 201.12.2.101). A display whose interface hangs may still
+// send lines: its communication task keeps going. So a heartbeat counts only
+// when its loop count has moved since the last one; any other line counts as
+// before (it is sent on a touch of the operator or at start).
+class HmiAliveWatch {
+ public:
+  bool counts(HmiLine kind, const char *line)
+  {
+    if (kind != HmiLine::Heartbeat) {
+      return true;
+    }
+    uint32_t n = 0;
+    if (!hmiParseHeartbeat(line, &n)) {
+      return false;
+    }
+    const bool moved = !known_ || n != last_;
+    known_           = true;
+    last_            = n;
+    return moved;
+  }
+
+ private:
+  bool known_    = false;
+  uint32_t last_ = 0;
+};
 
 // Parses a command line. false, and *out untouched, for a malformed line:
 // fewer than 9 fields, photo not 0/1, photoMin outside 0..600 (the current

@@ -16,8 +16,10 @@
 
 void PhotoWarning_Create(lv_obj_t *screen);
 
-// Opens the warning. TURN ON then submits PhototherapyOn with these minutes.
-void PhotoWarning_Show(int photo_minutes);
+// Opens the warning, with - and + for the minutes of the session (*minutes,
+// kept by the caller for the next time). TURN ON then submits PhototherapyOn
+// with them.
+void PhotoWarning_Show(int *minutes);
 
 void PhotoWarning_Refresh(const UiFrame &frame);
 

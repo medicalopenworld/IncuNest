@@ -77,6 +77,7 @@ struct Core {
   DispLinkBuzzer buzzer;
 
   bool state_known;
+  bool state_seen; // a CTRL,STATE ever: not cleared when the link is lost
   uint32_t state_ms;
   DispState state;
 
@@ -90,6 +91,13 @@ struct Core {
 
   DispAlarmTable alarms;
 
+  // Answers to HMI,ALM_HISTORY_REQ and HMI,ALM_DESC_REQ (stage D2); each
+  // count goes up with every answer, so a screen sees a new one.
+  DispAlarmHistory history;
+  uint32_t history_seq;
+  DispAlarmDesc desc;
+  uint32_t desc_seq;
+
   BoardClock clock; // board_time_age_ms is filled in the snapshot
   uint32_t time_ms; // when clock.board_time arrived
 
@@ -100,9 +108,16 @@ Core s_core;
 StaticSemaphore_t s_lock_buf;
 SemaphoreHandle_t s_lock = nullptr;
 
-// HMI,ALM_SILENCE and HMI,ALM_RESET asked by the screens, sent by the task.
+// Alarm requests of the screens, sent by the task.
+enum class AlarmRequestKind : uint8_t {
+  Silence,    // HMI,ALM_SILENCE,<id>,<0|1>
+  Reset,      // HMI,ALM_RESET,<id>
+  HistoryReq, // HMI,ALM_HISTORY_REQ
+  DescReq,    // HMI,ALM_DESC_REQ,<id>
+  Test,       // HMI,ALM_TEST
+};
 struct AlarmRequest {
-  bool reset; // false: silence/resume
+  AlarmRequestKind kind;
   int id;
   bool silence;
 };
@@ -205,7 +220,7 @@ void offerRtcTime(uint32_t now)
   s_core.clock.seeds_sent++;
 }
 
-enum class LineKind : uint8_t { Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm };
+enum class LineKind : uint8_t { Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc };
 
 // What one line said, parsed outside the lock.
 struct Parsed {
@@ -216,6 +231,8 @@ struct Parsed {
     DispDuty duty;
     DispTime time;
     DispAlarm alarm;
+    DispAlarmHistory history;
+    DispAlarmDesc desc;
   } u;
 };
 
@@ -246,6 +263,12 @@ void parseLine(const char *line, Parsed *p)
   } else if (startsWith(line, "CTRL,ALM,")) {
     p->kind = LineKind::Alarm;
     ok      = dispParseAlarm(line, &p->u.alarm);
+  } else if (startsWith(line, "CTRL,ALM_HISTORY,")) {
+    p->kind = LineKind::History;
+    ok      = dispParseAlarmHistory(line, &p->u.history);
+  } else if (startsWith(line, "CTRL,ALM_DESC,")) {
+    p->kind = LineKind::Desc;
+    ok      = dispParseAlarmDesc(line, &p->u.desc);
   } else {
     p->kind = LineKind::Ignored;
   }
@@ -291,6 +314,7 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       // b): the inability to receive ALARM CONDITIONS is a failure).
       s_core.state       = p.u.state;
       s_core.state_known = true;
+      s_core.state_seen  = true;
       s_core.state_ms    = now;
       s_core.watch.line(now);
       break;
@@ -312,6 +336,14 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       break;
     case LineKind::Alarm:
       dispAlarmTableStore(&s_core.alarms, p.u.alarm);
+      break;
+    case LineKind::History:
+      s_core.history = p.u.history;
+      s_core.history_seq++;
+      break;
+    case LineKind::Desc:
+      s_core.desc = p.u.desc;
+      s_core.desc_seq++;
       break;
     }
   }
@@ -385,10 +417,22 @@ void sendAlarmRequests(bool state_known, uint32_t now, TaskLog *log)
       continue;
     }
     char msg[40];
-    if (req.reset) {
-      snprintf(msg, sizeof(msg), "HMI,ALM_RESET,%d\n", req.id);
-    } else {
-      snprintf(msg, sizeof(msg), "HMI,ALM_SILENCE,%d,%d\n", req.id, req.silence ? 1 : 0);
+    switch (req.kind) {
+      case AlarmRequestKind::Reset:
+        snprintf(msg, sizeof(msg), "HMI,ALM_RESET,%d\n", req.id);
+        break;
+      case AlarmRequestKind::Silence:
+        snprintf(msg, sizeof(msg), "HMI,ALM_SILENCE,%d,%d\n", req.id, req.silence ? 1 : 0);
+        break;
+      case AlarmRequestKind::HistoryReq:
+        snprintf(msg, sizeof(msg), "HMI,ALM_HISTORY_REQ\n");
+        break;
+      case AlarmRequestKind::DescReq:
+        snprintf(msg, sizeof(msg), "HMI,ALM_DESC_REQ,%d\n", req.id);
+        break;
+      case AlarmRequestKind::Test:
+        snprintf(msg, sizeof(msg), "HMI,ALM_TEST\n");
+        break;
     }
     sendLine(msg);
   }
@@ -638,6 +682,7 @@ void Communication_Snapshot(DispLinkSnapshot *out)
   // The last values are copied even when not known (flags false), never
   // zeroed: a screen must look at the flags, and the bench sees what came.
   out->state_known  = s_core.state_known;
+  out->state_seen   = s_core.state_seen;
   out->state_age_ms = s_core.state_known ? now - s_core.state_ms : kAgeUnknown;
   out->state        = s_core.state;
 
@@ -649,7 +694,11 @@ void Communication_Snapshot(DispLinkSnapshot *out)
   out->duty_age_ms = s_core.duty_known ? now - s_core.duty_ms : kAgeUnknown;
   out->duty        = s_core.duty;
 
-  out->alarms = s_core.alarms;
+  out->alarms      = s_core.alarms;
+  out->history     = s_core.history;
+  out->history_seq = s_core.history_seq;
+  out->desc        = s_core.desc;
+  out->desc_seq    = s_core.desc_seq;
 
   out->cmd_status = s_core.sender.status();
   out->cmd_intent = s_core.sender.intent();
@@ -687,9 +736,12 @@ namespace {
 
 void queueAlarmRequest(const AlarmRequest &req)
 {
-  // Ids 1..ALARM_COUNT-1 only: HMI,ALM_RESET with 0 would reset every latched
-  // alarm, which no single button of the screen asks for.
-  if (s_requests == nullptr || req.id <= ALARM_NONE || req.id >= ALARM_COUNT) {
+  // Ids 1..ALARM_COUNT-1 only for the requests that carry one: HMI,ALM_RESET
+  // with 0 would reset every latched alarm, which no single button of the
+  // screen asks for.
+  const bool has_id = req.kind == AlarmRequestKind::Silence || req.kind == AlarmRequestKind::Reset ||
+                      req.kind == AlarmRequestKind::DescReq;
+  if (s_requests == nullptr || (has_id && (req.id <= ALARM_NONE || req.id >= ALARM_COUNT))) {
     return;
   }
   if (xQueueSend(s_requests, &req, 0) != pdTRUE) {
@@ -701,12 +753,27 @@ void queueAlarmRequest(const AlarmRequest &req)
 
 void Communication_SilenceAlarm(int id, bool silence)
 {
-  queueAlarmRequest(AlarmRequest{false, id, silence});
+  queueAlarmRequest(AlarmRequest{AlarmRequestKind::Silence, id, silence});
 }
 
 void Communication_ResetAlarm(int id)
 {
-  queueAlarmRequest(AlarmRequest{true, id, false});
+  queueAlarmRequest(AlarmRequest{AlarmRequestKind::Reset, id, false});
+}
+
+void Communication_RequestAlarmHistory(void)
+{
+  queueAlarmRequest(AlarmRequest{AlarmRequestKind::HistoryReq, 0, false});
+}
+
+void Communication_RequestAlarmDesc(int id)
+{
+  queueAlarmRequest(AlarmRequest{AlarmRequestKind::DescReq, id, false});
+}
+
+void Communication_AlarmTest(void)
+{
+  queueAlarmRequest(AlarmRequest{AlarmRequestKind::Test, 0, false});
 }
 
 void Communication_PauseLinkBuzzer(void)

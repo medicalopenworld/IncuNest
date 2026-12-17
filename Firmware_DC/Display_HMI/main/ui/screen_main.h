@@ -18,8 +18,9 @@
  *     with any alarm (IEC 60601-2-19 201.12.1.105); the current display hides
  *     the temperatures with a fan or heater alarm;
  *   - the set point arrows stop at 37.0 degrees C (decision A5);
- *   - switching temperature or phototherapy off asks for confirmation
- *     (decision A6, confirm_off); humidity off does not;
+ *   - switching phototherapy off asks for confirmation (decision A6,
+ *     confirm_off); temperature and humidity off do not (temperature: Alex,
+ *     2026-12-15, as the current display);
  *   - the countdown of the phototherapy is the board's, not the display's.
  */
 #pragma once
