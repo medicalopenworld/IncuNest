@@ -9,6 +9,10 @@ namespace {
 
 bool signalling(AlarmId id) { return alarm_machine_state(id) != ALARM_STATE_INACTIVE; }
 
+// The condition is there now: a latched alarm whose cause has gone is still
+// signalled, but what it cut comes back (the thermal cut-outs, DIF-159).
+bool presentNow(AlarmId id) { return signalling(id) && !alarm_machine_is_latched(id); }
+
 int16_t centi(float value) { return static_cast<int16_t>(value * 100.0f); }
 
 // 6.12.2 recommends logging the alarm limit in force when the operator can
@@ -20,7 +24,7 @@ void magnitudes(AlarmId id, const AlarmInputs &in, int16_t *limit_centi, int16_t
   switch (id) {
     case ALARM_AIR_THERMAL_CUTOUT:
       limit = in.air_cutout_c;
-      value = in.air_c;
+      value = airCutoutTemperature(in);
       break;
     case ALARM_SKIN_THERMAL_CUTOUT:
       limit = in.skin_cutout_c;
@@ -220,8 +224,8 @@ AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t
   // fan cut on purpose, the fan-failure alarm does not come either.
   out.heater_must_cut = alarm_machine_heater_must_cut() || out.fan_must_cut;
   out.humidifier_must_cut = out.fan_must_cut || signalling(ALARM_FAN_FAILURE) ||
-                            signalling(ALARM_AIR_THERMAL_CUTOUT) ||
-                            signalling(ALARM_SKIN_THERMAL_CUTOUT);
+                            presentNow(ALARM_AIR_THERMAL_CUTOUT) ||
+                            presentNow(ALARM_SKIN_THERMAL_CUTOUT);
   out.lamp_must_cut        = out.humidifier_must_cut;
   out.blocks_control_start = signalling(ALARM_HEATER_FAULT) || signalling(ALARM_FAN_FAILURE) ||
                              signalling(ALARM_SUPPLY_UNDERVOLTAGE);

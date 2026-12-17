@@ -1007,6 +1007,21 @@ Lo que el firmware actual hace y se deja a propósito para otra etapa.
 | SensorBoard v2 por USB: `CTRL,ENV`, alarmas 18, 19 y 22, fusión de los tres SHT40 | Sin decidir |
 | OTA (WiFi y GPRS), marca de imagen | Fuera de E1 |
 
+### Pendientes apuntados para el test de hardware (E1.5)
+
+- **Polaridad de la alimentación de la fototerapia** (pedido por Alex, 2026-12-16):
+  el test de hardware debe detectar la alimentación de la fototerapia conectada
+  con la polaridad cambiada.
+  - Medido en la V19 del banco con DC (2026-12-16, 10 % de PWM durante 5 s):
+    bien conectada, 12,06 V y 0,10 a 0,13 A; al revés, 12,07 V y 0,000 A. Basta
+    con exigir una corriente mínima (ARD usa unos 0,049 A a ese PWM). La tensión
+    no distingue los dos casos.
+  - Por qué ARD no lo detecta (leído, sin reproducir; H-107): su test sólo
+    cuenta los errores nuevos de `HW_error`, que no se borra nunca. Si la
+    lámpara ya estaba al revés al arrancar, el test da PASS.
+  - Para DC: cada ejecución se juzga por sus propias medidas. El aviso debe decir
+    «lámpara al revés o desconectada».
+
 ---
 
 ## Anexo A. Tests de host del firmware actual
@@ -1079,24 +1094,24 @@ Columna E1.2: «sí» si cubre lógica que E1.2 porta; si no, la etapa.
 | `test_bmp565` | Codificación BMP de capturas de pantalla | no, E1.3 (capturas por red) |
 | `test_family_view` | Cuándo se pinta el aviso a la familia | no, E1.3 |
 | `test_hmi_fs_format` | Formato de la partición de ficheros de la pantalla | sí |
-| `test_hum_en_policy` | Habilitación del control de humedad | sí |
+| `test_hum_en_policy` | Habilitación del control de humedad | sí (D6: `test_dc_disp_settings`) |
 | `test_maintenance_seq` | Alta frente a descarte de identidad no confirmada | sí |
 | `test_patient_session` | Sesión de paciente: edad, acumuladores, NVS | sí |
 | `test_ppg_fifo` | FIFO de muestras PPG | sí |
-| `test_rtc_pcf8563_codec` | Registros del RTC PCF8563 | sí |
-| `test_rtc_store` | Guardado de la hora y el huso | sí |
-| `test_rtc_write_policy` | Cuándo se escribe el RTC | sí |
+| `test_rtc_pcf8563_codec` | Registros del RTC PCF8563 | sí (D6: `test_dc_disp_rtc_codec`) |
+| `test_rtc_store` | Guardado de la hora y el huso | sí (D6: `test_dc_disp_rtc_store`) |
+| `test_rtc_write_policy` | Cuándo se escribe el RTC | sí (D6: `test_dc_disp_rtc_policy`) |
 | `test_sb_env` | Parseo de `CTRL,ENV` | no, sin decidir |
-| `test_service_state` | Estado de servicio en la pantalla | sí |
+| `test_service_state` | Estado de servicio en la pantalla | sí (D6: `test_dc_disp_service`) |
 | `test_spo2_probe` | Contrato de `CTRL,PROBE` | sí |
 | `test_touch_sim` | Toques simulados (control remoto de la pantalla) | no, E1.3 |
-| `test_trend_clock` | Reloj de las tendencias | sí |
-| `test_trend_decimate` | Diezmado de tendencias | sí |
-| `test_trend_events` | Eventos en las tendencias | sí |
-| `test_trend_file` | Fichero de tendencias y su CRC | sí |
-| `test_trend_journal` | Diario de tendencias | sí |
-| `test_trend_policy` | Qué se registra según la actuación | sí |
-| `test_trend_store` | Anillo de tendencias | sí |
+| `test_trend_clock` | Reloj de las tendencias | sí (D7: `test_dc_disp_trend_clock`) |
+| `test_trend_decimate` | Diezmado de tendencias | sí (D7: `test_dc_disp_trend_decimate`) |
+| `test_trend_events` | Eventos en las tendencias | sí (D7: `test_dc_disp_trend_events`; sin la carga desde fichero, D7b) |
+| `test_trend_file` | Fichero de tendencias y su CRC | no, D7b (la tendencia de D7 vive sólo en RAM) |
+| `test_trend_journal` | Diario de tendencias | no, D7b |
+| `test_trend_policy` | Qué se registra según la actuación | sí (D7: `test_dc_disp_trend_policy`; sin la política de volcado, D7b). Lo que alimenta el modelo desde el enlace: `test_dc_disp_trend_feed` |
+| `test_trend_store` | Anillo de tendencias | sí (D7: `test_dc_disp_trend_store`; sin la carga desde fichero, D7b) |
 | `test_vit_msg` | Parseo de `CTRL,VIT` | sí |
 | `test_weigh_reminder` | Recordatorio de pesada | sí |
 | `test_weigh_state` | Estado de la pesada | sí |
@@ -1116,9 +1131,12 @@ Ninguna se ha resuelto aquí. Las tablas usan el valor del código.
    `docs/alarms_normative_analysis.md` §2.3 dice que 201.15.4.2.1 aa)/bb) exige
    que la alarma siga hasta un reset manual. Hay que decidir qué hace DC y
    corregir los documentos.
+   **Decidido por Alex el 2026-12-17:** en DC, sí (DIF-159). El calefactor
+   vuelve solo y la alarma queda hasta que alguien la quita en la pantalla.
 2. **Rearme del calefactor tras un corte.** El análisis normativo (§2.3) dice
    que no se restaura hasta un reset manual o hasta bajar de 39 °C. El código
    lo restaura al bajar de 40 − 0,5 = 39,5 °C (`security.cpp:268`).
+   **Decidido por Alex el 2026-12-17:** en DC, a 39 °C como máximo (DIF-158).
 3. **Corte de aire por defecto.** Banco §6 dice 38 °C; el código arranca en
    40 °C (`main.h:398`) con techo 40 (desviación normativa consciente,
    `known_issues.md` #19). Las unidades con 38 guardado se quedan en 38. ¿Con
@@ -1207,6 +1225,8 @@ Ninguna se ha resuelto aquí. Las tablas usan el valor del código.
 22. **Fuera del banco:** niveles sonoros (≥ 65 dB(A) a 3 m, ≤ 80 dB(A) dentro)
     y canal de corte térmico independiente del termostato (hoy el corte lee el
     mismo sensor que el PID; el SHTC3 solo se publica como telemetría).
+    **En DC, desde el 2026-12-17:** el corte de aire mira también el SHTC3
+    (DIF-160); un corte por hardware queda por hablar con Pablo.
 23. **Apartado «Fuera del alcance del banco» de banco desactualizado:** dice
     que no se detecta el corto de la sonda de piel ni existe la prueba de
     función de alarma; las dos están implementadas (`docs/alarms.md` §9).

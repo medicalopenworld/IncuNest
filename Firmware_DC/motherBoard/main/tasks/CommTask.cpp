@@ -27,7 +27,7 @@
 #include "service_store.h"
 #include "usage_hours.h"
 #include "settings_keys.h"
-#include "system/nvs_kv_store.h"
+#include "nvs_kv_store.h"
 #include "system/system_clock.h"
 #include "system/wifi_manager.h"
 #include "wifi_policy.h"
@@ -66,6 +66,9 @@ uint32_t s_last_line_ms = 0;
 bool s_state_requested   = false;
 bool s_service_requested = false;
 DeviceSettings s_applied = {};
+// Temperature or humidity ordered on by the last command (or resumed at
+// start-up): with the phototherapy, what keeps a baby in charge.
+bool s_thermal_ordered = false;
 HmiPersisted s_persisted;
 NvsKvStore s_kv;
 ServiceStore s_service;
@@ -335,6 +338,9 @@ void photoTimerTick(uint32_t now)
     publishApplied();
     s_state_requested = true;
     ESP_LOGW(TAG, "phototherapy timer over: phototherapy OFF");
+    // If it was the last therapy nobody is in charge any more: no command of
+    // the display comes to say so.
+    babyModuleOnCommand(s_thermal_ordered);
   }
   applyPhotoTimerEvents(ev);
 }
@@ -376,7 +382,8 @@ void handleCommand(const char *line)
   // phototherapy counts, after its timer filter. As the current firmware, it
   // is the order that counts here, not what an alarm lets run.
   const uint32_t baby_before = babyModuleActiveSeq();
-  babyModuleOnCommand((cmd.actuation & 3) != 0 || s_applied.phototherapy);
+  s_thermal_ordered          = (cmd.actuation & 3) != 0;
+  babyModuleOnCommand(s_thermal_ordered || s_applied.phototherapy);
   if (babyModuleActiveSeq() != baby_before) {
     s_state_requested = true; // field 24 of CTRL,STATE
   }
@@ -389,6 +396,10 @@ void handleCommand(const char *line)
   portEXIT_CRITICAL(&s_mux);
   publishApplied();
 
+  if (r.setpointRejected || r.humidityRejected) {
+    ESP_LOGW(TAG, "command: set point out of range ignored (air %.2f, skin %.2f, humidity %.2f)",
+             cmd.desiredAirTemperature, cmd.desiredSkinTemperature, cmd.desiredHumidity);
+  }
   if (r.actuationTurnedOn || r.modeChanged || r.setpointChanged || r.humidityChanged) {
     ESP_LOGI(TAG, "command: act=%d mode=%d -> temperature=%d (%.2f C) humidity=%d (%u %%), "
                   "photo=%d",
@@ -435,6 +446,10 @@ void handleSetTime(const char *line)
   const bool ok  = hmiParseSetTime(line, &epoch) && systemClockSetManual(epoch);
   sendLine(ok ? "CTRL,TIME_ACK,0\n" : "CTRL,TIME_ACK,1\n");
   if (ok) {
+    // The new time at once, not at the next broadcast (up to 10 s later): the
+    // display shows the board's time, and would keep the old one on the
+    // screen right after telling the operator that the time was set.
+    send_time_to_hmi();
     ESP_LOGI(TAG, "clock set by hand from the display, epoch %lu", static_cast<unsigned long>(epoch));
   } else {
     count(&HmiLinkStatus::rx_malformed);
@@ -590,10 +605,17 @@ void parse_line(const char *line)
     count(&HmiLinkStatus::rx_noise);
     return;
   }
-  // Any line of the display counts as its heartbeat, whatever it says.
+  // A line of the display keeps the link alive, except a heartbeat whose loop
+  // count has not moved: the interface of the display is hung even if its
+  // communication task still writes (frozen screen, IEC 60601-2-19
+  // 201.12.2.101), and the link-lost alarm must follow.
+  static HmiAliveWatch alive_watch; // this task only
+  const bool alive   = alive_watch.counts(kind, line);
   const uint32_t now = esp_log_timestamp();
   portENTER_CRITICAL(&s_mux);
-  s_last_line_ms     = (now != 0) ? now : 1;
+  if (alive) {
+    s_last_line_ms = (now != 0) ? now : 1;
+  }
   s_status.ever_seen = true;
   s_status.rx_lines++;
   portEXIT_CRITICAL(&s_mux);
@@ -607,6 +629,9 @@ void parse_line(const char *line)
     s_state_requested   = true;
     s_service_requested = true;
     s_spo2.requestProbe(); // a display that starts with the probe applied must hear of it
+    break;
+  case HmiLine::Heartbeat:
+    // Its only meaning is the liveness taken above.
     break;
   case HmiLine::ReqState:
     s_state_requested = true;
@@ -736,6 +761,7 @@ void Communication_Task(void *)
   // touches them. Before the first CTRL,STATE, which carries the baby in
   // charge. A control or the phototherapy that goes on after a reset keeps
   // its baby.
+  s_thermal_ordered = s_applied.temperatureControl;
   babyModuleInit(sendLine, s_applied.temperatureControl || s_applied.phototherapy);
 
   // In the task watchdog from here (mounting the filesystem above may take

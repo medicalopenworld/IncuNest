@@ -103,6 +103,11 @@ bool alarm_cuts_heater(AlarmId id);
 // Dos limites conocidos: en unidades con SensorBoard no se rellena (alli se
 // funden tres lecturas con mediana) y si el STS35 falla el SHTC3 pasa a ser
 // el primario, con lo que la redundancia desaparece.
+//
+// Since 2026-12-17 (DIF-160) the air cut-out also looks at that SHTC3 when it
+// reads (airCutoutTemperature() in alarm_detectors.h), so a stuck STS35 no
+// longer blinds it. It is still the same processor watching both; the
+// override path and the second 40 C cut-out are still to do.
 #define ALARM_AIR_CUTOUT_MAX_C  40.0f
 #define ALARM_SKIN_CUTOUT_MAX_C 40.0f
 #define ALARM_CUTOUT_MIN_C      34.0f

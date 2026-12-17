@@ -101,6 +101,21 @@ void test_a_normal_boot_writes_nothing(void)
 
 // The periods live in mb_cfg on that unit but are read from mb_gprs (H-34):
 // both firmwares end up on the defaults.
+void test_a_stored_language_that_is_not_one_gives_the_default(void)
+{
+  FakeKvStore kv;
+  seedBenchV19(kv);
+  kv.putU8(NS_CFG, KEY_LANG, 3);
+  DeviceSettings s;
+  settingsLoad(kv, true, &s);
+  TEST_ASSERT_EQUAL_UINT8(3, s.language);
+  kv.putU8(NS_CFG, KEY_LANG, 4);
+  kv.writes = 0;
+  settingsLoad(kv, true, &s);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kLanguage, s.language);
+  TEST_ASSERT_EQUAL_INT(0, kv.writes); // the stored value is left alone
+}
+
 void test_periods_are_read_from_mb_gprs(void)
 {
   FakeKvStore kv;
@@ -423,6 +438,7 @@ int main(void)
   RUN_TEST(test_air_cutout_38_is_kept_and_reported);
   RUN_TEST(test_corrupt_setpoint_falls_back_to_32);
   RUN_TEST(test_a_value_with_another_type_is_ignored);
+  RUN_TEST(test_a_stored_language_that_is_not_one_gives_the_default);
   RUN_TEST(test_other_ranges);
   RUN_TEST(test_restore_rule);
   RUN_TEST(test_cold_boot_restores_nothing);

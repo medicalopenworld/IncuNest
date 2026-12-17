@@ -557,6 +557,46 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   servidor) y el sí de Alex para crear un equipo en el servidor.
 - **Siguientes:** RPC y atributos, OTA firmada, informe de fallos.
 
+Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
+el 2026-12-14). La interfaz provisional se sustituye por una arquitectura
+nueva con el aspecto de la pantalla principal actual. Compila y pasan las
+pruebas en el PC; **sin probar en la pantalla del banco**.
+
+- **Lógica pura** (`components/incunest_dc_display_logic`, probada en el PC):
+  lectura de líneas de la placa, lectores de `CTRL,STATE` (de 12 a 24 campos),
+  `CTRL,TEL`, `CTRL,DUTY`, `CTRL,TIME` y `CTRL,ALM`, construcción y repetición
+  de órdenes, vigilancia del enlace, lista de alarmas y señal propia de enlace
+  perdido. Las pruebas comprueban que lo que escribe la placa se lee igual y
+  que cada orden de la pantalla la acepta `hmiParseCommand()` de la placa.
+- **Órdenes:** solo cuando el operador toca algo, nunca antes del primer
+  estado de la placa ni sobre un estado de más de 2 s; se construyen sobre el
+  último estado, se repiten cada segundo hasta que la placa confirma y, a los
+  10 s, la pantalla dice que no se hizo. Aire de 30 a 37 °C en pasos de 0,2
+  (solo modo aire), humedad de 20 a 90 % en pasos de 5, fototerapia de 120 a
+  600 minutos tras el aviso M025. Apagar temperatura o fototerapia pide
+  confirmación. La pantalla no guarda consignas ni minutos.
+- **Enlace:** `HMI,BOOT`, `HMI,RTC_TIME` y `HMI,REQ,STATE` hasta el primer
+  estado; después `HMI,UI_READY` y `HMI,HB,<n>` cada segundo (n cuenta las
+  vueltas de la interfaz, para ver una interfaz congelada). La tarea del
+  enlace va por encima de la interfaz y nunca toma el cerrojo de LVGL.
+- **Señal propia de enlace perdido** (IEC 60601-1-8 6.3.3): a los 5 s sin
+  líneas de la placa, zumbador con el patrón de prioridad MEDIA y banda en
+  pantalla; pausa de 10 minutos, nunca apagado; las cifras pasan a «--».
+- **Alarmas:** banda y lista en la capa superior, encima de cualquier
+  diálogo, con color y parpadeo según la prioridad (tabla 2 de la 60601-1-8)
+  y botones de silenciar, reanudar y rearmar por alarma. Una alarma de la que
+  aún no ha llegado el texto toma la prioridad de la tabla común
+  (`alarm_priority()`). La temperatura de aire no se tapa nunca
+  (201.12.1.105).
+- **Plataforma:** LVGL 8.4.0; textos en los cuatro idiomas copiados de la
+  pantalla actual (`components/incunest_dc_i18n`); el microcontrolador de
+  retroiluminación y zumbador en `drivers/stc8`; el táctil se lee fuera del
+  cerrojo de LVGL y un toque se suelta tras tres lecturas sin dedo. Binario
+  de 1,40 MB.
+- **Fuera de D1:** modo piel desde la pantalla, perfiles, pulsioximetría,
+  ajustes, WiFi y formación (etapas siguientes del plan). Los puntos para
+  Pablo (B1 a B7, entre ellos que la placa acepte `HMI,HB`) siguen abiertos.
+
 ## Reglas
 
 - Solo ESP-IDF, con `idf.py` y CMake. Sin Arduino, sin PlatformIO y sin una capa
@@ -642,10 +682,16 @@ autenticación básica HTTP:
 | `POST /update` | Graba la imagen enviada como cuerpo de la petición y reinicia |
 | `POST /restart` | Reinicio por software |
 
+La contraseña no está en el repositorio: se pone en el `sdkconfig` local
+(`idf.py menuconfig`, «IncuNest-DC bench network», `HTTP password`), que no se
+versiona, igual que el firmware actual guarda la suya en `Credentials.h`. Con
+la contraseña vacía o `changeme` la placa se une a la red pero no arranca el
+servidor HTTP (lo dice el registro con la etiqueta `BENCH`).
+
 Grabar por WiFi (la IP se busca por MAC con `arp -a`):
 
 ```
-curl -u incunest:changeme -X POST -H "Content-Type: application/octet-stream" --data-binary @build/incunest_dc_motherboard.bin http://<ip>/update
+curl -u incunest:<contraseña> -X POST -H "Content-Type: application/octet-stream" --data-binary @build/incunest_dc_motherboard.bin http://<ip>/update
 ```
 
 Protecciones de la actualización: solo acepta una imagen del mismo proyecto
@@ -662,6 +708,11 @@ espera, la imagen sigue sin dar por buena, y cualquier reinicio en ese
 tiempo (watchdog, fallo grave) arranca la imagen anterior, que es la que
 estaba probada y que reanuda la terapia como tras cualquier reinicio por
 software.
+
+Para volver al firmware actual hay que pedirlo expresamente, con
+`/update?image=current`: entonces sólo se acepta una imagen del firmware actual
+y para el tamaño de flash de esa placa. No comprueba la versión de hardware
+(V18, V19): eso es cosa de quien graba.
 
 Probado en la V19 el 2026-12-11: actualización por WiFi (unos 7 s), rechazo de
 la imagen de la pantalla y vuelta atrás con una imagen hecha a propósito para

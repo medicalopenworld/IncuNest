@@ -16,6 +16,8 @@
  *                      offers it), e.g. a made-up measurement or a forced alarm
  *   POST /debug/act    one line of bench orders for the actuators (if the
  *                      board offers it), e.g. the fan on for a minute
+ *   GET  /debug/screenshot  what the screen shows, as a 16-bit BMP (if the
+ *                      board has a screen and offers it)
  *
  * Without that option both functions do nothing.
  */
@@ -23,6 +25,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -49,6 +52,14 @@ typedef struct {
   /* Optional. POST /debug/act: the same, for the bench orders of the actuators
    * (on the motherBoard, actuator_bench.h). */
   bool (*act_line)(const char *line);
+  /* Optional. GET /debug/screenshot: returns a copy of the screen as RGB565
+   * pixels, top row first, and writes its size; NULL if not available. The
+   * copy belongs to the board and stays valid until the next call (the HTTP
+   * server handles one request at a time). */
+  const uint16_t *(*screen_grab)(int *width, int *height);
+  /* true: /debug/state does not measure the largest free blocks (it says -1):
+   * for a board with an RGB panel, see incunest_dc_mem.h. */
+  bool mem_counters_only;
 } incunest_dc_bench_config_t;
 
 /* Starts keeping the log in memory. Call it as early as possible. */

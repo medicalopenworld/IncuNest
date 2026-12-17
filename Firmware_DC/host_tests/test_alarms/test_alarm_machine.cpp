@@ -323,17 +323,20 @@ void test_latching_alarm_survives_the_condition_clearing(void) {
   TEST_ASSERT_TRUE(alarm_machine_bitmask() & (1u << ALARM_HEATER_FAULT));
 }
 
-// Y el corte termico NO: al volver la temperatura a rango, el aviso se va con
-// ella y el equipo se recupera sin que nadie toque nada (2026-09-11).
-void test_thermal_cutout_clears_itself_when_it_cools(void) {
+// The thermal cut-out latches too (DIF-159): when the air cools the heater
+// comes back (the condition is gone) but the alarm stays until a manual reset.
+void test_thermal_cutout_stays_latched_when_it_cools(void) {
   alarm_machine_condition(ALARM_AIR_THERMAL_CUTOUT, true, 0);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  alarm_machine_condition(ALARM_AIR_THERMAL_CUTOUT, false, 5000);
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
   TEST_ASSERT_EQUAL_INT(ALARM_STATE_ACTIVE,
                         alarm_machine_state(ALARM_AIR_THERMAL_CUTOUT));
-  alarm_machine_condition(ALARM_AIR_THERMAL_CUTOUT, false, 5000);
+  TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(alarm_machine_bitmask() & (1u << ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(alarm_machine_reset(ALARM_AIR_THERMAL_CUTOUT, 6000));
   TEST_ASSERT_EQUAL_INT(ALARM_STATE_INACTIVE,
                         alarm_machine_state(ALARM_AIR_THERMAL_CUTOUT));
-  TEST_ASSERT_FALSE(alarm_machine_is_latched(ALARM_AIR_THERMAL_CUTOUT));
-  TEST_ASSERT_FALSE(alarm_machine_bitmask() & (1u << ALARM_AIR_THERMAL_CUTOUT));
 }
 
 // Solo el reset manual la limpia, y solo si la condicion ya no esta presente.
@@ -764,7 +767,7 @@ int main(void) {
   RUN_TEST(test_silencing_never_restores_the_heater);
   RUN_TEST(test_silencing_an_inactive_condition_is_a_no_op);
   RUN_TEST(test_latching_alarm_survives_the_condition_clearing);
-  RUN_TEST(test_thermal_cutout_clears_itself_when_it_cools);
+  RUN_TEST(test_thermal_cutout_stays_latched_when_it_cools);
   RUN_TEST(test_manual_reset_clears_a_latched_alarm);
   RUN_TEST(test_reset_is_refused_while_the_condition_persists);
   RUN_TEST(test_latched_without_condition_releases_the_heater);

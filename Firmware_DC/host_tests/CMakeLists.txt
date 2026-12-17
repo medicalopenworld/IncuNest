@@ -146,6 +146,21 @@ target_link_libraries(incunest_dc_net PUBLIC incunest_dc_logic)
 target_compile_options(incunest_dc_clock PRIVATE -Wall -Wextra)
 target_compile_options(incunest_dc_net PRIVATE -Wall -Wextra)
 
+# ---- Display: reading the board, commands, link, alarms (pure part) ---------
+set(DISP_ROOT "${DC_ROOT}/components/incunest_dc_display_logic")
+file(GLOB DISP_SRCS "${DISP_ROOT}/*.cpp")
+add_library(incunest_dc_display_logic STATIC ${DISP_SRCS})
+target_include_directories(incunest_dc_display_logic PUBLIC "${DISP_ROOT}/include")
+target_link_libraries(incunest_dc_display_logic PUBLIC incunest_dc_logic incunest_dc_settings)
+target_compile_options(incunest_dc_display_logic PRIVATE -Wall -Wextra)
+
+# ---- Display: texts in the four languages -------------------------------------
+set(I18N_ROOT "${DC_ROOT}/components/incunest_dc_i18n")
+add_library(incunest_dc_i18n STATIC "${I18N_ROOT}/i18n.cpp")
+target_include_directories(incunest_dc_i18n PUBLIC "${I18N_ROOT}/include")
+target_link_libraries(incunest_dc_i18n PUBLIC incunest_dc_logic)
+target_compile_options(incunest_dc_i18n PRIVATE -Wall -Wextra)
+
 # ---- One executable per suite ------------------------------------------------
 enable_testing()
 file(GLOB SUITE_DIRS LIST_DIRECTORIES true "${CMAKE_CURRENT_LIST_DIR}/test_*")
@@ -160,6 +175,6 @@ foreach(dir ${SUITE_DIRS})
   endif()
   add_executable(${suite} ${suite_sources})
   target_include_directories(${suite} PRIVATE "${dir}" "${CMAKE_CURRENT_LIST_DIR}/support")
-  target_link_libraries(${suite} PRIVATE incunest_dc_net incunest_dc_clock incunest_dc_spo2 incunest_dc_baby incunest_dc_alarms incunest_dc_control incunest_dc_power incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
+  target_link_libraries(${suite} PRIVATE incunest_dc_display_logic incunest_dc_i18n incunest_dc_net incunest_dc_clock incunest_dc_spo2 incunest_dc_baby incunest_dc_alarms incunest_dc_control incunest_dc_power incunest_dc_sensing incunest_dc_hmi_link incunest_dc_settings incunest_dc_logic unity)
   add_test(NAME ${suite} COMMAND ${suite})
 endforeach()

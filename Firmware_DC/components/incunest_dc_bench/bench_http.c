@@ -117,7 +117,13 @@ static esp_err_t state_get(httpd_req_t *req)
   uint8_t mac[6] = {0};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   incunest_dc_mem_t mem;
-  incunest_dc_mem_read(&mem);
+  if (s_config.mem_counters_only) {
+    incunest_dc_mem_read_counters(&mem);
+  } else {
+    incunest_dc_mem_read(&mem);
+  }
+  const long internal_largest = mem.largest_measured ? (long)mem.internal_largest : -1L;
+  const long psram_largest    = mem.largest_measured ? (long)mem.psram_largest : -1L;
   wifi_ap_record_t ap = {0};
   int rssi = (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) ? ap.rssi : 0;
   esp_netif_ip_info_t ip = {0};
@@ -135,11 +141,11 @@ static esp_err_t state_get(httpd_req_t *req)
              mac[1], mac[2], mac[3], mac[4], mac[5], running ? running->label : "?",
              esp_timer_get_time() / 1000000, (int)esp_reset_reason());
   n = append(buf, STATE_BYTES, n,
-             ",\"mem\":{\"internal_free\":%u,\"internal_largest\":%u,\"internal_min_free\":%u,"
-             "\"psram_total\":%u,\"psram_free\":%u,\"psram_largest\":%u,\"psram_min_free\":%u}",
-             (unsigned)mem.internal_free, (unsigned)mem.internal_largest,
-             (unsigned)mem.internal_min_free, (unsigned)mem.psram_total, (unsigned)mem.psram_free,
-             (unsigned)mem.psram_largest, (unsigned)mem.psram_min_free);
+             ",\"mem\":{\"internal_free\":%u,\"internal_largest\":%ld,\"internal_min_free\":%u,"
+             "\"psram_total\":%u,\"psram_free\":%u,\"psram_largest\":%ld,\"psram_min_free\":%u}",
+             (unsigned)mem.internal_free, internal_largest, (unsigned)mem.internal_min_free,
+             (unsigned)mem.psram_total, (unsigned)mem.psram_free, psram_largest,
+             (unsigned)mem.psram_min_free);
   n = append(buf, STATE_BYTES, n, ",\"wifi\":{\"rssi\":%d,\"ip\":\"" IPSTR "\"}", rssi,
              IP2STR(&ip.ip));
   if (s_config.state_extra != NULL && n + 3 < STATE_BYTES) {
@@ -260,16 +266,50 @@ static size_t receive(httpd_req_t *req, char *buf, size_t want)
   return 0;
 }
 
-/* true if the start of the image is an application of this same project. */
-static bool same_project(const char *image, size_t len)
+/* The project name every Arduino build of the current firmware carries. */
+#define CURRENT_FW_PROJECT "arduino-lib-builder"
+
+/*
+ * true if the request asks, on purpose, to go back to the current firmware:
+ * POST /update?image=current. Without it only this project is taken.
+ */
+static bool asks_current_firmware(httpd_req_t *req)
+{
+  char query[32];
+  char value[12];
+  return httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+         httpd_query_key_value(query, "image", value, sizeof(value)) == ESP_OK &&
+         strcmp(value, "current") == 0;
+}
+
+/*
+ * true if the start of the image is an application of this same project or,
+ * when asked for, of the current firmware. The two boards of the current
+ * firmware share the project name, so the flash size the image was built for
+ * must be the one of this board (motherBoard 8 MB, display 16 MB).
+ */
+static bool image_accepted(const char *image, size_t len, bool current_firmware)
 {
   if (len < APP_DESC_END || (uint8_t)image[0] != ESP_IMAGE_HEADER_MAGIC) {
     return false;
   }
   esp_app_desc_t desc;
   memcpy(&desc, image + APP_DESC_OFFSET, sizeof(desc));
-  return desc.magic_word == ESP_APP_DESC_MAGIC_WORD &&
-         strncmp(desc.project_name, esp_app_get_description()->project_name,
+  if (desc.magic_word != ESP_APP_DESC_MAGIC_WORD) {
+    return false;
+  }
+  if (current_firmware) {
+    esp_image_header_t mine;
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    if (running == NULL || esp_partition_read(running, 0, &mine, sizeof(mine)) != ESP_OK) {
+      return false;
+    }
+    esp_image_header_t theirs;
+    memcpy(&theirs, image, sizeof(theirs));
+    return theirs.spi_size == mine.spi_size &&
+           strncmp(desc.project_name, CURRENT_FW_PROJECT, sizeof(desc.project_name)) == 0;
+  }
+  return strncmp(desc.project_name, esp_app_get_description()->project_name,
                  sizeof(desc.project_name)) == 0;
 }
 
@@ -307,7 +347,7 @@ static esp_err_t update_post(httpd_req_t *req)
     }
     have += n;
   }
-  if (failure == NULL && !same_project(buf, have)) {
+  if (failure == NULL && !image_accepted(buf, have, asks_current_firmware(req))) {
     failure = "not a firmware image of this board\n";
     status = "400 Bad Request";
   }
@@ -423,9 +463,81 @@ static esp_err_t act_post(httpd_req_t *req)
   return line_post(req, s_config.act_line);
 }
 
+static void put_le16(uint8_t *p, uint32_t v)
+{
+  p[0] = (uint8_t)v;
+  p[1] = (uint8_t)(v >> 8);
+}
+
+static void put_le32(uint8_t *p, uint32_t v)
+{
+  put_le16(p, v);
+  put_le16(p + 2, v >> 16);
+}
+
+/* GET /debug/screenshot: the copy of the screen the board hands over, sent
+ * as a top-down 16-bit BMP with RGB565 bit fields, rows in chunks straight
+ * from the copy (no second buffer). */
+static esp_err_t screenshot_get(httpd_req_t *req)
+{
+  if (!authorized(req)) {
+    return ESP_OK;
+  }
+  if (s_config.screen_grab == NULL) {
+    return reply(req, "404 Not Found", "this board has no screen\n");
+  }
+  int w = 0;
+  int h = 0;
+  const uint16_t *px = s_config.screen_grab(&w, &h);
+  if (px == NULL || w <= 0 || h <= 0 || (w % 2) != 0) {
+    return reply(req, "503 Service Unavailable", "screen not available\n");
+  }
+  enum { HEADER_BYTES = 14 + 40 + 12 };
+  const uint32_t row_bytes = (uint32_t)w * 2u; /* w even: rows already 4-byte aligned */
+  const uint32_t image_bytes = row_bytes * (uint32_t)h;
+  uint8_t hdr[HEADER_BYTES] = {0};
+  hdr[0] = 'B';
+  hdr[1] = 'M';
+  put_le32(hdr + 2, HEADER_BYTES + image_bytes);
+  put_le32(hdr + 10, HEADER_BYTES);
+  put_le32(hdr + 14, 40);
+  put_le32(hdr + 18, (uint32_t)w);
+  put_le32(hdr + 22, (uint32_t)(-h)); /* negative height: top row first */
+  put_le16(hdr + 26, 1);
+  put_le16(hdr + 28, 16);
+  put_le32(hdr + 30, 3); /* BI_BITFIELDS */
+  put_le32(hdr + 34, image_bytes);
+  put_le32(hdr + 54, 0xF800); /* red */
+  put_le32(hdr + 58, 0x07E0); /* green */
+  put_le32(hdr + 62, 0x001F); /* blue */
+
+  httpd_resp_set_type(req, "image/bmp");
+  esp_err_t err = httpd_resp_send_chunk(req, (const char *)hdr, sizeof(hdr));
+  const int rows_per_chunk = 8;
+  for (int y = 0; err == ESP_OK && y < h; y += rows_per_chunk) {
+    const int rows = (h - y < rows_per_chunk) ? h - y : rows_per_chunk;
+    err = httpd_resp_send_chunk(req, (const char *)(px + (size_t)y * (size_t)w),
+                                (ssize_t)(row_bytes * (uint32_t)rows));
+  }
+  if (err == ESP_OK) {
+    err = httpd_resp_send_chunk(req, NULL, 0);
+  }
+  return err;
+}
+
 bool bench_http_start(const incunest_dc_bench_config_t *config)
 {
   s_config = *config;
+
+  /* The committed tree carries no password: without one set in the local
+   * sdkconfig, the server would hand firmware update and actuator orders to
+   * anyone on the network who knows the public default. */
+  if (CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD[0] == '\0' ||
+      strcmp(CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD, "changeme") == 0) {
+    ESP_LOGE(TAG, "no bench HTTP password set (CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD in the "
+                  "local sdkconfig): HTTP server off");
+    return false;
+  }
 
   char plain[sizeof(CONFIG_INCUNEST_DC_BENCH_HTTP_USER) +
              sizeof(CONFIG_INCUNEST_DC_BENCH_HTTP_PASSWORD)];
@@ -437,6 +549,7 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
   httpd_config_t http = HTTPD_DEFAULT_CONFIG();
   http.stack_size = 6144; /* the update handler writes to flash and logs */
   http.lru_purge_enable = true;
+  http.max_uri_handlers = 12; /* 9 routes today; the default (8) is already full */
   http.recv_wait_timeout = 10;
   httpd_handle_t server = NULL;
   if (httpd_start(&server, &http) != ESP_OK) {
@@ -452,6 +565,7 @@ bool bench_http_start(const incunest_dc_bench_config_t *config)
       {.uri = "/debug/inject", .method = HTTP_POST, .handler = inject_post},
       {.uri = "/debug/sim", .method = HTTP_POST, .handler = sim_post},
       {.uri = "/debug/act", .method = HTTP_POST, .handler = act_post},
+      {.uri = "/debug/screenshot", .method = HTTP_GET, .handler = screenshot_get},
   };
   for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
     httpd_register_uri_handler(server, &routes[i]);

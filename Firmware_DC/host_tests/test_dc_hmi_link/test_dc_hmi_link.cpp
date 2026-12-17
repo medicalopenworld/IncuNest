@@ -42,6 +42,29 @@ HmiCommand cmdOf(const char *line)
 
 // ---- Classification -----------------------------------------------------------
 
+void test_heartbeat_counts_only_when_the_display_loop_moves(void)
+{
+  TEST_ASSERT_EQUAL(HmiLine::Heartbeat, hmiClassify("HMI,HB,42"));
+  uint32_t n = 0;
+  TEST_ASSERT_TRUE(hmiParseHeartbeat("HMI,HB,4294967295", &n));
+  TEST_ASSERT_EQUAL_UINT32(4294967295u, n);
+  TEST_ASSERT_FALSE(hmiParseHeartbeat("HMI,HB,4294967296", &n));
+  TEST_ASSERT_FALSE(hmiParseHeartbeat("HMI,HB,", &n));
+  TEST_ASSERT_FALSE(hmiParseHeartbeat("HMI,HB,-1", &n));
+  TEST_ASSERT_FALSE(hmiParseHeartbeat("HMI,HB,1,2", &n));
+
+  HmiAliveWatch w;
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,100"));  // the first one
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,180"));  // moved
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,180")); // interface hung
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,180"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,x"));   // damaged
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));    // moved (wrapped, restarted)
+  // Any other line still counts.
+  TEST_ASSERT_TRUE(w.counts(HmiLine::AlmTest, "HMI,ALM_TEST"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+}
+
 void test_classify(void)
 {
   TEST_ASSERT_EQUAL(HmiLine::Noise, hmiClassify("I (1234) UI: started"));
@@ -174,6 +197,42 @@ void test_starting_air_control_stores_like_the_current_firmware(void)
   TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_HUM));
   TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_MODE)); // the mode did not change
   TEST_ASSERT_EQUAL_INT(3, kv.writes);
+}
+
+void test_an_out_of_range_setpoint_is_ignored(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  hmiApplyCommand(cmdOf("HMI,3,0,1,36.50,35.00,65,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(65, s.desiredControlHumidity);
+  const int writes = kv.writes;
+
+  // One wrong digit in air mode, and a humidity the cast cannot hold.
+  HmiApplyResult r = hmiApplyCommand(cmdOf("HMI,3,0,1,96.50,35.00,300,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_TRUE(r.setpointRejected);
+  TEST_ASSERT_TRUE(r.humidityRejected);
+  TEST_ASSERT_FALSE(r.setpointChanged);
+  TEST_ASSERT_FALSE(r.humidityChanged);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(65, s.desiredControlHumidity);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
+  TEST_ASSERT_EQUAL_INT(writes, kv.writes);
+
+  // Skin mode, below the window; a negative humidity.
+  r = hmiApplyCommand(cmdOf("HMI,3,1,0,36.50,25.00,-5,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_TRUE(r.setpointRejected);
+  TEST_ASSERT_TRUE(r.humidityRejected);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(65, s.desiredControlHumidity);
+
+  // The edges of the window are accepted.
+  r = hmiApplyCommand(cmdOf("HMI,3,0,1,39.00,35.00,100,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_FALSE(r.setpointRejected);
+  TEST_ASSERT_FALSE(r.humidityRejected);
+  TEST_ASSERT_EQUAL_FLOAT(39.0f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(100, s.desiredControlHumidity);
 }
 
 void test_the_repeated_command_writes_nothing(void)
@@ -346,6 +405,16 @@ void test_phototherapy_order_and_language(void)
   TEST_ASSERT_FALSE(s.phototherapy);
   TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_PHOTO_ACTIVE));
   TEST_ASSERT_FALSE(r.languageChanged);
+
+  // A language that is not one is not adopted; the rest of the line is.
+  for (const char *line : {"HMI,0,0,1,36,35,70,1,0,4,30", "HMI,0,0,1,36,35,70,1,0,-1,30",
+                           "HMI,0,0,1,36,35,70,1,0,255,30"}) {
+    s.phototherapy = false;
+    r = hmiApplyCommand(cmdOf(line), false, &s, &p, kv);
+    TEST_ASSERT_FALSE_MESSAGE(r.languageChanged, line);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(3, s.language, line);
+    TEST_ASSERT_TRUE_MESSAGE(s.phototherapy, line);
+  }
 }
 
 // ---- CTRL,STATE (E12-A3-01) -----------------------------------------------------------
@@ -465,12 +534,14 @@ int main(void)
   UNITY_BEGIN();
   RUN_TEST(test_battery_line);
   RUN_TEST(test_classify);
+  RUN_TEST(test_heartbeat_counts_only_when_the_display_loop_moves);
   RUN_TEST(test_command_with_and_without_minutes);
   RUN_TEST(test_malformed_command_is_dropped_whole);
   RUN_TEST(test_boot_line);
   RUN_TEST(test_set_time);
   RUN_TEST(test_line_tag_keeps_no_fields);
   RUN_TEST(test_starting_air_control_stores_like_the_current_firmware);
+  RUN_TEST(test_an_out_of_range_setpoint_is_ignored);
   RUN_TEST(test_the_repeated_command_writes_nothing);
   RUN_TEST(test_skin_mode_takes_the_skin_setpoint_and_stores_the_mode);
   RUN_TEST(test_humidity_is_stored_only_under_humidity_control);

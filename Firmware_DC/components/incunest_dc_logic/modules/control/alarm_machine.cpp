@@ -117,8 +117,8 @@ void alarm_machine_condition(AlarmId id, bool present, uint32_t now_ms) {
     }
   } else {
     // Una alarma latching mantiene la senal aunque su condicion se vaya, hasta
-    // que alguien la resetee; el resto se limpia sola (6.10). Hoy la unica
-    // latching es ALARM_HEATER_FAULT (ver alarm_is_latching en shared/).
+    // que alguien la resetee; el resto se limpia sola (6.10). Ver
+    // alarm_is_latching en shared/.
     if (!alarm_is_latching(id)) {
       e.state = ALARM_STATE_INACTIVE;
     }

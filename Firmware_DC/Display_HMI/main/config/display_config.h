@@ -43,6 +43,15 @@ inline constexpr int DISPLAY_HEIGHT = 480;
 // gate rows apart (at 18 MHz the top of the image bled into the bottom).
 inline constexpr uint32_t DISPLAY_FREQ_WRITE = 20000000;
 
+// Porches from the data sheet of the panel driver (Sitronix SC7277, table
+// "Parallel 24-bit RGB input timing"; min / typ / max): horizontal 4 / 8 / 24,
+// vertical 8 / 16 / 24, sync widths 2 / 4 / 8. The vertical back porch is at
+// the typical 16, not at the minimum: it is the time the chip has, after a
+// VSYNC, to restart the transfer before the first line. With 8 lines a
+// restart more than 400 us late left the picture shifted; with 16, more than
+// 700 us (bench, 2026-12-16; the latest seen in use is about 450 us).
+// The data sheet asks for a pixel clock of 23 to 27 MHz; 20 MHz is below it,
+// and about the most this chip feeds from PSRAM at 80 MHz.
 inline constexpr int DISPLAY_HSYNC_POLARITY    = 0;
 inline constexpr int DISPLAY_HSYNC_FRONT_PORCH = 8;
 inline constexpr int DISPLAY_HSYNC_PULSE_WIDTH = 4;
@@ -50,7 +59,7 @@ inline constexpr int DISPLAY_HSYNC_BACK_PORCH  = 8;
 inline constexpr int DISPLAY_VSYNC_POLARITY    = 0;
 inline constexpr int DISPLAY_VSYNC_FRONT_PORCH = 8;
 inline constexpr int DISPLAY_VSYNC_PULSE_WIDTH = 4;
-inline constexpr int DISPLAY_VSYNC_BACK_PORCH  = 8;
+inline constexpr int DISPLAY_VSYNC_BACK_PORCH  = 16;
 inline constexpr int DISPLAY_PCLK_ACTIVE_NEG   = 1; // pixels latched on the falling edge
 inline constexpr int DISPLAY_DE_IDLE_HIGH      = 0;
 inline constexpr int DISPLAY_PCLK_IDLE_HIGH    = 1;

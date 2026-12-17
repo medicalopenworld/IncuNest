@@ -33,6 +33,11 @@
 // failed reads 0, it does not keep its last value.
 struct AlarmInputs {
   float air_c;
+  // The second air sensor (the SHTC3, a different chip from the STS35 that
+  // feeds the control), 0 when it has no fresh reading. Only the air cut-out
+  // looks at it: a primary sensor stuck low takes the thermostat with it, and
+  // the cut-out must not go with them (60601-2-19 201.15.4.2.1 aa), DIF-160).
+  float air_redundant_c;
   float skin_c;
   float humidity_pct;
   uint32_t air_ok_ms;          // time of the last good reading, 0 if none yet
@@ -89,6 +94,16 @@ inline constexpr float kHumidityDeviationHystPct    = 5.0f;
 // minus this.
 inline constexpr float kAirCutoutHystC              = 0.5f;
 inline constexpr float kSkinCutoutHystC             = 0.2f;
+// The heater may come back by itself only once the air is at or below this
+// (60601-2-19 201.15.4.2.1 aa): self-resetting between 34 and 39 C). With the
+// 40 C cut-out and the 0.5 C above it went back at 39.5 C (DIF-158).
+inline constexpr float kAirCutoutRearmMaxC          = 39.0f;
+
+// The air temperature the cut-out judges: the higher of the two sensors.
+inline float airCutoutTemperature(const AlarmInputs &in)
+{
+  return in.air_redundant_c > in.air_c ? in.air_redundant_c : in.air_c;
+}
 // A sensor with no good reading for this long has failed.
 inline constexpr uint32_t kAirSensorStaleMs         = 5000;
 inline constexpr uint32_t kSkinSensorStaleMs        = 5000;

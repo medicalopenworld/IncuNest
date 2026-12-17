@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "civil_time.h"                         // civil_to_unix_utc
+#include "control_types.h"                      // NUM_LANGUAGES
 #include "kv_float.h"
 #include "modules/control/photo_expiry_latch.h" // photo_hmi_fields_valid
 #include "service_hours_proto.h"                // service_proto_is_req
@@ -41,6 +42,9 @@ HmiLine hmiClassify(const char *line)
   }
   if (strcmp(line, "HMI,REQ,STATE") == 0) {
     return HmiLine::ReqState;
+  }
+  if (startsWith(line, "HMI,HB,")) {
+    return HmiLine::Heartbeat;
   }
   if (startsWith(line, "HMI,WIFI")) {
     return HmiLine::Wifi;
@@ -83,6 +87,30 @@ HmiLine hmiClassify(const char *line)
     return HmiLine::Command;
   }
   return HmiLine::Other;
+}
+
+bool hmiParseHeartbeat(const char *line, uint32_t *n)
+{
+  static const char kPrefix[] = "HMI,HB,";
+  if (line == nullptr || n == nullptr || !startsWith(line, kPrefix)) {
+    return false;
+  }
+  const char *d = line + sizeof(kPrefix) - 1;
+  if (*d == '\0' || strlen(d) > 10) {
+    return false;
+  }
+  uint64_t v = 0;
+  for (const char *c = d; *c != '\0'; ++c) {
+    if (*c < '0' || *c > '9') {
+      return false;
+    }
+    v = v * 10 + static_cast<uint64_t>(*c - '0');
+  }
+  if (v > UINT32_MAX) {
+    return false;
+  }
+  *n = static_cast<uint32_t>(v);
+  return true;
 }
 
 bool hmiParseCommand(const char *line, HmiCommand *out)
@@ -221,9 +249,13 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
 
   if (s->temperatureControl) {
     // controlMode 1 = air, 0 = skin (main.cpp:1295).
-    const float setpoint = static_cast<float>(s->controlMode ? cmd.desiredAirTemperature
-                                                             : cmd.desiredSkinTemperature);
-    if (setpoint != s->desiredControlTemperature) {
+    const double requested = s->controlMode ? cmd.desiredAirTemperature
+                                            : cmd.desiredSkinTemperature;
+    const float setpoint   = static_cast<float>(requested);
+    if (requested < settings_defaults::kAirSetpointMin ||
+        requested > settings_defaults::kAirSetpointMax) {
+      r.setpointRejected = true;
+    } else if (setpoint != s->desiredControlTemperature) {
       s->desiredControlTemperature = setpoint;
       kvSetFloat(kv, NS_CFG, KEY_CTRL_TEMP, setpoint);
       r.setpointChanged = true;
@@ -231,8 +263,13 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
   }
   if (s->humidityControl) {
     // Stored with putUChar: the fraction is dropped, as in the current firmware.
-    const uint8_t humidity = static_cast<uint8_t>(cmd.desiredHumidity);
-    if (humidity != s->desiredControlHumidity) {
+    // Out of 0..100 it is ignored: converting such a double to uint8_t is
+    // undefined behaviour.
+    const bool humidity_ok = cmd.desiredHumidity >= 0.0 && cmd.desiredHumidity <= 100.0;
+    const uint8_t humidity = humidity_ok ? static_cast<uint8_t>(cmd.desiredHumidity) : 0;
+    if (!humidity_ok) {
+      r.humidityRejected = true;
+    } else if (humidity != s->desiredControlHumidity) {
       s->desiredControlHumidity = humidity;
       kv.setU8(NS_CFG, KEY_CTRL_HUM, humidity);
       r.humidityChanged = true;
@@ -246,10 +283,16 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
     persisted->phototherapy = cmd.phototherapyMode;
   }
 
-  const uint8_t language = static_cast<uint8_t>(cmd.language);
-  if (s->language != language) {
-    s->language       = language;
-    r.languageChanged = true;
+  // A language that is not one is not adopted (the current firmware takes
+  // any number, and its alarm texts then fall back to English while the
+  // state reports a language the display cannot read): the rest of the
+  // command is applied and the language stays as it was.
+  if (cmd.language >= 0 && cmd.language < NUM_LANGUAGES) {
+    const uint8_t language = static_cast<uint8_t>(cmd.language);
+    if (s->language != language) {
+      s->language       = language;
+      r.languageChanged = true;
+    }
   }
   return r;
 }

@@ -33,7 +33,7 @@
 #include "protocol/CommTask.h"
 #include "settings.h"
 #include "settings_keys.h"
-#include "system/nvs_kv_store.h"
+#include "nvs_kv_store.h"
 #include "system/power_rails.h"
 
 namespace {
