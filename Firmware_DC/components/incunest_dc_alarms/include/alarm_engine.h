@@ -42,8 +42,8 @@ struct AlarmOutputs {
   // undervoltage, or heater fault on a unit without tachometer: there is no
   // way to check that fan (ongoingFanCriticalAlarm() of the current firmware)
   bool fan_must_cut;
-  // The humidifier: off while the fan failure or a thermal cut-out is
-  // signalled, and whenever the fan is cut. Without air moving the mist stays
+  // The humidifier: off while the fan failure is signalled or a thermal
+  // cut-out is present (not merely latched), and whenever the fan is cut. Without air moving the mist stays
   // where it comes out. The current firmware stops the humidifier with no
   // alarm at all (finding H-05); which alarms do here is a proposal still to
   // be decided.
@@ -51,7 +51,7 @@ struct AlarmOutputs {
   // The phototherapy lamp: the same rule as the humidifier (decided on
   // 2026-12-13). It is a load to shed with undervoltage, and it is not left
   // lit over a cabin whose fan has failed or that is in a thermal cut-out. It
-  // comes back by itself when the alarm goes. The current firmware stops the
+  // comes back by itself when the condition goes. The current firmware stops the
   // lamp with no alarm at all (finding H-70).
   bool lamp_must_cut;
   bool blocks_control_start;   // heater fault, fan failure or undervoltage signalled

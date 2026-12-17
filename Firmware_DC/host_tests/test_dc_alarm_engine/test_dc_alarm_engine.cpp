@@ -79,6 +79,13 @@ void test_raise_and_clear_make_events_and_history(void)
   TEST_ASSERT_FALSE(o.history_dirty);
 
   in.air_c = 30.0f;
+  in.air_ok_ms = in.hmi_last_line_ms = 4000;
+  o = engine.cycle(in, 4000, 1700000002u, kPeak);
+  // Cooled: the heater is back, the alarm waits for a manual reset (DIF-159).
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.bitmask);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.latched);
+  TEST_ASSERT_EQUAL_INT(1, engine.resetLatched(ALARM_AIR_THERMAL_CUTOUT, 4500, nullptr));
   in.air_ok_ms = in.hmi_last_line_ms = 5000;
   o = engine.cycle(in, 5000, 1700000003u, kPeak);
   TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
@@ -99,17 +106,21 @@ void test_history_without_clock(void)
   engine.cycle(in, 2000, 0, kPeak);
   in.air_c = 30.0f;
   engine.cycle(in, 2010, 0, kPeak);
+  engine.resetLatched(ALARM_AIR_THERMAL_CUTOUT, 2015, nullptr);
+  engine.cycle(in, 2020, 0, kPeak);
   const AlarmHistoryEntry *e = alarm_history_get(0);
   TEST_ASSERT_EQUAL_UINT8(1, e->resolved); // resolved although there is no time to stamp
   TEST_ASSERT_EQUAL_UINT32(0, e->clearedEpoch);
 }
 
+// A HIGH condition that does not latch (the thermal cut-outs do, DIF-159).
 void test_brief_condition_still_sounds_its_minimum_burst(void)
 {
   AlarmInputs in = alarmInputsAllWell(2000);
-  in.air_c = 41.0f;
+  engine.force(ALARM_BATTERY_LOW, true);
   engine.cycle(in, 2000, 0, kPeak);
-  in.air_c = 30.0f;
+  engine.force(ALARM_BATTERY_LOW, false);
+  in.air_ok_ms = in.hmi_last_line_ms = 2100;
   AlarmOutputs o = engine.cycle(in, 2100, 0, kPeak);
   TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
   TEST_ASSERT_TRUE(o.audio_required); // 6.10: at least half a HIGH burst
@@ -206,7 +217,13 @@ void test_forced_condition_with_detector_keeps_its_pause(void)
   }
   engine.force(ALARM_AIR_THERMAL_CUTOUT, false);
   o = run(1000 + ALARM_AUDIO_PAUSE_MS);
-  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask); // the check says there is no cut-out
+  // The check says there is no cut-out: the heater is back and the alarm
+  // stays latched until a manual reset (DIF-159).
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.latched);
+  engine.resetLatched(ALARM_AIR_THERMAL_CUTOUT, 1010 + ALARM_AUDIO_PAUSE_MS, nullptr);
+  o = run(1020 + ALARM_AUDIO_PAUSE_MS);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
 }
 
 void test_forced_condition_without_detector(void)
@@ -370,11 +387,13 @@ void test_what_stops_the_lamp(void)
   in.air_c       = 40.5f;
   AlarmOutputs o = engine.cycle(in, 2000, 0, kPeak);
   TEST_ASSERT_TRUE(o.lamp_must_cut);
-  // It comes back by itself when the alarm goes.
+  // It comes back by itself when the cut-out condition goes, although the
+  // alarm stays latched (DIF-159).
   in.air_c = 30.0f;
   o        = engine.cycle(in, 2010, 0, kPeak);
-  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_AIR_THERMAL_CUTOUT), o.latched);
   TEST_ASSERT_FALSE(o.lamp_must_cut);
+  TEST_ASSERT_FALSE(o.humidifier_must_cut);
   engine.init();
 
   in            = alarmInputsAllWell(2000);

@@ -42,13 +42,58 @@ void test_air_cutout_with_hysteresis(void)
   det.update(in, 2000);
   TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_AIR_THERMAL_CUTOUT));
   TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
-  in.air_c = 39.6f; // inside the 0.5 degC band: still present
+  in.air_c = 39.1f; // below 40 - 0.5 but above 39 C: the heater stays cut
   det.update(in, 2000);
-  TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
-  in.air_c = 39.4f;
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  TEST_ASSERT_FALSE(alarm_machine_is_latched(ALARM_AIR_THERMAL_CUTOUT));
+  in.air_c = 38.9f;
   det.update(in, 2000);
-  TEST_ASSERT_FALSE(present(ALARM_AIR_THERMAL_CUTOUT));
   TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+  // The heater is back, the alarm is not gone: it waits for a manual reset
+  // (201.15.4.2.1 aa), DIF-159).
+  TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(alarm_machine_reset(ALARM_AIR_THERMAL_CUTOUT, 3000));
+  TEST_ASSERT_FALSE(present(ALARM_AIR_THERMAL_CUTOUT));
+}
+
+// A lower cut-out keeps its own 0.5 degC band: 38 C goes back at 37.5 C.
+void test_air_cutout_rearm_below_39_keeps_the_band(void)
+{
+  AlarmInputs in   = alarmInputsAllWell(2000);
+  in.air_cutout_c  = 38.0f;
+  in.air_c         = 38.1f;
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  in.air_c = 37.6f;
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  in.air_c = 37.4f;
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+}
+
+// The second air sensor trips the cut-out on its own: a primary sensor stuck
+// low must not hide the overheating (DIF-160).
+void test_air_cutout_on_the_redundant_sensor(void)
+{
+  AlarmInputs in     = alarmInputsAllWell(2000);
+  in.air_c           = 35.0f; // stuck
+  in.air_redundant_c = 40.2f;
+  det.update(in, 2000);
+  TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  in.air_redundant_c = 39.2f;
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  in.air_redundant_c = 38.8f;
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+  // With no fresh reading the field reads 0 and the primary decides alone.
+  in.air_redundant_c = 0.0f;
+  in.air_c           = 40.2f;
+  det.update(in, 2000);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
 }
 
 void test_skin_cutout_with_hysteresis(void)
@@ -57,12 +102,14 @@ void test_skin_cutout_with_hysteresis(void)
   in.skin_c = 37.6f;
   det.update(in, 2000);
   TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_SKIN_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
   in.skin_c = 37.35f; // inside the 0.2 degC band
   det.update(in, 2000);
-  TEST_ASSERT_TRUE(present(ALARM_SKIN_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
   in.skin_c = 37.2f;
   det.update(in, 2000);
-  TEST_ASSERT_FALSE(present(ALARM_SKIN_THERMAL_CUTOUT));
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+  TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_SKIN_THERMAL_CUTOUT));
 }
 
 void test_cutout_does_not_wait_for_control(void)
@@ -863,6 +910,8 @@ int main(void)
   RUN_TEST(test_blocked_outlet_disabling_the_loop_withdraws_it);
   RUN_TEST(test_all_well_declares_nothing);
   RUN_TEST(test_air_cutout_with_hysteresis);
+  RUN_TEST(test_air_cutout_rearm_below_39_keeps_the_band);
+  RUN_TEST(test_air_cutout_on_the_redundant_sensor);
   RUN_TEST(test_skin_cutout_with_hysteresis);
   RUN_TEST(test_cutout_does_not_wait_for_control);
   RUN_TEST(test_air_sensor_that_never_reads);

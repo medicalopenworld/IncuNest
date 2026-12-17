@@ -138,6 +138,10 @@ AlarmInputs readInputs(uint32_t now)
   in.air_c              = s.air_valid ? s.air_c : 0.0f;
   in.humidity_pct       = s.air_valid ? s.humidity_pct : 0.0f;
   in.skin_c             = s.skin_valid ? s.skin_c : 0.0f;
+  in.air_redundant_c    = (s.air_redundant_ok_ms != 0 &&
+                        alarmStampAgeMs(s.air_redundant_ok_ms, now) <= kAirSensorStaleMs)
+                              ? s.air_redundant_c
+                              : 0.0f;
   in.air_ok_ms          = s.air_ok_ms;
   in.skin_ok_ms         = s.skin_ok_ms;
   in.sensors_started_ms = s.started_ms;
