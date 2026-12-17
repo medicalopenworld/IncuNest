@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "disp_profile.h"
+#include "disp_settings.h"
 #include "disp_vitals.h"
 #include "disp_wizard.h"
 #include "protocol/CommTask.h"
@@ -57,7 +58,7 @@ lv_obj_t *s_time, *s_date;
 lv_obj_t *s_air_title, *s_air_value;
 lv_obj_t *s_skin_title, *s_skin_value;
 lv_obj_t *s_patient_name, *s_patient_detail;
-lv_obj_t *s_hum_title, *s_hum_value;
+lv_obj_t *s_hum_title, *s_hum_value, *s_hum_icon;
 // Set point rows: [0] air, [1] skin, [2] humidity.
 lv_obj_t *s_target[3];
 lv_obj_t *s_target_title[3];
@@ -183,7 +184,7 @@ void create_readings()
   image_at(s_screen, &ui_img_bebe_icon_png, 65, 235);
   s_skin_value = label_at(s_screen, 130, 235, &lv_font_montserrat_48, white());
   s_hum_title  = label_at(s_screen, 30, 270, &lv_font_montserrat_18, white());
-  image_at(s_screen, &ui_img_302897630, 55, 325);
+  s_hum_icon   = image_at(s_screen, &ui_img_302897630, 55, 325);
   s_hum_value  = label_at(s_screen, 130, 325, &lv_font_montserrat_48, white());
 
   // Set point rows, beside the reading they rule: an arrow, the title above,
@@ -483,6 +484,14 @@ void ScreenLock_Refresh(const UiFrame &frame)
   } else {
     uiSetText(s_hum_value, theme::kNoData);
   }
+
+  // HUMIDITY CONTROL disabled (stage D6): no humidity reading here either,
+  // as the current display; never hidden while the board runs the humidity.
+  const bool hum_shown =
+      dispHumidityPanelVisible(frame.humidity_enabled, snap.state_known, uiHumOn(st));
+  uiSetHidden(s_hum_title, !hum_shown);
+  uiSetHidden(s_hum_value, !hum_shown);
+  uiSetHidden(s_hum_icon, !hum_shown);
 
   // Set points: the row of the mode that rules, only with its control on.
   // Shown while the last state says so, also with the link lost (values

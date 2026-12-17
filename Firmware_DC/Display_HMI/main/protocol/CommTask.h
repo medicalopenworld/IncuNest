@@ -35,11 +35,14 @@
 #include "disp_board_state.h"
 #include "disp_command.h"
 #include "disp_profile.h"
+#include "disp_service.h"
+#include "disp_time_entry.h"
 #include "disp_vitals.h"
 
 struct BoardClock {
   uint32_t rtc_epoch_boot; // what the RTC of this board held at start, 0: nothing
   uint32_t seeds_sent;     // HMI,RTC_TIME lines sent
+  uint32_t rtc_writes;     // times the RTC was written with the board's time (D6)
   bool time_known;         // a CTRL,TIME with a time since the link came up
   DispTime board_time;     // the last CTRL,TIME
   uint32_t board_time_age_ms;
@@ -53,6 +56,7 @@ struct BoardLinkCounters {
   uint32_t rx_noise;     // not starting with "CTRL,"
   uint32_t rx_ppg;       // CTRL,PPG samples received
   uint32_t tx_commands;  // command lines sent
+  uint32_t tx_language;  // of those, the ones that only repeat the language (D6)
   uint32_t tx_heartbeats;
   uint32_t uart_overflows;
 };
@@ -104,6 +108,11 @@ struct DispLinkSnapshot {
   uint32_t buzzer_pause_left_ms;
 
   BoardClock clock;
+  // HMI,SET_TIME and its CTRL,TIME_ACK (stage D6).
+  DispTimeRequest::Status time_req;
+  // CTRL,SERVICE: hours of use and thresholds of the actuators, and the
+  // HMI,SERVICE_DONE that waits for the board to confirm it (stage D6).
+  DispServiceData service;
   BoardLinkCounters counters;
 };
 
@@ -139,12 +148,32 @@ void Communication_AlarmTest(void);
 // Bench only: a made-up pulse oximeter for `seconds` (the real lines of the
 // board are dropped meanwhile), then CTRL,PROBE,4.
 void Communication_BenchVitals(uint32_t seconds);
+// Bench only: as if the board had reported these service hours of one
+// actuator. The next real CTRL,SERVICE puts back what the board counts.
+bool Communication_BenchService(unsigned id, uint32_t hours, uint32_t threshold_h);
 
 // The CTRL,PPG samples, in order, for the one consumer (the lock screen).
 DispPpgFifo *Communication_PpgFifo(void);
 
 // Pauses the display's own link-lost signal (DispLinkBuzzer::pause()).
 void Communication_PauseLinkBuzzer(void);
+
+// Stage D6: the operator sets the time by hand. false while another order
+// waits for its answer or when it cannot be queued; the result arrives in
+// DispLinkSnapshot::time_req (Accepted, Rejected, or NoAnswer after
+// DispTimeRequest::kTimeoutMs) and stays until acknowledged.
+bool Communication_SetTime(const DispTimeFields &fields);
+void Communication_AcknowledgeTime(void);
+
+// Stage D6, service by hours of use. ServiceDone sends HMI,SERVICE_DONE for
+// one actuator (ServiceActuator); false while another waits, without a known
+// state of the board or for an actuator the board said nothing of. The
+// outcome arrives in DispLinkSnapshot::service.done() (Recorded, or
+// NotRecorded after DispServiceData::kDoneTimeoutMs) and stays until
+// acknowledged. RequestService asks the board for a fresh report.
+bool Communication_ServiceDone(uint8_t id);
+void Communication_AcknowledgeService(void);
+void Communication_RequestService(void);
 
 // Stage D4, baby profiles. An order (built with disp_profile, no '\n') goes
 // to the board when its state is known; false when the queue is full. The

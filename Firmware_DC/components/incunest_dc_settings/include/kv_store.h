@@ -3,7 +3,7 @@
  * through Arduino Preferences: values live in a namespace, under a key, with a
  * type; reading a key with another type finds nothing.
  *
- * The motherBoard implements it on NVS (main/system/nvs_kv_store.cpp); the
+ * The motherBoard implements it on NVS (components/incunest_dc_nvs_kv); the
  * host tests implement it on memory. Nothing else in incunest_dc_settings
  * knows which one it talks to.
  *

@@ -19,7 +19,7 @@
 #include "modules/sensors/room_sensor.h"
 #include "protocol.h"
 #include "system/board_sensors.h"
-#include "system/nvs_kv_store.h"
+#include "nvs_kv_store.h"
 #include "system/power_rails.h"
 
 namespace {

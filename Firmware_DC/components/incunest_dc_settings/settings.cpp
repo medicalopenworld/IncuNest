@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "control_types.h"                     // NUM_LANGUAGES
 #include "alarm_policy.h"                      // alarm_clamp_*_cutout
 #include "modules/config/runtime_config_rules.h" // runtime_config_sanitize_*
 #include "kv_float.h"
@@ -208,6 +209,11 @@ bool migrateFromEeprom(KvStore &kv)
 void readConfig(KvStore &kv, DeviceSettings *s, SettingsLoadReport *r)
 {
   s->language     = getU8Or(kv, NS_CFG, KEY_LANG, d::kLanguage);
+  if (s->language >= NUM_LANGUAGES) {
+    // Not a language: the default, as any other value out of range here. The
+    // display rejects a CTRL,STATE whose language it does not know.
+    s->language = d::kLanguage;
+  }
   s->serialNumber = getI32Or(kv, NS_CFG, KEY_SERIAL, 0);
   s->controlMode  = getU8Or(kv, NS_CFG, KEY_CTRL_MODE, d::kControlMode);
 

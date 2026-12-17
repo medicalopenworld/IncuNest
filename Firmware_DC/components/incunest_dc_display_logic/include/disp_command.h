@@ -48,6 +48,9 @@ enum class DispIntentKind : uint8_t {
   ModeSkin,          // running: regulate by the skin probe
   SkinEnable,        // the SKIN MODE switch of the settings
   SkinDisable,       // and off; regulating by skin, back to air with air_tenths
+  // Stage D6. The language belongs to the display (its NVS); the board holds
+  // the copy it writes the alarm texts with, and loses it when it restarts.
+  Language,          // the board adopts `language`
 };
 
 struct DispIntent {
@@ -55,6 +58,7 @@ struct DispIntent {
   int air_tenths;    // tenths of a degree C: TemperatureOn, AirSetpoint, ModeAir, SkinDisable
   int humidity_pct;  // for HumidityOn and HumiditySetpoint
   int photo_minutes; // for PhototherapyOn
+  int language;      // for Language: 0..NUM_LANGUAGES-1 of control_types.h
 };
 
 // Ranges an operator may set in stages D1 to D9 (decision A5 of the plan:
@@ -86,6 +90,13 @@ enum class DispBuild : uint8_t {
   TooLong,     // does not fit in the buffer
   Busy,        // another kind of intent is still pending (DispCommandSender)
 };
+
+// Stage D6: true when the board reports a language that is not the one of the
+// display, so the display sends it again (the board keeps it in RAM and comes
+// back in its default after a restart; the current display covers that with
+// its line every second, which this one does not have). Never without a
+// fresh state, nor for a language of the display that is not valid.
+bool dispLanguageNeedsSync(const DispState *state, uint32_t state_age_ms, int own_language);
 
 // Builds the command line for one intent on the given state. state may be
 // null (NoState). Returns Ok and the line in out, NUL-terminated, with '\n'.

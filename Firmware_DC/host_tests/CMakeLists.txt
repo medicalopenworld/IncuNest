@@ -143,7 +143,7 @@ set(DISP_ROOT "${DC_ROOT}/components/incunest_dc_display_logic")
 file(GLOB DISP_SRCS "${DISP_ROOT}/*.cpp")
 add_library(incunest_dc_display_logic STATIC ${DISP_SRCS})
 target_include_directories(incunest_dc_display_logic PUBLIC "${DISP_ROOT}/include")
-target_link_libraries(incunest_dc_display_logic PUBLIC incunest_dc_logic)
+target_link_libraries(incunest_dc_display_logic PUBLIC incunest_dc_logic incunest_dc_settings)
 target_compile_options(incunest_dc_display_logic PRIVATE -Wall -Wextra)
 
 # ---- Display: texts in the four languages -------------------------------------

@@ -8,7 +8,7 @@
 #include "freertos/task.h"
 
 #include "modules/baby/baby_files.h"
-#include "system/nvs_kv_store.h"
+#include "nvs_kv_store.h"
 #include "system/system_clock.h"
 
 namespace {

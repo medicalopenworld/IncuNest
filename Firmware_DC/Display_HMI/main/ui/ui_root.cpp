@@ -8,6 +8,7 @@
 #include "lvgl.h"
 
 #include "protocol.h"
+#include "system/settings_store.h"
 #include "ui/alarm_layer.h"
 #include "ui/baby_exit.h"
 #include "ui/baby_identity.h"
@@ -20,7 +21,9 @@
 #include "ui/screen_lock.h"
 #include "ui/screen_main.h"
 #include "ui/settings_dialog.h"
+#include "ui/service_dialog.h"
 #include "ui/theme.h"
+#include "ui/time_dialog.h"
 
 namespace {
 
@@ -28,6 +31,7 @@ namespace {
 DispLinkSnapshot s_snap = {};
 
 ui_lang_t s_lang = UI_LANG_FALLBACK;
+uint32_t s_store_failures = 0;
 
 // --- Lock (stage D3) ----------------------------------------------------------
 //
@@ -41,6 +45,7 @@ bool s_lock_shown = false; // the lock screen is the one loaded
 std::atomic<uint8_t> s_lock_mode_pub{0}; // for the bench (another task)
 std::atomic<uint8_t> s_wizard_step_pub{0};
 std::atomic<uint8_t> s_exit_open_pub{0};
+std::atomic<uint8_t> s_service_open_pub{0};
 
 // --- Result of the last command (a chip at the bottom of the top layer) -----
 //
@@ -177,12 +182,26 @@ void refresh_cb(lv_timer_t *)
   Communication_Snapshot(&s_snap);
   const uint32_t now = UiRoot_NowMs();
 
-  if (s_snap.state_known && UI_LangIsValid(s_snap.state.language)) {
-    s_lang = static_cast<ui_lang_t>(s_snap.state.language);
+  // The language is the display's own setting (stage D6), not what the board
+  // reports: the link task sends it to the board.
+  const DispSettings settings = SettingsStore_Get();
+  if (UI_LangIsValid(settings.language)) {
+    s_lang = static_cast<ui_lang_t>(settings.language);
+  }
+
+  // A setting that could not be written went back to what it was (the store
+  // task): the operator is told.
+  SettingsStoreStatus store = {};
+  SettingsStore_Status(&store);
+  if (store.failures != s_store_failures) {
+    s_store_failures = store.failures;
+    UiRoot_Toast(UiRoot_Text(STR_SETTING_NOT_SAVED), 4000);
   }
 
   UiFrame frame  = {};
   frame.snap     = &s_snap;
+  frame.humidity_enabled = settings.humidity_enabled;
+  frame.service_reminder = settings.service_reminder;
   frame.now_ms   = now;
   // A measurement or a state older than the link timeout is not current: the
   // screen says "--" instead of showing an old figure as if it were live.
@@ -203,6 +222,10 @@ void refresh_cb(lv_timer_t *)
   BabyWizard_Refresh(frame);
   BabyExit_Refresh(frame);
   SettingsDialog_Refresh(frame);
+  MenuDialog_Refresh(frame);
+  TimeDialog_Refresh(frame);
+  ServiceDialog_Refresh(frame);
+  s_service_open_pub.store(ServiceDialog_IsOpen() ? 1 : 0, std::memory_order_relaxed);
   s_wizard_step_pub.store(static_cast<uint8_t>(BabyWizard_Step()), std::memory_order_relaxed);
   s_exit_open_pub.store(BabyExit_IsOpen() ? 1 : 0, std::memory_order_relaxed);
   LinkLostLayer_Refresh(frame);
@@ -227,6 +250,8 @@ void lock_cb(lv_timer_t *)
     // would be found half done after the unlock. Nothing is sent.
     PhotoWarning_Hide();
     ConfirmOff_Hide();
+    TimeDialog_Close(); // a date half typed is not kept behind the lock
+    ServiceDialog_Close(); // nor a DONE half confirmed
     // The baby profiles too: a discharge outcome panel left open would take
     // one touch after the unlock to discharge the baby. An order already
     // sent goes on at the board (BabyScreen_Close).
@@ -243,6 +268,7 @@ void lock_cb(lv_timer_t *)
   } else if (!locked && s_lock_shown) {
     lv_scr_load(s_main_screen);
     s_lock_shown = false;
+    ServiceDialog_NoteUnlocked(); // the service reminder may open now
   }
   ScreenLock_ShowPrompt(s_lock.mode(), s_lock.holdPermille(now));
   s_lock_mode_pub.store(static_cast<uint8_t>(s_lock.mode()), std::memory_order_relaxed);
@@ -286,6 +312,11 @@ int UiRoot_WizardStep(void)
   return s_wizard_step_pub.load(std::memory_order_relaxed);
 }
 
+int UiRoot_ServiceOpen(void)
+{
+  return s_service_open_pub.load(std::memory_order_relaxed);
+}
+
 int UiRoot_ExitOpen(void)
 {
   return s_exit_open_pub.load(std::memory_order_relaxed);
@@ -306,6 +337,8 @@ void UiRoot_Create(void)
   MenuDialog_Create(screen);
   BabyScreen_Create(screen);
   SettingsDialog_Create(screen);
+  TimeDialog_Create(screen);
+  ServiceDialog_Create(screen);
   BabyWizard_Create(screen);
   BabyExit_Create(screen);
   s_main_screen = screen;

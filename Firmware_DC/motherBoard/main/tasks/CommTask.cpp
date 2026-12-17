@@ -26,7 +26,7 @@
 #include "service_store.h"
 #include "usage_hours.h"
 #include "settings_keys.h"
-#include "system/nvs_kv_store.h"
+#include "nvs_kv_store.h"
 #include "system/system_clock.h"
 
 namespace {
@@ -442,6 +442,10 @@ void handleSetTime(const char *line)
   const bool ok  = hmiParseSetTime(line, &epoch) && systemClockSetManual(epoch);
   sendLine(ok ? "CTRL,TIME_ACK,0\n" : "CTRL,TIME_ACK,1\n");
   if (ok) {
+    // The new time at once, not at the next broadcast (up to 10 s later): the
+    // display shows the board's time, and would keep the old one on the
+    // screen right after telling the operator that the time was set.
+    send_time_to_hmi();
     ESP_LOGI(TAG, "clock set by hand from the display, epoch %lu", static_cast<unsigned long>(epoch));
   } else {
     count(&HmiLinkStatus::rx_malformed);

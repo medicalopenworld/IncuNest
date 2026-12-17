@@ -31,7 +31,8 @@ inline bool uiHumOn(const DispState &st)
 
 // Local civil time of the board: its epoch plus its time-zone offset, moved
 // on by the age of the CTRL,TIME it came in. false without a time (the caller
-// shows "--:--").
+// shows "--:--"). A time whose zone the board does not know is UTC, and the
+// date says so (stage D6): the current display shows it as if it were local.
 inline bool uiClockText(const BoardClock &c, char *time_text, size_t time_len, char *date_text,
                         size_t date_len)
 {
@@ -44,7 +45,7 @@ inline bool uiClockText(const BoardClock &c, char *time_text, size_t time_len, c
   struct tm tm_utc = {};
   gmtime_r(&t, &tm_utc);
   snprintf(time_text, time_len, "%02d:%02d", tm_utc.tm_hour, tm_utc.tm_min);
-  snprintf(date_text, date_len, "%02d/%02d/%04d", tm_utc.tm_mday, tm_utc.tm_mon + 1,
-           tm_utc.tm_year + 1900);
+  snprintf(date_text, date_len, "%02d/%02d/%04d%s", tm_utc.tm_mday, tm_utc.tm_mon + 1,
+           tm_utc.tm_year + 1900, c.board_time.tz_source == 0 /* TZ_SOURCE_NONE */ ? " UTC" : "");
   return true;
 }

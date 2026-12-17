@@ -7,7 +7,9 @@
 #include "ui/baby_screen.h"
 #include "ui/settings_dialog.h"
 #include "ui/theme.h"
+#include "ui/time_dialog.h"
 #include "ui/ui_root.h"
+#include "ui/ui_text.h"
 
 namespace {
 
@@ -18,6 +20,7 @@ constexpr int kOptW = 178, kOptH = 318, kOptGap = 16;
 lv_obj_t *s_overlay = nullptr;
 lv_obj_t *s_title   = nullptr;
 lv_obj_t *s_opt_title[4] = {};
+lv_obj_t *s_opt_symbol[4] = {};
 
 void close_cb(lv_event_t *e)
 {
@@ -25,6 +28,12 @@ void close_cb(lv_event_t *e)
   if (lv_event_get_target(e) == lv_event_get_current_target(e)) {
     MenuDialog_Close();
   }
+}
+
+void time_cb(lv_event_t *)
+{
+  MenuDialog_Close();
+  TimeDialog_Open();
 }
 
 void babies_cb(lv_event_t *)
@@ -58,6 +67,7 @@ void make_option(lv_obj_t *parent, int idx, const char *symbol, bool enabled, lv
   lv_obj_set_style_text_font(sym, &lv_font_montserrat_48, LV_PART_MAIN);
   lv_obj_set_style_text_color(sym, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
   lv_obj_align(sym, LV_ALIGN_CENTER, 0, -40);
+  s_opt_symbol[idx] = sym;
   lv_obj_t *t = lv_label_create(btn);
   lv_obj_set_width(t, kOptW - 16);
   lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
@@ -123,7 +133,7 @@ void MenuDialog_Create(lv_obj_t *screen)
   lv_obj_set_style_text_color(xl, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
   lv_obj_center(xl);
 
-  make_option(content, 0, "", false, nullptr);
+  make_option(content, 0, "--:--", true, time_cb);
   make_option(content, 1, LV_SYMBOL_LIST, true, babies_cb);
   make_option(content, 2, LV_SYMBOL_SETTINGS, true, settings_cb);
   make_option(content, 3, "?", false, nullptr);
@@ -144,4 +154,23 @@ void MenuDialog_Close(void)
 bool MenuDialog_IsOpen(void)
 {
   return s_overlay != nullptr && !lv_obj_has_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
+}
+
+void MenuDialog_Refresh(const UiFrame &frame)
+{
+  if (!MenuDialog_IsOpen()) {
+    return;
+  }
+  // Left open and forgotten, it closes by itself.
+  if (lv_disp_get_inactive_time(nullptr) >= kMenuIdleMs) {
+    MenuDialog_Close();
+    return;
+  }
+  refresh_texts();
+  // The symbol of DATE AND TIME is the time itself, as in the heading.
+  char time_text[32], date_text[40];
+  if (!uiClockText(frame.snap->clock, time_text, sizeof(time_text), date_text, sizeof(date_text))) {
+    snprintf(time_text, sizeof(time_text), "--:--");
+  }
+  uiSetText(s_opt_symbol[0], time_text);
 }

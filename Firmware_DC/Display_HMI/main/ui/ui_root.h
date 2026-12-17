@@ -10,8 +10,8 @@
  *
  * Layers, from bottom to top:
  *   the main screen (screen_main), with its dialogs (photo_warning,
- *   confirm_off, menu_dialog, baby_screen, settings_dialog, baby_wizard and
- *   baby_exit) as children of the screen, or the lock screen (screen_lock,
+ *   confirm_off, menu_dialog, baby_screen, settings_dialog, time_dialog,
+ *   baby_wizard and baby_exit) as children of the screen, or the lock screen (screen_lock,
  *   stage D3: 20 s without a touch or the padlock; disp_autolock decides);
  *   on lv_layer_top(): the result of the last command, the notices
  *   (UiRoot_Toast), the link-lost band
@@ -41,6 +41,9 @@ struct UiFrame {
   bool state_live;
   // The heater power of the last CTRL,DUTY may be shown as current (same rule).
   bool duty_live;
+  // The HUMIDITY CONTROL and SERVICE REMINDER settings of the display (D6).
+  bool humidity_enabled;
+  bool service_reminder;
 };
 
 constexpr uint32_t kUiRefreshMs = 200;
@@ -48,8 +51,8 @@ constexpr uint32_t kUiRefreshMs = 200;
 // Creates every screen and layer and starts the refresh timer.
 void UiRoot_Create(void);
 
-// Language of the texts: the one the board reports (CTRL,STATE field
-// language), the fallback of the catalogue until the first state.
+// Language of the texts: the display's own setting (system/settings_store.h,
+// stage D6), read from NVS before the screens are built.
 ui_lang_t UiRoot_Lang(void);
 const char *UiRoot_Text(ui_str_id_t id);
 
@@ -81,3 +84,4 @@ int UiRoot_LockMode(void);
 // whether the exit dialog is open (1 or 0), readable from any task (bench).
 int UiRoot_WizardStep(void);
 int UiRoot_ExitOpen(void);
+int UiRoot_ServiceOpen(void); // the ACTUATOR SERVICE view (stage D6)

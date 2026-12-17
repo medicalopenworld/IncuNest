@@ -22,7 +22,7 @@
 #include "modules/control/alarm_machine.h"
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
-#include "system/nvs_kv_store.h"
+#include "nvs_kv_store.h"
 #include "system/system_clock.h"
 
 namespace {

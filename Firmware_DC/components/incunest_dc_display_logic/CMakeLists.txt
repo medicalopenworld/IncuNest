@@ -14,8 +14,12 @@ idf_component_register(
     "disp_autolock.cpp"
     "disp_profile.cpp"
     "disp_wizard.cpp"
+    "disp_rtc.cpp"
+    "disp_settings.cpp"
+    "disp_time_entry.cpp"
+    "disp_service.cpp"
   INCLUDE_DIRS "include"
-  REQUIRES incunest_dc_logic incunest_dc_protocol
+  REQUIRES incunest_dc_logic incunest_dc_protocol incunest_dc_settings
 )
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/incunest_dc_cxx.cmake)

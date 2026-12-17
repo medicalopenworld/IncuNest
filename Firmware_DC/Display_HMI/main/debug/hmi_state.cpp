@@ -13,6 +13,8 @@
 #include "protocol/CommTask.h"
 #include "tasks/UITask.h"
 #include "ui/ui_root.h"
+// After ui_root.h: it reads protocol.h, and control_types.h must come before.
+#include "system/settings_store.h"
 
 namespace {
 
@@ -81,6 +83,25 @@ size_t hmiStateJson(char *buf, size_t len)
     }
   }
 
+  SettingsStoreStatus store = {};
+  SettingsStore_Status(&store);
+  const DispSettings settings = SettingsStore_Get();
+  uint32_t v_lang = 0, v_hum = 0, v_frc = 0, v_svc = 0, v_tz = 0, v_dark = 0;
+  const char *t_lang = SettingsStore_KeyType(kDispKeyLang, &v_lang);
+  const char *t_hum  = SettingsStore_KeyType(kDispKeyHumEn, &v_hum);
+  const char *t_frc  = SettingsStore_KeyType(kDispKeyHumEnForced, &v_frc);
+  const char *t_svc  = SettingsStore_KeyType(kDispKeySvcEn, &v_svc);
+  const char *t_tz   = SettingsStore_KeyType(kDispKeyRtcTz, &v_tz);
+  const char *t_dark = SettingsStore_KeyType("dark_mode", &v_dark);
+
+  long svc_h[SVC_COUNT], svc_t[SVC_COUNT];
+  for (uint8_t i = 0; i < SVC_COUNT; i++) {
+    uint32_t h = 0, t = 0;
+    const bool known = link->service.get(i, &h, &t);
+    svc_h[i]         = known ? static_cast<long>(h) : -1;
+    svc_t[i]         = known ? static_cast<long>(t) : -1;
+  }
+
   // Nothing personal here: no alarm texts, no baby (activeSeq is left out),
   // no line of the board.
   const DispState &st     = link->state;
@@ -109,7 +130,18 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"clock\":{\"rtc_epoch_boot\":%lu,\"seeds_sent\":%lu,\"time_known\":%s,"
       "\"board_epoch\":%lu,\"board_src\":%d,\"tzq\":%d,\"tzsrc\":%d,\"age_ms\":%lu},"
       "\"sys\":{\"stc8_failures\":%u,\"internal_free\":%u,\"internal_largest\":%u,"
-      "\"stack_free_comm\":%ld,\"stack_free_ui\":%ld}}",
+      "\"stack_free_comm\":%ld,\"stack_free_ui\":%ld,\"stack_free_store\":%ld},"
+      // Stage D6: what the display holds in NVS, as RAM has it and as the
+      // flash has it (type and value of each key: "-" when missing).
+      "\"store\":{\"nvs_ok\":%s,\"lang\":%u,\"hum_en\":%d,\"svc_en\":%d,\"load_writes\":%d,"
+      "\"load_errors\":%d,\"writes\":%lu,\"failures\":%lu,\"rtc_writes\":%lu,\"rtc_errors\":%lu,"
+      "\"max_write_ms\":%lu,\"time_req\":%d,\"tx_language\":%lu,"
+      "\"nvs\":{\"lang\":[\"%s\",%lu],\"hum_en\":[\"%s\",%lu],\"hum_en_frc\":[\"%s\",%lu],"
+      "\"svc_en\":[\"%s\",%lu],\"rtc_tz\":[\"%s\",%lu],\"dark_mode\":[\"%s\",%lu]}},"
+      // Stage D6: service by hours of use (hours and threshold per actuator,
+      // -1 for one the board said nothing of).
+      "\"service\":{\"open\":%d,\"due\":%lu,\"done\":%d,\"hours\":[%ld,%ld,%ld,%ld],"
+      "\"thr\":[%ld,%ld,%ld,%ld]}}",
       // ui, touch
       b(ui.panel_ok), b(ui.backlight_ok), b(ui.touch_ok), ui.bounce_lines, UiRoot_LockMode(),
       UiRoot_WizardStep(), UiRoot_ExitOpen(),
@@ -150,7 +182,17 @@ size_t hmiStateJson(char *buf, size_t len)
       // sys
       stc8Failures(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
       static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
-      stackFree("comm"), stackFree("ui"));
+      stackFree("comm"), stackFree("ui"), stackFree("store"),
+      // store
+      b(store.nvs_ok), static_cast<unsigned>(settings.language), settings.humidity_enabled ? 1 : 0,
+      settings.service_reminder ? 1 : 0, store.load_writes, store.load_errors, ul(store.writes),
+      ul(store.failures), ul(store.rtc_writes), ul(store.rtc_errors), ul(store.max_write_ms),
+      static_cast<int>(link->time_req), ul(c.tx_language),
+      t_lang, ul(v_lang), t_hum, ul(v_hum), t_frc, ul(v_frc), t_svc, ul(v_svc), t_tz, ul(v_tz),
+      t_dark, ul(v_dark),
+      // service
+      UiRoot_ServiceOpen(), ul(link->service.dueMask()), static_cast<int>(link->service.done()),
+      svc_h[0], svc_h[1], svc_h[2], svc_h[3], svc_t[0], svc_t[1], svc_t[2], svc_t[3]);
   heap_caps_free(link);
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }

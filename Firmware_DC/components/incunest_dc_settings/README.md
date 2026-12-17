@@ -9,7 +9,7 @@ settings: same namespaces, keys and NVS types (`settings_keys.h`), same
 defaults, same clamps on read, same first-boot behaviour.
 
 - `kv_store.h`: the store, abstract. On the board, `NvsKvStore`
-  (`motherBoard/main/system/nvs_kv_store.cpp`); on the PC, `FakeKvStore`
+  (`components/incunest_dc_nvs_kv`); on the PC, `FakeKvStore`
   (`host_tests/support`).
 - `settings.h`: `DeviceSettings`, `settingsLoad()` and its report.
 

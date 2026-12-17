@@ -10,10 +10,9 @@ idf_component_register(
     "drivers/gt911.cpp"
     "drivers/lcd_panel.cpp"
     "drivers/rtc_pcf8563.cpp"
-    "drivers/rtc_pcf8563_codec.cpp"
     "drivers/stc8.cpp"
     "system/i2c_bus.cpp"
-    "system/rtc_store.cpp"
+    "system/settings_store.cpp"
     "tasks/CommTask.cpp"
     "tasks/UITask.cpp"
     "ui/ui_root.cpp"
@@ -30,6 +29,8 @@ idf_component_register(
     "ui/baby_wizard.cpp"
     "ui/baby_exit.cpp"
     "ui/settings_dialog.cpp"
+    "ui/time_dialog.cpp"
+    "ui/service_dialog.cpp"
     ${UI_ASSETS}
   INCLUDE_DIRS "."
   PRIV_REQUIRES
@@ -38,6 +39,8 @@ idf_component_register(
     incunest_dc_display_logic
     incunest_dc_i18n
     incunest_dc_logic
+    incunest_dc_nvs_kv
+    incunest_dc_settings
     incunest_dc_protocol
     lvgl
     esp_driver_i2c
