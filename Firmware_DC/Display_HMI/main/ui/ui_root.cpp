@@ -24,6 +24,7 @@
 #include "ui/service_dialog.h"
 #include "ui/theme.h"
 #include "ui/time_dialog.h"
+#include "ui/trend_dialog.h"
 
 namespace {
 
@@ -225,6 +226,7 @@ void refresh_cb(lv_timer_t *)
   MenuDialog_Refresh(frame);
   TimeDialog_Refresh(frame);
   ServiceDialog_Refresh(frame);
+  TrendDialog_Refresh(frame); // also feeds the 24 h trend, open or not
   s_service_open_pub.store(ServiceDialog_IsOpen() ? 1 : 0, std::memory_order_relaxed);
   s_wizard_step_pub.store(static_cast<uint8_t>(BabyWizard_Step()), std::memory_order_relaxed);
   s_exit_open_pub.store(BabyExit_IsOpen() ? 1 : 0, std::memory_order_relaxed);
@@ -240,7 +242,8 @@ void refresh_cb(lv_timer_t *)
 void lock_cb(lv_timer_t *)
 {
   const uint32_t now = UiRoot_NowMs();
-  s_lock.poll(now, lv_disp_get_inactive_time(nullptr), AlarmLayer_ListOpen());
+  // The trend is a view to look at for longer than the 20 s of the lock.
+  s_lock.poll(now, lv_disp_get_inactive_time(nullptr), AlarmLayer_ListOpen() || TrendDialog_IsOpen());
   // Against the screen really loaded, not the state of the last pass: the
   // padlock changes the state before calling here (bench, 2026-12-15: the
   // state said locked and the main screen stayed).
@@ -252,6 +255,7 @@ void lock_cb(lv_timer_t *)
     ConfirmOff_Hide();
     TimeDialog_Close(); // a date half typed is not kept behind the lock
     ServiceDialog_Close(); // nor a DONE half confirmed
+    TrendDialog_Close();
     // The baby profiles too: a discharge outcome panel left open would take
     // one touch after the unlock to discharge the baby. An order already
     // sent goes on at the board (BabyScreen_Close).
@@ -339,6 +343,7 @@ void UiRoot_Create(void)
   SettingsDialog_Create(screen);
   TimeDialog_Create(screen);
   ServiceDialog_Create(screen);
+  TrendDialog_Create(screen);
   BabyWizard_Create(screen);
   BabyExit_Create(screen);
   s_main_screen = screen;

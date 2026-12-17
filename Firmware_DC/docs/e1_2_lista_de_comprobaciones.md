@@ -1090,13 +1090,13 @@ Columna E1.2: «sí» si cubre lógica que E1.2 porta; si no, la etapa.
 | `test_service_state` | Estado de servicio en la pantalla | sí (D6: `test_dc_disp_service`) |
 | `test_spo2_probe` | Contrato de `CTRL,PROBE` | sí |
 | `test_touch_sim` | Toques simulados (control remoto de la pantalla) | no, E1.3 |
-| `test_trend_clock` | Reloj de las tendencias | sí |
-| `test_trend_decimate` | Diezmado de tendencias | sí |
-| `test_trend_events` | Eventos en las tendencias | sí |
-| `test_trend_file` | Fichero de tendencias y su CRC | sí |
-| `test_trend_journal` | Diario de tendencias | sí |
-| `test_trend_policy` | Qué se registra según la actuación | sí |
-| `test_trend_store` | Anillo de tendencias | sí |
+| `test_trend_clock` | Reloj de las tendencias | sí (D7: `test_dc_disp_trend_clock`) |
+| `test_trend_decimate` | Diezmado de tendencias | sí (D7: `test_dc_disp_trend_decimate`) |
+| `test_trend_events` | Eventos en las tendencias | sí (D7: `test_dc_disp_trend_events`; sin la carga desde fichero, D7b) |
+| `test_trend_file` | Fichero de tendencias y su CRC | no, D7b (la tendencia de D7 vive sólo en RAM) |
+| `test_trend_journal` | Diario de tendencias | no, D7b |
+| `test_trend_policy` | Qué se registra según la actuación | sí (D7: `test_dc_disp_trend_policy`; sin la política de volcado, D7b). Lo que alimenta el modelo desde el enlace: `test_dc_disp_trend_feed` |
+| `test_trend_store` | Anillo de tendencias | sí (D7: `test_dc_disp_trend_store`; sin la carga desde fichero, D7b) |
 | `test_vit_msg` | Parseo de `CTRL,VIT` | sí |
 | `test_weigh_reminder` | Recordatorio de pesada | sí |
 | `test_weigh_state` | Estado de la pesada | sí |

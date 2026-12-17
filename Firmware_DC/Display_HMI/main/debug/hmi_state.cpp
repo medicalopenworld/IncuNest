@@ -12,6 +12,7 @@
 #include "drivers/stc8.h"
 #include "protocol/CommTask.h"
 #include "tasks/UITask.h"
+#include "ui/trend_dialog.h"
 #include "ui/ui_root.h"
 // After ui_root.h: it reads protocol.h, and control_types.h must come before.
 #include "system/settings_store.h"
@@ -141,7 +142,7 @@ size_t hmiStateJson(char *buf, size_t len)
       // Stage D6: service by hours of use (hours and threshold per actuator,
       // -1 for one the board said nothing of).
       "\"service\":{\"open\":%d,\"due\":%lu,\"done\":%d,\"hours\":[%ld,%ld,%ld,%ld],"
-      "\"thr\":[%ld,%ld,%ld,%ld]}}",
+      "\"thr\":[%ld,%ld,%ld,%ld]}",
       // ui, touch
       b(ui.panel_ok), b(ui.backlight_ok), b(ui.touch_ok), ui.bounce_lines, UiRoot_LockMode(),
       UiRoot_WizardStep(), UiRoot_ExitOpen(),
@@ -194,5 +195,25 @@ size_t hmiStateJson(char *buf, size_t len)
       UiRoot_ServiceOpen(), ul(link->service.dueMask()), static_cast<int>(link->service.done()),
       svc_h[0], svc_h[1], svc_h[2], svc_h[3], svc_t[0], svc_t[1], svc_t[2], svc_t[3]);
   heap_caps_free(link);
-  return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
+  if (n <= 0 || static_cast<size_t>(n) >= len) {
+    return 0;
+  }
+
+  // Stage D7: the 24 h trend (no value of the curves but the newest sample,
+  // which /debug/state already shows as telemetry).
+  TrendBenchStatus tr = {};
+  TrendDialog_BenchStatus(&tr);
+  const int m = snprintf(
+      buf + n, len - static_cast<size_t>(n),
+      ",\"trend\":{\"model\":%s,\"open\":%s,\"synced\":%s,\"count\":%ld,\"events\":%ld,"
+      "\"window\":%ld,\"newest_slot\":%lld,\"last\":[%d,%d,%d,%d,%d,%d],\"clears\":%lu,"
+      "\"redraws\":%lu,\"redraw_us\":%lu,\"redraw_max_us\":%lu}}",
+      b(tr.model), b(tr.open), b(tr.synced), static_cast<long>(tr.count), static_cast<long>(tr.events),
+      static_cast<long>(tr.window), static_cast<long long>(tr.newest_slot), tr.last[0], tr.last[1],
+      tr.last[2], tr.last[3], tr.last[4], tr.last[5], ul(tr.clears), ul(tr.redraws), ul(tr.redraw_us),
+      ul(tr.redraw_max_us));
+  if (m <= 0 || static_cast<size_t>(n + m) >= len) {
+    return 0;
+  }
+  return static_cast<size_t>(n + m);
 }

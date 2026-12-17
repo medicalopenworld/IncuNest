@@ -13,6 +13,7 @@
 #include "ui/link_lost_layer.h"
 #include "ui/photo_warning.h"
 #include "ui/theme.h"
+#include "ui/trend_dialog.h"
 
 namespace {
 
@@ -67,6 +68,8 @@ lv_obj_t *s_list_title  = nullptr;
 lv_obj_t *s_air         = nullptr;
 lv_obj_t *s_test_btn    = nullptr;
 lv_obj_t *s_test_label  = nullptr;
+lv_obj_t *s_trend_btn   = nullptr;
+lv_obj_t *s_trend_label = nullptr;
 lv_obj_t *s_close_btn   = nullptr;
 lv_obj_t *s_close_label = nullptr;
 lv_obj_t *s_scroll      = nullptr;
@@ -432,6 +435,13 @@ void test_cb(lv_event_t *)
   s_test_req_ms = UiRoot_NowMs();
 }
 
+// The 24 h trend (stage D7). Its card is on the main screen: it closes this
+// list when it opens, and does not open over an alarm.
+void trend_cb(lv_event_t *)
+{
+  TrendDialog_Open();
+}
+
 void flash_cb(lv_timer_t *)
 {
   if (s_band_priority < 0 || !s_band_shown) {
@@ -597,15 +607,20 @@ void create_center()
   s_list_title = make_text(s_panel, 170, &lv_font_montserrat_20, LV_LABEL_LONG_DOT);
   lv_obj_align(s_list_title, LV_ALIGN_TOP_LEFT, 14, 16);
 
-  s_air = make_text(s_panel, 250, &lv_font_montserrat_26, LV_LABEL_LONG_DOT);
+  s_air = make_text(s_panel, 200, &lv_font_montserrat_26, LV_LABEL_LONG_DOT);
   lv_obj_align(s_air, LV_ALIGN_TOP_LEFT, 190, 12);
 
-  s_test_btn = make_button(s_panel, 140, 44, &lv_font_montserrat_16, &s_test_label);
+  s_trend_btn = make_button(s_panel, 130, 44, &lv_font_montserrat_16, &s_trend_label);
+  lv_obj_set_style_bg_color(s_trend_btn, theme::headingButton(), LV_PART_MAIN);
+  lv_obj_align(s_trend_btn, LV_ALIGN_TOP_RIGHT, -264, 6);
+  lv_obj_add_event_cb(s_trend_btn, trend_cb, LV_EVENT_CLICKED, nullptr);
+
+  s_test_btn = make_button(s_panel, 120, 44, &lv_font_montserrat_16, &s_test_label);
   lv_obj_set_style_bg_color(s_test_btn, theme::headingButton(), LV_PART_MAIN);
-  lv_obj_align(s_test_btn, LV_ALIGN_TOP_RIGHT, -160, 6);
+  lv_obj_align(s_test_btn, LV_ALIGN_TOP_RIGHT, -136, 6);
   lv_obj_add_event_cb(s_test_btn, test_cb, LV_EVENT_CLICKED, nullptr);
 
-  s_close_btn = make_button(s_panel, 140, 44, &lv_font_montserrat_16, &s_close_label);
+  s_close_btn = make_button(s_panel, 120, 44, &lv_font_montserrat_16, &s_close_label);
   lv_obj_set_style_bg_color(s_close_btn, theme::alarmHighOn(), LV_PART_MAIN);
   lv_obj_align(s_close_btn, LV_ALIGN_TOP_RIGHT, -8, 6);
   lv_obj_add_event_cb(s_close_btn, close_cb, LV_EVENT_CLICKED, nullptr);
@@ -710,6 +725,11 @@ void refresh_center(const DispLinkSnapshot &snap, uint32_t now)
 {
   uiSetText(s_list_title, UiRoot_Text(STR_ALARMS_UC));
   uiSetText(s_test_label, UiRoot_Text(STR_TEST_UC));
+  uiSetText(s_trend_label, UiRoot_Text(STR_TREND_UC));
+  // Greyed while the trend may not open: an alarm present or latched, no
+  // current state of the board, or the screen locked.
+  uiSetOpa(s_trend_btn, TrendDialog_CanOpen() ? theme::kEnabledOpa : theme::kDisabledOpa);
+  uiSetClickable(s_trend_btn, TrendDialog_CanOpen());
   uiSetText(s_close_label, UiRoot_Text(STR_CLOSE_UC));
   uiSetText(s_desc_close_label, UiRoot_Text(STR_CLOSE_UC));
 

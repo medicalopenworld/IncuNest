@@ -11,6 +11,19 @@ Qué se anota: lo que un usuario, un técnico o la otra placa notaría distinto.
 
 Cada fila dice qué hace ARD, qué hace DC, por qué, en qué norma, decisión o hallazgo se apoya y quién lo decidió. Una diferencia nueva se añade al final de su apartado con el número siguiente; los números no se reutilizan.
 
+## Pantalla, etapa D7 (tendencia de 24 h)
+
+| N.º | Etapa | ARD | DC | Justificación | Norma / decisión | Aprobado |
+|---|---|---|---|---|---|---|
+| DIF-145 | D7 | La tendencia de 24 h no se vacía nunca: el bebé siguiente ve en su gráfica las curvas y las marcas de alarma del anterior | Se vacía cuando toma el mando un bebé distinto del último que lo tuvo. El precalentamiento con la incubadora vacía también se borra cuando el primer bebé toma el mando. En la placa hay bebé al mando sólo mientras hay alguna terapia encendida: apagar la última terapia no vacía nada, y el mismo bebé de vuelta (un rato con la madre) encuentra su tendencia. Tras un alta, la tendencia de ese bebé sigue a la vista hasta que el siguiente toma el mando. Un reinicio de la placa o de la terapia con el mismo bebé no la vacía | Una gráfica no debe atribuir a un bebé las medidas de otro | Hallazgo H-98; decisión A7 del plan de la pantalla | Alex, 2026-12-15 |
+| DIF-146 | D7 | La tendencia se guarda en la flash de la pantalla (`/trend.bin`, cada 30 min y al bloquear) y sobrevive a un reinicio o a un corte de alimentación | Vive sólo en RAM: empieza vacía si la pantalla se reinicia o se corta la alimentación; si sólo se reinicia la placa, se conserva. Guardarla en flash (D7b) se aplaza hasta entender el temblor de la imagen | Esas escrituras (unos 50 kB en trozos de 4 kB) son la causa sospechada del temblor visto con una sola escritura de 41 ms | Hallazgos H-85 y H-97 | Alex, 2026-12-15 |
+| DIF-147 | D7 | En el eje de horas, con hora pero sin huso conocido, se pinta la hora UTC como si fuera la local | La tarjeta lleva la marca «UTC» bajo el eje mientras la placa no conozca el huso | La misma regla que el reloj de la cabecera | DIF-128; hallazgo H-93 | Alex, 2026-12-15 (D6) |
+| DIF-148 | D7 | Las marcas de alarma salen de una cola que llena la tarea del enlace con cada `CTRL,ALM` (16 huecos; si se llena se pierde la más antigua) | Salen de los cambios de la máscara de alarmas de `CTRL,STATE`, mirados en el refresco de la pantalla (cada 200 ms). Una alarma ya presente en el primer estado tras arrancar la pantalla deja su marca; con el enlace perdido no se marca nada y lo que cambió se marca al volver | El modelo entero es de una sola tarea, sin cola compartida; la resolución sigue siendo la ranura de 10 s | — | Diseño de DC |
+| DIF-149 | D7 | La vista es una capa por encima de todo: se puede abrir sin desbloquear y, si la pantalla se bloquea debajo, sigue abierta | Es una tarjeta de la pantalla principal: sólo se abre con la pantalla desbloqueada y, mientras está abierta, retiene el bloqueo automático (como la lista de alarmas); al cerrarla, los 20 s vuelven a contar | En DC las tarjetas viven en la pantalla principal y el bloqueo las cierra; 20 s no bastan para leer una gráfica de 24 h | — | Diseño de DC |
+| DIF-150 | D7 | Con una alarma activa o el enlace perdido, el botón TREND del centro de alarmas no hace nada, sin decirlo | El botón TREND de la lista de alarmas se ve en gris mientras la vista no puede abrirse (alarma presente o enclavada, sin estado actual de la placa, o pantalla bloqueada) | Un botón que no va a responder no debe parecer disponible | — | Diseño de DC |
+| DIF-151 | D7 | La vista tapa la temperatura de aire actual: el rótulo de su gráfica dice sólo «AIRE» | El rótulo de la gráfica de aire lleva la medida actual («Aire 33.1°C», o «Aire --» si no es actual) | La temperatura de aire siempre a la vista, como en las demás tarjetas de DC | La misma regla que DIF-36 | Diseño de DC |
+| DIF-152 | D7 | Cuando la ventana empieza sin datos (el equipo lleva encendido menos que la ventana, o la consigna se puso después), cada curva pinta en su primera lectura una raya vertical hasta lo alto de la escala: 40 °C o 100 % que nunca se midieron | Las curvas las pinta la vista, no el widget de gráficas de LVGL: cada columna va sólo entre sus lecturas válidas, unida a la lectura anterior cuando la hay | Con más puntos que píxeles LVGL 8.4 pinta por columna el rango entre el mínimo y el máximo, y lo empieza en el primer punto de la serie aunque sea «sin dato» (`draw_series_line` de `lv_chart.c`). La gráfica no debe enseñar una lectura que no existió | Hallazgo H-100 | Diseño de DC |
+
 ## Pantalla, etapa D6 (ajustes, idioma, hora y memoria de la pantalla)
 
 | N.º | Etapa | ARD | DC | Justificación | Norma / decisión | Aprobado |
@@ -247,7 +260,7 @@ No son diferencias a propósito: están previstas en etapas futuras y, mientras 
 
 **Pantalla** (plan en `pantalla_dc_plan.md`):
 - D6: hecho. Quedan fuera: el modo oscuro, aplazado (DIF-129); en ajustes, WIFI (D11), HARDWARE TEST (E1.5) y los recordatorios de limpieza y pesada de MAINTENANCE (D8). En el menú, HELP sigue en gris y sin función.
-- D7: tendencia de 24 h.
+- D7: hecho en RAM (DIF-145 a DIF-152). Queda D7b: guardar la tendencia en la flash de la pantalla para que sobreviva a un reinicio (DIF-146).
 - D8: mantenimiento, pesada, ayuda y aviso a la familia (necesita la decisión B7 y que la placa mande `CTRL,FAMILY`, de E1.3).
 - D9: formación (lecciones). Fuera de DC hasta que lo decida el análisis de riesgos (decisión A11): hoy en ARD enciende de verdad el calefactor y la lámpara.
 - D10: consigna de aire por encima de 37 °C, con confirmación expresa e indicador permanente (necesita el segundo corte independiente en la placa, B3 del plan).
