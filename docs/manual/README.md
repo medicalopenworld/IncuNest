@@ -1,6 +1,6 @@
 # IncuNest user manual
 
-Instructions for Use (IFU) and quick guide of the IncuNest V19 neonatal incubator, written in Markdown and exported to Word and PDF.
+Instructions for Use (IFU) of the IncuNest V19 neonatal incubator, written in Markdown and exported to Word and PDF.
 
 Status: **draft**. Text marked `[PENDING: ...]` is waiting for a decision, a test or a firmware fix. The cover prints "DRAFT — not for clinical use" while `draft: true` in `metadata.yaml`.
 
@@ -8,7 +8,7 @@ Status: **draft**. Text marked `[PENDING: ...]` is waiting for a decision, a tes
 
 | Path | Content |
 |---|---|
-| `en/NN-*.md` | Chapters, joined in file-name order. `00-quick-guide.md` is exported as a separate 2-page document. |
+| `en/NN-*.md` | Chapters, joined in file-name order. `00-quick-guide.md` is the 2-page quick guide at the start of the manual. |
 | `en/metadata.yaml` | Data printed on the cover, header, footer and back cover: product name, hardware and firmware versions, document reference, manufacturer, tutorials URL. |
 | `en/img/` | Screenshots (`<name>_en.png`) and photos (`photo_*.jpg`). Stored with Git LFS. |
 | `tools/export.py` | Exports Word and PDF to `build/`. |
@@ -38,7 +38,7 @@ python tools/export.py --lang es
 python tools/export.py --no-pdf
 ```
 
-Output in `build/`: `IncuNest_IFU_V19_<lang>.docx/.pdf` and `IncuNest_QuickGuide_V19_<lang>.docx/.pdf`. Check that the quick guide still fits in 2 pages after any change to `00-quick-guide.md`.
+Output in `build/`: `IncuNest_IFU_V19_<lang>.docx/.pdf`. The quick guide is not exported as a separate document: to keep it next to the incubator, print its 2 pages from the manual. Check that the quick guide still fits in 2 pages after any change to `00-quick-guide.md`.
 
 ## Screenshots
 

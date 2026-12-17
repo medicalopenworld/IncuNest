@@ -1,7 +1,7 @@
 # Quick guide
 
 ::: guide-intro
-**2 pages — read them before using the incubator.** {{guide_rest}}
+**2 pages — read them before using the incubator.** The rest of this manual gives more detail and is for reference.
 :::
 
 This guide summarises daily use. It does not replace the Instructions for Use: everyone who uses the incubator must read them and be trained before first use.
@@ -87,5 +87,5 @@ Switch all functions off. The incubator asks whether the baby is **WITH THE MOTH
 - Report serious incidents to the manufacturer and to your national competent authority.
 
 ::: guide-end
-**End of the quick guide.** {{guide_end}}
+**End of the quick guide.** The following chapters give more detail and are for reference.
 :::
