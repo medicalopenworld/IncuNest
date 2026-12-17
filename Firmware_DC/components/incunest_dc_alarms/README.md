@@ -1,0 +1,93 @@
+# incunest_dc_alarms
+
+Alarm system of the motherBoard, step A5 of E1.2. Pure logic (no hardware, no
+RTOS) on top of the alarm modules of `incunest_dc_logic`, which are the ones
+of the current firmware unchanged: `alarm_machine`, `alarm_policy`,
+`alarm_test`, `alarm_history`, `alarm_window`, `alarm_audio_pattern`.
+
+| File | What it is | In the current firmware |
+|---|---|---|
+| `alarm_detectors` | The checks that declare each condition | `security.cpp`: `checkThermalCutOuts`, `checkAlarms`, `sensorHealthMonitor`, `powerSupplyCheck`, `checkHmiLink` |
+| `alarm_buzzer` | PWM duty of the buzzer at each instant | `Buzzer.cpp`: `buzzerAlarmUpdate` |
+| `alarm_engine` | One cycle, requests of the operator, forced conditions | `security.cpp`: `securityCheck`, `publishAlarmChanges`, `driveAlarmBuzzer`; handlers of `CommTask.cpp` |
+| `alarm_bench` | Bench orders: made-up measurements for the alarm checks, forced conditions | nothing (the current firmware has `/debug/alarm`) |
+
+Host tests: `test_dc_alarm_detectors`, `test_dc_alarm_buzzer`,
+`test_dc_alarm_engine`, `test_dc_alarm_bench`.
+
+The lines the alarms exchange with the display (`CTRL,ALM`, `HMI,ALM_SILENCE`…)
+are in `incunest_dc_hmi_link` (`hmi_alarms.h`). The task, the history in NVS
+and the buzzer are in `motherBoard/main/modules/alarms` and
+`motherBoard/main/drivers/buzzer.*`.
+
+## One owner
+
+`alarm_machine`, `alarm_test` and `alarm_history` keep their state in globals
+with no lock. Only the task that owns the `AlarmEngine` calls them; the rest
+of the firmware sends it requests and reads the `AlarmOutputs` it publishes.
+In the current firmware four tasks write that state (finding H-40).
+
+## Conditions
+
+Declared by `AlarmDetectors`, with the thresholds and times of the current
+firmware:
+
+| Id | Condition | Declared when |
+|---|---|---|
+| 1 | Air thermal cut-out | air above the cut-out; withdrawn 0.5 °C below |
+| 2 | Skin thermal cut-out | skin above the cut-out; withdrawn 0.2 °C below |
+| 3 | Air sensor fault | no good reading for 5 s |
+| 4 | Skin probe fault, skin mode | control on, skin mode, no good reading for 5 s |
+| 15 | Skin probe fault, air mode | control on, air mode, a probe that read and stopped for 5 s |
+| 8, 10 | Temperature above the set point | control on, more than 1 °C above; announced after the stabilisation window |
+| 9, 11 | Temperature below the set point | control on, more than 1 °C below, after the stabilisation window (30 min) |
+| 16 | Humidity deviation | humidity control on, more than 10 %RH away, after the window |
+| 13 | Supply undervoltage | system rail between 0 and 8 V, looked at every 2 s |
+| 14 | Link with the display lost | 5 s without a line; 15 s after start-up if never seen |
+| 20 | Phototherapy lamp fault | the control of the lamp says so (`phototherapy_control.h`): lit, past its 3 s of settling, and below 0.05 A or without a new reading for 5 checks a second apart; withdrawn at 0.08 A. Medium priority, not latching, cuts nothing |
+| 7 | Mains interruption | the mains detector of the current firmware (`mains_detector.h`), one sample for every reading of the mains (200 ms apart): two in a row without mains declare it, ten in a row with mains withdraw it, and never before the mains have been seen twice since start-up. A reading that is not valid changes nothing. Medium priority, not latching, cuts nothing |
+| 21 | Low battery | the battery gauge says discharging and at 10 % or less. Switched off with `PROTO_BATT_ENABLED 0`, as in the current firmware |
+
+Not declared here: fan failure at start-up, heater fault and heater sensor
+fault (the start-up tests and the control declare them, B1 and B2),
+SensorBoard and noise (outside E1.2). The bench can force any condition
+(`AlarmEngine::force`).
+
+## Differences with the current firmware
+
+- **Rhythm of the buzzer.** Bursts are one period apart counted from the start
+  of each burst (10 s, 25 s, 30 s), which is what the documents say and what
+  the display does with its own buzzer. The motherBoard of the current
+  firmware waits one period plus one gap after the end of each burst (12.8 s,
+  26.05 s, 30.35 s between starts): finding H-43.
+- **A failed sensor stays failed** until a new good reading, whatever the
+  32-bit clock does. In the current firmware a sensor dead for 49.7 days looks
+  alive for 5 s when the clock wraps.
+- **One owner** of the alarm state (see above).
+
+- **Whatever cuts the fan cuts the heater** (undervoltage, or a heater fault
+  without tachometer), as IEC 60601-2-19, 201.12.3.101 asks: no heat without
+  air moving. The current firmware cuts the fan on undervoltage and leaves the
+  heater on (H-01); with the fan cut on purpose the fan-failure alarm does not
+  come either. Found by the second review of PR #62, approved by Alex on
+  2026-12-13.
+
+## Bench orders
+
+`POST /debug/sim` of the motherBoard takes one line of words separated by
+spaces (`alarm_bench.h`). A line with one wrong word is not applied at all.
+
+| Word | Effect |
+|---|---|
+| `air=41.5` `skin=38` `hum=20` `volt=7.5` | The alarm checks see that value instead of the measurement |
+| `air=fail` `skin=fail` | The alarm checks see a sensor that read once and stopped reading |
+| `mains=1` `mains=0` `mains=fail` | What the detector of the mains samples: mains present, absent, or no valid reading. Its counts still apply (two readings to declare, ten to withdraw, mains seen first) |
+| `air=real` `mains=real` … | That measurement is the real one again |
+| `for=<seconds>` | How long the made-up values of this line last (default 600, at most 3600) |
+| `clear` | Every measurement is the real one again |
+| `force=<id>` `release=<id>` `release=all` | Declares a condition as its detector would, and stops declaring it |
+| `window=<minutes>` | Restarts the stabilisation window with that much left (0 closes it) |
+
+Only the alarm checks see a made-up value: the display, the telemetry and (in
+block B) the control loops keep the real measurement. A made-up value can hide
+a real alarm, so it always expires by itself.

@@ -1,0 +1,270 @@
+#include "debug/board_state.h"
+
+#include <cmath>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+
+#include "esp_log.h"
+
+#include "drivers/bq25730.h"
+#include "modules/actuators/actuators_module.h"
+#include "modules/alarms/alarms_module.h"
+#include "modules/baby/baby_module.h"
+#include "modules/spo2/spo2_module.h"
+#include "modules/sensors/sensors_module.h"
+#include "skin_probe.h"
+#include "protocol/CommTask.h"
+#include "system/board_sensors.h"
+#include "system/i2c_bus.h"
+#include "system/power_rails.h"
+#include "system/stored_settings.h"
+#include "system/system_clock.h"
+
+namespace {
+
+struct Writer {
+  char *buf;
+  size_t len;
+  size_t used;
+
+  void add(const char *fmt, ...) __attribute__((format(printf, 2, 3)))
+  {
+    if (used >= len) {
+      return;
+    }
+    va_list args;
+    va_start(args, fmt);
+    const int n = std::vsnprintf(buf + used, len - used, fmt, args);
+    va_end(args);
+    if (n > 0) {
+      used += static_cast<size_t>(n);
+    }
+  }
+};
+
+void addRail(Writer &out, const char *name, Rail rail)
+{
+  float volts = 0.0f;
+  float amps  = 0.0f;
+  if (boardReadRail(rail, &volts, &amps)) {
+    out.add(",\"%s\":{\"v\":%.3f,\"a\":%.3f}", name, static_cast<double>(volts),
+            static_cast<double>(amps));
+  } else {
+    out.add(",\"%s\":null", name);
+  }
+}
+
+// Adds ,"name":value with the given number of decimals; null if not a number.
+void addNumber(Writer &out, const char *name, float value, int decimals)
+{
+  if (std::isnan(value)) {
+    out.add(",\"%s\":null", name);
+  } else {
+    out.add(",\"%s\":%.*f", name, decimals, static_cast<double>(value));
+  }
+}
+
+constexpr uint32_t kBusScanPeriodMs = 60000;
+
+} // namespace
+
+size_t boardStateJson(char *buf, size_t len)
+{
+  Writer out = {buf, len, 0};
+  out.add(",\"board\":{\"mains_ok\":%d", mainsPresentPin() ? 1 : 0);
+
+  // What answers on each bus. Scanned once a minute at most, not in every
+  // query: a scan addresses every device, and one that lands in the middle of
+  // a conversion of the air sensor or of the skin probe ADC costs that reading
+  // (measured: a state query every 2 s lost about half the air readings).
+  static uint8_t s_found[16];
+  static uint8_t s_found_j14[16];
+  static size_t s_count       = 0;
+  static size_t s_count_j14   = 0;
+  static uint32_t s_scan_ms   = 0;
+  static bool s_scanned       = false;
+  const uint32_t now_ms       = esp_log_timestamp();
+  if (!s_scanned || (now_ms - s_scan_ms) >= kBusScanPeriodMs) {
+    s_count     = i2cBusScan(I2cBus::Main, s_found, sizeof(s_found));
+    // Empty when J14 is left as USB port (no air sensor found at start-up).
+    s_count_j14 = i2cBusScan(I2cBus::AirSensor, s_found_j14, sizeof(s_found_j14));
+    s_scan_ms   = now_ms;
+    s_scanned   = true;
+  }
+  out.add(",\"i2c\":[");
+  for (size_t i = 0; i < s_count; i++) {
+    out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(s_found[i]));
+  }
+  out.add("],\"i2c_j14\":[");
+  for (size_t i = 0; i < s_count_j14; i++) {
+    out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(s_found_j14[i]));
+  }
+  out.add("],\"i2c_scan_age_s\":%u", static_cast<unsigned>((now_ms - s_scan_ms) / 1000u));
+
+  addRail(out, "system", Rail::System);
+  addRail(out, "heater", Rail::Heater);
+  addRail(out, "fan", Rail::Fan);
+  addRail(out, "phototherapy", Rail::Phototherapy);
+  addRail(out, "usb", Rail::Usb);
+
+  // Skin probe and air sensor belong to the sensors task: its last result.
+  const SensorsSnapshot sensors = sensorsSnapshot();
+  if (sensors.skin_read_ok) {
+    out.add(",\"skin\":{\"mv\":%.2f,\"saturated\":%s", static_cast<double>(sensors.skin_mv),
+            sensors.skin_saturated ? "true" : "false");
+    addNumber(out, "ohm", adcToResistance(sensors.skin_mv), 1);
+    out.add(",\"reading\":\"%s\"", sensors.skin_reading == SkinProbeReading::Ok      ? "ok"
+                                   : sensors.skin_reading == SkinProbeReading::Short ? "short"
+                                                                                     : "open");
+    // Raw: the table alone, this conversion. Filtered and the temperature of
+    // the device: null when there is no recent valid value.
+    addNumber(out, "c_raw", adcToCelsius(sensors.skin_mv), 2);
+    const bool fresh = sensorReadingFresh(sensors.skin_ok_ms);
+    addNumber(out, "c_filtered", fresh ? sensors.skin_filtered_c : NAN, 2);
+    addNumber(out, "c", fresh ? sensors.skin_c : NAN, 2);
+    out.add(",\"calibrated\":%s}", sensors.skin_calibrated ? "true" : "false");
+  } else {
+    out.add(",\"skin\":null");
+  }
+  // How many readings each sensor was asked for, and how many it did not give.
+  out.add(",\"sensor_reads\":{\"skin\":%u,\"skin_fails\":%u,\"air\":%u,\"air_fails\":%u}",
+          static_cast<unsigned>(sensors.skin_reads), static_cast<unsigned>(sensors.skin_fails),
+          static_cast<unsigned>(sensors.air_reads), static_cast<unsigned>(sensors.air_fails));
+  if (sensorReadingFresh(sensors.air_ok_ms)) {
+    out.add(",\"air\":{\"c\":%.2f", static_cast<double>(sensors.air_c));
+    addNumber(out, "rh", sensorReadingFresh(sensors.humidity_ok_ms) ? sensors.humidity_pct : NAN, 1);
+    addNumber(out, "c_redundant",
+              sensorReadingFresh(sensors.air_redundant_ok_ms) ? sensors.air_redundant_c : NAN, 2);
+    out.add("}");
+  } else {
+    out.add(",\"air\":null");
+  }
+
+  out.add(",\"actuators\":");
+  const size_t act_len =
+      (out.used < out.len) ? actuatorsJson(out.buf + out.used, out.len - out.used) : 0;
+  if (act_len > 0) {
+    out.used += act_len;
+  } else {
+    out.add("null"); // did not fit
+  }
+  if (sensorReadingFresh(sensors.ambient_ok_ms)) {
+    out.add(",\"ambient\":{\"c\":%.2f,\"rh\":%.1f}", static_cast<double>(sensors.ambient_c),
+            static_cast<double>(sensors.ambient_rh_pct));
+  } else {
+    out.add(",\"ambient\":null");
+  }
+
+  // Charger: last reading of the sensors task.
+  if (sensorReadingFresh(sensors.charger_ok_ms)) {
+    const ChargerMeasurements &c = sensors.charger;
+    out.add(",\"charger\":{\"state\":\"%s\",\"status\":%u,\"vbus_mv\":%u,\"vbat_mv\":%u,"
+            "\"vsys_mv\":%u,\"iin_ma\":%u,\"ichg_ma\":%u,\"idchg_ma\":%u}",
+            chargerStateName(c.state), static_cast<unsigned>(c.status),
+            static_cast<unsigned>(c.vbus_mv), static_cast<unsigned>(c.vbat_mv),
+            static_cast<unsigned>(c.vsys_mv), static_cast<unsigned>(c.iin_ma),
+            static_cast<unsigned>(c.ichg_ma), static_cast<unsigned>(c.idchg_ma));
+  } else {
+    out.add(",\"charger\":null");
+  }
+  // What the supervisor of the charger has done (block B5).
+  {
+    const ChargerSupervisorStatus &cs = sensors.charger_sup;
+    out.add(",\"charging\":{\"configured\":%s,\"attempts\":%u,\"failures\":%u,\"retry_s\":%u,"
+            "\"diff\":\"0x%X\",\"policy\":\"%s\",\"applied\":\"%s\",\"float\":%s,"
+            "\"reconfig_failing\":%s,\"comm_fault\":%s,\"stack_free\":%u}",
+            cs.configured ? "true" : "false", static_cast<unsigned>(cs.config_attempts),
+            static_cast<unsigned>(cs.config_failures),
+            static_cast<unsigned>(cs.retry_wait_ms / 1000u),
+            static_cast<unsigned>(sensors.charger_config_diff),
+            charge_policy_name(cs.policy_wanted), charge_policy_name(cs.policy_applied),
+            cs.in_float ? "true" : "false", cs.reconfig_failing ? "true" : "false",
+            sensors.charger_comm_fault ? "true" : "false",
+            static_cast<unsigned>(sensors.stack_free));
+  }
+  // The mains, as read 5 times a second for the detector of the alarm
+  // (its state is in "alarms").
+  out.add(",\"mains\":{\"valid\":%s,\"present\":%s,\"reg\":%d,\"pin\":%d,\"pin_usable\":%s,"
+          "\"samples\":%u}",
+          sensors.mains_valid ? "true" : "false", sensors.mains_present ? "true" : "false",
+          sensors.mains_reg_valid ? (sensors.mains_reg_present ? 1 : 0) : -1,
+          sensors.mains_pin ? 1 : 0, sensors.mains_pin_usable ? "true" : "false",
+          static_cast<unsigned>(sensors.mains_samples));
+  out.add(",\"battery\":{\"state\":%u,\"bars\":%u,\"pct\":%u,\"known\":%s,\"low\":%s}",
+          static_cast<unsigned>(sensors.battery_state), static_cast<unsigned>(sensors.battery_level),
+          static_cast<unsigned>(sensors.battery_pct), sensors.battery_known ? "true" : "false",
+          sensors.battery_low ? "true" : "false");
+
+  const HmiLinkStatus hmi = CommunicationHost_Status();
+  out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
+          "\"malformed\":%u,\"unhandled\":%u,\"noise\":%u,\"injected\":%u,\"last_unhandled\":\"%s\","
+          "\"display_boots\":%d,\"display_last_reset\":%d,\"max_turn_ms\":%u",
+          hmi.ever_seen ? "true" : "false", hmi.alive ? "true" : "false",
+          static_cast<unsigned>(hmi.silence_ms), static_cast<unsigned>(hmi.rx_lines),
+          static_cast<unsigned>(hmi.rx_commands), static_cast<unsigned>(hmi.rx_malformed),
+          static_cast<unsigned>(hmi.rx_unhandled), static_cast<unsigned>(hmi.rx_noise),
+          static_cast<unsigned>(hmi.rx_injected), hmi.last_unhandled, hmi.display_boots,
+          hmi.display_last_reset, static_cast<unsigned>(hmi.max_turn_ms));
+  if (hmi.has_cmd) {
+    out.add(",\"cmd\":{\"act\":%d,\"mode\":%d,\"skin_mode\":%d,\"air_set\":%.2f,\"skin_set\":%.2f,"
+            "\"hum_set\":%.0f,\"photo\":%d,\"photo_min\":%d,\"mute\":%d,\"lang\":%d}",
+            hmi.last_cmd.actuation, hmi.last_cmd.controlMode, hmi.last_cmd.skinModeEnabled,
+            hmi.last_cmd.desiredAirTemperature, hmi.last_cmd.desiredSkinTemperature,
+            hmi.last_cmd.desiredHumidity, hmi.last_cmd.phototherapyMode,
+            hmi.last_cmd.photoMinutesRemaining, hmi.last_cmd.muteAlarm, hmi.last_cmd.language);
+  } else {
+    out.add(",\"cmd\":null");
+  }
+  // What the board would apply (nothing is applied in block A of E1.2).
+  out.add(",\"would_apply\":{\"act\":%d,\"mode\":%d,\"temperature\":%s,\"set_c\":%.2f,"
+          "\"humidity\":%s,\"set_pct\":%d,\"photo\":%s,\"photo_timer\":%s,\"photo_left_s\":%u,"
+          "\"lang\":%d}}",
+          hmi.actuation, hmi.control_mode, hmi.temperature_control ? "true" : "false",
+          static_cast<double>(hmi.desired_temperature), hmi.humidity_control ? "true" : "false",
+          hmi.desired_humidity, hmi.phototherapy_requested ? "true" : "false",
+          hmi.photo_timer_active ? "true" : "false", static_cast<unsigned>(hmi.photo_left_s),
+          hmi.language);
+  out.add(",\"usage_h\":{\"standby\":%.3f,\"ctrl\":%.3f,\"heater\":%.3f,\"fan\":%.3f,"
+          "\"hum\":%.3f,\"photo\":%.3f,\"saves\":%u,\"save_errors\":%u}",
+          static_cast<double>(hmi.usage_h[0]), static_cast<double>(hmi.usage_h[1]),
+          static_cast<double>(hmi.usage_h[2]), static_cast<double>(hmi.usage_h[3]),
+          static_cast<double>(hmi.usage_h[4]), static_cast<double>(hmi.usage_h[5]),
+          static_cast<unsigned>(hmi.usage_saves), static_cast<unsigned>(hmi.usage_save_errors));
+  out.add(",\"clock\":{\"epoch\":%lu,\"src\":%d,\"tzq\":%d,\"tzsrc\":%d,\"kept\":\"%s\",\"kept_age_ms\":%lu}",
+          static_cast<unsigned long>(systemClockNowEpoch()), static_cast<int>(systemClockSource()),
+          static_cast<int>(tz_source_quarters()), static_cast<int>(tz_source_origin()),
+          systemClockKeepResult(), static_cast<unsigned long>(systemClockKeepAgeMs()));
+  out.add(",\"alarms\":");
+  const size_t alarms_len = (out.used < out.len) ? alarmsJson(out.buf + out.used, out.len - out.used) : 0;
+  if (alarms_len > 0) {
+    out.used += alarms_len;
+  } else {
+    out.add("null"); // did not fit
+  }
+  out.add(",\"baby\":");
+  const size_t baby_len = (out.used < out.len) ? babyModuleJson(out.buf + out.used, out.len - out.used) : 0;
+  if (baby_len > 0) {
+    out.used += baby_len;
+  } else {
+    out.add("null"); // did not fit
+  }
+  out.add(",\"spo2\":");
+  const size_t spo2_len = (out.used < out.len) ? spo2Json(out.buf + out.used, out.len - out.used) : 0;
+  if (spo2_len > 0) {
+    out.used += spo2_len;
+  } else {
+    out.add("null"); // did not fit
+  }
+  out.add(",\"settings\":");
+  const size_t settings_len =
+      (out.used < out.len) ? storedSettingsJson(out.buf + out.used, out.len - out.used) : 0;
+  if (settings_len > 0) {
+    out.used += settings_len;
+  } else {
+    out.add("null"); // did not fit
+  }
+
+  out.add("}");
+  return (out.used < len) ? out.used : 0;
+}

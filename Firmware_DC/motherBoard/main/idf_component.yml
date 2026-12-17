@@ -1,0 +1,18 @@
+## Managed dependencies. Every version is exact: an upgrade is a deliberate
+## change to this file and to dependencies.lock, in its own pull request.
+dependencies:
+  idf:
+    version: "==6.0.1"
+  ## LittleFS for ESP-IDF (MIT; littlefs itself is BSD-3-Clause). The files of
+  ## the baby profiles, in the partition labelled "spiffs". It is the same
+  ## esp_littlefs the Arduino core of the current firmware carries (1.10.0
+  ## there): same on-disk format, so a unit keeps its history either way.
+  joltwallet/littlefs:
+    version: "==1.23.4"
+  ## The pulse oximeter library of the project (its own repository), at the
+  ## commit of its tag v0.124b. A commit, not the tag: a tag can be moved.
+  ## It carries its own build for ESP-IDF and is compiled as it is, with no
+  ## copy and no patch here.
+  incunest_afe4490:
+    git: https://github.com/medicalopenworld/incunest_afe4490.git
+    version: "88c41562b3e5f586863974d8ce567f03fbbcc21a"

@@ -1,0 +1,14 @@
+# IncuNest-DC Display_HMI partition table — ESP32-S3, 16 MB flash.
+#
+# Same offsets and sizes as Firmware/Display_HMI/partitions/hmi_16mb_ota.csv, on
+# purpose: a bench display can go back and forth between the current firmware
+# and IncuNest-DC without losing NVS or the filesystem, and a unit in the field
+# keeps its table for ever (the table does not travel in an OTA update).
+#
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x5000,
+otadata,  data, ota,     0xe000,  0x2000,
+app0,     app,  ota_0,   0x10000, 0x500000,
+app1,     app,  ota_1,   0x510000,0x500000,
+spiffs,   data, spiffs,  0xA10000,0x5E0000,
+coredump, data, coredump,0xFF0000,0x10000,

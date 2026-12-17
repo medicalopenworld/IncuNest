@@ -1,0 +1,38 @@
+dependencies:
+  bblanchon/arduinojson:
+    component_hash: 463812931f99cb7a554d64311288f537b43daaca3eed2427557b907af393447c
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 6.21.5
+  idf:
+    source:
+      type: idf
+    version: 6.0.1
+  incunest_afe4490:
+    component_hash: 8486dfad94a8889eeafba25a923ce5958fa1bb9783742ce92232814eb230c85d
+    dependencies: []
+    source:
+      git: https://github.com/medicalopenworld/incunest_afe4490.git
+      path: .
+      type: git
+    version: 88c41562b3e5f586863974d8ce567f03fbbcc21a
+  joltwallet/littlefs:
+    component_hash: 98b5f96bcfbbfad65630fc3c47374e1b0da438c85432f76c7f4676010247576b
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.23.4
+direct_dependencies:
+- bblanchon/arduinojson
+- idf
+- incunest_afe4490
+- joltwallet/littlefs
+manifest_hash: 0bade5fd528944827939c8b66ddb7473b178cd74f692aef14daa821dfcbbf927
+target: esp32s3
+version: 3.0.0
