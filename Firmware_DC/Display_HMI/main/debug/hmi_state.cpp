@@ -1,5 +1,6 @@
 #include "debug/hmi_state.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -11,6 +12,7 @@
 #include "drivers/stc8.h"
 #include "protocol/CommTask.h"
 #include "tasks/UITask.h"
+#include "ui/ui_root.h"
 
 namespace {
 
@@ -86,7 +88,7 @@ size_t hmiStateJson(char *buf, size_t len)
   const int n = snprintf(
       buf, len,
       ",\"hmi\":{\"ui\":{\"panel\":%s,\"backlight\":%s,\"touch\":%s,\"bounce_lines\":%d,"
-      "\"loops\":%lu,\"refr\":{\"count\":%lu,\"last_ms\":%lu,\"last_px\":%lu,"
+      "\"lock\":%d,\"loops\":%lu,\"refr\":{\"count\":%lu,\"last_ms\":%lu,\"last_px\":%lu,"
       "\"max_ms\":%lu,\"max_px\":%lu,\"sum_ms\":%lu,\"sum_kpx\":%lu,\"flush_us\":%lu}},"
       "\"touch\":{\"read_fail\":%u,\"presses\":%u,\"x\":%u,\"y\":%u},"
       "\"link\":{\"alive\":%s,\"lost\":%s,\"silence_ms\":%lu,\"state_known\":%s,"
@@ -97,6 +99,8 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"tel\":{\"air_valid\":%s,\"air\":%.1f,\"skin_valid\":%s,\"skin\":%.1f,\"hum_valid\":%s,"
       "\"hum\":%d},"
       "\"duty\":{\"heater\":%d,\"humidifier\":%d},"
+      "\"spo2\":{\"probe_known\":%s,\"probe\":%d,\"probe_age_ms\":%lu,\"vit_known\":%s,"
+      "\"vit_age_ms\":%lu,\"hr\":%d,\"spo2\":%d,\"pi\":%.2f,\"rx_ppg\":%lu,\"ppg_dropped\":%lu},"
       "\"state\":{\"fields\":%d,\"actuation\":%d,\"mode\":%d,\"set_air\":%.2f,\"set_skin\":%.2f,"
       "\"set_hum\":%.0f,\"photo\":%d,\"photo_left\":%.2f,\"serial\":%ld,\"hw\":%d,\"fw\":\"%s\","
       "\"language\":%d,\"skin_probe\":%d,\"alarm_count\":%d,\"alarm_mask\":%lu,"
@@ -107,7 +111,8 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"sys\":{\"stc8_failures\":%u,\"internal_free\":%u,\"internal_largest\":%u,"
       "\"stack_free_comm\":%ld,\"stack_free_ui\":%ld}}",
       // ui, touch
-      b(ui.panel_ok), b(ui.backlight_ok), b(ui.touch_ok), ui.bounce_lines, ul(UI_LoopCount()),
+      b(ui.panel_ok), b(ui.backlight_ok), b(ui.touch_ok), ui.bounce_lines, UiRoot_LockMode(),
+      ul(UI_LoopCount()),
       ul(ui.refr_count), ul(ui.refr_last_ms), ul(ui.refr_last_px), ul(ui.refr_max_ms),
       ul(ui.refr_max_px), ul(ui.refr_sum_ms), ul(ui.refr_sum_kpx), ul(ui.flush_sum_us),
       static_cast<unsigned>(touch.read_failures), static_cast<unsigned>(touch.press_events),
@@ -125,6 +130,11 @@ size_t hmiStateJson(char *buf, size_t len)
       b(link->tel.hum_valid), link->tel.hum_valid ? link->tel.hum_pct : 0,
       // duty
       link->duty.heater, link->duty.humidifier,
+      // spo2 (NaN pi as -1: JSON has no NaN)
+      b(link->probe_known), link->probe, ul(link->probe_age_ms), b(link->vit_known),
+      ul(link->vit_age_ms), link->vit.hr, link->vit.spo2,
+      std::isnan(link->vit.pi) ? -1.0 : static_cast<double>(link->vit.pi), ul(c.rx_ppg),
+      ul(link->ppg_dropped),
       // state
       st.fields, st.actuation, st.controlMode, st.airSetpoint, st.skinSetpoint,
       st.humiditySetpoint, st.phototherapy, st.photoTimeRemaining, st.serialNumber, st.hwNumber,

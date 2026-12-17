@@ -10,7 +10,8 @@
  *
  * Layers, from bottom to top:
  *   the main screen (screen_main), with its dialogs (photo_warning,
- *   confirm_off) as children of the screen;
+ *   confirm_off) as children of the screen, or the lock screen (screen_lock,
+ *   stage D3: 20 s without a touch or the padlock; disp_autolock decides);
  *   on lv_layer_top(): the result of the last command, the link-lost band
  *   (link_lost_layer) and the alarm band with its list (alarm_layer). Being on
  *   the top layer they stay visible on every screen and above any dialog
@@ -59,3 +60,13 @@ uint32_t UiRoot_NowMs(void);
 // built (no state, a stale state) it says the board is not answering and
 // nothing is sent.
 void UiRoot_Submit(const DispIntent &intent);
+
+// Lock (stage D3, disp_autolock): the padlock of the main screen, a touch on
+// the lock screen outside the prompt, and the finger on / off the prompt.
+void UiRoot_LockNow(void);
+void UiRoot_LockTouch(void);
+void UiRoot_HoldStart(void);
+void UiRoot_HoldEnd(void);
+// DispAutolock::Mode as a number (0 unlocked, 1 locked, 2 prompt), readable
+// from any task (bench).
+int UiRoot_LockMode(void);

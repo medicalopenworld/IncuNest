@@ -60,6 +60,11 @@ bool hmiBenchAct(const char *line)
     UI_BenchFreeze(ms);
     return true;
   }
+  unsigned seconds = 0;
+  if (sscanf(line, "vitsim %u", &seconds) == 1 && seconds > 0 && seconds <= 3600) {
+    Communication_BenchVitals(seconds);
+    return true;
+  }
   return false;
 }
 

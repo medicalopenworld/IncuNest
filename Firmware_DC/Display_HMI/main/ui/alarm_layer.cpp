@@ -930,3 +930,8 @@ void AlarmLayer_CloseList(void)
     set_open(false);
   }
 }
+
+bool AlarmLayer_ListOpen(void)
+{
+  return s_open;
+}

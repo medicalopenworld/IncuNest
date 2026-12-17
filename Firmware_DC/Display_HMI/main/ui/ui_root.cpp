@@ -1,5 +1,9 @@
 #include "ui/ui_root.h"
 
+#include <atomic>
+
+#include "disp_autolock.h"
+#include "disp_vitals.h"
 #include "esp_timer.h"
 #include "lvgl.h"
 
@@ -8,6 +12,7 @@
 #include "ui/confirm_off.h"
 #include "ui/link_lost_layer.h"
 #include "ui/photo_warning.h"
+#include "ui/screen_lock.h"
 #include "ui/screen_main.h"
 #include "ui/theme.h"
 
@@ -17,6 +22,17 @@ namespace {
 DispLinkSnapshot s_snap = {};
 
 ui_lang_t s_lang = UI_LANG_FALLBACK;
+
+// --- Lock (stage D3) ----------------------------------------------------------
+//
+// Polled more often than the refresh: the progress of the hold is drawn from
+// it, and the waveform (50 Hz) is drained here.
+constexpr uint32_t kLockPollMs = 40;
+lv_obj_t *s_main_screen  = nullptr;
+lv_obj_t *s_lock_screen  = nullptr;
+DispAutolock s_lock;
+bool s_lock_shown = false; // the lock screen is the one loaded
+std::atomic<uint8_t> s_lock_mode_pub{0}; // for the bench (another task)
 
 // --- Result of the last command (a chip at the bottom of the top layer) -----
 //
@@ -146,6 +162,7 @@ void refresh_cb(lv_timer_t *)
                     s_snap.duty_age_ms <= PROTO_BOARD_LINK_TIMEOUT_MS;
 
   ScreenMain_Refresh(frame);
+  ScreenLock_Refresh(frame);
   PhotoWarning_Refresh(frame);
   ConfirmOff_Refresh(frame);
   LinkLostLayer_Refresh(frame);
@@ -153,7 +170,61 @@ void refresh_cb(lv_timer_t *)
   status_refresh(now);
 }
 
+void lock_cb(lv_timer_t *)
+{
+  const uint32_t now = UiRoot_NowMs();
+  s_lock.poll(now, lv_disp_get_inactive_time(nullptr), AlarmLayer_ListOpen());
+  // Against the screen really loaded, not the state of the last pass: the
+  // padlock changes the state before calling here (bench, 2026-12-15: the
+  // state said locked and the main screen stayed).
+  const bool locked = s_lock.locked();
+  if (locked && !s_lock_shown) {
+    // Whatever was open on the main screen is closed: a dialog left behind
+    // would be found half done after the unlock. Nothing is sent.
+    PhotoWarning_Hide();
+    ConfirmOff_Hide();
+    lv_scr_load(s_lock_screen);
+    s_lock_shown = true;
+  } else if (!locked && s_lock_shown) {
+    lv_scr_load(s_main_screen);
+    s_lock_shown = false;
+  }
+  ScreenLock_ShowPrompt(s_lock.mode(), s_lock.holdPermille(now));
+  s_lock_mode_pub.store(static_cast<uint8_t>(s_lock.mode()), std::memory_order_relaxed);
+
+  // The waveform is drawn whenever the probe is on the baby, also behind the
+  // main screen, so that the lock screen opens with the last seconds.
+  ScreenLock_DrainPpg(dispProbeApplied(s_snap.probe_known, s_snap.probe) && s_snap.alive);
+}
+
 } // namespace
+
+void UiRoot_LockNow(void)
+{
+  s_lock.lockNow();
+  lock_cb(nullptr);
+}
+
+void UiRoot_LockTouch(void)
+{
+  s_lock.touchLockScreen(UiRoot_NowMs());
+  lock_cb(nullptr);
+}
+
+void UiRoot_HoldStart(void)
+{
+  s_lock.holdStart(UiRoot_NowMs());
+}
+
+void UiRoot_HoldEnd(void)
+{
+  s_lock.holdEnd(UiRoot_NowMs());
+}
+
+int UiRoot_LockMode(void)
+{
+  return s_lock_mode_pub.load(std::memory_order_relaxed);
+}
 
 void UiRoot_Create(void)
 {
@@ -167,6 +238,8 @@ void UiRoot_Create(void)
   lv_obj_t *screen = ScreenMain_Create();
   PhotoWarning_Create(screen);
   ConfirmOff_Create(screen);
+  s_main_screen = screen;
+  s_lock_screen = ScreenLock_Create();
 
   // Top layer, bottom to top: the alarm band is created last so that it is
   // drawn above everything else.
@@ -180,6 +253,7 @@ void UiRoot_Create(void)
   // not the placeholders of the widgets.
   refresh_cb(nullptr);
   lv_timer_create(refresh_cb, kUiRefreshMs, nullptr);
+  lv_timer_create(lock_cb, kLockPollMs, nullptr);
 }
 
 ui_lang_t UiRoot_Lang(void)

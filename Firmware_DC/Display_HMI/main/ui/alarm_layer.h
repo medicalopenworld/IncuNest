@@ -36,3 +36,6 @@ void AlarmLayer_OpenList(void);
 // the list lives on the top layer and would cover them, so their buttons
 // would be out of reach while their transparent overlay took the touches.
 void AlarmLayer_CloseList(void);
+
+// The list is open: the screen does not lock over it (stage D3).
+bool AlarmLayer_ListOpen(void);
