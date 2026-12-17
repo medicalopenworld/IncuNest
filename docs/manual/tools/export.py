@@ -235,7 +235,8 @@ def main():
     chapters = sorted(p for p in lang_dir.glob("*.md") if p.name[0].isdigit())
     if not chapters:
         sys.exit(f"no chapters found in {lang_dir}")
-    today = datetime.date.today().isoformat()
+    # The date of issue belongs to the revision, so exporting again does not change it.
+    issued = str(meta.get("revision_date") or datetime.date.today().isoformat())
 
     BUILD_DIR.mkdir(exist_ok=True)
     base = BUILD_DIR / f"IncuNest_IFU_{meta['hardware']}_{args.lang}"
@@ -247,9 +248,9 @@ def main():
                                   for p in chapters), encoding="utf-8")
     print(f"chapters: {', '.join(p.name for p in chapters)}")
 
-    reference = build_reference.build(meta, BUILD_DIR / "reference.docx", year=today[:4])
-    cover_png = covers.cover(meta, BUILD_DIR / "cover.png", today)
-    back_png = covers.back_cover(meta, BUILD_DIR / "back_cover.png", today)
+    reference = build_reference.build(meta, BUILD_DIR / "reference.docx", issued=issued)
+    cover_png = covers.cover(meta, BUILD_DIR / "cover.png", issued)
+    back_png = covers.back_cover(meta, BUILD_DIR / "back_cover.png", issued)
     band_png = covers.guide_band(BUILD_DIR / "guide_band.png")
 
     docx = base.with_suffix(".docx")

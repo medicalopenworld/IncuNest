@@ -69,4 +69,6 @@ python capture.py --mac <MAC> --auto --lang es     # same captures in Spanish
 
 ## Publishing
 
-Before publishing: no `[PENDING` left, clinical review done, `draft: false` and `revision` set in `metadata.yaml`, and the photos of the real unit in place of any provisional picture.
+Every time a version is shared, drafts included, raise `revision` and set `revision_date` in `metadata.yaml`: they identify the document on the cover, in the footer and on the back cover.
+
+Before publishing: no `[PENDING` left, clinical review done, `draft: false`, `revision` and `revision_date` set in `metadata.yaml`, and the photos of the real unit in place of any provisional picture.
