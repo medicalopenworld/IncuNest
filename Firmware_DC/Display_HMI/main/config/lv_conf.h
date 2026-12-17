@@ -237,7 +237,7 @@
 
 /* Not used yet. */
 #define LV_USE_ARC        0
-#define LV_USE_BTNMATRIX  0
+#define LV_USE_BTNMATRIX  1   /* keypad of the Babies screen (D4) */
 #define LV_USE_CANVAS     0
 #define LV_USE_CHECKBOX   0
 #define LV_USE_DROPDOWN   0
@@ -245,7 +245,7 @@
 #define LV_USE_ROLLER     0
 #define LV_USE_SLIDER     0
 #define LV_USE_SWITCH     0
-#define LV_USE_TEXTAREA   0
+#define LV_USE_TEXTAREA   1   /* name and numbers of the Babies screen (D4) */
 #define LV_USE_TABLE      0
 
 /*==================
@@ -288,7 +288,7 @@
  * Layouts: positions are fixed, as in the current screens
  *----------*/
 
-#define LV_USE_FLEX 0
+#define LV_USE_FLEX 1   /* lists of the Babies screen (D4) */
 #define LV_USE_GRID 0
 
 /*---------------------

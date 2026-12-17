@@ -23,6 +23,8 @@ idf_component_register(
     "ui/link_lost_layer.cpp"
     "ui/photo_warning.cpp"
     "ui/confirm_off.cpp"
+    "ui/menu_dialog.cpp"
+    "ui/baby_screen.cpp"
     ${UI_ASSETS}
   INCLUDE_DIRS "."
   PRIV_REQUIRES

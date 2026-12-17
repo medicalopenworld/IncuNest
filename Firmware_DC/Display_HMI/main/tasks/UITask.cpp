@@ -84,6 +84,10 @@ constexpr uint32_t kTouchEveryLoops = 2;
 // Bench aids: written by the HTTP task, read by this one.
 std::atomic<uint32_t> s_bench_touch_xy{0};      // x << 16 | y
 std::atomic<int64_t> s_bench_touch_until_us{0}; // esp_timer time, 0 = none
+// A drag moves the finger from s_bench_touch_xy to s_bench_drag_to_xy between
+// s_bench_drag_from_us and s_bench_touch_until_us (from 0: a plain touch).
+std::atomic<uint32_t> s_bench_drag_to_xy{0};
+std::atomic<int64_t> s_bench_drag_from_us{0};
 std::atomic<uint32_t> s_bench_freeze_ms{0};
 
 void my_touchpad_read(lv_indev_drv_t *, lv_indev_data_t *data)
@@ -150,8 +154,19 @@ void UI_Task(void *)
       // without it (stage D1).
       gt911Read(&s_touch);
       if (esp_timer_get_time() < s_bench_touch_until_us.load(std::memory_order_relaxed)) {
-        const uint32_t xy = s_bench_touch_xy.load(std::memory_order_relaxed);
-        s_touch           = {true, static_cast<uint16_t>(xy >> 16), static_cast<uint16_t>(xy & 0xFFFF)};
+        const uint32_t xy  = s_bench_touch_xy.load(std::memory_order_relaxed);
+        int x              = static_cast<int>(xy >> 16), y = static_cast<int>(xy & 0xFFFF);
+        const int64_t from = s_bench_drag_from_us.load(std::memory_order_relaxed);
+        if (from != 0) {
+          const int64_t until = s_bench_touch_until_us.load(std::memory_order_relaxed);
+          const int64_t now   = esp_timer_get_time();
+          const uint32_t to   = s_bench_drag_to_xy.load(std::memory_order_relaxed);
+          const int64_t span  = until - from > 0 ? until - from : 1;
+          const int64_t done  = now - from;
+          x += static_cast<int>((static_cast<int>(to >> 16) - x) * done / span);
+          y += static_cast<int>((static_cast<int>(to & 0xFFFF) - y) * done / span);
+        }
+        s_touch = {true, static_cast<uint16_t>(x), static_cast<uint16_t>(y)};
       }
     }
     const uint32_t freeze = s_bench_freeze_ms.exchange(0, std::memory_order_relaxed);
@@ -198,9 +213,19 @@ UiStatus UI_Status(void)
 
 void UI_BenchTouch(uint16_t x, uint16_t y, uint32_t ms)
 {
+  s_bench_drag_from_us.store(0, std::memory_order_relaxed);
   s_bench_touch_xy.store((static_cast<uint32_t>(x) << 16) | y, std::memory_order_relaxed);
   s_bench_touch_until_us.store(esp_timer_get_time() + static_cast<int64_t>(ms) * 1000,
                                std::memory_order_relaxed);
+}
+
+void UI_BenchDrag(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint32_t ms)
+{
+  const int64_t now = esp_timer_get_time();
+  s_bench_touch_xy.store((static_cast<uint32_t>(x0) << 16) | y0, std::memory_order_relaxed);
+  s_bench_drag_to_xy.store((static_cast<uint32_t>(x1) << 16) | y1, std::memory_order_relaxed);
+  s_bench_drag_from_us.store(now, std::memory_order_relaxed);
+  s_bench_touch_until_us.store(now + static_cast<int64_t>(ms) * 1000, std::memory_order_relaxed);
 }
 
 void UI_BenchFreeze(uint32_t ms)

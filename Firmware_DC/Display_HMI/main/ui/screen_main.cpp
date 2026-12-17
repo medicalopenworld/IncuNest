@@ -8,6 +8,7 @@
 #include "disp_command.h"
 #include "ui/alarm_layer.h"
 #include "ui/confirm_off.h"
+#include "ui/menu_dialog.h"
 #include "ui/photo_warning.h"
 #include "ui/theme.h"
 #include "ui/ui_text.h"
@@ -414,6 +415,22 @@ void create_heading()
   lv_obj_set_ext_click_area(pad, 16);
   lv_obj_add_event_cb(pad, [](lv_event_t *) { UiRoot_LockNow(); }, LV_EVENT_CLICKED, nullptr);
 
+  // Menu button (stage D4): opens the menu, as in the current display.
+  lv_obj_t *menu = lv_btn_create(s_screen);
+  lv_obj_set_size(menu, theme::kHeadingBtnW, theme::kHeadingBtnH);
+  lv_obj_set_pos(menu, theme::kHeadingMenuX, theme::kHeadingRowY);
+  lv_obj_set_align(menu, LV_ALIGN_CENTER);
+  lv_obj_set_style_radius(menu, 8, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(menu, theme::headingButton(), LV_PART_MAIN);
+  lv_obj_set_style_shadow_width(menu, 0, LV_PART_MAIN);
+  lv_obj_set_ext_click_area(menu, 8);
+  lv_obj_add_event_cb(menu, [](lv_event_t *) { MenuDialog_Open(); }, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t *menu_sym = lv_label_create(menu);
+  lv_label_set_text(menu_sym, LV_SYMBOL_BARS);
+  lv_obj_set_style_text_font(menu_sym, &lv_font_montserrat_28, LV_PART_MAIN);
+  lv_obj_set_style_text_color(menu_sym, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+  lv_obj_center(menu_sym);
+
   // Alarm button: opens the list of the alarm layer. Its badge says how many
   // alarms are present (red) or that there is none (green check).
   lv_obj_t *btn = lv_btn_create(s_screen);
@@ -652,6 +669,7 @@ lv_obj_t *ScreenMain_Create(void)
 {
   s_screen = lv_obj_create(nullptr);
   lv_obj_clear_flag(s_screen, LV_OBJ_FLAG_SCROLLABLE);
+  theme::firmwareMark(s_screen, lv_color_hex(0x909090));
   create_heading();
   create_temperature();
   create_phototherapy();

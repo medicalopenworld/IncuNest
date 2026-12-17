@@ -93,12 +93,27 @@ constexpr int kTouchExtNarrow = 20;
 constexpr int kHeadingRowY   = -213;
 constexpr int kHeadingClockX = 173 - 400;
 constexpr int kHeadingAlarmX = 280;
+constexpr int kHeadingMenuX  = 356; // HEADING_SLOT6_MENU of ElementsCreation.cpp
 constexpr int kHeadingBtnW   = 56;
 constexpr int kHeadingBtnH   = 48;
 constexpr int kHeadingBadgeD = 24;
 
 // Text shown instead of a value that is not valid or not current.
 constexpr const char *kNoData = "--";
+
+// Small "DC" in the top left corner of the main and lock screens, so that
+// it is plain which display firmware runs (asked by Alex, 2026-12-15): the
+// current one (ARD) looks much the same. The corner is free in both screens
+// (the clock starts at x = 97); the label takes no touch.
+inline void firmwareMark(lv_obj_t *screen, lv_color_t color)
+{
+  lv_obj_t *mark = lv_label_create(screen);
+  lv_label_set_text(mark, "DC");
+  lv_obj_set_style_text_font(mark, &lv_font_montserrat_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(mark, color, LV_PART_MAIN);
+  lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_align(mark, LV_ALIGN_TOP_LEFT, 6, 4);
+}
 
 } // namespace theme
 

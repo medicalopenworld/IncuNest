@@ -407,6 +407,7 @@ lv_obj_t *ScreenLock_Create(void)
   lv_obj_set_style_bg_color(s_screen, bg(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_screen, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_add_event_cb(s_screen, screen_pressed_cb, LV_EVENT_PRESSED, nullptr);
+  theme::firmwareMark(s_screen, lv_color_hex(0x808080));
   create_heading();
   create_readings();
   create_status();
