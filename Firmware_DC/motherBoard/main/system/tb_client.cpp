@@ -94,9 +94,13 @@ enum class Mode : uint8_t { None, Provision, Session };
 // Events of the MQTT task, handed to the client task under s_ev_mux.
 portMUX_TYPE s_ev_mux     = portMUX_INITIALIZER_UNLOCKED;
 bool s_ev_connected       = false;
-// The crash report waiting for its PUBACK (-1: none). Under s_ev_mux.
+// The crash report waiting for its PUBACK (-1: none), and the message id of
+// the last PUBACK of this connection (-1: none). The PUBACK can come before
+// the client task has stored the id esp_mqtt_client_publish returned (the
+// MQTT task runs as soon as the publish releases its lock), so the handler
+// records every id and the client task compares. Under s_ev_mux.
 int s_crash_msg_id         = -1;
-bool s_crash_acked         = false;
+int s_ev_acked_msg_id      = -1;
 bool s_ev_disconnected    = false;
 bool s_ev_refused         = false;
 int s_ev_refusal_code     = 0;
@@ -195,8 +199,10 @@ void onMqttEvent(void *, esp_event_base_t, int32_t id, void *data)
       s_ev_disconnected = true;
       break;
     case MQTT_EVENT_PUBLISHED:
-      if (e != nullptr && s_crash_msg_id >= 0 && e->msg_id == s_crash_msg_id) {
-        s_crash_acked = true;
+      // Only QoS 1 publishes give this event, and the crash report is the
+      // only one: one id is enough.
+      if (e != nullptr) {
+        s_ev_acked_msg_id = e->msg_id;
       }
       break;
     case MQTT_EVENT_ERROR:
@@ -256,7 +262,7 @@ void clearEvents()
   s_ev_refused      = false;
   s_ev_answer       = false;
   s_crash_msg_id    = -1; // a report not yet confirmed is sent again on the next connection
-  s_crash_acked     = false;
+  s_ev_acked_msg_id = -1;
   memset(s_ev_answer_buf, 0, sizeof(s_ev_answer_buf));
   portEXIT_CRITICAL(&s_ev_mux);
 }
@@ -546,10 +552,10 @@ void sendCrashReport()
   }
   bool acked = false;
   portENTER_CRITICAL(&s_ev_mux);
-  if (s_crash_msg_id >= 0 && s_crash_acked) {
-    acked          = true;
-    s_crash_msg_id = -1;
-    s_crash_acked  = false;
+  if (s_crash_msg_id >= 0 && s_ev_acked_msg_id == s_crash_msg_id) {
+    acked             = true;
+    s_crash_msg_id    = -1;
+    s_ev_acked_msg_id = -1;
   }
   const bool waiting = s_crash_msg_id >= 0;
   portEXIT_CRITICAL(&s_ev_mux);
@@ -564,8 +570,7 @@ void sendCrashReport()
   const int id   = (n > 0) ? esp_mqtt_client_publish(s_client, kTbTelemetryTopic, s_msg, static_cast<int>(n), 1, 0) : -1;
   if (id > 0) {
     portENTER_CRITICAL(&s_ev_mux);
-    s_crash_msg_id = id;
-    s_crash_acked  = false;
+    s_crash_msg_id = id; // a PUBACK already recorded with this id counts
     portEXIT_CRITICAL(&s_ev_mux);
   }
 }
