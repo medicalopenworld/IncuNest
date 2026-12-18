@@ -102,6 +102,13 @@ size_t crashTail(const char *text, size_t n, bool cut_first, char *out, size_t l
       continue;
     }
     if (budget + cl + 3 >= len) {
+      if (kept == 0) {
+        // The newest line alone is longer than out: its beginning, cut
+        // below, rather than a tail that says there was nothing unusual.
+        starts[0] = i;
+        ends[0]   = end;
+        kept      = 1;
+      }
       break;
     }
     starts[kept] = i;
