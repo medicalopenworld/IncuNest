@@ -367,6 +367,11 @@ HwJudgement humidifierStep()
   base.start(sensorsSnapshot().system_samples);
   const uint32_t b0 = esp_log_timestamp();
   while (esp_log_timestamp() - b0 < kHwHumBaseMs) {
+    // An ABORT or a lost link here must not be followed by hum=on below.
+    if ((s_stop_reason = mustStop()) != nullptr) {
+      order(kAllOff);
+      return hwMake(FTEST_SKIP, s_stop_reason);
+    }
     const SensorsSnapshot s = sensorsSnapshot();
     base.add(s.system_samples, s.system_a);
     vTaskDelay(pdMS_TO_TICKS(kStepMs));
