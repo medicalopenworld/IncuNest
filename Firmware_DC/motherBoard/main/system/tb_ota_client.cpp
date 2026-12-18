@@ -140,6 +140,20 @@ uint32_t partitionSize()
   return (p != nullptr) ? p->size : 0;
 }
 
+// true if `version` ("DC-<version>") is the image the bootloader marked as
+// invalid (rolled back from).
+bool rolledBack(const char *version)
+{
+  const esp_partition_t *bad = esp_ota_get_last_invalid_partition();
+  esp_app_desc_t desc;
+  if (bad == nullptr || esp_ota_get_partition_description(bad, &desc) != ESP_OK) {
+    return false;
+  }
+  char v[40];
+  snprintf(v, sizeof(v), "DC-%.30s", desc.version);
+  return strcmp(v, version) == 0;
+}
+
 void onAttributes(esp_mqtt_client_handle_t c, const char *json, uint32_t now)
 {
   TbFwInfo info;
@@ -149,6 +163,14 @@ void onAttributes(esp_mqtt_client_handle_t c, const char *json, uint32_t now)
   withStatus([&](TbOtaStatus &s) { snprintf(s.version, sizeof(s.version), "%s", info.version); });
   if (s_written || s_dl.active()) {
     return; // one image at a time; a written one waits for the start-up (known_issues #14)
+  }
+  // An image that the bootloader already rolled back (it did not reach the
+  // network on its first start) is not downloaded again on every start-up
+  // while it stays assigned: it is reported once and refused in this run.
+  if (s_refused[0] == '\0' && rolledBack(info.version)) {
+    s_info = info;
+    fail(c, "rolled back");
+    return;
   }
   const TbFwDecision d = tbFwDecide(info, kTitle, s_version, partitionSize(), s_refused);
   switch (d) {
