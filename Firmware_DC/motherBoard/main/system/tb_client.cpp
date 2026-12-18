@@ -350,8 +350,6 @@ Events takeEvents(char *answer, size_t answer_len)
   s_ev_disconnected = false;
   s_ev_refused      = false;
   s_ev_answer       = false;
-  s_crash_msg_id    = -1; // a report not yet confirmed is sent again on the next connection
-  s_crash_acked     = false;
   memset(s_ev_answer_buf, 0, sizeof(s_ev_answer_buf));
   portEXIT_CRITICAL(&s_ev_mux);
   return ev;
