@@ -383,6 +383,7 @@ HwJudgement humidifierStep()
   bool averaging       = false;
   bool fault           = false;
   bool stopped         = false;
+  bool was_written     = false;
   const uint32_t t0    = esp_log_timestamp();
   const uint32_t avg_t = t0 + kHwHumOnMs - kHwHumAvgMs;
   while (esp_log_timestamp() - t0 < kHwHumOnMs - kStepMs) {
@@ -392,7 +393,11 @@ HwJudgement humidifierStep()
     }
     const SensorsSnapshot s = sensorsSnapshot();
     const ActuatorsStatus a = actuatorsStatus();
-    fault                   = fault || a.usb_fault;
+    // The overload line only speaks of the humidifier while its switch is
+    // closed, and closed since the sample before (the rule of the actuators
+    // module): not while it is still open, nor at the closing edge.
+    fault       = fault || (a.usb_fault && a.humidifier_written && was_written);
+    was_written = a.humidifier_written;
     if (!averaging && static_cast<int32_t>(esp_log_timestamp() - avg_t) >= 0) {
       averaging = true;
       on.start(s.system_samples);
