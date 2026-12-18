@@ -618,6 +618,9 @@ bool hwTestStart(unsigned id, bool control_on, FtestReject *reject)
     *reject = FTEST_REJECT_BUSY;
     return false;
   }
+  // Lines of a run that ended but were not sent yet (its SKIPs and its
+  // DONE) would be taken by the display as lines of this one.
+  xQueueReset(s_lines);
   s_only       = id;
   s_abort      = false;
   s_confirm    = -1;
