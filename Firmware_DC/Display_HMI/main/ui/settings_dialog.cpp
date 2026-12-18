@@ -14,6 +14,7 @@
 #include "ui/alarm_layer.h"
 #include "ui/baby_widgets.h"
 #include "ui/screen_main.h"
+#include "ui/hw_test_dialog.h"
 #include "ui/service_dialog.h"
 #include "ui/theme.h"
 #include "ui/ui_text.h"
@@ -62,6 +63,8 @@ lv_obj_t *s_hum_switch  = nullptr;
 lv_obj_t *s_svc_label  = nullptr;
 lv_obj_t *s_svc_switch = nullptr;
 lv_obj_t *s_svc_open   = nullptr;
+lv_obj_t *s_hw_open    = nullptr; // HARDWARE TEST
+lv_obj_t *s_hw_sub     = nullptr;
 
 UiFrame s_frame_copy   = {};
 const UiFrame *s_frame = nullptr;
@@ -179,6 +182,23 @@ void svc_open_cb(lv_event_t *)
   ServiceDialog_Open();
 }
 
+// The hardware test switches the actuators on: only with every control and
+// the phototherapy off, as in the current display (the board refuses it too).
+bool hw_test_allowed(const UiFrame &frame)
+{
+  const DispState &st = frame.snap->state;
+  return frame.state_live && st.actuation == 0 && st.phototherapy == 0;
+}
+
+void hw_open_cb(lv_event_t *)
+{
+  if (s_frame == nullptr || !hw_test_allowed(*s_frame)) {
+    return;
+  }
+  SettingsDialog_Close();
+  HwTestDialog_Open();
+}
+
 // ---- Building ------------------------------------------------------------------------
 
 lv_obj_t *pane_create(int section)
@@ -269,6 +289,10 @@ void build_maintenance()
   // The hours of the actuators and DONE: the ACTUATOR SERVICE view.
   s_svc_open = button(pane, 300, 46, blue(), "", svc_open_cb);
   lv_obj_align(s_svc_open, LV_ALIGN_TOP_MID, 0, 100);
+  s_hw_open = button(pane, 300, 46, blue(), "", hw_open_cb);
+  lv_obj_align(s_hw_open, LV_ALIGN_TOP_MID, 0, 170);
+  s_hw_sub = label(pane, &lv_font_montserrat_14, lv_color_hex(0x666666), "");
+  lv_obj_align(s_hw_sub, LV_ALIGN_TOP_MID, 0, 222);
 }
 
 // ---- Refreshing ----------------------------------------------------------------------
@@ -363,6 +387,11 @@ void refresh_maintenance(const UiFrame &frame)
   uiSetText(lv_obj_get_child(s_svc_open, 0), UiRoot_Text(STR_SVC_BUTTON_UC));
   // Amber while something is due, as the SERVICE button of the current display.
   uiSetBgColor(s_svc_open, frame.snap->service.dueMask() != 0 ? lv_color_hex(0xB26A00) : blue());
+  const bool hw = hw_test_allowed(frame);
+  uiSetText(lv_obj_get_child(s_hw_open, 0), UiRoot_Text(STR_HW_TEST));
+  uiSetOpa(s_hw_open, hw ? theme::kEnabledOpa : theme::kDisabledOpa);
+  uiSetClickable(s_hw_open, hw);
+  uiSetText(s_hw_sub, hw ? "" : UiRoot_Text(STR_HW_TEST_SUB));
 }
 
 } // namespace

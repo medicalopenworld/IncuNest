@@ -1,5 +1,6 @@
 #include "system/tb_client.h"
 #include "crash_reporter.h"
+#include "hw_test.h"
 #include "ppg_snapshot.h"
 
 #include <cmath>
@@ -575,6 +576,18 @@ void sendCrashReport()
   }
 }
 
+// The result of the last hardware test (E1.5), once. QoS 0 as the rest of
+// the telemetry: a message lost on the way is not sent again.
+void sendHwTestReport()
+{
+  uint32_t seq   = 0;
+  const size_t n = hwTestReportJson(s_msg, sizeof(s_msg), &seq);
+  if (n > 0 && publish(kTbTelemetryTopic, s_msg, n)) {
+    hwTestReportSent(seq);
+    ESP_LOGI(TAG, "hardware test result sent");
+  }
+}
+
 void sendTelemetry(uint32_t now)
 {
   const TbPeriodicInput in = gather();
@@ -718,6 +731,7 @@ void sessionStep(uint32_t now)
     sendConfig();
   }
   sendCrashReport();
+  sendHwTestReport();
   if (s_schedule.telemetryDue(now)) {
     sendTelemetry(now);
   }

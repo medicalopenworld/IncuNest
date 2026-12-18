@@ -132,6 +132,7 @@ struct Core {
   DispTimeRequest time_req; // HMI,SET_TIME waiting for its CTRL,TIME_ACK (D6)
   DispServiceData service;  // CTRL,SERVICE, and a DONE waiting for it (D6)
   bool service_wanted;      // a screen asked for a fresh report
+  DispHwTest hw_test;       // the hardware test of the board (E1.5)
 
   BoardLinkCounters counters;
 };
@@ -330,7 +331,7 @@ void offerRtcTime(uint32_t now)
 enum class LineKind : uint8_t {
   Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc, Probe, Vit, Ppg,
   ProfileList, ProfileAck, ProfileRange, ProfileHistory, WeightHistory,
-  TimeAck, Service
+  TimeAck, Service, Ftest, FtestDone, FtestReject
 };
 
 // What one line said, parsed outside the lock.
@@ -354,6 +355,9 @@ struct Parsed {
     DispWeightHistory weight_history;
     int time_ack;
     ServiceReport service;
+    FtestResult ftest;
+    unsigned ftest_done[4];
+    FtestReject ftest_reject;
   } u;
 };
 
@@ -420,6 +424,16 @@ void parseLine(const char *line, Parsed *p)
   } else if (startsWith(line, "CTRL,SERVICE,")) {
     p->kind = LineKind::Service;
     ok      = service_proto_parse_report(line, &p->u.service); // whole or not at all
+  } else if (startsWith(line, "CTRL,FTEST,")) {
+    p->kind = LineKind::Ftest;
+    ok      = ftest_parse_result(line + 11, &p->u.ftest);
+  } else if (startsWith(line, "CTRL,FTEST_DONE,")) {
+    p->kind = LineKind::FtestDone;
+    ok      = ftest_parse_done(line + 16, &p->u.ftest_done[0], &p->u.ftest_done[1], &p->u.ftest_done[2],
+                               &p->u.ftest_done[3]);
+  } else if (startsWith(line, "CTRL,FTEST_REJECT,")) {
+    p->kind = LineKind::FtestReject;
+    ok      = ftest_parse_reject(line + 18, &p->u.ftest_reject);
   } else {
     p->kind = LineKind::Ignored;
   }
@@ -551,6 +565,15 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       break;
     case LineKind::Service:
       s_core.service.apply(p.u.service);
+      break;
+    case LineKind::Ftest:
+      s_core.hw_test.onResult(p.u.ftest, now);
+      break;
+    case LineKind::FtestDone:
+      s_core.hw_test.onDone(p.u.ftest_done[0], p.u.ftest_done[1], p.u.ftest_done[2], p.u.ftest_done[3]);
+      break;
+    case LineKind::FtestReject:
+      s_core.hw_test.onReject(p.u.ftest_reject);
       break;
     }
   }
@@ -789,6 +812,7 @@ void Communication_Task(void *)
       s_core.watch.poll(now);
       s_core.time_req.poll(now);
       s_core.service.poll(now);
+      s_core.hw_test.poll(now);
       alive = s_core.watch.alive(now);
       lost  = s_core.watch.lost(now);
       if (!alive) {
@@ -803,6 +827,7 @@ void Communication_Task(void *)
         s_core.probe_known      = false;
         s_core.vit_known        = false;
         s_core.service.reset(); // hours of a board that is not heard
+        s_core.hw_test.stop();  // the board ends it by itself 5 s after the last line
       }
       // The board reports by itself after HMI,UI_READY and every hour. It is
       // asked when a screen wants it fresh, and now and then while nothing
@@ -1077,6 +1102,7 @@ void Communication_Snapshot(DispLinkSnapshot *out)
   out->clock.board_time_age_ms = s_core.clock.time_known ? now - s_core.time_ms : kAgeUnknown;
   out->time_req                = s_core.time_req.status();
   out->service                 = s_core.service;
+  out->hw_test                 = s_core.hw_test;
   out->counters = s_core.counters;
 }
 
@@ -1182,6 +1208,61 @@ bool Communication_ServiceDone(uint8_t id)
     return false;
   }
   return s_core.service.startDone(id, nowMs());
+}
+
+namespace {
+
+// HMI,FTEST,... through the queue of the orders (it adds the end of line).
+bool sendFtest(const char *what)
+{
+  char line[kProfileOrderLen];
+  snprintf(line, sizeof(line), "HMI,FTEST,%s", what);
+  return Communication_SendProfileOrder(line);
+}
+
+} // namespace
+
+bool Communication_HwTestStart(void)
+{
+  if (s_lock == nullptr) {
+    return false;
+  }
+  Locked lock;
+  if (!s_core.state_known || !sendFtest("START")) {
+    return false;
+  }
+  s_core.hw_test.start(nowMs());
+  return true;
+}
+
+void Communication_HwTestAbort(void)
+{
+  if (s_lock == nullptr) {
+    return;
+  }
+  Locked lock;
+  const DispHwTest::Phase ph = s_core.hw_test.phase();
+  if (ph == DispHwTest::Phase::Waiting || ph == DispHwTest::Phase::Running) {
+    sendFtest("ABORT");
+  }
+  s_core.hw_test.close();
+}
+
+void Communication_HwTestConfirm(bool ok)
+{
+  if (s_lock == nullptr) {
+    return;
+  }
+  Locked lock;
+  const unsigned id = s_core.hw_test.confirmId();
+  if (id == FTEST_ID_NONE) {
+    return;
+  }
+  char what[24];
+  snprintf(what, sizeof(what), "CONFIRM,%u,%d", id, ok ? 1 : 0);
+  if (sendFtest(what)) {
+    s_core.hw_test.confirmed();
+  }
 }
 
 void Communication_AcknowledgeService(void)

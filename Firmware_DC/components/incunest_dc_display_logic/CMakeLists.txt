@@ -10,7 +10,7 @@ idf_component_register(
     "disp_link_watch.cpp"
     "disp_alarm_view.cpp"
     "disp_link_buzzer.cpp"
-    "disp_vitals.cpp"
+    "disp_vitals.cpp" "disp_hw_test.cpp"
     "disp_autolock.cpp"
     "disp_profile.cpp"
     "disp_wizard.cpp"

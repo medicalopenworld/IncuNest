@@ -32,6 +32,7 @@ idf_component_register(
     "ui/time_dialog.cpp"
     "ui/trend_dialog.cpp"
     "ui/service_dialog.cpp"
+    "ui/hw_test_dialog.cpp"
     ${UI_ASSETS}
   INCLUDE_DIRS "."
   PRIV_REQUIRES
