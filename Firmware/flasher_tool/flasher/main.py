@@ -30,11 +30,11 @@ HOTPLUG_POLL_S = 0.5
 POST_FLASH_COOLDOWN_S = 8
 SLOT_CLEAR_DELAY_S = 5
 SLOT_CONSOLE_LINES = 4
-LEFT_COLUMN_W = 440     # logo, estado, binarios locales y registro general
+LEFT_COLUMN_W = 520     # logo, estado, binarios locales y registro general
 LEFT_COLUMN_MIN_W = 280 # the sash cannot squeeze either column below these
-RIGHT_COLUMN_MIN_W = 460
-LOG_LINES = 10          # alto fijo del registro general
-WINDOW_W = 1080
+RIGHT_COLUMN_MIN_W = 400
+LOG_LINES = 10          # minimum height of the shared log; it grows to fill the column
+WINDOW_W = 1140
 WINDOW_H = 640           # room for the release line and download button
 NUM_SLOTS = 3
 WIFI_SLOTS = 8
@@ -916,13 +916,14 @@ class FlasherApp:
         # --- Shared timeline log: one summary line per slot event plus
         #     everything that has no slot (hints, ignored devices, firmware
         #     updates, WiFi tab). Per-device detail lives in each slot's
-        #     own console on the right. Fixed height. ---
+        #     own console on the right. Takes all the spare height of the
+        #     column, so it grows with the window. ---
         tk.Label(left, text="Registro general", anchor='w',
                  font=('', 9, 'bold'), fg='#616161').pack(fill='x', pady=(8, 2))
         self._log = scrolledtext.ScrolledText(
             left, height=LOG_LINES, state='disabled', font=('Courier', 8), wrap='word',
         )
-        self._log.pack(fill='x')
+        self._log.pack(fill='both', expand=True)
 
         # --- GitHub release: local vs latest version, and manual download. ---
         # Whoever flashes a batch must be able to see which firmware goes in:
@@ -940,7 +941,7 @@ class FlasherApp:
             padx=12, pady=6,
             command=self._on_download_clicked,
         )
-        self._dl_btn.pack(anchor='center', pady=(4, 0))
+        self._dl_btn.pack(anchor='center', pady=(4, 6))
         self._latest_tag: Optional[str] = None
         self._latest_known = False   # True once GitHub has answered
         self._checked_once = False   # True once the startup check finished
