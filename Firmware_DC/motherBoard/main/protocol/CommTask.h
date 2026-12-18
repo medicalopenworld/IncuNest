@@ -90,6 +90,11 @@ HmiLinkStatus CommunicationHost_Status(void);
 // it while an output may be energised (app_main, benchCrash()).
 bool CommunicationHost_BenchStall(void);
 
+// Remote restart (system/remote_restart.h): asks the communication task to
+// send CTRL,RESTART to the display, and whether HMI,RESTART_ACK came after it.
+void CommunicationHost_RequestHmiRestart(void);
+bool CommunicationHost_HmiRestartAcked(void);
+
 // Bench aid: handles `line` as if the display had sent it, in the
 // communication task. false if it is too long or the queue is full.
 bool CommunicationHost_InjectLine(const char *line);

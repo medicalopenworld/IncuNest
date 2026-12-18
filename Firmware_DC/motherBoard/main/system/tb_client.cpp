@@ -10,6 +10,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 #include "mqtt_client.h"
 #include "nvs.h"
@@ -18,6 +19,7 @@
 #include "control_types.h"
 #include "settings_keys.h"
 #include "tb_provision.h"
+#include "tb_rpc.h"
 #include "tb_telemetry.h"
 #include "usage_hours.h"
 
@@ -26,6 +28,7 @@
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
 #include "system/board_sensors.h"
+#include "system/remote_restart.h"
 #include "system/wifi_manager.h"
 
 #if DC_HAVE_TB_CREDENTIALS
@@ -92,6 +95,15 @@ bool s_ev_refused         = false;
 int s_ev_refusal_code     = 0;
 bool s_ev_answer          = false;
 char s_ev_answer_buf[kAnswerMax + 1];
+
+// Server-side RPC requests, from the MQTT task to the client task. Handled in
+// the client task, never in the MQTT callback: the answer is published there.
+struct RpcRequest {
+  char id[kTbRpcIdMax + 1];
+  char payload[kTbRpcPayloadMax + 1];
+};
+constexpr UBaseType_t kRpcQueueLen = 2;
+QueueHandle_t s_rpc_queue          = nullptr;
 
 portMUX_TYPE s_st_mux     = portMUX_INITIALIZER_UNLOCKED;
 TbClientStatus s_status   = {};
@@ -183,8 +195,9 @@ void onMqttEvent(void *, esp_event_base_t, int32_t id, void *data)
       }
       break;
     case MQTT_EVENT_DATA:
-      // Only the provisioning answer is subscribed to. It must come in one
-      // piece and fit; anything else is dropped (the policy asks again).
+      // The provisioning answer, or (in a session) an RPC request below. It
+      // must come in one piece and fit; anything else is dropped (the policy
+      // asks again).
       if (e != nullptr && e->current_data_offset == 0 && e->data_len == e->total_data_len &&
           e->data_len > 0 && static_cast<size_t>(e->data_len) <= kAnswerMax &&
           e->topic_len == static_cast<int>(sizeof(kTbProvisionResponseTopic) - 1) &&
@@ -198,6 +211,26 @@ void onMqttEvent(void *, esp_event_base_t, int32_t id, void *data)
       break;
   }
   portEXIT_CRITICAL(&s_ev_mux);
+
+  if (static_cast<esp_mqtt_event_id_t>(id) == MQTT_EVENT_DATA && e != nullptr && s_rpc_queue != nullptr &&
+      e->topic != nullptr && e->topic_len > 0) {
+    static RpcRequest req; // the MQTT task only
+    if (!tbRpcRequestId(e->topic, static_cast<size_t>(e->topic_len), req.id, sizeof(req.id))) {
+      return; // not an RPC request (the provisioning answer, above)
+    }
+    const bool whole = e->current_data_offset == 0 && e->data_len == e->total_data_len && e->data_len > 0 &&
+                       static_cast<size_t>(e->data_len) <= kTbRpcPayloadMax;
+    if (whole) {
+      memcpy(req.payload, e->data, static_cast<size_t>(e->data_len));
+      req.payload[e->data_len] = '\0';
+    }
+    if (whole && xQueueSend(s_rpc_queue, &req, 0) == pdTRUE) {
+      withStatus([](TbClientStatus &s) { s.rpc_received++; });
+    } else {
+      withStatus([](TbClientStatus &s) { s.rpc_dropped++; });
+    }
+    memset(&req, 0, sizeof(req)); // a setWifi carries a password
+  }
 }
 
 void clearEvents()
@@ -220,6 +253,9 @@ void stopClient()
   }
   if (s_mode == Mode::Session && tbClientStatus().state == TbClientState::Connected) {
     withStatus([](TbClientStatus &s) { s.disconnects++; });
+  }
+  if (s_rpc_queue != nullptr) {
+    xQueueReset(s_rpc_queue); // a request of a closed connection is not answered
   }
   s_mode      = Mode::None;
   s_open      = false;
@@ -498,6 +534,62 @@ void sendTelemetry(uint32_t now)
   s_schedule.telemetryTried(now);
 }
 
+// ---- Server-side RPC -------------------------------------------------------
+
+void answerRpc(const char *id, const char *status, const char *reason)
+{
+  char topic[48];
+  char body[96];
+  const size_t t = tbRpcResponseTopic(id, topic, sizeof(topic));
+  const size_t n = tbRpcAnswer(status, reason, body, sizeof(body));
+  if (t > 0 && n > 0 && publish(topic, body, n)) {
+    withStatus([](TbClientStatus &s) { s.rpc_answered++; });
+  }
+}
+
+void handleRpc()
+{
+  static RpcRequest req;
+  static TbRpcWifi wifi;
+  while (xQueueReceive(s_rpc_queue, &req, 0) == pdTRUE) {
+    char method[24];
+    const TbRpcMethod m = tbParseRpc(req.payload, &wifi, method, sizeof(method));
+    switch (m) {
+      case TbRpcMethod::Restart: {
+        const RemoteRestartVerdict v = remoteRestartRequest("ThingsBoard");
+        if (v == REMOTE_RESTART_OK) {
+          answerRpc(req.id, "restarting", nullptr);
+        } else {
+          answerRpc(req.id, "refused", remote_restart_reason(v));
+        }
+        break;
+      }
+      case TbRpcMethod::SetWifi:
+        // The credentials are never logged.
+        if (wifi.valid && wifiManagerSetCredentials(wifi.ssid, wifi.password)) {
+          ESP_LOGI(TAG, "RPC setWifi: credentials applied");
+          answerRpc(req.id, "ok", nullptr);
+        } else {
+          ESP_LOGW(TAG, "RPC setWifi: invalid ssid or password");
+          answerRpc(req.id, "invalid", nullptr);
+        }
+        break;
+      case TbRpcMethod::Unknown:
+        // capturePPG and checkOta come with later steps; an answer now spares
+        // the dashboard a timeout.
+        ESP_LOGW(TAG, "RPC %s: not in this firmware yet", method);
+        answerRpc(req.id, "unsupported", nullptr);
+        break;
+      case TbRpcMethod::Invalid:
+        ESP_LOGW(TAG, "RPC request without a method");
+        answerRpc(req.id, "invalid", nullptr);
+        break;
+    }
+    memset(&wifi, 0, sizeof(wifi));
+    memset(&req, 0, sizeof(req));
+  }
+}
+
 void sessionStep(uint32_t now)
 {
   if (s_mode == Mode::None) {
@@ -519,6 +611,10 @@ void sessionStep(uint32_t now)
     setState(TbClientState::Connected);
     withStatus([](TbClientStatus &s) { s.connects++; });
     ESP_LOGI(TAG, "connected to ThingsBoard (%s)", kTransportName);
+    // esp-mqtt does not keep subscriptions across connections: on each one.
+    if (esp_mqtt_client_subscribe_single(s_client, kTbRpcRequestTopicFilter, 0) < 0) {
+      ESP_LOGW(TAG, "no subscription to the RPC requests");
+    }
   }
   const bool never_open = !s_open && static_cast<uint32_t>(now - s_started_ms) >= kConnectTimeoutMs;
   if (ev.refused || ev.disconnected || never_open) {
@@ -545,6 +641,7 @@ void sessionStep(uint32_t now)
   if (tbClientStatus().state != TbClientState::Connected) {
     return;
   }
+  handleRpc();
   if (s_schedule.configDue()) {
     sendConfig();
   }
@@ -631,7 +728,12 @@ void tbClientStart(int32_t serial_number)
     ESP_LOGW(TAG, "ThingsBoard client not started: no DC_TB_HOST in Credentials.h");
     return;
   }
-  s_serial = serial_number;
+  s_serial    = serial_number;
+  s_rpc_queue = xQueueCreate(kRpcQueueLen, sizeof(RpcRequest));
+  if (s_rpc_queue == nullptr) {
+    ESP_LOGE(TAG, "no memory for the RPC queue");
+    return;
+  }
   if (xTaskCreate(tbTask, "tb", kTaskStack, nullptr, 3, nullptr) != pdPASS) {
     ESP_LOGE(TAG, "no memory for the ThingsBoard task");
   }

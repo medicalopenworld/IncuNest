@@ -4,7 +4,7 @@
 # The network task itself, with ESP-IDF, is wifi_manager in the motherBoard
 # project.
 idf_component_register(
-  SRCS "wifi_policy.cpp" "tz_by_ip.cpp" "tb_provision.cpp" "tb_telemetry.cpp" "json_out.cpp"
+  SRCS "wifi_policy.cpp" "tz_by_ip.cpp" "tb_provision.cpp" "tb_telemetry.cpp" "tb_rpc.cpp" "json_out.cpp"
   INCLUDE_DIRS "include"
   REQUIRES incunest_dc_logic
 )

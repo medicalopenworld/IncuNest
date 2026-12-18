@@ -216,14 +216,16 @@ size_t boardStateJson(char *buf, size_t len)
   const TbClientStatus tb = tbClientStatus();
   out.add(",\"tb\":{\"state\":\"%s\",\"token\":%s,\"secrets\":%s,\"retry\":%u,\"requests\":%u,"
           "\"connects\":%u,\"disconnects\":%u,\"refused\":%u,\"refusal_code\":%d,\"sent\":%u,"
-          "\"failed\":%u,\"too_long\":%u,\"config_sent\":%u,\"stack_free\":%d}",
+          "\"failed\":%u,\"too_long\":%u,\"config_sent\":%u,\"rpc\":%u,\"rpc_dropped\":%u,"
+          "\"rpc_answered\":%u,\"stack_free\":%d}",
           tbClientStateName(tb.state), tb.has_token ? "true" : "false",
           tb.secrets_built_in ? "true" : "false", tb.provision_retry,
           static_cast<unsigned>(tb.provision_requests), static_cast<unsigned>(tb.connects),
           static_cast<unsigned>(tb.disconnects), static_cast<unsigned>(tb.refused), tb.last_refusal_code,
           static_cast<unsigned>(tb.telemetry_sent), static_cast<unsigned>(tb.telemetry_failed),
           static_cast<unsigned>(tb.telemetry_too_long), static_cast<unsigned>(tb.config_sent),
-          tb.stack_free);
+          static_cast<unsigned>(tb.rpc_received), static_cast<unsigned>(tb.rpc_dropped),
+          static_cast<unsigned>(tb.rpc_answered), tb.stack_free);
 
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"

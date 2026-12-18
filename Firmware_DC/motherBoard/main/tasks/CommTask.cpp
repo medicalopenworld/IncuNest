@@ -77,6 +77,9 @@ void usageSave(); // below, with usageTick()
 int32_t s_serial_number = 0;
 char s_fw_version[20]   = "DC";
 QueueHandle_t s_inject  = nullptr;
+// Remote restart: CTRL,RESTART to send, and its answer from the display.
+volatile bool s_hmi_restart_request = false;
+volatile bool s_hmi_restart_acked   = false;
 // The timer of the phototherapy (step B4). The board owns it.
 PhototherapyTimer s_photo_timer;
 bool s_photo_timer_stored = false; // a time left is stored (namespace "photo")
@@ -651,8 +654,9 @@ void parse_line(const char *line)
     break;
   }
   case HmiLine::RestartAck:
-    // Answer to CTRL,RESTART (remote restart, stage E1.3): nothing waits for it yet.
+    // Answer to CTRL,RESTART: the remote restart waits for it (remote_restart.cpp).
     ESP_LOGI(TAG, "HMI,RESTART_ACK");
+    s_hmi_restart_acked = true;
     break;
   case HmiLine::RtcTime:
     handleRtcSeed(line);
@@ -793,6 +797,10 @@ void Communication_Task(void *)
     const int len = uart_read_bytes(kUart, chunk, sizeof(chunk), kRxWait);
     if (len > 0) {
       feed(chunk, len);
+    }
+    if (s_hmi_restart_request) {
+      s_hmi_restart_request = false;
+      sendLine("CTRL,RESTART\n");
     }
     char injected[kLineMax];
     while (xQueueReceive(s_inject, injected, 0) == pdTRUE) {
@@ -1008,6 +1016,14 @@ bool CommunicationHost_BenchStall(void)
   s_bench_stall = true;
   return true;
 }
+
+void CommunicationHost_RequestHmiRestart(void)
+{
+  s_hmi_restart_acked   = false;
+  s_hmi_restart_request = true;
+}
+
+bool CommunicationHost_HmiRestartAcked(void) { return s_hmi_restart_acked; }
 
 bool CommunicationHost_InjectLine(const char *line)
 {

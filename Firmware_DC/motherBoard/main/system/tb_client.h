@@ -44,6 +44,9 @@ struct TbClientStatus {
   uint32_t telemetry_failed;
   uint32_t telemetry_too_long; // messages that did not fit: a bug to fix
   uint32_t config_sent;
+  uint32_t rpc_received;    // server-side RPC requests taken
+  uint32_t rpc_dropped;     // requests lost: too long, in pieces, or the queue full
+  uint32_t rpc_answered;    // answers handed to the connection
   int stack_free;           // least free stack of the task so far (bytes)
 };
 
