@@ -35,6 +35,8 @@ bool tbOtaOnMqttData(const esp_mqtt_event_t *e);
 void tbOtaConnected(esp_mqtt_client_handle_t c);
 void tbOtaDisconnected(void);
 void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms);
+// A download is running (the client task then turns faster).
+bool tbOtaDownloading(void);
 // RPC checkOta: ask for the fw_* attributes again.
 void tbOtaCheckNow(void);
 TbOtaStatus tbOtaStatus(void);

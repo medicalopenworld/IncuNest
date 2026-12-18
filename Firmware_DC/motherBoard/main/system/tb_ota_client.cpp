@@ -293,6 +293,8 @@ void tbOtaDisconnected(void)
 
 void tbOtaCheckNow(void) { s_check_now = true; }
 
+bool tbOtaDownloading(void) { return s_dl.active(); }
+
 void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms)
 {
   if (s_check_now) {
