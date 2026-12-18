@@ -83,6 +83,22 @@ void test_the_telemetry_message(void)
   TEST_ASSERT_EQUAL_UINT(0, crashTelemetryJson("PANIC", 1, "x", "", "", "", small, sizeof(small)));
 }
 
+void test_a_newest_line_longer_than_the_tail_is_cut_not_lost(void)
+{
+  char text[600] = "I (1) A: before\nE (2) C: ";
+  size_t n = strlen(text);
+  for (; n < 500; n++) {
+    text[n] = 'x';
+  }
+  text[n++] = '\n';
+  text[n]   = '\0';
+  char out[64];
+  const size_t got = tail(text, false, out, sizeof(out));
+  TEST_ASSERT_EQUAL_UINT(sizeof(out) - 1, got);
+  TEST_ASSERT_EQUAL_UINT(0, strncmp(out, "E (2) C: xxx", 12));
+  TEST_ASSERT_NULL(strstr(out, "nothing unusual"));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -91,6 +107,7 @@ int main(void)
   RUN_TEST(test_nothing_breaks_a_json_string);
   RUN_TEST(test_the_newest_lines_are_kept_when_they_do_not_all_fit);
   RUN_TEST(test_only_noise_is_said);
+  RUN_TEST(test_a_newest_line_longer_than_the_tail_is_cut_not_lost);
   RUN_TEST(test_the_full_log_keeps_its_newest_part);
   RUN_TEST(test_the_telemetry_message);
   return UNITY_END();

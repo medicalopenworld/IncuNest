@@ -87,7 +87,9 @@ int logHook(const char *fmt, va_list args)
   } else if (n > 0) {
     ringPut(line, static_cast<size_t>(n));
   }
-  return s_next(fmt, args);
+  // A task can log between esp_log_set_vprintf and the store of s_next.
+  const vprintf_like_t next = s_next;
+  return (next != nullptr) ? next(fmt, args) : vprintf(fmt, args);
 }
 
 // Task and backtrace of the crash, from the core dump (empty if none could
@@ -150,7 +152,9 @@ void crashReporterInit()
              static_cast<unsigned long>(s_last_reboots), s_task, s_tail);
   }
 
-  if (!ring_valid) {
+  // RTC memory can keep the magic through a short power cut: the count of
+  // restarts since power-on starts again all the same.
+  if (!ring_valid || reset == ESP_RST_POWERON) {
     s_ring_magic = kRingMagic;
     s_reboots    = 0;
   }
