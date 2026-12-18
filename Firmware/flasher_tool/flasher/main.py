@@ -30,9 +30,11 @@ HOTPLUG_POLL_S = 0.5
 POST_FLASH_COOLDOWN_S = 8
 SLOT_CLEAR_DELAY_S = 5
 SLOT_CONSOLE_LINES = 4
-LEFT_COLUMN_W = 300     # logo, estado, binarios locales y registro general
+LEFT_COLUMN_W = 440     # logo, estado, binarios locales y registro general
+LEFT_COLUMN_MIN_W = 280 # the sash cannot squeeze either column below these
+RIGHT_COLUMN_MIN_W = 460
 LOG_LINES = 10          # alto fijo del registro general
-WINDOW_W = 820
+WINDOW_W = 1080
 WINDOW_H = 640           # room for the release line and download button
 NUM_SLOTS = 3
 WIFI_SLOTS = 8
@@ -839,13 +841,19 @@ class FlasherApp:
         style = ttk.Style()
         style.configure('Flash.Horizontal.TProgressbar', thickness=18)
 
-        body = tk.Frame(self.root)
+        # The two columns live in a PanedWindow: dragging the sash between them
+        # trades width between the shared log and the USB/WiFi slots.
+        body = tk.PanedWindow(self.root, orient='horizontal',
+                              sashwidth=6, sashrelief='raised', showhandle=False)
         body.pack(fill='both', expand=True)
 
         # ================= Left column ================= #
         left = tk.Frame(body, width=LEFT_COLUMN_W)
-        left.pack(side='left', fill='y', padx=(12, 6), pady=(10, 10))
-        left.pack_propagate(False)  # keep the fixed width regardless of content
+        left.pack_propagate(False)  # width comes from the sash, not the content
+        body.add(left, width=LEFT_COLUMN_W, minsize=LEFT_COLUMN_MIN_W,
+                 padx=12, pady=10, stretch='never')
+        # Wrapped labels follow the column width when the sash moves.
+        left.bind('<Configure>', self._on_left_resized)
 
         # --- Logo ---
         logo_path = get_logo_path()
@@ -863,7 +871,7 @@ class FlasherApp:
         ttk.Separator(left, orient='horizontal').pack(fill='x')
 
         # --- Status banner + standing hint ---
-        wrap = LEFT_COLUMN_W - 8
+        wrap = LEFT_COLUMN_W - 8   # initial value; _on_left_resized keeps it current
         self._status_label = tk.Label(
             left, text="⏳  Conecta un dispositivo para comenzar…",
             anchor='w', justify='left', wraplength=wrap,
@@ -927,7 +935,7 @@ class FlasherApp:
         )
         self._ver_label.pack(fill='x')
         self._dl_btn = tk.Button(
-            rel_frame, text="⬇  Descargar última release",
+            rel_frame, text="↓  Descargar última release",
             font=('', 10, 'bold'), bg='#1565C0', fg='white',
             padx=12, pady=6,
             command=self._on_download_clicked,
@@ -960,11 +968,10 @@ class FlasherApp:
         self._log.tag_config('error',   foreground='#C62828')
         self._log.tag_config('info',    foreground='#1565C0')
 
-        ttk.Separator(body, orient='vertical').pack(side='left', fill='y', pady=10)
 
         # ================= Right column ================= #
         right = tk.Frame(body)
-        right.pack(side='left', fill='both', expand=True, padx=(6, 12), pady=(10, 10))
+        body.add(right, minsize=RIGHT_COLUMN_MIN_W, padx=12, pady=10, stretch='always')
 
         notebook = ttk.Notebook(right)
         notebook.pack(fill='both', expand=True)
@@ -980,6 +987,17 @@ class FlasherApp:
         notebook.add(wifi_frame, text='  WiFi  ')
         self._wifi_tab = _WifiTab(wifi_frame, self.root, self._log_line, get_firmware_base(),
                                   is_blocked_cb=lambda: self._downloading)
+
+    def _on_left_resized(self, event: tk.Event) -> None:
+        """Re-wrap every wrapping label of the left column to its new width."""
+        if event.width > 1:
+            wrap = max(event.width - 8, 100)
+            pending = list(event.widget.winfo_children())
+            while pending:
+                w = pending.pop()
+                pending.extend(w.winfo_children())
+                if isinstance(w, tk.Label) and int(w.cget('wraplength') or 0) > 0:
+                    w.configure(wraplength=wrap)
 
     # ------------------------------------------------------------------ #
     # Hotplug monitor
@@ -1322,7 +1340,7 @@ class FlasherApp:
 
     def _start_download(self, latest: Optional[str]) -> None:
         what = f"firmware {latest}" if latest else "la última release"
-        self._status_label.configure(text=f"⬇  Descargando {what}…", fg='#1565C0')
+        self._status_label.configure(text=f"↓  Descargando {what}…", fg='#1565C0')
         self._downloading = True
         self._dl_btn.configure(state='disabled')
         threading.Thread(target=self._download_thread, args=(latest,), daemon=True).start()
@@ -1341,7 +1359,7 @@ class FlasherApp:
         if total > 0:
             pct = int(downloaded / total * 100)
             short = asset_name.replace('_', ' ').replace('.bin', '')
-            self._status_label.configure(text=f"⬇  {short}… {pct}%", fg='#1565C0')
+            self._status_label.configure(text=f"↓  {short}… {pct}%", fg='#1565C0')
 
     def _on_download_done(self, success: bool, latest: Optional[str]) -> None:
         self._downloading = False
