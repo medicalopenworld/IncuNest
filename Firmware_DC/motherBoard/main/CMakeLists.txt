@@ -29,6 +29,7 @@ idf_component_register(
     "system/tb_client.cpp"
     "system/remote_restart.cpp"
     "system/tb_ota_client.cpp"
+    "system/crash_reporter.cpp"
     "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
@@ -47,6 +48,7 @@ idf_component_register(
     incunest_dc_clock
     incunest_dc_net
     esp_wifi
+    espcoredump
     espressif__mqtt
     esp_http_client
     mbedtls
