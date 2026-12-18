@@ -571,8 +571,10 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   `test_dc_tb_family`; `main/system/family_state`); `CTRL,FAMILY` a la pantalla
   al cambiar, al vencer y cuando la pantalla pide el estado; un alta lo apaga.
   En el banco sólo el envío de `CTRL,FAMILY,0,` (la pantalla DC aún no lo
-  dibuja: falta su tarjeta y la ayuda con el QR, trabajo de interfaz). Falta
-  el atributo `mb_rcfg`.
+  dibuja: falta su tarjeta y la ayuda con el QR, trabajo de interfaz). El
+  atributo `mb_rcfg` llega con E1.4: en el firmware actual sólo admite desde el
+  servidor los tres periodos de envío por 2G (los parámetros de seguridad
+  siguen cerrados, `RCFG_REMOTE_SAFETY_PARAMS` a 0), y DC aún no tiene 2G.
 - **Paso 5, actualización por ThingsBoard con firma (probado en el banco el
   2026-12-18):** lógica pura en `tb_ota.h` (pruebas `test_dc_tb_ota`) y
   cliente en `main/system/tb_ota_client`. Mismo protocolo que el firmware
@@ -599,8 +601,8 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   `test_dc_crash_report`), placa en `main/system/crash_reporter`, estado en
   `/debug/state` → `crash`. Probado con las órdenes de banco `crash=abort` y
   `crash=task_wdt`; el envío espera a H-109.
-- **Siguientes:** atributos del paso 4 (`mb_rcfg`, `CTRL,FAMILY`) e
-  instantánea PPG.
+- **Siguientes:** la tarjeta del aviso a la familia en la pantalla (interfaz),
+  `mb_rcfg` con E1.4, y probar contra el servidor lo que espera a H-109.
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura
