@@ -13,11 +13,12 @@
 
 enum class PpgCapture : uint8_t { Started, Busy, SignalNotReady };
 
-// From the SpO2 task, once per sample read (50 Hz). Nothing while no capture
-// runs.
+// From the SpO2 task, once per sample read (50 Hz), with now_ms from
+// esp_log_timestamp(). Nothing while no capture runs.
 void ppgSnapshotFeed(float ppg_disp, uint32_t now_ms);
 
-// Gate: probe applied and rsqi == 1, as the current firmware.
+// Gate: probe applied and rsqi == 1, as the current firmware. now_ms is
+// esp_log_timestamp(), the clock of ppgSnapshotFeed.
 PpgCapture ppgSnapshotRequest(uint32_t now_ms);
 
 // From the ThingsBoard client task, every turn while connected: the

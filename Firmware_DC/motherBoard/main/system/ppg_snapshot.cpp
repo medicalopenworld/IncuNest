@@ -132,7 +132,10 @@ PpgCapture ppgSnapshotRequest(uint32_t now_ms)
 void ppgSnapshotStep(esp_mqtt_client_handle_t c, uint32_t now_ms)
 {
   if (ppg_autocapture_due(&s_auto, now_ms, kAutoPeriodMs, PPG_SNAPSHOT_AUTO_RETRY_MS)) {
-    ppg_autocapture_record(&s_auto, now_ms, ppgSnapshotRequest(now_ms) != PpgCapture::SignalNotReady);
+    // The capture runs on the clock of the SpO2 task (esp_log_timestamp), not
+    // on now_ms (esp_timer): the two differ by a few ms, and a start ahead of
+    // the first sample would read as a stalled capture.
+    ppg_autocapture_record(&s_auto, now_ms, ppgSnapshotRequest(esp_log_timestamp()) != PpgCapture::SignalNotReady);
   }
 
   portENTER_CRITICAL(&s_mux);
