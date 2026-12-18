@@ -40,8 +40,9 @@ void test_the_methods_of_the_current_firmware(void)
   TEST_ASSERT_EQUAL(TbRpcMethod::Restart, tbParseRpc("{\"method\":\"restart\",\"params\":{}}", nullptr, m, sizeof(m)));
   TEST_ASSERT_EQUAL_STRING("restart", m);
   TEST_ASSERT_EQUAL(TbRpcMethod::CheckOta, tbParseRpc("{\"method\":\"checkOta\"}", nullptr, m, sizeof(m)));
-  TEST_ASSERT_EQUAL(TbRpcMethod::Unknown, tbParseRpc("{\"method\":\"capturePPG\"}", nullptr, m, sizeof(m)));
-  TEST_ASSERT_EQUAL_STRING("capturePPG", m);
+  TEST_ASSERT_EQUAL(TbRpcMethod::CapturePpg, tbParseRpc("{\"method\":\"capturePPG\"}", nullptr, m, sizeof(m)));
+  TEST_ASSERT_EQUAL(TbRpcMethod::Unknown, tbParseRpc("{\"method\":\"getTime\"}", nullptr, m, sizeof(m)));
+  TEST_ASSERT_EQUAL_STRING("getTime", m);
   TEST_ASSERT_EQUAL(TbRpcMethod::Invalid, tbParseRpc("{\"params\":{}}", nullptr, m, sizeof(m)));
   TEST_ASSERT_EQUAL_STRING("", m);
   TEST_ASSERT_EQUAL(TbRpcMethod::Invalid, tbParseRpc("restart", nullptr, m, sizeof(m)));

@@ -1,5 +1,6 @@
 #include "system/tb_client.h"
 #include "crash_reporter.h"
+#include "ppg_snapshot.h"
 
 #include <cmath>
 #include <cstdio>
@@ -264,6 +265,7 @@ void stopClient()
     xQueueReset(s_rpc_queue); // a request of a closed connection is not answered
   }
   tbOtaDisconnected();
+  ppgSnapshotDisconnected();
   s_mode      = Mode::None;
   s_open      = false;
   s_requested = false;
@@ -598,10 +600,17 @@ void handleRpc()
         tbOtaCheckNow();
         answerRpc(req.id, "checking", nullptr);
         break;
+      case TbRpcMethod::CapturePpg: {
+        // The answers of the current firmware (rpc_capture_ppg_cb).
+        const PpgCapture r = ppgSnapshotRequest(esp_log_timestamp());
+        answerRpc(req.id,
+                  r == PpgCapture::Started ? "started" : (r == PpgCapture::Busy ? "busy" : "signal_not_ready"),
+                  nullptr);
+        break;
+      }
       case TbRpcMethod::Unknown:
-        // capturePPG comes with a later step; an answer now spares the
-        // dashboard a timeout.
-        ESP_LOGW(TAG, "RPC %s: not in this firmware yet", method);
+        // An answer spares the dashboard a timeout.
+        ESP_LOGW(TAG, "RPC %s: not in this firmware", method);
         answerRpc(req.id, "unsupported", nullptr);
         break;
       case TbRpcMethod::Invalid:
@@ -668,6 +677,7 @@ void sessionStep(uint32_t now)
   }
   handleRpc();
   tbOtaStep(s_client, now);
+  ppgSnapshotStep(s_client, now);
   if (s_schedule.configDue()) {
     sendConfig();
   }

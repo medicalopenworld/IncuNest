@@ -2,6 +2,7 @@
  * IncuNest-DC motherBoard, pulse oximetry. See spo2_module.h.
  */
 #include "modules/spo2/spo2_module.h"
+#include "system/ppg_snapshot.h"
 
 #include <cmath>
 #include <cstdio>
@@ -108,6 +109,7 @@ void spo2Task(void *)
     if (s_afe.getData(data)) {
       afe_wd_sample(&s_wd, esp_log_timestamp());
       publish(data);
+      ppgSnapshotFeed(data.ppg_disp, now);
       no_reading_published = false;
       reads++;
     }
@@ -204,6 +206,14 @@ bool spo2Start(void)
   ESP_LOGI(TAG, "pulse oximetry started: incunest_afe4490 %s, one sample every %u ms",
            INCUNEST_AFE4490_VERSION, static_cast<unsigned>(kPeriodMs));
   return true;
+}
+
+bool spo2SignalValid(void)
+{
+  portENTER_CRITICAL(&s_mux);
+  const bool ok = s_has_sample && s_latest.probe_state == ProbeState::PROBE_APPLIED && s_latest.rsqi == 1;
+  portEXIT_CRITICAL(&s_mux);
+  return ok;
 }
 
 Spo2Reading spo2Reading(uint32_t *seq)

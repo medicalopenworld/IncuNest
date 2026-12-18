@@ -560,15 +560,19 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   telemetría aceptada.
 - **Paso 4, RPC (probado en el banco el 2026-12-18):** `restart` con la guarda
   y la secuencia del firmware actual (`remote_restart.cpp`; la pantalla contesta
-  `CTRL,RESTART` y se reinicia sola), `setWifi` y `checkOta`; `capturePPG`
-  contesta `unsupported`. Aviso a la familia («coge mi mano»), como el
+  `CTRL,RESTART` y se reinicia sola), `setWifi`, `checkOta` y `capturePPG`.
+  Instantánea PPG como el firmware actual (`main/system/ppg_snapshot`): 8 s de
+  `ppg_disp` a 50 Hz, a petición o cada 5 min con la sonda puesta y señal
+  válida, enviados en trozos de 12 puntos con su hora (`PPG_snapshot_v1`);
+  estado en `/debug/state` → `ppg_snapshot`; sin probar en el banco (hace
+  falta conexión con el servidor y la sonda en un dedo). Aviso a la familia («coge mi mano»), como el
   firmware actual: atributos compartidos `hand_hold_until` y `family_qr_url`,
   pedidos en cada conexión y seguidos en vivo (`tb_family.h`, pruebas
   `test_dc_tb_family`; `main/system/family_state`); `CTRL,FAMILY` a la pantalla
   al cambiar, al vencer y cuando la pantalla pide el estado; un alta lo apaga.
   En el banco sólo el envío de `CTRL,FAMILY,0,` (la pantalla DC aún no lo
-  dibuja: falta su tarjeta y la ayuda con el QR, trabajo de interfaz). Faltan
-  el atributo `mb_rcfg` y la instantánea PPG.
+  dibuja: falta su tarjeta y la ayuda con el QR, trabajo de interfaz). Falta
+  el atributo `mb_rcfg`.
 - **Paso 5, actualización por ThingsBoard con firma (probado en el banco el
   2026-12-18):** lógica pura en `tb_ota.h` (pruebas `test_dc_tb_ota`) y
   cliente en `main/system/tb_ota_client`. Mismo protocolo que el firmware

@@ -23,6 +23,7 @@
 #include "system/tb_client.h"
 #include "system/tb_ota_client.h"
 #include "system/crash_reporter.h"
+#include "system/ppg_snapshot.h"
 #include "system/wifi_manager.h"
 
 namespace {
@@ -235,6 +236,11 @@ size_t boardStateJson(char *buf, size_t len)
           ota.state != nullptr ? ota.state : "off", ota.version, static_cast<unsigned>(ota.chunk),
           static_cast<unsigned>(ota.chunks), static_cast<unsigned>(ota.downloads),
           static_cast<unsigned>(ota.failures), ota.last_error, static_cast<unsigned>(ota.dropped));
+
+  const PpgSnapshotStatus ppg = ppgSnapshotStatus();
+  out.add(",\"ppg_snapshot\":{\"state\":\"%s\",\"samples\":%u,\"captures\":%u,\"sent\":%u,\"not_ready\":%u}",
+          ppg.state, static_cast<unsigned>(ppg.samples), static_cast<unsigned>(ppg.captures),
+          static_cast<unsigned>(ppg.sent), static_cast<unsigned>(ppg.not_ready));
 
   const CrashReportStatus crash = crashReportStatus();
   out.add(",\"crash\":{\"pending\":%s,\"sent\":%s,\"reason\":\"%s\",\"reboots\":%u,\"task\":\"%s\",\"tail\":\"%s\"}",

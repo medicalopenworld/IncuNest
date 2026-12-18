@@ -5,9 +5,9 @@
  * ThingsBoard sends a request on v1/devices/me/rpc/request/<id> with
  * {"method":"...","params":...} and waits for the answer on
  * v1/devices/me/rpc/response/<id>. The methods are those of the current
- * firmware over WiFi (Wifi_OTA.cpp): "restart", "setWifi" and "checkOta"
- * here; "capturePPG" comes with a later step and is answered "unsupported"
- * meanwhile, so the dashboard does not wait for a timeout.
+ * firmware over WiFi (Wifi_OTA.cpp): "restart", "setWifi", "checkOta" and
+ * "capturePPG". Any other is answered "unsupported", so the dashboard does
+ * not wait for a timeout.
  */
 #include <stddef.h>
 
@@ -22,7 +22,8 @@ enum class TbRpcMethod {
   Unknown,  // a method this firmware does not have
   Restart,
   SetWifi,
-  CheckOta, // ask for the fw_* attributes again (step 5)
+  CheckOta,   // ask for the fw_* attributes again (step 5)
+  CapturePpg, // start a snapshot of the waveform
 };
 
 // setWifi parameters: the same limits as HMI,WIFI and the current firmware

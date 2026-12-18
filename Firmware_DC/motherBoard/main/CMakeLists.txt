@@ -31,6 +31,7 @@ idf_component_register(
     "system/tb_ota_client.cpp"
     "system/crash_reporter.cpp"
     "system/family_state.cpp"
+    "system/ppg_snapshot.cpp"
     "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
