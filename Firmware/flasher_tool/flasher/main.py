@@ -22,7 +22,8 @@ from flasher import (
     serial_to_write, write_initial_ota_data, MB_FOLDER_BY_HW,
 )
 from updater import (
-    check_update_available, download_latest, pinned_folders, PIN_MARKER,
+    download_latest, fetch_latest_release, get_local_release, OPTIONAL_RELEASE_FOLDERS,
+    pinned_folders, PIN_MARKER,
 )
 
 HOTPLUG_POLL_S = 0.5
@@ -32,7 +33,7 @@ SLOT_CONSOLE_LINES = 4
 LEFT_COLUMN_W = 300     # logo, estado, binarios locales y registro general
 LOG_LINES = 10          # alto fijo del registro general
 WINDOW_W = 820
-WINDOW_H = 576
+WINDOW_H = 640           # room for the release line and download button
 NUM_SLOTS = 3
 WIFI_SLOTS = 8
 WIFI_SCAN_INTERVAL_S = 5
@@ -562,9 +563,12 @@ class _WifiDeviceSlot:
 class _WifiTab:
     """WiFi OTA tab: 8 device slots with auto-scan and per-device flash."""
 
-    def __init__(self, parent: tk.Widget, root: tk.Tk, log_cb, firmware_base: Path) -> None:
+    def __init__(self, parent: tk.Widget, root: tk.Tk, log_cb, firmware_base: Path,
+                 is_blocked_cb=None) -> None:
         self._root = root
         self._log_cb = log_cb
+        # True while data/firmware/ is being rewritten by a release download.
+        self._is_blocked_cb = is_blocked_cb or (lambda: False)
         self._firmware_base = firmware_base
         self._slots: list[_WifiDeviceSlot] = []
         self._flash_queue: list = []
@@ -721,7 +725,15 @@ class _WifiTab:
         if wbs_sorted:
             self._start_flash_queue(wbs_sorted)
 
+    @property
+    def is_flashing(self) -> bool:
+        return self._flashing
+
     def _start_flash_queue(self, boards: list) -> None:
+        if self._is_blocked_cb():
+            self._log_cb("Flasheo por WiFi no iniciado — descarga de firmware en curso.",
+                         'info')
+            return
         self._flashing = True
         self._flash_all_btn.configure(state='disabled')
         self._flash_queue = list(boards)
@@ -801,7 +813,13 @@ class FlasherApp:
 
         cfg = load_config()
         self._force_serial_number_entry: bool = bool(cfg.get('force_serial_number', False))
-        self._force_download: bool = bool(cfg.get('force_download_latest_firmware', False))
+        # Download the latest GitHub release on startup unless the config turns
+        # it off. Default on since 2026-12 (it used to be opt-in through
+        # force_download_latest_firmware, which is still honoured).
+        self._auto_download: bool = bool(cfg.get(
+            'download_latest_firmware',
+            cfg.get('force_download_latest_firmware', True),
+        ))
         # Tanda solo de motherBoards: no se distingue de la SensorBoard por el
         # tamano de flash (ver detector.identify_native_usb).
         self._solo_motherboard: bool = bool(cfg.get('solo_motherboard', False))
@@ -809,8 +827,9 @@ class FlasherApp:
 
         self._build_ui()
         self._init_hotplug()
-        if self._force_download:
-            self.root.after(500, self._start_update_check)
+        # Always ask GitHub which release is the latest, so the version line is
+        # filled in; whether it is then downloaded depends on _auto_download.
+        self.root.after(500, self._start_update_check)
 
     # ------------------------------------------------------------------ #
     # UI construction
@@ -897,6 +916,28 @@ class FlasherApp:
         )
         self._log.pack(fill='x')
 
+        # --- GitHub release: local vs latest version, and manual download. ---
+        # Whoever flashes a batch must be able to see which firmware goes in:
+        # a failed startup download only leaves a line in the log above.
+        rel_frame = tk.Frame(left)
+        rel_frame.pack(fill='x', pady=(10, 0))
+        self._ver_label = tk.Label(
+            rel_frame, text='', anchor='w', justify='left', wraplength=wrap,
+            font=('', 9), fg='#424242',
+        )
+        self._ver_label.pack(fill='x')
+        self._dl_btn = tk.Button(
+            rel_frame, text="⬇  Descargar última release",
+            font=('', 10, 'bold'), bg='#1565C0', fg='white',
+            padx=12, pady=6,
+            command=self._on_download_clicked,
+        )
+        self._dl_btn.pack(anchor='center', pady=(4, 0))
+        self._latest_tag: Optional[str] = None
+        self._latest_known = False   # True once GitHub has answered
+        self._checked_once = False   # True once the startup check finished
+        self._refresh_version_label()
+
         # --- "Actualizar binarios locales" — centred right under the log. ---
         self._upd_btn: Optional[tk.Button] = None
         self._upd_status: Optional[tk.Label] = None
@@ -937,7 +978,8 @@ class FlasherApp:
         # WiFi tab
         wifi_frame = tk.Frame(notebook)
         notebook.add(wifi_frame, text='  WiFi  ')
-        self._wifi_tab = _WifiTab(wifi_frame, self.root, self._log_line, get_firmware_base())
+        self._wifi_tab = _WifiTab(wifi_frame, self.root, self._log_line, get_firmware_base(),
+                                  is_blocked_cb=lambda: self._downloading)
 
     # ------------------------------------------------------------------ #
     # Hotplug monitor
@@ -1233,24 +1275,59 @@ class FlasherApp:
     # ------------------------------------------------------------------ #
 
     def _start_update_check(self) -> None:
-        self._log_line("Buscando actualizaciones de firmware…", 'info')
+        self._log_line("Buscando la última release en GitHub…", 'info')
         threading.Thread(target=self._update_check_thread, daemon=True).start()
 
     def _update_check_thread(self) -> None:
-        available, latest = check_update_available(get_firmware_base())
-        self.root.after(0, self._on_update_check_done, available, latest)
+        latest, has_binaries = fetch_latest_release()
+        self.root.after(0, self._on_update_check_done, latest, has_binaries)
 
-    def _on_update_check_done(self, available: bool, latest: Optional[str]) -> None:
-        if not available:
-            msg = f"Firmware al día ({latest})." if latest else "Sin conexión — usando firmware local."
-            self._log_line(msg, 'info')
+    def _on_update_check_done(self, latest: Optional[str], has_binaries: bool) -> None:
+        self._latest_tag = latest
+        self._latest_known = latest is not None
+        self._checked_once = True
+        self._refresh_version_label()
+        if latest is None:
+            self._log_line("Sin conexión con GitHub — usando firmware local.", 'info')
+            return
+        if not has_binaries:
+            self._log_line(
+                f"La última release de GitHub ({latest}) no trae binarios — "
+                "usando firmware local.", 'error')
+            return
+        if latest == get_local_release(get_firmware_base()):
+            self._log_line(f"Firmware al día ({latest}).", 'info')
+            return
+        if not self._auto_download:
+            self._log_line(
+                f"Nueva versión disponible: {latest}. Pulsa «Descargar última "
+                "release» para usarla.", 'info')
             return
         self._log_line(f"Nueva versión disponible: {latest}. Descargando…", 'info')
-        self._status_label.configure(text=f"⬇  Descargando firmware {latest}…", fg='#1565C0')
+        self._start_download(latest)
+
+    def _on_download_clicked(self) -> None:
+        busy = (any(not s.is_free for s in self._slots)
+                or self._wifi_tab.is_flashing)
+        if self._downloading:
+            return
+        if busy:
+            # Rewriting data/firmware/ while esptool or the OTA upload is
+            # reading it would flash a mix of versions.
+            self._log_line("Espera a que termine el flasheo en curso para descargar.",
+                           'error')
+            return
+        self._log_line("Descargando la última release de GitHub…", 'info')
+        self._start_download(None)
+
+    def _start_download(self, latest: Optional[str]) -> None:
+        what = f"firmware {latest}" if latest else "la última release"
+        self._status_label.configure(text=f"⬇  Descargando {what}…", fg='#1565C0')
         self._downloading = True
+        self._dl_btn.configure(state='disabled')
         threading.Thread(target=self._download_thread, args=(latest,), daemon=True).start()
 
-    def _download_thread(self, latest: str) -> None:
+    def _download_thread(self, latest: Optional[str]) -> None:
         def progress_cb(asset_name: str, downloaded: int, total: int) -> None:
             self.root.after(0, self._on_download_progress, asset_name, downloaded, total)
 
@@ -1266,12 +1343,17 @@ class FlasherApp:
             short = asset_name.replace('_', ' ').replace('.bin', '')
             self._status_label.configure(text=f"⬇  {short}… {pct}%", fg='#1565C0')
 
-    def _on_download_done(self, success: bool, latest: str) -> None:
+    def _on_download_done(self, success: bool, latest: Optional[str]) -> None:
         self._downloading = False
+        self._dl_btn.configure(state='normal')
         if success:
-            self._log_line(f"Firmware {latest} descargado correctamente.", 'success')
+            got = get_local_release(get_firmware_base()) or latest or ''
+            self._log_line(f"Firmware {got} descargado correctamente.", 'success')
+            if got:
+                self._latest_tag, self._latest_known = got, True
         else:
             self._log_line("Error al descargar — usando binarios locales.", 'error')
+        self._refresh_version_label()
         # Los ota_data_initial.bin no viajan en la release: se generan aqui, con
         # descarga o sin ella, porque flash_board los exige.
         firmware_base = get_firmware_base()
@@ -1280,6 +1362,21 @@ class FlasherApp:
         self._update_status_banner()
 
     # ------------------------------------------------------------------ #
+
+    def _refresh_version_label(self) -> None:
+        local = get_local_release(get_firmware_base())
+        local_txt = local or "sin release (binarios locales)"
+        if self._latest_known:
+            remote_txt = self._latest_tag
+        elif self._checked_once:
+            remote_txt = "sin conexión"
+        else:
+            remote_txt = "consultando…"
+        up_to_date = self._latest_known and local == self._latest_tag
+        self._ver_label.configure(
+            text=f"Firmware en este equipo: {local_txt}\nÚltima release en GitHub: {remote_txt}",
+            fg='#2E7D32' if up_to_date else '#424242',
+        )
 
     def _update_status_banner(self) -> None:
         active = sum(1 for s in self._slots if not s.is_free)
@@ -1407,6 +1504,10 @@ class FlasherApp:
         if not gaps:
             return
         for folder, names in gaps.items():
+            if folder in OPTIONAL_RELEASE_FOLDERS:
+                # Not fitted in any incubator yet: an empty folder is normal.
+                self._log_line(f"{folder}: sin binarios (todavía no se usa).", 'info')
+                continue
             self._log_line(f"Faltan en {folder}: {', '.join(names)}", 'error')
 
 
