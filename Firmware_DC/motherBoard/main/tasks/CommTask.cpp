@@ -28,6 +28,7 @@
 #include "usage_hours.h"
 #include "settings_keys.h"
 #include "nvs_kv_store.h"
+#include "system/hw_test.h"
 #include "system/family_state.h"
 #include "system/system_clock.h"
 #include "system/wifi_manager.h"
@@ -606,6 +607,37 @@ void handleUnhandled(const char *line)
   }
 }
 
+// The hardware test (E1.5): HMI,FTEST,START|RUN,<id>|ABORT|CONFIRM,<id>,<0|1>.
+void handleFtest(const char *after_prefix)
+{
+  FtestHmiCmd cmd = {};
+  if (!ftest_parse_hmi_cmd(after_prefix, &cmd)) {
+    count(&HmiLinkStatus::rx_malformed);
+    return;
+  }
+  FtestReject reject = FTEST_REJECT_BUSY;
+  switch (cmd.type) {
+  case FTEST_CMD_START:
+  case FTEST_CMD_RUN: {
+    const bool control_on = s_applied.temperatureControl || s_applied.humidityControl || s_applied.phototherapy;
+    if (!hwTestStart(cmd.type == FTEST_CMD_START ? static_cast<unsigned>(FTEST_ID_NONE) : static_cast<unsigned>(cmd.id), control_on, &reject)) {
+      char line[FTEST_TX_LINE_MAX];
+      if (ftest_format_reject(line, sizeof(line), reject) > 0) {
+        sendLine(line);
+      }
+      ESP_LOGW(TAG, "hardware test refused (%d)", static_cast<int>(reject));
+    }
+    break;
+  }
+  case FTEST_CMD_ABORT:
+    hwTestAbort();
+    break;
+  case FTEST_CMD_CONFIRM:
+    hwTestConfirm(cmd.id, cmd.ok);
+    break;
+  }
+}
+
 void parse_line(const char *line)
 {
   const HmiLine kind = hmiClassify(line);
@@ -706,6 +738,12 @@ void parse_line(const char *line)
     handleProfileLine(line);
     break;
   case HmiLine::Other:
+    if (strncmp(line, "HMI,FTEST,", 10) == 0) {
+      handleFtest(line + 10);
+      break;
+    }
+    handleUnhandled(line);
+    break;
   case HmiLine::Noise:
     handleUnhandled(line);
     break;
@@ -804,6 +842,11 @@ void Communication_Task(void *)
     const int len = uart_read_bytes(kUart, chunk, sizeof(chunk), kRxWait);
     if (len > 0) {
       feed(chunk, len);
+    }
+    // Lines of the hardware test, as they come.
+    char ftest_line[FTEST_TX_LINE_MAX];
+    while (hwTestTakeLine(ftest_line, sizeof(ftest_line))) {
+      sendLine(ftest_line);
     }
     if (s_hmi_restart_request) {
       s_hmi_restart_request = false;
@@ -944,6 +987,7 @@ void CommunicationHost_Init(const DeviceSettings &settings)
   // Shown by the display as the version of the motherBoard. "DC-" tells it
   // apart from the version numbers of the current firmware.
   snprintf(s_fw_version, sizeof(s_fw_version), "DC-%.15s", esp_app_get_description()->version);
+  hwTestInit(s_fw_version);
 
   // What the current firmware echoes before the first command of the display.
   s_status.last_cmd.controlMode = 1;

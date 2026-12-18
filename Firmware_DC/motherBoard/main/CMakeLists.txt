@@ -30,6 +30,7 @@ idf_component_register(
     "system/remote_restart.cpp"
     "system/tb_ota_client.cpp"
     "system/crash_reporter.cpp"
+    "system/hw_test.cpp"
     "system/family_state.cpp"
     "system/ppg_snapshot.cpp"
     "tasks/CommTask.cpp"

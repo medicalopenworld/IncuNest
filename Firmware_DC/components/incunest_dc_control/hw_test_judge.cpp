@@ -1,4 +1,4 @@
-#include "hw_test.h"
+#include "hw_test_judge.h"
 
 #include <cmath>
 #include <cstdio>

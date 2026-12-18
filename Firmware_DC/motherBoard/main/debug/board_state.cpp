@@ -15,6 +15,7 @@
 #include "modules/sensors/sensors_module.h"
 #include "skin_probe.h"
 #include "protocol/CommTask.h"
+#include "system/hw_test.h"
 #include "system/board_sensors.h"
 #include "system/i2c_bus.h"
 #include "system/power_rails.h"
@@ -246,6 +247,13 @@ size_t boardStateJson(char *buf, size_t len)
   out.add(",\"crash\":{\"pending\":%s,\"sent\":%s,\"reason\":\"%s\",\"reboots\":%u,\"task\":\"%s\",\"tail\":\"%s\"}",
           crash.pending ? "true" : "false", crash.sent ? "true" : "false", crash.reason,
           static_cast<unsigned>(crash.reboots), crash.task, crash.tail);
+
+  {
+    char hw[700];
+    if (hwTestJson(hw, sizeof(hw)) > 0) {
+      out.add(",\"hw_test\":%s", hw);
+    }
+  }
 
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"

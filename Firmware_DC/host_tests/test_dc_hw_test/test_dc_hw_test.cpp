@@ -1,9 +1,9 @@
-// What decides each step of the hardware test (hw_test.h).
+// What decides each step of the hardware test (hw_test_judge.h).
 #include <cmath>
 #include <cstring>
 #include <unity.h>
 
-#include "hw_test.h"
+#include "hw_test_judge.h"
 
 namespace {
 
