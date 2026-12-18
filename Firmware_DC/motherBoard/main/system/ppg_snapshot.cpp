@@ -30,6 +30,7 @@ enum class State : uint8_t { Idle, Capturing, Ready, Sending };
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 State s_state      = State::Idle;
 uint32_t s_start_ms = 0;
+uint32_t s_done_ms  = 0; // when the last sample came in
 uint16_t s_count    = 0;
 float s_buf[kSamples];
 PpgSnapshotStatus s_status = {};
@@ -100,7 +101,8 @@ void ppgSnapshotFeed(float ppg_disp, uint32_t now_ms)
     } else {
       s_buf[s_count++] = ppg_disp;
       if (s_count >= kSamples) {
-        s_state = State::Ready;
+        s_state   = State::Ready;
+        s_done_ms = now_ms;
       }
     }
   }
@@ -139,7 +141,8 @@ void ppgSnapshotStep(esp_mqtt_client_handle_t c, uint32_t now_ms)
   }
 
   portENTER_CRITICAL(&s_mux);
-  const State st = s_state;
+  const State st          = s_state;
+  const uint32_t done_ms  = s_done_ms;
   portEXIT_CRITICAL(&s_mux);
 
   if (st == State::Ready) {
@@ -149,8 +152,16 @@ void ppgSnapshotStep(esp_mqtt_client_handle_t c, uint32_t now_ms)
       setState(State::Idle);
       return;
     }
+    // The last sample is stamped when it came in, not now: a capture that
+    // ended while the link was down waits in Ready until the next connection.
+    const uint64_t age_ms = static_cast<uint32_t>(esp_log_timestamp() - done_ms);
+    const uint64_t now_ts = static_cast<uint64_t>(epoch) * 1000u;
+    if (age_ms >= now_ts) {
+      setState(State::Idle);
+      return;
+    }
     s_next       = 0;
-    s_last_ts    = static_cast<uint64_t>(epoch) * 1000u; // the last sample is now
+    s_last_ts    = now_ts - age_ms;
     s_send_start = now_ms;
     s_last_chunk = 0;
     setState(State::Sending);
