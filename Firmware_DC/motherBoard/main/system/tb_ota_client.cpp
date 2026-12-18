@@ -108,8 +108,12 @@ void fail(esp_mqtt_client_handle_t c, const char *error)
 void start(esp_mqtt_client_handle_t c, uint32_t now)
 {
   s_part = esp_ota_get_next_update_partition(nullptr);
-  if (s_part == nullptr || psa_crypto_init() != PSA_SUCCESS) {
+  if (s_part == nullptr) {
     fail(c, "no partition");
+    return;
+  }
+  if (psa_crypto_init() != PSA_SUCCESS) {
+    fail(c, "no crypto");
     return;
   }
   s_hash = PSA_HASH_OPERATION_INIT;

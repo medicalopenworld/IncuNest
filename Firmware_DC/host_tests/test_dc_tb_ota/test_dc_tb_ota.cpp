@@ -83,6 +83,12 @@ void test_what_is_refused(void)
   TEST_ASSERT_EQUAL(TbFwDecision::Refused,
                     tbFwDecide(info("T", "2", 10), "T", "1", max,
                                "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"));
+  // An image refused for its size or its digest stays refused: it is not
+  // reported FAILED again on the next connection.
+  TEST_ASSERT_EQUAL(TbFwDecision::Refused, tbFwDecide(info("T", "2", 1001), "T", "1", max, kSum));
+  TbFwInfo md5_refused = info("T", "2", 10);
+  md5_refused.algo     = TbFwAlgo::Other;
+  TEST_ASSERT_EQUAL(TbFwDecision::Refused, tbFwDecide(md5_refused, "T", "1", max, kSum));
 }
 
 void test_chunks_and_topics(void)

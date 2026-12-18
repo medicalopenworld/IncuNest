@@ -157,15 +157,17 @@ TbFwDecision tbFwDecide(const TbFwInfo &info, const char *our_title, const char 
   if (our_version != nullptr && strcmp(info.version, our_version) == 0) {
     return TbFwDecision::Current;
   }
+  // Before the checks of size and digest: an image refused for either is not
+  // reported FAILED again on every connection.
+  if (refused_checksum != nullptr && refused_checksum[0] != '\0' &&
+      sameText(refused_checksum, info.checksum)) {
+    return TbFwDecision::Refused;
+  }
   if (info.size == 0 || info.size > max_size) {
     return TbFwDecision::BadSize;
   }
   if (info.algo != TbFwAlgo::Sha256 || !isHex64(info.checksum)) {
     return TbFwDecision::BadChecksum;
-  }
-  if (refused_checksum != nullptr && refused_checksum[0] != '\0' &&
-      sameText(refused_checksum, info.checksum)) {
-    return TbFwDecision::Refused;
   }
   return TbFwDecision::Update;
 }
