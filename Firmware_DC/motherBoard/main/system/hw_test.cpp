@@ -513,7 +513,8 @@ void buildReport(const HwTally &t)
     if (last[i] == FTEST_FAIL) {
       const int w = snprintf(failed + f, sizeof(failed) - f, "%s%s", f > 0 ? "," : "", ftest_id_key(i));
       if (w < 0 || static_cast<size_t>(w) >= sizeof(failed) - f) {
-        break; // the keys that fit; the count says how many there were
+        failed[f] = '\0'; // no half key: the keys that fit; the count says how many there were
+        break;
       }
       f += static_cast<size_t>(w);
     }
