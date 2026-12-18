@@ -54,6 +54,7 @@ constexpr const char *kTransportName = "TLS";
 #else
 constexpr bool kEnabled  = false;
 constexpr uint32_t kPort = 0;
+constexpr const char *kTransportName = "off";
 #endif
 
 // The host is kept out of the repository, as in the current firmware.
