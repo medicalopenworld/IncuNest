@@ -25,6 +25,7 @@
 #include "modules/actuators/actuators_module.h"
 #include "modules/util/wifi_dwell.h"
 #include "nvs.h"
+#include "system/tb_client.h"
 #include "tz_by_ip.h"
 #include "wifi_policy.h"
 
@@ -474,8 +475,10 @@ void netTask(void *)
       last_dwell = now;
       dwellPoll();
     }
-    // No server client yet (ThingsBoard comes with step 3 of E1.3).
-    withStatus([](WifiManagerStatus &s) { s.comm_status = wifiCommStatus(s.up, false); });
+    // "WiFi and server" once the ThingsBoard client is connected, as the
+    // current firmware (WIFIIsConnectedToServer()).
+    const bool server_up = tbClientStatus().state == TbClientState::Connected;
+    withStatus([&](WifiManagerStatus &s) { s.comm_status = wifiCommStatus(s.up, server_up); });
   }
 }
 
