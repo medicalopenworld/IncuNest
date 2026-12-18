@@ -564,14 +564,17 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   Instantánea PPG como el firmware actual (`main/system/ppg_snapshot`): 8 s de
   `ppg_disp` a 50 Hz, a petición o cada 5 min con la sonda puesta y señal
   válida, enviados en trozos de 12 puntos con su hora (`PPG_snapshot_v1`);
-  estado en `/debug/state` → `ppg_snapshot`; sin probar en el banco (hace
-  falta conexión con el servidor y la sonda en un dedo). Aviso a la familia («coge mi mano»), como el
+  estado en `/debug/state` → `ppg_snapshot`. Probado en el banco sin cifrar
+  (2026-12-18), con un dedo en la sonda: la automática y la pedida llegan
+  enteras a ThingsBoard (400 puntos en 8 s). Aviso a la familia («coge mi mano»), como el
   firmware actual: atributos compartidos `hand_hold_until` y `family_qr_url`,
   pedidos en cada conexión y seguidos en vivo (`tb_family.h`, pruebas
   `test_dc_tb_family`; `main/system/family_state`); `CTRL,FAMILY` a la pantalla
   al cambiar, al vencer y cuando la pantalla pide el estado; un alta lo apaga.
-  En el banco sólo el envío de `CTRL,FAMILY,0,` (la pantalla DC aún no lo
-  dibuja: falta su tarjeta y la ayuda con el QR, trabajo de interfaz). El
+  Probado en el banco sin cifrar (2026-12-18) con atributos puestos y borrados
+  en IncuNest-386: `CTRL,FAMILY` al poner el aviso, al vencer y al borrar el
+  enlace. La pantalla DC aún no lo dibuja (falta su tarjeta y la ayuda con el
+  QR, trabajo de interfaz). El
   atributo `mb_rcfg` llega con E1.4: en el firmware actual sólo admite desde el
   servidor los tres periodos de envío por 2G (los parámetros de seguridad
   siguen cerrados, `RCFG_REMOTE_SAFETY_PARAMS` a 0), y DC aún no tiene 2G.
