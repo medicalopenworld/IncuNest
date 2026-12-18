@@ -19,8 +19,10 @@ bool crashReportPending();
 // The message, built in buf; 0 if nothing waits.
 size_t crashReportJson(char *buf, size_t len);
 
-// The message went out: the report is dropped, and so is the core dump it
-// came from (so a later crash without one is not blamed on this one).
+// The server confirmed the message (PUBACK of a QoS 1 publish): the report
+// is dropped, and so is the core dump it came from (so a later crash without
+// one is not blamed on this one). Until then the report waits, also across a
+// restart that is not a crash.
 void crashReportSent();
 
 struct CrashReportStatus {

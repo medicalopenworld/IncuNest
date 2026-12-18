@@ -94,6 +94,9 @@ enum class Mode : uint8_t { None, Provision, Session };
 // Events of the MQTT task, handed to the client task under s_ev_mux.
 portMUX_TYPE s_ev_mux     = portMUX_INITIALIZER_UNLOCKED;
 bool s_ev_connected       = false;
+// The crash report waiting for its PUBACK (-1: none). Under s_ev_mux.
+int s_crash_msg_id         = -1;
+bool s_crash_acked         = false;
 bool s_ev_disconnected    = false;
 bool s_ev_refused         = false;
 int s_ev_refusal_code     = 0;
@@ -191,6 +194,11 @@ void onMqttEvent(void *, esp_event_base_t, int32_t id, void *data)
     case MQTT_EVENT_DISCONNECTED:
       s_ev_disconnected = true;
       break;
+    case MQTT_EVENT_PUBLISHED:
+      if (e != nullptr && s_crash_msg_id >= 0 && e->msg_id == s_crash_msg_id) {
+        s_crash_acked = true;
+      }
+      break;
     case MQTT_EVENT_ERROR:
       if (e != nullptr && e->error_handle != nullptr &&
           e->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED) {
@@ -247,6 +255,8 @@ void clearEvents()
   s_ev_disconnected = false;
   s_ev_refused      = false;
   s_ev_answer       = false;
+  s_crash_msg_id    = -1; // a report not yet confirmed is sent again on the next connection
+  s_crash_acked     = false;
   memset(s_ev_answer_buf, 0, sizeof(s_ev_answer_buf));
   portEXIT_CRITICAL(&s_ev_mux);
 }
@@ -340,6 +350,8 @@ Events takeEvents(char *answer, size_t answer_len)
   s_ev_disconnected = false;
   s_ev_refused      = false;
   s_ev_answer       = false;
+  s_crash_msg_id    = -1; // a report not yet confirmed is sent again on the next connection
+  s_crash_acked     = false;
   memset(s_ev_answer_buf, 0, sizeof(s_ev_answer_buf));
   portEXIT_CRITICAL(&s_ev_mux);
   return ev;
@@ -526,16 +538,37 @@ void sendConfig()
   }
 }
 
-// The report of a crash in the last run, once, on the first connection that
-// takes it.
+// The report of a crash in the last run, with QoS 1: it is dropped (and its
+// core dump erased) only when the server confirms it. A connection that ends
+// first sends it again on the next one.
 void sendCrashReport()
 {
   if (!crashReportPending()) {
     return;
   }
-  const size_t n = crashReportJson(s_msg, sizeof(s_msg));
-  if (n > 0 && publish(kTbTelemetryTopic, s_msg, n)) {
+  bool acked = false;
+  portENTER_CRITICAL(&s_ev_mux);
+  if (s_crash_msg_id >= 0 && s_crash_acked) {
+    acked          = true;
+    s_crash_msg_id = -1;
+    s_crash_acked  = false;
+  }
+  const bool waiting = s_crash_msg_id >= 0;
+  portEXIT_CRITICAL(&s_ev_mux);
+  if (acked) {
     crashReportSent();
+    return;
+  }
+  if (waiting || s_client == nullptr) {
+    return;
+  }
+  const size_t n = crashReportJson(s_msg, sizeof(s_msg));
+  const int id   = (n > 0) ? esp_mqtt_client_publish(s_client, kTbTelemetryTopic, s_msg, static_cast<int>(n), 1, 0) : -1;
+  if (id > 0) {
+    portENTER_CRITICAL(&s_ev_mux);
+    s_crash_msg_id = id;
+    s_crash_acked  = false;
+    portEXIT_CRITICAL(&s_ev_mux);
   }
 }
 
