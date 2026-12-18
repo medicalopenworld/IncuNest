@@ -40,3 +40,9 @@ bool hwTestRunning(void);
 
 // JSON object for /debug/state: running, last results. 0 if it does not fit.
 size_t hwTestJson(char *buf, size_t len);
+
+// The result of the last whole run for ThingsBoard telemetry, if it has not
+// been sent: its length (0 if none), and in *seq what to give back to
+// hwTestReportSent() once the server has it.
+size_t hwTestReportJson(char *buf, size_t len, uint32_t *seq);
+void hwTestReportSent(uint32_t seq);

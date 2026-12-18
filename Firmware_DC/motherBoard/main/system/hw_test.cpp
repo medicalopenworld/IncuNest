@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 
 #include "esp_heap_caps.h"
 #include "esp_littlefs.h"
@@ -58,6 +59,12 @@ portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 uint8_t s_last[FTEST_MB_COUNT]; // last state of each step, FTEST_ID_NONE never run
 uint32_t s_runs  = 0;
 HwTally s_tally;
+// The result of the last whole run for ThingsBoard (decision 4 of E1.5):
+// built at its end, sent once by tb_client. Kept in RAM only: a restart
+// before the board reaches the server loses it (the test is run again).
+char s_report[340];
+uint32_t s_report_seq = 0; // goes up with every whole run
+uint32_t s_sent_seq   = 0; // the last one the server took
 FanTestReport s_fan; // of the last fan step, for FAN_RPM
 bool s_fan_ran = false;
 
@@ -481,6 +488,43 @@ bool isActive(unsigned id)
   return false;
 }
 
+// {"ts":<ms>,"values":{...}} with the time of the board when it has one
+// (the server stamps it otherwise): when, the verdict, the counts and the
+// keys of the steps that failed.
+void buildReport(const HwTally &t)
+{
+  uint8_t last[FTEST_MB_COUNT];
+  portENTER_CRITICAL(&s_mux);
+  memcpy(last, s_last, sizeof(last));
+  portEXIT_CRITICAL(&s_mux);
+  char failed[120] = "";
+  size_t f = 0;
+  for (unsigned i = 0; i < FTEST_MB_COUNT; i++) {
+    if (last[i] == FTEST_FAIL) {
+      const int w = snprintf(failed + f, sizeof(failed) - f, "%s%s", f > 0 ? "," : "", ftest_id_key(i));
+      if (w < 0 || static_cast<size_t>(w) >= sizeof(failed) - f) {
+        break; // the keys that fit; the count says how many there were
+      }
+      f += static_cast<size_t>(w);
+    }
+  }
+  const char *verdict = s_stop_reason != nullptr ? "STOPPED" : t.fail > 0 ? "FAIL" : "PASS";
+  char values[300];
+  snprintf(values, sizeof(values),
+           "{\"hwTestResult\":\"%s\",\"hwTestPass\":%u,\"hwTestFail\":%u,\"hwTestWarn\":%u,"
+           "\"hwTestSkip\":%u,\"hwTestFailed\":\"%s\"}",
+           verdict, t.pass, t.fail, t.warn, t.skip, failed);
+  const time_t now = time(nullptr);
+  portENTER_CRITICAL(&s_mux);
+  if (now > 1700000000) { // a set clock (2023 on)
+    snprintf(s_report, sizeof(s_report), "{\"ts\":%lld000,\"values\":%s}", static_cast<long long>(now), values);
+  } else {
+    snprintf(s_report, sizeof(s_report), "%s", values);
+  }
+  s_report_seq++;
+  portEXIT_CRITICAL(&s_mux);
+}
+
 void task(void *)
 {
   ESP_LOGW(TAG, "hardware test started (%s)", s_only == FTEST_ID_NONE ? "all" : ftest_id_key(s_only));
@@ -521,6 +565,9 @@ void task(void *)
   const HwTally t = s_tally;
   s_runs++;
   portEXIT_CRITICAL(&s_mux);
+  if (s_only == FTEST_ID_NONE) {
+    buildReport(t);
+  }
   char line[FTEST_TX_LINE_MAX];
   if (s_only == FTEST_ID_NONE && ftest_format_done(line, sizeof(line), t.pass, t.fail, t.skip, t.warn) > 0) {
     push(line);
@@ -620,4 +667,25 @@ size_t hwTestJson(char *buf, size_t len)
     n += snprintf(buf + n, len - n, "}}");
   }
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
+}
+
+size_t hwTestReportJson(char *buf, size_t len, uint32_t *seq)
+{
+  portENTER_CRITICAL(&s_mux);
+  const bool pending = s_report_seq != s_sent_seq;
+  const size_t n     = pending ? strlen(s_report) : 0;
+  const bool fits    = n > 0 && n < len;
+  if (fits) {
+    memcpy(buf, s_report, n + 1);
+    *seq = s_report_seq;
+  }
+  portEXIT_CRITICAL(&s_mux);
+  return fits ? n : 0;
+}
+
+void hwTestReportSent(uint32_t seq)
+{
+  portENTER_CRITICAL(&s_mux);
+  s_sent_seq = seq; // a newer run since then stays pending
+  portEXIT_CRITICAL(&s_mux);
 }
