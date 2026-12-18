@@ -114,7 +114,7 @@ void test_combine_takes_the_worst(void)
   const HwJudgement pass = hwMake(FTEST_PASS, "fan");
   const HwJudgement warn = hwMake(FTEST_WARN, "w");
   const HwJudgement fail = hwMake(FTEST_FAIL, "lamp reversed");
-  TEST_ASSERT_EQUAL_STRING("fan", hwCombine(pass, pass, pass).detail);
+  TEST_ASSERT_EQUAL_STRING("fan, fan, fan", hwCombine(pass, pass, pass).detail);
   TEST_ASSERT_EQUAL_STRING("lamp reversed", hwCombine(pass, warn, fail).detail);
   TEST_ASSERT_EQUAL(FTEST_WARN, hwCombine(pass, warn, pass).status);
 }

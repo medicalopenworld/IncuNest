@@ -164,6 +164,13 @@ void paintRun(const DispHwTest &t)
     uiSetText(s_status, UiRoot_Text(STR_FT_IN_PROGRESS_UC));
     break;
   case Phase::Done:
+    // The first failed step comes into view: the operator sees why at once.
+    for (int i = 0; i < kRows; i++) {
+      if (t.row(kOrder[i]).seen && t.row(kOrder[i]).status == FTEST_FAIL) {
+        lv_obj_scroll_to_view(s_row[i], LV_ANIM_OFF);
+        break;
+      }
+    }
     snprintf(text, sizeof(text), UiRoot_Text(STR_FT_TALLY_FMT), static_cast<int>(t.fail()),
              static_cast<int>(t.warn()), static_cast<int>(t.pass()));
     uiSetText(s_status, text);

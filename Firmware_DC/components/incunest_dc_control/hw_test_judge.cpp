@@ -160,7 +160,24 @@ HwJudgement hwCombine(const HwJudgement &a, const HwJudgement &b, const HwJudgem
       worst = j;
     }
   }
-  return *worst;
+  if (worst->status != FTEST_PASS) {
+    return *worst; // the reason of the worst one
+  }
+  // All passed: every measured value, so the screen shows them all.
+  HwJudgement out = *worst;
+  // Joined by hand: the three may be longer than one detail, and the end is cut.
+  size_t n = 0;
+  for (int i = 0; i < 3; i++) {
+    const HwJudgement *j = all[i];
+    for (const char *p = (i == 0) ? "" : ", "; *p != '\0' && n + 1 < sizeof(out.detail); p++) {
+      out.detail[n++] = *p;
+    }
+    for (const char *p = j->detail; *p != '\0' && n + 1 < sizeof(out.detail); p++) {
+      out.detail[n++] = *p;
+    }
+  }
+  out.detail[n] = '\0';
+  return out;
 }
 
 void HwTally::add(FtestStatus st)
