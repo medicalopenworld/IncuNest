@@ -8,6 +8,7 @@
 #include "crash_report.h"
 #include "esp_attr.h"
 #include "esp_core_dump.h"
+#include "esp_flash.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -35,6 +36,7 @@ struct KeptReport {
   uint32_t magic;
   uint32_t reboots;
   uint32_t has_dump;
+  uint32_t dump_id; // last word of the core dump image (its checksum)
   char reason[12];
   char task[20];
   char bt[96];
@@ -49,6 +51,7 @@ vprintf_like_t s_next;
 bool s_pending = false;
 bool s_sent    = false;
 bool s_has_dump = false;
+uint32_t s_dump_id = 0;
 char s_reason[12];
 uint32_t s_last_reboots = 0;
 char s_tail[kCrashTailMax];
@@ -158,6 +161,13 @@ void readCoreDump()
     return;
   }
   const esp_err_t err = esp_core_dump_get_summary(sum);
+  size_t addr = 0;
+  size_t size = 0;
+  if (err == ESP_OK && esp_core_dump_image_get(&addr, &size) == ESP_OK && size >= 4) {
+    // The image ends in its checksum: it tells one dump from the next even
+    // when the same fault repeats with the same backtrace.
+    esp_flash_read(nullptr, &s_dump_id, addr + size - 4, sizeof(s_dump_id));
+  }
   if (err == ESP_OK) {
     s_has_dump = true;
     snprintf(s_task, sizeof(s_task), "%.19s", sum->exc_task);
@@ -200,8 +210,23 @@ void crashReporterInit()
     }
     snprintf(s_reason, sizeof(s_reason), "%s", reason);
     s_last_reboots = s_reboots;
+    // An earlier report that still waits for the server, with its core dump
+    // in flash: the new report replaces it, but the dump must not be
+    // blamed on this crash, and is still erased when this report is
+    // confirmed.
+    const bool old_dump = keptValid(s_kept) && s_kept.has_dump != 0;
     if (reset != ESP_RST_BROWNOUT) {
       readCoreDump();
+    }
+    if (old_dump) {
+      if (!s_has_dump || s_dump_id == s_kept.dump_id) {
+        // No new dump was written (a brownout or an RTC watchdog writes
+        // none): the one in flash is still the old one, not this crash's.
+        s_task[0] = '\0';
+        s_bt[0]   = '\0';
+        s_dump_id = s_kept.dump_id;
+      }
+      s_has_dump = true;
     }
     s_pending = true;
     s_kept    = {};
@@ -211,6 +236,7 @@ void crashReporterInit()
     snprintf(s_kept.tail, sizeof(s_kept.tail), "%s", s_tail);
     s_kept.reboots  = s_last_reboots;
     s_kept.has_dump = s_has_dump ? 1 : 0;
+    s_kept.dump_id  = s_dump_id;
     s_kept.magic    = kKeptMagic;
     ESP_LOGW(TAG, "the last run ended in %s (restart %lu since power-on); task [%s]; last lines: %s", s_reason,
              static_cast<unsigned long>(s_last_reboots), s_task, s_tail);
@@ -225,6 +251,7 @@ void crashReporterInit()
     snprintf(s_tail, sizeof(s_tail), "%s", s_kept.tail);
     s_last_reboots = s_kept.reboots;
     s_has_dump     = s_kept.has_dump != 0;
+    s_dump_id      = s_kept.dump_id;
     s_pending      = true;
     ESP_LOGW(TAG, "a crash report of an earlier run (%s) still waits to be sent", s_reason);
   }
