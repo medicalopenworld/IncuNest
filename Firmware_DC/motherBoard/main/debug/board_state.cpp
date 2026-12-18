@@ -20,6 +20,8 @@
 #include "system/power_rails.h"
 #include "system/stored_settings.h"
 #include "system/system_clock.h"
+#include "system/tb_client.h"
+#include "system/wifi_manager.h"
 
 namespace {
 
@@ -196,16 +198,47 @@ size_t boardStateJson(char *buf, size_t len)
           static_cast<unsigned>(sensors.battery_pct), sensors.battery_known ? "true" : "false",
           sensors.battery_low ? "true" : "false");
 
+  // The WiFi of the product (E1.3). No password and no SSID here: the SSID
+  // is in the log when it joins.
+  const WifiManagerStatus wifi = wifiManagerStatus();
+  out.add(",\"net\":{\"started\":%s,\"up\":%s,\"rssi\":%d,\"bars\":%d,\"comm\":%d,"
+          "\"stored\":%s,\"pending\":%s,\"attempts\":%u,\"joins\":%u,\"drops\":%u,"
+          "\"last_reason\":%d,\"ntp\":%s,\"dwell_days\":%u,\"tz_requests\":%u,\"tz_ok\":%u,"
+          "\"tls_internal_peak\":%d,\"stack_free\":%d}",
+          wifi.started ? "true" : "false", wifi.up ? "true" : "false", wifi.rssi, wifi.bars,
+          wifi.comm_status, wifi.has_stored ? "true" : "false",
+          wifi.trying_pending ? "true" : "false", static_cast<unsigned>(wifi.attempts),
+          static_cast<unsigned>(wifi.joins), static_cast<unsigned>(wifi.drops), wifi.last_reason,
+          wifi.ntp_synced ? "true" : "false", static_cast<unsigned>(wifi.dwell_days),
+          static_cast<unsigned>(wifi.tz_requests), static_cast<unsigned>(wifi.tz_ok),
+          wifi.tls_internal_peak, wifi.stack_free);
+
+  const TbClientStatus tb = tbClientStatus();
+  out.add(",\"tb\":{\"state\":\"%s\",\"token\":%s,\"secrets\":%s,\"retry\":%u,\"requests\":%u,"
+          "\"connects\":%u,\"disconnects\":%u,\"refused\":%u,\"refusal_code\":%d,\"sent\":%u,"
+          "\"failed\":%u,\"too_long\":%u,\"config_sent\":%u,\"rpc\":%u,\"rpc_dropped\":%u,"
+          "\"rpc_answered\":%u,\"stack_free\":%d}",
+          tbClientStateName(tb.state), tb.has_token ? "true" : "false",
+          tb.secrets_built_in ? "true" : "false", tb.provision_retry,
+          static_cast<unsigned>(tb.provision_requests), static_cast<unsigned>(tb.connects),
+          static_cast<unsigned>(tb.disconnects), static_cast<unsigned>(tb.refused), tb.last_refusal_code,
+          static_cast<unsigned>(tb.telemetry_sent), static_cast<unsigned>(tb.telemetry_failed),
+          static_cast<unsigned>(tb.telemetry_too_long), static_cast<unsigned>(tb.config_sent),
+          static_cast<unsigned>(tb.rpc_received), static_cast<unsigned>(tb.rpc_dropped),
+          static_cast<unsigned>(tb.rpc_answered), tb.stack_free);
+
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
           "\"malformed\":%u,\"unhandled\":%u,\"noise\":%u,\"injected\":%u,\"last_unhandled\":\"%s\","
-          "\"display_boots\":%d,\"display_last_reset\":%d,\"max_turn_ms\":%u",
+          "\"display_boots\":%d,\"display_last_reset\":%d,\"wifi_lines\":%u,\"wifi_refused\":%u,"
+          "\"max_turn_ms\":%u",
           hmi.ever_seen ? "true" : "false", hmi.alive ? "true" : "false",
           static_cast<unsigned>(hmi.silence_ms), static_cast<unsigned>(hmi.rx_lines),
           static_cast<unsigned>(hmi.rx_commands), static_cast<unsigned>(hmi.rx_malformed),
           static_cast<unsigned>(hmi.rx_unhandled), static_cast<unsigned>(hmi.rx_noise),
           static_cast<unsigned>(hmi.rx_injected), hmi.last_unhandled, hmi.display_boots,
-          hmi.display_last_reset, static_cast<unsigned>(hmi.max_turn_ms));
+          hmi.display_last_reset, static_cast<unsigned>(hmi.wifi_lines),
+          static_cast<unsigned>(hmi.wifi_refused), static_cast<unsigned>(hmi.max_turn_ms));
   if (hmi.has_cmd) {
     out.add(",\"cmd\":{\"act\":%d,\"mode\":%d,\"skin_mode\":%d,\"air_set\":%.2f,\"skin_set\":%.2f,"
             "\"hum_set\":%.0f,\"photo\":%d,\"photo_min\":%d,\"mute\":%d,\"lang\":%d}",

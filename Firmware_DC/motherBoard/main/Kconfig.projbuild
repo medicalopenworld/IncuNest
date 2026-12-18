@@ -1,0 +1,35 @@
+menu "IncuNest-DC ThingsBoard"
+
+    config INCUNEST_DC_TB
+        bool "Connect to ThingsBoard over MQTT with TLS (E1.3)"
+        default n
+        help
+            The unit registers itself in ThingsBoard (device provisioning) and
+            sends its telemetry over MQTT, always with TLS and checking the
+            certificate of the server. Off by default: registering creates a
+            device on the server, which is a step to take on purpose.
+
+            The host of the server and the provisioning key and secret come
+            from the local, unversioned file motherBoard/Credentials.h (see
+            tb_client.h), as in the current firmware; without the host the
+            client does not start. Registering also needs a serial number
+            other than 0. A unit that already has a token in mb_gprs/token
+            connects with it without the key and the secret.
+
+    config INCUNEST_DC_TB_PORT
+        int "ThingsBoard MQTT over TLS port"
+        default 8883
+        depends on INCUNEST_DC_TB
+
+    config INCUNEST_DC_TB_PLAIN_BENCH
+        bool "BENCH ONLY: plain MQTT without TLS"
+        default n
+        depends on INCUNEST_DC_TB && INCUNEST_DC_BENCH_NET
+        help
+            Finding H-109: the server answers MQTT only on its plain port.
+            This sends everything in clear, the provisioning secret and the
+            token included, as the current firmware does. Only to test the
+            client on the bench while the server is fixed; set the port to
+            1883 with it. Never for a unit in use.
+
+endmenu

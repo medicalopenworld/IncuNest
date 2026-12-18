@@ -438,6 +438,18 @@ struct TaskLog {
 // Returns true for a CTRL,TIME without time: the board asks for a seed.
 bool handleLine(const char *line, uint32_t now, TaskLog *log)
 {
+  // Remote restart asked from ThingsBoard (RPC "restart" to the board), as
+  // the current firmware: the board has already checked that no therapy is
+  // on, so nothing is decided here. The answer first, waited out on the UART
+  // so that it leaves whole, then the restart; without it the board cuts the
+  // power of the display after 3 s.
+  if (strcmp(line, "CTRL,RESTART") == 0) {
+    sendLine("HMI,RESTART_ACK\n");
+    uart_wait_tx_done(kUart, pdMS_TO_TICKS(100));
+    ESP_LOGW(TAG, "CTRL,RESTART: remote restart asked by the board");
+    vTaskDelay(pdMS_TO_TICKS(100));
+    esp_restart();
+  }
   static Parsed p; // a union of a few hundred bytes: off the stack of the task
   parseLine(line, &p);
   if (s_vitsim_active && !s_line_from_vitsim &&

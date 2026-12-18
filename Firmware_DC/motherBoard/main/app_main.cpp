@@ -22,6 +22,7 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "nvs.h"
 
 #include "config/board.h"
 #include "debug/board_state.h"
@@ -37,8 +38,11 @@
 #include "system/i2c_bus.h"
 #include "system/initHardware.h"
 #include "system/power_rails.h"
+#include "system/remote_restart.h"
 #include "system/stored_settings.h"
 #include "system/system_clock.h"
+#include "system/tb_client.h"
+#include "system/wifi_manager.h"
 
 namespace {
 
@@ -144,10 +148,41 @@ bool benchCrash(const char *arg)
   return false;
 }
 
-// POST /debug/act: the bench orders of the actuators, and two that are not of
+// "serial=<n> 1234": writes the serial number of a unit that has none (0 or
+// not written), as the flasher of the factory does, so that a bench board can
+// register in ThingsBoard. Never overwrites a serial already set. Read at the
+// next start-up: restart the board after it (/restart).
+bool benchSerial(const char *arg)
+{
+  long serial = 0;
+  int code    = 0;
+  if (sscanf(arg, "%ld %d", &serial, &code) != 2 || code != 1234 || serial <= 0 ||
+      serial > 99999) {
+    return false;
+  }
+  nvs_handle_t h;
+  if (nvs_open("mb_cfg", NVS_READWRITE, &h) != ESP_OK) {
+    return false;
+  }
+  int32_t current = 0;
+  const esp_err_t got = nvs_get_i32(h, "serial", &current);
+  bool ok             = false;
+  if (got == ESP_ERR_NVS_NOT_FOUND || (got == ESP_OK && current == 0)) {
+    ok = nvs_set_i32(h, "serial", static_cast<int32_t>(serial)) == ESP_OK && nvs_commit(h) == ESP_OK;
+  }
+  nvs_close(h);
+  ESP_LOGW(TAG, "bench: serial %ld %s (stored %" PRId32 ")", serial, ok ? "written" : "refused",
+           current);
+  return ok;
+}
+
+// POST /debug/act: the bench orders of the actuators, and three that are not of
 // an actuator: "baby_wipe=1234" wipes every baby profile, history and weight
 // curve (to leave the bench clean after a test), and "crash=<kind> 1234"
-// restarts the board on purpose (benchCrash()).
+// restarts the board on purpose (benchCrash()); "serial=<n> 1234" sets the
+// serial number of a unit that has none (benchSerial()); "remote_restart=1234"
+// starts the remote restart of the RPC, with the same checks, without the
+// server.
 bool benchActLine(const char *line)
 {
   static const char kWipe[]  = "baby_wipe=";
@@ -158,13 +193,21 @@ bool benchActLine(const char *line)
   if (strncmp(line, kCrash, sizeof(kCrash) - 1) == 0) {
     return benchCrash(line + sizeof(kCrash) - 1);
   }
+  static const char kSerial[] = "serial=";
+  if (strncmp(line, kSerial, sizeof(kSerial) - 1) == 0) {
+    return benchSerial(line + sizeof(kSerial) - 1);
+  }
+  if (strcmp(line, "remote_restart=1234") == 0) {
+    return remoteRestartRequest("bench") == REMOTE_RESTART_OK;
+  }
   return actuatorsBenchCommand(line);
 }
 
-// The network is the one the current firmware stored: same NVS namespace.
+// The network is the product's own (system/wifi_manager): the bench only
+// serves HTTP on it.
 constexpr incunest_dc_bench_config_t kBench = {
-    "incunest-dc",  // hostname_prefix
-    "mb_wifi",      // wifi_nvs_namespace
+    nullptr,        // hostname_prefix: the network task names the station
+    nullptr,        // wifi_nvs_namespace: the network task owns the WiFi
     boardStateJson, // state_extra
     CommunicationHost_InjectLine, // inject_line: a line "of the display"
     alarmsBenchCommand,           // sim_line: made-up measurements and forced alarms
@@ -220,6 +263,10 @@ extern "C" void app_main(void)
   spo2Start();
   incunest_dc_mem_log("boot");
 
+  // The WiFi of the product (E1.3), then the bench HTTP server on it.
+  wifiManagerStart(settings.serialNumber);
+  // ThingsBoard over that WiFi; does nothing unless CONFIG_INCUNEST_DC_TB is set.
+  tbClientStart(settings.serialNumber);
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.
   incunest_dc_bench_start(&kBench);
 

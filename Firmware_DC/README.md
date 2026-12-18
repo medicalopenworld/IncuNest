@@ -505,6 +505,58 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   almacén. B-5 lo resuelve la rama de E1.3, que da por buena la imagen nueva
   en todas las compilaciones.
 
+Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
+2026-12-13, en la rama `incunest-dc-e1-3`):
+
+- **Paso 1, la WiFi de la placa base (hecho y probado en la V19 el
+  2026-12-13):** una tarea de red dueña del controlador WiFi
+  (`main/system/wifi_manager`, lógica pura en `components/incunest_dc_net`,
+  con sus diferencias con el firmware actual en su README). Red guardada en
+  `mb_wifi` o la que manda la pantalla (`HMI,WIFI`, la contraseña nunca va al
+  registro), un intento cada 30 s, `commStatus` y barras en `CTRL,STATE` y
+  `CTRL,TEL`, días en la misma red (`wifi_dwell`) y hora por SNTP a través de
+  `time_source`. En el banco: se une a la zona WiFi en 1,3 s con 4 barras y
+  la pantalla enseña el icono; la hora NTP llega a los 2,5 s del arranque y
+  coincide con la del PC; con una red falsa inyectada como si viniera de la
+  pantalla hace tres intentos y a los 91 s vuelve sola a la red guardada, sin
+  la contraseña en el registro. Memoria interna libre tras el arranque:
+  125,3 kB (131,9 kB antes). Red desde el teclado de la pantalla, probada con
+  Alex el mismo día: la placa recibe la línea, se une en 1,1 s y la guarda en
+  `mb_wifi`, sin la contraseña en el registro. La pantalla actual solo la manda
+  con «Connect», que desaparece a los 5 s de «Disconnect» (hallazgo H-84).
+  Sin probar: una caída larga de la zona WiFi.
+- **Paso 2, huso horario por IP (hecho y probado en la V19 el
+  2026-12-13):** por HTTPS con el certificado del servidor validado; el
+  firmware actual lo pide en claro. Servicio provisional `time.now`: falta
+  decidir el definitivo (sus condiciones hablan de uso no comercial). En el
+  banco: UTC+1 recibido 2,0 s después de tener WiFi y la pantalla enseña la
+  hora local. El TLS toma su memoria de la PSRAM: 4,5 kB de RAM interna en
+  vez de 41 kB; memoria interna libre 121,6 kB y mínimo desde el arranque
+  114,8 kB. Pila de la tarea de red: 8 kB, quedan 4 kB libres.
+- **Paso 3, cliente de ThingsBoard (escrito y compilado, SIN PROBAR contra
+  el servidor):** lógica pura en `components/incunest_dc_net`
+  (`tb_telemetry`, `json_out`; pruebas `test_dc_tb_telemetry`) y cliente en
+  `main/system/tb_client`, sobre esp-mqtt (`espressif/mqtt` 1.1.0, que desde
+  ESP-IDF 6.0 es un componente aparte). Siempre con TLS en el 8883 y el
+  certificado del servidor comprobado con el paquete de certificados de ESP-IDF
+  (el servidor presenta uno de Let's Encrypt, comprobado el 2026-12-14). Alta
+  como el firmware actual (usuario `provision`, nombre `IncuNest-<sn>` y
+  `_1`..`_3`, token en `mb_gprs/token`); telemetría cada 5 s y un mensaje de
+  configuración por conexión, con las mismas claves del firmware actual por
+  WiFi. Diferencias a propósito, en `tb_telemetry.h`: no se manda una medida
+  sin valor, una alarma que cesa se informa `false` enseguida y lo enviado solo
+  se da por enviado si el broker lo aceptó. Todavía no se mandan pulsioximetría,
+  batería y cargador, posición, test de hardware ni nada de `baby_*` (datos
+  personales): esperan una decisión. Doble guarda para no dar de alta un
+  equipo sin querer: la opción `CONFIG_INCUNEST_DC_TB` viene apagada, y sin
+  número de serie (S/N 0) no hay alta. La clave y el secreto de alta van en
+  `motherBoard/Credentials.h`, local e ignorado por Git; sin él (la CI) la placa
+  compila y solo puede conectar con un token que ya tenga. Ni la clave, ni el
+  secreto, ni el token van al registro. Estado en `/debug/state` (`tb`). Sin
+  probar en placa: falta el número de serie de pruebas (el S/N 1 ya existe en el
+  servidor) y el sí de Alex para crear un equipo en el servidor.
+- **Siguientes:** RPC y atributos, OTA firmada, informe de fallos.
+
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura
 nueva con el aspecto de la pantalla principal actual. Compila y pasan las
@@ -617,8 +669,10 @@ Componente `components/incunest_dc_bench`, tras la opción
 `CONFIG_INCUNEST_DC_BENCH_NET`. No forma parte del producto y tiene que quedar
 apagada en las compilaciones de liberación.
 
-La placa se une a la red WiFi que el firmware actual dejó guardada en la NVS
-(espacio `mb_wifi`, solo lectura) y sirve, con autenticación básica HTTP:
+En la placa base la red la pone el producto desde E1.3 (`wifi_manager`): el
+banco solo sirve HTTP sobre ella. En la pantalla de DC el banco se une a la
+red guardada en su NVS (espacio `hmi_wifi`, solo lectura). Sirve, con
+autenticación básica HTTP:
 
 | Petición | Qué hace |
 |---|---|
@@ -643,7 +697,17 @@ curl -u incunest:<contraseña> -X POST -H "Content-Type: application/octet-strea
 Protecciones de la actualización: solo acepta una imagen del mismo proyecto
 (la de la pantalla se rechaza en la placa base y al revés) y, si la imagen
 nueva no consigue dirección IP en 120 s en su primer arranque, el cargador
-vuelve a la anterior (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`).
+vuelve a la anterior (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). En la placa
+base esa comprobación la hace ahora la tarea de red.
+
+Desde el 2026-12-14, si pasados los 120 s alguna salida puede estar
+alimentada (control de temperatura o humidificador), la placa base no se
+reinicia para volver atrás: espera a que se apaguen y entonces decide (si
+llegó a la red, acepta la imagen; si no, vuelve atrás). Riesgo aceptado: mientras
+espera, la imagen sigue sin dar por buena, y cualquier reinicio en ese
+tiempo (watchdog, fallo grave) arranca la imagen anterior, que es la que
+estaba probada y que reanuda la terapia como tras cualquier reinicio por
+software.
 
 Para volver al firmware actual hay que pedirlo expresamente, con
 `/update?image=current`: entonces sólo se acepta una imagen del firmware actual

@@ -25,6 +25,9 @@ idf_component_register(
     "system/power_rails.cpp"
     "system/stored_settings.cpp"
     "system/system_clock.cpp"
+    "system/wifi_manager.cpp"
+    "system/tb_client.cpp"
+    "system/remote_restart.cpp"
     "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
@@ -41,6 +44,15 @@ idf_component_register(
     incunest_dc_baby
     incunest_dc_spo2
     incunest_dc_clock
+    incunest_dc_net
+    esp_wifi
+    espressif__mqtt
+    esp_http_client
+    mbedtls
+    esp_netif
+    esp_event
+    lwip
+    app_update
     incunest_afe4490
     esp_timer
     esp_driver_gpio
@@ -59,6 +71,18 @@ idf_component_register(
     esp_psram
     espcoredump
 )
+
+# The provisioning key and secret of ThingsBoard (E1.3) live in
+# motherBoard/Credentials.h, a local file that git ignores (**/Credentials.h)
+# and CI never has. Without it the build still works: the unit then cannot
+# register itself, only connect with a token it already has. Run
+# `idf.py reconfigure` after creating or deleting the file.
+set(DC_CREDENTIALS_H "${CMAKE_CURRENT_LIST_DIR}/../Credentials.h")
+if(EXISTS "${DC_CREDENTIALS_H}")
+  message(STATUS "IncuNest-DC: ThingsBoard provisioning secrets found (Credentials.h)")
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE DC_HAVE_TB_CREDENTIALS=1)
+  target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/..")
+endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/incunest_dc_cxx.cmake)
 incunest_dc_set_cxx_standard(${COMPONENT_LIB})

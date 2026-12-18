@@ -1,5 +1,6 @@
 #include "protocol/CommTask.h"
 
+#include <cinttypes>
 #include <cstdio>
 #include <cstring>
 
@@ -28,6 +29,8 @@
 #include "settings_keys.h"
 #include "nvs_kv_store.h"
 #include "system/system_clock.h"
+#include "system/wifi_manager.h"
+#include "wifi_policy.h"
 
 namespace {
 
@@ -74,6 +77,9 @@ void usageSave(); // below, with usageTick()
 int32_t s_serial_number = 0;
 char s_fw_version[20]   = "DC";
 QueueHandle_t s_inject  = nullptr;
+// Remote restart: CTRL,RESTART to send, and its answer from the display.
+volatile bool s_hmi_restart_request = false;
+volatile bool s_hmi_restart_acked   = false;
 // The timer of the phototherapy (step B4). The board owns it.
 PhototherapyTimer s_photo_timer;
 bool s_photo_timer_stored = false; // a time left is stored (namespace "photo")
@@ -163,8 +169,9 @@ void send_state_to_hmi(void)
   f.fwVersion       = s_fw_version;
   f.alarmCount      = alarms.count;
   f.skinModeEnabled = cmd.skinModeEnabled;
-  // The bench WiFi is a development aid, not the connectivity of the device.
-  f.commStatus         = COMM_STATUS_NONE;
+  // The WiFi of the product (E1.3); no 2G yet (E1.4).
+  const WifiManagerStatus wifi = wifiManagerStatus();
+  f.commStatus                 = wifi.comm_status;
   const uint32_t now_ms       = esp_log_timestamp();
   const long photo_left_s     = s_photo_timer.remainingSeconds(now_ms);
   f.photoTimeRemaining        = s_photo_timer.remainingField(now_ms); // MM.SS, 0 without a timer
@@ -180,7 +187,7 @@ void send_state_to_hmi(void)
   f.alarmTest       = alarms.running ? alarms.test_priority : ALARM_TEST_IDLE;
   f.silenceLeftS    = hmiSilenceLeftField(alarms.silence_left_ms);
   f.latchedBitmask  = alarms.latched;
-  f.linkBars  = -1;
+  f.linkBars  = (wifi.comm_status != COMM_STATUS_NONE) ? wifi.bars : -1;
   f.activeSeq = babyModuleActiveSeq();
 
   char msg[256];
@@ -208,7 +215,7 @@ void send_tel_to_hmi(void)
                          : PROTO_TEL_HUM_UNAVAILABLE;
   char msg[64];
   snprintf(msg, sizeof(msg), "CTRL,TEL,%.1f,%.1f,%d,%d\n", telAir, telSkin, telHum,
-           COMM_STATUS_NONE);
+           wifiManagerStatus().comm_status);
   sendLine(msg);
   // Heater duty: the one really written to the heater, 0..255, after the
   // supply cap and the alarm cut. The current firmware sends the output of the
@@ -647,8 +654,9 @@ void parse_line(const char *line)
     break;
   }
   case HmiLine::RestartAck:
-    // Answer to CTRL,RESTART (remote restart, stage E1.3): nothing waits for it yet.
+    // Answer to CTRL,RESTART: the remote restart waits for it (remote_restart.cpp).
     ESP_LOGI(TAG, "HMI,RESTART_ACK");
+    s_hmi_restart_acked = true;
     break;
   case HmiLine::RtcTime:
     handleRtcSeed(line);
@@ -662,13 +670,24 @@ void parse_line(const char *line)
   case HmiLine::ServiceDone:
     handleServiceDone(line);
     break;
-  case HmiLine::Wifi:
-    // Network credentials: applied with the connectivity stage (E1.3). The
-    // line holds a password, so nothing of it is logged or kept. (The current
-    // firmware logs it: finding H-37.)
-    count(&HmiLinkStatus::rx_unhandled);
-    ESP_LOGW(TAG, "WiFi credentials from the display: not applied in this stage");
+  case HmiLine::Wifi: {
+    // Network credentials. The line holds a password: nothing of it is logged
+    // (the current firmware logs it: finding H-37), and the only copy goes to
+    // the network task, the one that owns the WiFi driver (the current
+    // firmware calls the driver from this task).
+    WifiCredentials creds;
+    const WifiCredCheck check = wifiParseHmiLine(line, &creds);
+    if (check == WifiCredCheck::Ok && wifiManagerSetCredentials(creds.ssid, creds.password)) {
+      count(&HmiLinkStatus::wifi_lines);
+      ESP_LOGI(TAG, "WiFi network from the display: '%s', handed to the network task", creds.ssid);
+    } else {
+      count(&HmiLinkStatus::wifi_refused);
+      ESP_LOGW(TAG, "WiFi network from the display refused: %s",
+               check == WifiCredCheck::Ok ? "network task busy" : wifiCredCheckName(check));
+    }
+    wifiCredentialsWipe(&creds);
     break;
+  }
   case HmiLine::AlmSilence:
   case HmiLine::AlmReset:
   case HmiLine::AlmTest:
@@ -779,6 +798,10 @@ void Communication_Task(void *)
     if (len > 0) {
       feed(chunk, len);
     }
+    if (s_hmi_restart_request) {
+      s_hmi_restart_request = false;
+      sendLine("CTRL,RESTART\n");
+    }
     char injected[kLineMax];
     while (xQueueReceive(s_inject, injected, 0) == pdTRUE) {
       ESP_LOGW(TAG, "bench line injected");
@@ -842,6 +865,27 @@ void Communication_Task(void *)
       send_tel_to_hmi();
       s_spo2.second(spo2, now);
       spo2NoteLink(s_spo2.counters());
+    }
+    // The time SNTP brought (E1.3): through time_source like any source, so
+    // a manual time keeps its rank. Sent to the display at once when taken.
+    uint32_t ntp_epoch = 0;
+    if (wifiManagerTakeNtpTime(&ntp_epoch)) {
+      const Proto_TimeSource was = systemClockSource();
+      if (systemClockSet(ntp_epoch, PROTO_TIME_SOURCE_NTP)) {
+        ESP_LOGI(TAG, "time from NTP: epoch %" PRIu32 " (source was %d)", ntp_epoch, static_cast<int>(was));
+        next_time = now;
+      } else {
+        ESP_LOGI(TAG, "time from NTP not taken: epoch %" PRIu32 ", source %d ranks higher",
+                 ntp_epoch, static_cast<int>(was));
+      }
+    }
+    // The time zone by IP (E1.3): below NITZ and MANUAL in tz_source.
+    int tz_quarters = 0;
+    if (wifiManagerTakeTimeZone(&tz_quarters)) {
+      if (tz_source_set(tz_quarters, TZ_SOURCE_IP)) {
+        ESP_LOGI(TAG, "time zone by IP taken: %d quarters", tz_quarters);
+        next_time = now;
+      }
     }
     if (due(now, &next_time, kTimePeriodMs)) {
       systemClockKeepSave(); // survives a restart (H-80)
@@ -972,6 +1016,14 @@ bool CommunicationHost_BenchStall(void)
   s_bench_stall = true;
   return true;
 }
+
+void CommunicationHost_RequestHmiRestart(void)
+{
+  s_hmi_restart_acked   = false;
+  s_hmi_restart_request = true;
+}
+
+bool CommunicationHost_HmiRestartAcked(void) { return s_hmi_restart_acked; }
 
 bool CommunicationHost_InjectLine(const char *line)
 {
