@@ -41,7 +41,7 @@ banco) y **estado** (✅ probado, 🟡 en parte, ⬜ sin hacer).
 | E13-U-01 | Imagen nueva aceptada al llegar a la red | `POST /update` | «new image accepted» en el log | `verifyTask` | — | ✅ 2026-12-14, varias grabaciones |
 | E13-U-02 | Imagen nueva sin red | Grabar y apagar la zona WiFi | Vuelve a la imagen anterior a los 120 s | `verifyTask` | Alex (apagar la zona) | ⬜ |
 | E13-U-03 | Imagen nueva sin red con terapia | Grabar con el control encendido y sin red | No reinicia mientras una salida pueda estar alimentada; decide al apagarse | `verifyTask`, `outputsMayBeEnergised()` | Alex delante | ⬜ |
-| E13-U-04 | Actualización por ThingsBoard con firma | — | Trozos, guarda de placa y firma | Plan, paso 5 y decisión 8 | Servidor de Pablo | ⬜ |
+| E13-U-04 | Actualización por ThingsBoard con firma | Paquete asignado sólo al equipo de pruebas; imagen firmada, sin firmar y con otra clave | La firmada se escribe y arranca (`fw_state` UPDATED); las otras se rechazan | Plan, paso 5 y decisión 8 | Servidor (sin cifrar por H-109) y clave de desarrollo | 🟡 (probado sin cifrar el 2026-12-18) |
 
 ## S. Lo que espera a Pablo (pasos 3 a 6)
 

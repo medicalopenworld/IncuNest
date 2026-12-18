@@ -28,6 +28,7 @@ idf_component_register(
     "system/wifi_manager.cpp"
     "system/tb_client.cpp"
     "system/remote_restart.cpp"
+    "system/tb_ota_client.cpp"
     "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES

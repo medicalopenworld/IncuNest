@@ -29,6 +29,7 @@
 #include "protocol/CommTask.h"
 #include "system/board_sensors.h"
 #include "system/remote_restart.h"
+#include "system/tb_ota_client.h"
 #include "system/wifi_manager.h"
 
 #if DC_HAVE_TB_CREDENTIALS
@@ -213,6 +214,9 @@ void onMqttEvent(void *, esp_event_base_t, int32_t id, void *data)
   }
   portEXIT_CRITICAL(&s_ev_mux);
 
+  if (static_cast<esp_mqtt_event_id_t>(id) == MQTT_EVENT_DATA && tbOtaOnMqttData(e)) {
+    return; // fw_* attributes or a chunk of an image
+  }
   if (static_cast<esp_mqtt_event_id_t>(id) == MQTT_EVENT_DATA && e != nullptr && s_rpc_queue != nullptr &&
       e->topic != nullptr && e->topic_len > 0) {
     static RpcRequest req; // the MQTT task only
@@ -258,6 +262,7 @@ void stopClient()
   if (s_rpc_queue != nullptr) {
     xQueueReset(s_rpc_queue); // a request of a closed connection is not answered
   }
+  tbOtaDisconnected();
   s_mode      = Mode::None;
   s_open      = false;
   s_requested = false;
@@ -575,9 +580,13 @@ void handleRpc()
           answerRpc(req.id, "invalid", nullptr);
         }
         break;
+      case TbRpcMethod::CheckOta:
+        tbOtaCheckNow();
+        answerRpc(req.id, "checking", nullptr);
+        break;
       case TbRpcMethod::Unknown:
-        // capturePPG and checkOta come with later steps; an answer now spares
-        // the dashboard a timeout.
+        // capturePPG comes with a later step; an answer now spares the
+        // dashboard a timeout.
         ESP_LOGW(TAG, "RPC %s: not in this firmware yet", method);
         answerRpc(req.id, "unsupported", nullptr);
         break;
@@ -616,6 +625,7 @@ void sessionStep(uint32_t now)
     if (esp_mqtt_client_subscribe_single(s_client, kTbRpcRequestTopicFilter, 0) < 0) {
       ESP_LOGW(TAG, "no subscription to the RPC requests");
     }
+    tbOtaConnected(s_client);
   }
   const bool never_open = !s_open && static_cast<uint32_t>(now - s_started_ms) >= kConnectTimeoutMs;
   if (ev.refused || ev.disconnected || never_open) {
@@ -643,6 +653,7 @@ void sessionStep(uint32_t now)
     return;
   }
   handleRpc();
+  tbOtaStep(s_client, now);
   if (s_schedule.configDue()) {
     sendConfig();
   }
@@ -733,6 +744,10 @@ void tbClientStart(int32_t serial_number)
   s_rpc_queue = xQueueCreate(kRpcQueueLen, sizeof(RpcRequest));
   if (s_rpc_queue == nullptr) {
     ESP_LOGE(TAG, "no memory for the RPC queue");
+    return;
+  }
+  if (!tbOtaInit()) {
+    ESP_LOGE(TAG, "no memory for the update queue");
     return;
   }
   if (xTaskCreate(tbTask, "tb", kTaskStack, nullptr, 3, nullptr) != pdPASS) {

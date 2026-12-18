@@ -57,6 +57,19 @@ CONFIG_INCUNEST_DC_BENCH_NET=y
 # if it does not, the bootloader goes back to the previous one.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
+# --- Signed updates (decision 8 of the E1.3 plan): an image written over the
+# network (ThingsBoard, or /update of the bench) is taken only if it carries a
+# valid signature of the key that signed the running image (Secure Boot V2
+# signature, RSA-3072). Without hardware secure boot: the eFuses stay as they
+# are, the bootloader is not changed and USB flashing still works; secure boot
+# and flash encryption are burnt at the factory (E1.5). The build makes
+# unsigned images: the private key is never in the repository or in the CI.
+# tools/bench.py signs before uploading (INCUNEST_DC_SIGNING_KEY).
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+# CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES is not set
+
 # --- WiFi and lwIP buffers go to the PSRAM first: internal RAM is the scarce
 # resource of this firmware.
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
