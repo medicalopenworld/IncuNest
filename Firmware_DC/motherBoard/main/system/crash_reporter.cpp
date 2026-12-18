@@ -8,6 +8,7 @@
 #include "crash_report.h"
 #include "esp_attr.h"
 #include "esp_core_dump.h"
+#include "esp_flash.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -27,6 +28,22 @@ RTC_NOINIT_ATTR uint32_t s_ring_full;
 RTC_NOINIT_ATTR uint32_t s_reboots;
 RTC_NOINIT_ATTR char s_ring[kCrashRingSize];
 
+// The report itself (without the whole log) is kept in RTC memory until the
+// server confirms it: a restart that is not a crash (remote restart, update)
+// before the board reaches ThingsBoard does not lose it.
+constexpr uint32_t kKeptMagic = 0x4B455054u; // "KEPT"
+struct KeptReport {
+  uint32_t magic;
+  uint32_t reboots;
+  uint32_t has_dump;
+  uint32_t dump_id; // last word of the core dump image (its checksum)
+  char reason[12];
+  char task[20];
+  char bt[96];
+  char tail[kCrashTailMax];
+};
+RTC_NOINIT_ATTR KeptReport s_kept;
+
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 vprintf_like_t s_next;
 
@@ -34,12 +51,39 @@ vprintf_like_t s_next;
 bool s_pending = false;
 bool s_sent    = false;
 bool s_has_dump = false;
+uint32_t s_dump_id = 0;
 char s_reason[12];
 uint32_t s_last_reboots = 0;
 char s_tail[kCrashTailMax];
 char *s_full = nullptr; // kCrashFullMax, in PSRAM when there is
 char s_task[20];
 char s_bt[96];
+
+// A string of the kept report is whole and clean (what crashTail and the
+// core dump summary leave: printable ASCII, no quote or backslash). RTC
+// memory that kept the magic through a brownout may hold anything else, and
+// crashTelemetryJson does not escape: a broken message would be refused on
+// every connection.
+bool keptTextValid(const char *s, size_t n)
+{
+  for (size_t i = 0; i < n; i++) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c == '\0') {
+      return true;
+    }
+    if (c < 0x20 || c > 0x7E || c == '"' || c == '\\') {
+      return false;
+    }
+  }
+  return false; // no end
+}
+
+bool keptValid(const KeptReport &k)
+{
+  return k.magic == kKeptMagic && k.has_dump <= 1 && k.reason[0] != '\0' &&
+         keptTextValid(k.reason, sizeof(k.reason)) && keptTextValid(k.task, sizeof(k.task)) &&
+         keptTextValid(k.bt, sizeof(k.bt)) && keptTextValid(k.tail, sizeof(k.tail));
+}
 
 const char *reasonName(esp_reset_reason_t r)
 {
@@ -97,11 +141,33 @@ int logHook(const char *fmt, va_list args)
 void readCoreDump()
 {
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH // ELF, the only format in ESP-IDF 6
+  // esp_core_dump_get_summary checks neither the size nor the checksum and
+  // turns every error into ESP_FAIL (ESP-IDF 6.0.1): the image is checked
+  // first. ESP_ERR_NOT_FOUND: blank partition, no dump.
+  const esp_err_t check = esp_core_dump_image_check();
+  if (check == ESP_ERR_INVALID_SIZE || check == ESP_ERR_INVALID_CRC) {
+    // A dump that cannot be read is erased, as in the current firmware:
+    // it is of no use and the next crash can then leave a good one.
+    ESP_LOGW(TAG, "unreadable core dump (%s) erased: %s", esp_err_to_name(check),
+             esp_err_to_name(esp_core_dump_image_erase()));
+    return;
+  }
+  if (check != ESP_OK) {
+    ESP_LOGW(TAG, "no core dump to read: %s", esp_err_to_name(check));
+    return;
+  }
   esp_core_dump_summary_t *sum = static_cast<esp_core_dump_summary_t *>(malloc(sizeof(esp_core_dump_summary_t)));
   if (sum == nullptr) {
     return;
   }
   const esp_err_t err = esp_core_dump_get_summary(sum);
+  size_t addr = 0;
+  size_t size = 0;
+  if (err == ESP_OK && esp_core_dump_image_get(&addr, &size) == ESP_OK && size >= 4) {
+    // The image ends in its checksum: it tells one dump from the next even
+    // when the same fault repeats with the same backtrace.
+    esp_flash_read(nullptr, &s_dump_id, addr + size - 4, sizeof(s_dump_id));
+  }
   if (err == ESP_OK) {
     s_has_dump = true;
     snprintf(s_task, sizeof(s_task), "%.19s", sum->exc_task);
@@ -111,7 +177,7 @@ void readCoreDump()
                                           static_cast<unsigned long>(sum->exc_bt_info.bt[i])));
     }
   } else {
-    ESP_LOGW(TAG, "no core dump to read: %s", esp_err_to_name(err));
+    ESP_LOGW(TAG, "core dump summary not read: %s", esp_err_to_name(err));
   }
   free(sum);
 #endif
@@ -144,12 +210,53 @@ void crashReporterInit()
     }
     snprintf(s_reason, sizeof(s_reason), "%s", reason);
     s_last_reboots = s_reboots;
+    // An earlier report that still waits for the server, with its core dump
+    // in flash: the new report replaces it, but the dump must not be
+    // blamed on this crash, and is still erased when this report is
+    // confirmed.
+    const bool old_dump = keptValid(s_kept) && s_kept.has_dump != 0;
     if (reset != ESP_RST_BROWNOUT) {
       readCoreDump();
     }
+    if (old_dump) {
+      if (!s_has_dump || s_dump_id == s_kept.dump_id) {
+        // No new dump was written (a brownout or an RTC watchdog writes
+        // none): the one in flash is still the old one, not this crash's.
+        s_task[0] = '\0';
+        s_bt[0]   = '\0';
+        s_dump_id = s_kept.dump_id;
+      }
+      s_has_dump = true;
+    }
     s_pending = true;
+    s_kept    = {};
+    snprintf(s_kept.reason, sizeof(s_kept.reason), "%s", s_reason);
+    snprintf(s_kept.task, sizeof(s_kept.task), "%s", s_task);
+    snprintf(s_kept.bt, sizeof(s_kept.bt), "%s", s_bt);
+    snprintf(s_kept.tail, sizeof(s_kept.tail), "%s", s_tail);
+    s_kept.reboots  = s_last_reboots;
+    s_kept.has_dump = s_has_dump ? 1 : 0;
+    s_kept.dump_id  = s_dump_id;
+    s_kept.magic    = kKeptMagic;
     ESP_LOGW(TAG, "the last run ended in %s (restart %lu since power-on); task [%s]; last lines: %s", s_reason,
              static_cast<unsigned long>(s_last_reboots), s_task, s_tail);
+  } else if (s_kept.magic == kKeptMagic && reset != ESP_RST_POWERON && !keptValid(s_kept)) {
+    ESP_LOGW(TAG, "a kept crash report was damaged and is dropped");
+    s_kept.magic = 0;
+  } else if (s_kept.magic == kKeptMagic && reset != ESP_RST_POWERON) {
+    // The report of an earlier crash that the server never confirmed.
+    snprintf(s_reason, sizeof(s_reason), "%s", s_kept.reason);
+    snprintf(s_task, sizeof(s_task), "%s", s_kept.task);
+    snprintf(s_bt, sizeof(s_bt), "%s", s_kept.bt);
+    snprintf(s_tail, sizeof(s_tail), "%s", s_kept.tail);
+    s_last_reboots = s_kept.reboots;
+    s_has_dump     = s_kept.has_dump != 0;
+    s_dump_id      = s_kept.dump_id;
+    s_pending      = true;
+    ESP_LOGW(TAG, "a crash report of an earlier run (%s) still waits to be sent", s_reason);
+  }
+  if (reset == ESP_RST_POWERON && !s_pending) {
+    s_kept.magic = 0;
   }
 
   // RTC memory can keep the magic through a short power cut: the count of
@@ -184,17 +291,18 @@ void crashReportSent()
   if (!crashReportPending()) {
     return;
   }
-  s_sent = true;
+  s_sent       = true;
+  s_kept.magic = 0;
   free(s_full);
   s_full = nullptr;
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
   if (s_has_dump) {
     const esp_err_t err = esp_core_dump_image_erase();
-    ESP_LOGI(TAG, "crash report sent; core dump erased: %s", esp_err_to_name(err));
+    ESP_LOGI(TAG, "crash report confirmed by the server; core dump erased: %s", esp_err_to_name(err));
     return;
   }
 #endif
-  ESP_LOGI(TAG, "crash report sent");
+  ESP_LOGI(TAG, "crash report confirmed by the server");
 }
 
 CrashReportStatus crashReportStatus()
