@@ -78,7 +78,6 @@ constexpr const char *kProvisionSecret = nullptr;
 constexpr int kHwNum      = 19;  // IncuNest-DC supports the V19 only (config/board.h)
 constexpr char kHwRevision = 'A'; // HW_REVISION of the current firmware
 constexpr uint32_t kLoopMs        = 100;
-constexpr uint32_t kOtaLoopMs     = 5;
 constexpr uint32_t kRetryMs       = 30000; // TX_THINGSBOARD_RECONNECT_MS of the current firmware
 constexpr uint32_t kTaskStack     = 6144;
 constexpr size_t kMsgMax          = 2048;
@@ -678,9 +677,7 @@ void tbTask(void *)
 #endif
 
   for (;;) {
-    // A download asks one chunk at a time: a short turn while it runs, or
-    // 2696 chunks of an image would take 11 min instead of about 1 min.
-    vTaskDelay(pdMS_TO_TICKS(tbOtaDownloading() ? kOtaLoopMs : kLoopMs));
+    vTaskDelay(pdMS_TO_TICKS(kLoopMs));
     const uint32_t now = nowMs();
     withStatus([](TbClientStatus &s) {
       s.stack_free = static_cast<int>(uxTaskGetStackHighWaterMark(nullptr));
