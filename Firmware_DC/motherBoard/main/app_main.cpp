@@ -38,6 +38,7 @@
 #include "system/i2c_bus.h"
 #include "system/initHardware.h"
 #include "system/power_rails.h"
+#include "system/remote_restart.h"
 #include "system/stored_settings.h"
 #include "system/system_clock.h"
 #include "system/tb_client.h"
@@ -179,7 +180,9 @@ bool benchSerial(const char *arg)
 // an actuator: "baby_wipe=1234" wipes every baby profile, history and weight
 // curve (to leave the bench clean after a test), and "crash=<kind> 1234"
 // restarts the board on purpose (benchCrash()); "serial=<n> 1234" sets the
-// serial number of a unit that has none (benchSerial()).
+// serial number of a unit that has none (benchSerial()); "remote_restart=1234"
+// starts the remote restart of the RPC, with the same checks, without the
+// server.
 bool benchActLine(const char *line)
 {
   static const char kWipe[]  = "baby_wipe=";
@@ -193,6 +196,9 @@ bool benchActLine(const char *line)
   static const char kSerial[] = "serial=";
   if (strncmp(line, kSerial, sizeof(kSerial) - 1) == 0) {
     return benchSerial(line + sizeof(kSerial) - 1);
+  }
+  if (strcmp(line, "remote_restart=1234") == 0) {
+    return remoteRestartRequest("bench") == REMOTE_RESTART_OK;
   }
   return actuatorsBenchCommand(line);
 }
