@@ -560,9 +560,24 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   telemetría aceptada.
 - **Paso 4, RPC (probado en el banco el 2026-12-18):** `restart` con la guarda
   y la secuencia del firmware actual (`remote_restart.cpp`; la pantalla contesta
-  `CTRL,RESTART` y se reinicia sola), `setWifi` y `checkOta`; `capturePPG`
-  contesta `unsupported`. Faltan los atributos `mb_rcfg` y `CTRL,FAMILY` y la
-  instantánea PPG.
+  `CTRL,RESTART` y se reinicia sola), `setWifi`, `checkOta` y `capturePPG`.
+  Instantánea PPG como el firmware actual (`main/system/ppg_snapshot`): 8 s de
+  `ppg_disp` a 50 Hz, a petición o cada 5 min con la sonda puesta y señal
+  válida, enviados en trozos de 12 puntos con su hora (`PPG_snapshot_v1`);
+  estado en `/debug/state` → `ppg_snapshot`. Probado en el banco sin cifrar
+  (2026-12-18), con un dedo en la sonda: la automática y la pedida llegan
+  enteras a ThingsBoard (400 puntos en 8 s). Aviso a la familia («coge mi mano»), como el
+  firmware actual: atributos compartidos `hand_hold_until` y `family_qr_url`,
+  pedidos en cada conexión y seguidos en vivo (`tb_family.h`, pruebas
+  `test_dc_tb_family`; `main/system/family_state`); `CTRL,FAMILY` a la pantalla
+  al cambiar, al vencer y cuando la pantalla pide el estado; un alta lo apaga.
+  Probado en el banco sin cifrar (2026-12-18) con atributos puestos y borrados
+  en IncuNest-386: `CTRL,FAMILY` al poner el aviso, al vencer y al borrar el
+  enlace. La pantalla DC aún no lo dibuja (falta su tarjeta y la ayuda con el
+  QR, trabajo de interfaz). El
+  atributo `mb_rcfg` llega con E1.4: en el firmware actual sólo admite desde el
+  servidor los tres periodos de envío por 2G (los parámetros de seguridad
+  siguen cerrados, `RCFG_REMOTE_SAFETY_PARAMS` a 0), y DC aún no tiene 2G.
 - **Paso 5, actualización por ThingsBoard con firma (probado en el banco el
   2026-12-18):** lógica pura en `tb_ota.h` (pruebas `test_dc_tb_ota`) y
   cliente en `main/system/tb_ota_client`. Mismo protocolo que el firmware
@@ -589,8 +604,8 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   `test_dc_crash_report`), placa en `main/system/crash_reporter`, estado en
   `/debug/state` → `crash`. Probado con las órdenes de banco `crash=abort` y
   `crash=task_wdt`; el envío espera a H-109.
-- **Siguientes:** atributos del paso 4 (`mb_rcfg`, `CTRL,FAMILY`) e
-  instantánea PPG.
+- **Siguientes:** la tarjeta del aviso a la familia en la pantalla (interfaz),
+  `mb_rcfg` con E1.4, y probar contra el servidor lo que espera a H-109.
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura

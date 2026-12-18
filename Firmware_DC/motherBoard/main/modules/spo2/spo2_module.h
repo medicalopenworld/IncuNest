@@ -26,6 +26,10 @@ bool spo2Start(void);
 // published.
 Spo2Reading spo2Reading(uint32_t *seq);
 
+// The probe is applied and the library calls the raw signal valid (rsqi 1):
+// the gate of the waveform snapshot, as in the current firmware.
+bool spo2SignalValid(void);
+
 // What the link sent, for /debug/state. Called by the communication task.
 void spo2NoteLink(const Spo2LinkCounters &counters);
 

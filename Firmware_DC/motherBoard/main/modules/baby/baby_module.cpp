@@ -187,8 +187,6 @@ BabyLineResult babyModuleHandleLine(const char *line)
     ESP_LOGI(TAG, "%s, seq %lu: %s", msgName(res.type), static_cast<unsigned long>(res.seq),
              res.ok ? "done" : "NOT done");
   }
-  // The family notice of the cloud ends with a discharge (family_state of the
-  // current firmware): it comes with the connectivity stage (E1.3).
   logStats();
   publish(res.type != BABY_MSG_NONE && !reads_only);
   return res;
