@@ -607,7 +607,9 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   `test_dc_crash_report`), placa en `main/system/crash_reporter`, estado en
   `/debug/state` → `crash`. Probado con las órdenes de banco `crash=abort` y
   `crash=task_wdt`, y con un reinicio remoto después del fallo (el informe
-  sigue pendiente); el envío y la confirmación esperan a H-109.
+  sigue pendiente). Envío y confirmación probados sin cifrar el 2026-12-18
+  (confirmado a los 0,4 s de conectar; también tras el reinicio de una
+  actualización); con TLS espera a H-109.
 - **Siguientes:** la tarjeta del aviso a la familia en la pantalla (interfaz),
   `mb_rcfg` con E1.4, y probar contra el servidor lo que espera a H-109.
 
