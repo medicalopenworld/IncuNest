@@ -31,6 +31,7 @@
 
 #include <cstdint>
 
+#include "disp_hw_test.h"
 #include "disp_alarm_view.h"
 #include "disp_board_state.h"
 #include "disp_command.h"
@@ -113,6 +114,8 @@ struct DispLinkSnapshot {
   // CTRL,SERVICE: hours of use and thresholds of the actuators, and the
   // HMI,SERVICE_DONE that waits for the board to confirm it (stage D6).
   DispServiceData service;
+  // The hardware test of the board (E1.5).
+  DispHwTest hw_test;
   BoardLinkCounters counters;
 };
 
@@ -174,6 +177,14 @@ void Communication_AcknowledgeTime(void);
 bool Communication_ServiceDone(uint8_t id);
 void Communication_AcknowledgeService(void);
 void Communication_RequestService(void);
+
+// The hardware test of the board (E1.5). Start: false without a current
+// state of the board or with the order queue full. Abort also closes the
+// view of the last run. Confirm answers the step that waits for the
+// operator (the buzzer).
+bool Communication_HwTestStart(void);
+void Communication_HwTestAbort(void);
+void Communication_HwTestConfirm(bool ok);
 
 // Stage D4, baby profiles. An order (built with disp_profile, no '\n') goes
 // to the board when its state is known; false when the queue is full. The
