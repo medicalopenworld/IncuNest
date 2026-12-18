@@ -56,6 +56,32 @@ char *s_full = nullptr; // kCrashFullMax, in PSRAM when there is
 char s_task[20];
 char s_bt[96];
 
+// A string of the kept report is whole and clean (what crashTail and the
+// core dump summary leave: printable ASCII, no quote or backslash). RTC
+// memory that kept the magic through a brownout may hold anything else, and
+// crashTelemetryJson does not escape: a broken message would be refused on
+// every connection.
+bool keptTextValid(const char *s, size_t n)
+{
+  for (size_t i = 0; i < n; i++) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c == '\0') {
+      return true;
+    }
+    if (c < 0x20 || c > 0x7E || c == '"' || c == '\\') {
+      return false;
+    }
+  }
+  return false; // no end
+}
+
+bool keptValid(const KeptReport &k)
+{
+  return k.magic == kKeptMagic && k.has_dump <= 1 && k.reason[0] != '\0' &&
+         keptTextValid(k.reason, sizeof(k.reason)) && keptTextValid(k.task, sizeof(k.task)) &&
+         keptTextValid(k.bt, sizeof(k.bt)) && keptTextValid(k.tail, sizeof(k.tail));
+}
+
 const char *reasonName(esp_reset_reason_t r)
 {
   switch (r) {
@@ -188,12 +214,11 @@ void crashReporterInit()
     s_kept.magic    = kKeptMagic;
     ESP_LOGW(TAG, "the last run ended in %s (restart %lu since power-on); task [%s]; last lines: %s", s_reason,
              static_cast<unsigned long>(s_last_reboots), s_task, s_tail);
+  } else if (s_kept.magic == kKeptMagic && reset != ESP_RST_POWERON && !keptValid(s_kept)) {
+    ESP_LOGW(TAG, "a kept crash report was damaged and is dropped");
+    s_kept.magic = 0;
   } else if (s_kept.magic == kKeptMagic && reset != ESP_RST_POWERON) {
     // The report of an earlier crash that the server never confirmed.
-    s_kept.reason[sizeof(s_kept.reason) - 1] = '\0';
-    s_kept.task[sizeof(s_kept.task) - 1]     = '\0';
-    s_kept.bt[sizeof(s_kept.bt) - 1]         = '\0';
-    s_kept.tail[sizeof(s_kept.tail) - 1]     = '\0';
     snprintf(s_reason, sizeof(s_reason), "%s", s_kept.reason);
     snprintf(s_task, sizeof(s_task), "%s", s_kept.task);
     snprintf(s_bt, sizeof(s_bt), "%s", s_kept.bt);
