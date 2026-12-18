@@ -555,7 +555,32 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   secreto, ni el token van al registro. Estado en `/debug/state` (`tb`). Sin
   probar en placa: falta el número de serie de pruebas (el S/N 1 ya existe en el
   servidor) y el sí de Alex para crear un equipo en el servidor.
-- **Siguientes:** RPC y atributos, OTA firmada, informe de fallos.
+  Probado después en el banco (2026-12-18), sólo con MQTT sin cifrar por H-109
+  (el 8883 del servidor no contesta a MQTT): alta como IncuNest-386 y
+  telemetría aceptada.
+- **Paso 4, RPC (probado en el banco el 2026-12-18):** `restart` con la guarda
+  y la secuencia del firmware actual (`remote_restart.cpp`; la pantalla contesta
+  `CTRL,RESTART` y se reinicia sola), `setWifi` y `checkOta`; `capturePPG`
+  contesta `unsupported`. Faltan los atributos `mb_rcfg` y `CTRL,FAMILY` y la
+  instantánea PPG.
+- **Paso 5, actualización por ThingsBoard con firma (probado en el banco el
+  2026-12-18):** lógica pura en `tb_ota.h` (pruebas `test_dc_tb_ota`) y
+  cliente en `main/system/tb_ota_client`. Mismo protocolo que el firmware
+  actual (atributos `fw_*`, trozos de 512 B por `v2/fw`, `fw_state`), título
+  `IncuNest_HW19` y versión `DC-<versión>`. Antes de aceptar una imagen: el
+  primer trozo debe ser de este proyecto, la SHA-256 la de ThingsBoard y la
+  firma (Secure Boot V2, RSA-3072, sin arranque seguro por hardware) la de la
+  clave que firmó la imagen en marcha (DIF-161). La compilación hace imágenes
+  sin firmar; `tools/bench.py flash-board` firma con la clave que diga
+  `INCUNEST_DC_SIGNING_KEY` (fichero local, nunca en el repositorio). Como el
+  firmware actual, no reinicia al acabar: la imagen arranca en el siguiente
+  encendido o con el reinicio remoto. Una descarga de 1,38 MB tarda unos
+  10 min (un trozo cada vez, como el firmware actual). En el banco: imagen
+  firmada descargada, comprobada y arrancada (`fw_state` UPDATED en
+  ThingsBoard); sin firmar o con otra clave, rechazada. Falta: la clave de
+  liberación (con Pablo) y la vuelta atrás si la imagen nueva no llega a
+  ThingsBoard (hoy basta con tener red), que espera a H-109.
+- **Siguientes:** atributos del paso 4, informe de fallos.
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura

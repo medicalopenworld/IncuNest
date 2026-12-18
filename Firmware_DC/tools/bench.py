@@ -16,6 +16,11 @@ INCUNEST_BENCH_PASS (defaults: the bench ones).
     python bench.py flash-display app.bin  # upload over WiFi and wait for the link
     python bench.py flash-board app.bin    # the same for the motherBoard
 
+The motherBoard takes only signed images (sdkconfig.defaults, signed
+updates): flash-board signs the image first with the key named by
+INCUNEST_DC_SIGNING_KEY (a local file, never in the repository), with the
+espsecure of ESP-IDF. Without that variable the image goes as it is.
+
 As a module: `import bench; b = bench.Bench(); b.touch(700, 40)`.
 """
 
@@ -23,6 +28,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -135,6 +141,7 @@ class Bench:
         return self.wait_link(timeout)
 
     def flash_board(self, image, timeout=120):
+        image = sign_image(image)
         with open(image, "rb") as f:
             body = f.read()
         print(self._req(self.board, "/update", body, "application/octet-stream", timeout=180).decode().strip())
@@ -163,6 +170,20 @@ class Bench:
                 pass
             time.sleep(every)
         return False
+
+
+def sign_image(image):
+    """Signs image with INCUNEST_DC_SIGNING_KEY (Secure Boot V2, RSA) into
+    <image>.signed.bin and returns that path; the image itself if no key."""
+    key = os.environ.get("INCUNEST_DC_SIGNING_KEY")
+    if not key:
+        return image
+    tool = shutil.which("espsecure") or shutil.which("espsecure.exe")
+    cmd = [tool] if tool else [sys.executable, "-m", "espsecure"]
+    out = image + ".signed.bin"
+    subprocess.run(cmd + ["sign-data", "--version", "2", "--keyfile", key, "--output", out, image],
+                   check=True, stdout=subprocess.DEVNULL)
+    return out
 
 
 def main(argv):
