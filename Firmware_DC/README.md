@@ -580,7 +580,17 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   ThingsBoard); sin firmar o con otra clave, rechazada. Falta: la clave de
   liberación (con Pablo) y la vuelta atrás si la imagen nueva no llega a
   ThingsBoard (hoy basta con tener red), que espera a H-109.
-- **Siguientes:** atributos del paso 4, informe de fallos.
+- **Paso 6, informe de fallos (probado en el banco el 2026-12-18, salvo el
+  envío):** como el firmware actual, una copia del registro en memoria RTC
+  sobrevive a un pánico o a un perro guardián; al arrancar, el motivo, los
+  reinicios desde el encendido, la tarea y la traza del coredump y las últimas
+  líneas van a ThingsBoard con las mismas claves `Crash_*`, una vez, y después
+  se borra el coredump (DIF-163). Lógica pura en `crash_report.h` (pruebas
+  `test_dc_crash_report`), placa en `main/system/crash_reporter`, estado en
+  `/debug/state` → `crash`. Probado con las órdenes de banco `crash=abort` y
+  `crash=task_wdt`; el envío espera a H-109.
+- **Siguientes:** atributos del paso 4 (`mb_rcfg`, `CTRL,FAMILY`) e
+  instantánea PPG.
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura

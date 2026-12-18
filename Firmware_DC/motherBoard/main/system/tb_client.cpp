@@ -1,4 +1,5 @@
 #include "system/tb_client.h"
+#include "crash_reporter.h"
 
 #include <cmath>
 #include <cstdio>
@@ -523,6 +524,19 @@ void sendConfig()
   }
 }
 
+// The report of a crash in the last run, once, on the first connection that
+// takes it.
+void sendCrashReport()
+{
+  if (!crashReportPending()) {
+    return;
+  }
+  const size_t n = crashReportJson(s_msg, sizeof(s_msg));
+  if (n > 0 && publish(kTbTelemetryTopic, s_msg, n)) {
+    crashReportSent();
+  }
+}
+
 void sendTelemetry(uint32_t now)
 {
   const TbPeriodicInput in = gather();
@@ -657,6 +671,7 @@ void sessionStep(uint32_t now)
   if (s_schedule.configDue()) {
     sendConfig();
   }
+  sendCrashReport();
   if (s_schedule.telemetryDue(now)) {
     sendTelemetry(now);
   }

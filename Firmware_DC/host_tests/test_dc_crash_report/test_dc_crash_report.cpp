@@ -53,7 +53,7 @@ void test_the_newest_lines_are_kept_when_they_do_not_all_fit(void)
 void test_only_noise_is_said(void)
 {
   char out[kCrashTailMax];
-  tail("W (1) COMM: bench line injected\nW (2) COMM: bench line injected\n", false, out, sizeof(out));
+  tail("I (1) MEM: idle: internal free=1\nI (2) MEM: idle: internal free=2\n", false, out, sizeof(out));
   TEST_ASSERT_EQUAL_STRING("(nothing unusual: 2 lines, all periodic traffic)", out);
   TEST_ASSERT_EQUAL_UINT(0, crashTail("", 0, false, out, sizeof(out)));
   TEST_ASSERT_EQUAL_STRING("", out);

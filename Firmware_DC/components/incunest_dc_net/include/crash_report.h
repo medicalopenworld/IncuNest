@@ -14,7 +14,7 @@
 
 inline constexpr size_t kCrashRingSize = 4096;
 inline constexpr size_t kCrashTailMax  = 320;  // CRASH_SUMMARY_TAIL_MAX of the current firmware
-inline constexpr size_t kCrashFullMax  = 1536; // fits one MQTT message with the rest
+inline constexpr size_t kCrashFullMax  = 1400; // with the rest, fits one 2 kB message
 
 // The last lines that say something, oldest first, joined by " | ", with
 // nothing that breaks a JSON string (quotes, backslashes, control characters,

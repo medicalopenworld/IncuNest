@@ -34,6 +34,7 @@
 #include "modules/spo2/spo2_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
+#include "system/crash_reporter.h"
 #include "system/board_sensors.h"
 #include "system/i2c_bus.h"
 #include "system/initHardware.h"
@@ -223,6 +224,7 @@ extern "C" void app_main(void)
   // First of all: the push button only powers the board while it is pressed.
   powerLatch();
   const uint32_t latched_ms = esp_log_timestamp(); // counted from the bootloader
+  crashReporterInit(); // before the bench copy of the log, which chains to it
   incunest_dc_bench_log_start();
 
   log_identity();

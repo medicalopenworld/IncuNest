@@ -7,10 +7,11 @@
 namespace {
 
 // Lines of periodic traffic that say nothing about a crash (the first
-// Crash_log of the current firmware in ThingsBoard was only those).
+// Crash_log of the current firmware in ThingsBoard was only those). On the
+// DC motherBoard: the memory line printed every few seconds while idle.
 bool isNoise(const char *line, size_t n)
 {
-  static const char *const kNoise[] = {"bench line injected", "HMI,RESTART_ACK"};
+  static const char *const kNoise[] = {"MEM: idle:"};
   for (const char *k : kNoise) {
     const size_t kl = strlen(k);
     for (size_t i = 0; i + kl <= n; i++) {

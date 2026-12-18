@@ -22,6 +22,7 @@
 #include "system/system_clock.h"
 #include "system/tb_client.h"
 #include "system/tb_ota_client.h"
+#include "system/crash_reporter.h"
 #include "system/wifi_manager.h"
 
 namespace {
@@ -234,6 +235,11 @@ size_t boardStateJson(char *buf, size_t len)
           ota.state != nullptr ? ota.state : "off", ota.version, static_cast<unsigned>(ota.chunk),
           static_cast<unsigned>(ota.chunks), static_cast<unsigned>(ota.downloads),
           static_cast<unsigned>(ota.failures), ota.last_error, static_cast<unsigned>(ota.dropped));
+
+  const CrashReportStatus crash = crashReportStatus();
+  out.add(",\"crash\":{\"pending\":%s,\"sent\":%s,\"reason\":\"%s\",\"reboots\":%u,\"task\":\"%s\",\"tail\":\"%s\"}",
+          crash.pending ? "true" : "false", crash.sent ? "true" : "false", crash.reason,
+          static_cast<unsigned>(crash.reboots), crash.task, crash.tail);
 
   const HmiLinkStatus hmi = CommunicationHost_Status();
   out.add(",\"hmi\":{\"seen\":%s,\"alive\":%s,\"silence_ms\":%u,\"lines\":%u,\"commands\":%u,"
