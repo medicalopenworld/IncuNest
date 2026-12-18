@@ -112,6 +112,21 @@ int logHook(const char *fmt, va_list args)
 void readCoreDump()
 {
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH // ELF, the only format in ESP-IDF 6
+  // esp_core_dump_get_summary checks neither the size nor the checksum and
+  // turns every error into ESP_FAIL (ESP-IDF 6.0.1): the image is checked
+  // first. ESP_ERR_NOT_FOUND: blank partition, no dump.
+  const esp_err_t check = esp_core_dump_image_check();
+  if (check == ESP_ERR_INVALID_SIZE || check == ESP_ERR_INVALID_CRC) {
+    // A dump that cannot be read is erased, as in the current firmware:
+    // it is of no use and the next crash can then leave a good one.
+    ESP_LOGW(TAG, "unreadable core dump (%s) erased: %s", esp_err_to_name(check),
+             esp_err_to_name(esp_core_dump_image_erase()));
+    return;
+  }
+  if (check != ESP_OK) {
+    ESP_LOGW(TAG, "no core dump to read: %s", esp_err_to_name(check));
+    return;
+  }
   esp_core_dump_summary_t *sum = static_cast<esp_core_dump_summary_t *>(malloc(sizeof(esp_core_dump_summary_t)));
   if (sum == nullptr) {
     return;
@@ -126,12 +141,7 @@ void readCoreDump()
                                           static_cast<unsigned long>(sum->exc_bt_info.bt[i])));
     }
   } else {
-    ESP_LOGW(TAG, "no core dump to read: %s", esp_err_to_name(err));
-    // A dump that cannot be read is erased, as in the current firmware:
-    // it is of no use and the next crash can then leave a good one.
-    if (err == ESP_ERR_INVALID_SIZE || err == ESP_ERR_INVALID_CRC || err == ESP_ERR_INVALID_VERSION) {
-      ESP_LOGW(TAG, "unreadable core dump erased: %s", esp_err_to_name(esp_core_dump_image_erase()));
-    }
+    ESP_LOGW(TAG, "core dump summary not read: %s", esp_err_to_name(err));
   }
   free(sum);
 #endif
