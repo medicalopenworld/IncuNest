@@ -28,6 +28,7 @@
 #include "usage_hours.h"
 #include "settings_keys.h"
 #include "nvs_kv_store.h"
+#include "system/family_state.h"
 #include "system/system_clock.h"
 #include "system/wifi_manager.h"
 #include "wifi_policy.h"
@@ -65,6 +66,7 @@ uint32_t s_last_line_ms = 0;
 // Owned by the communication task.
 bool s_state_requested   = false;
 bool s_service_requested = false;
+bool s_family_requested  = false; // CTRL,FAMILY even if nothing changed
 DeviceSettings s_applied = {};
 // Temperature or humidity ordered on by the last command (or resumed at
 // start-up): with the phototherapy, what keeps a baby in charge.
@@ -532,6 +534,9 @@ void handleProfileLine(const char *line)
   if (babyModuleActiveSeq() != baby_before) {
     s_state_requested = true; // the baby in charge was discharged
   }
+  if (res.type == BABY_MSG_DISCHARGE && res.ok) {
+    familyOnDischarge(); // a discharge ends the family notice, as in the current firmware
+  }
 }
 
 // Once a second: the minutes of each therapy of the baby in charge.
@@ -631,13 +636,15 @@ void parse_line(const char *line)
     ESP_LOGI(TAG, "display ready (HMI,UI_READY)");
     s_state_requested   = true;
     s_service_requested = true;
+    s_family_requested  = true;
     s_spo2.requestProbe(); // a display that starts with the probe applied must hear of it
     break;
   case HmiLine::Heartbeat:
     // Its only meaning is the liveness taken above.
     break;
   case HmiLine::ReqState:
-    s_state_requested = true;
+    s_state_requested  = true;
+    s_family_requested = true;
     s_spo2.requestProbe();
     break;
   case HmiLine::Boot: {
@@ -849,6 +856,18 @@ void Communication_Task(void *)
     if (s_state_requested || state_due) {
       s_state_requested = false;
       send_state_to_hmi();
+    }
+    // The family notice (CTRL,FAMILY): on a change, on its expiry (seen
+    // here, so every turn) or when the display asks for the state.
+    FamilyMsg family;
+    if (familyTakeMsg(now, s_family_requested, &family)) {
+      char line[FAMILY_URL_MAX + 24];
+      if (family_proto_build(line, sizeof(line), &family) > 0) {
+        sendLine(line);
+      } else {
+        ESP_LOGE(TAG, "CTRL,FAMILY does not fit, not sent");
+      }
+      s_family_requested = false;
     }
     // The battery gauge. Switched off today (PROTO_BATT_ENABLED = 0, see
     // protocol.h): without the line the display draws no indicator.

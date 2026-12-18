@@ -561,8 +561,14 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
 - **Paso 4, RPC (probado en el banco el 2026-12-18):** `restart` con la guarda
   y la secuencia del firmware actual (`remote_restart.cpp`; la pantalla contesta
   `CTRL,RESTART` y se reinicia sola), `setWifi` y `checkOta`; `capturePPG`
-  contesta `unsupported`. Faltan los atributos `mb_rcfg` y `CTRL,FAMILY` y la
-  instantánea PPG.
+  contesta `unsupported`. Aviso a la familia («coge mi mano»), como el
+  firmware actual: atributos compartidos `hand_hold_until` y `family_qr_url`,
+  pedidos en cada conexión y seguidos en vivo (`tb_family.h`, pruebas
+  `test_dc_tb_family`; `main/system/family_state`); `CTRL,FAMILY` a la pantalla
+  al cambiar, al vencer y cuando la pantalla pide el estado; un alta lo apaga.
+  En el banco sólo el envío de `CTRL,FAMILY,0,` (la pantalla DC aún no lo
+  dibuja: falta su tarjeta y la ayuda con el QR, trabajo de interfaz). Faltan
+  el atributo `mb_rcfg` y la instantánea PPG.
 - **Paso 5, actualización por ThingsBoard con firma (probado en el banco el
   2026-12-18):** lógica pura en `tb_ota.h` (pruebas `test_dc_tb_ota`) y
   cliente en `main/system/tb_ota_client`. Mismo protocolo que el firmware

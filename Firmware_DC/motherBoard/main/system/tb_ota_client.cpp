@@ -1,4 +1,5 @@
 #include "system/tb_ota_client.h"
+#include "system/family_state.h"
 
 #include <cstdio>
 #include <cstring>
@@ -25,7 +26,10 @@ static_assert(sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) ==
               "app descriptor offset");
 static_assert(offsetof(esp_app_desc_t, project_name) == kTbFwProjectNameOffset, "project name offset");
 
-enum class MsgKind : uint8_t { Attributes, Chunk };
+// Attributes: the answer to the firmware request; Live: a change pushed by
+// ThingsBoard (for the firmware and the family notice); Family: the answer
+// to the family request (family_state.h).
+enum class MsgKind : uint8_t { Attributes, Live, Family, Chunk };
 struct Msg {
   MsgKind kind;
   uint32_t req;
@@ -44,6 +48,8 @@ char s_version[40]           = {};
 uint32_t s_attr_req          = 0;
 uint32_t s_fw_req            = 0;
 bool s_ask_attributes        = false;
+bool s_ask_family            = false;
+uint32_t s_family_req        = 0;
 volatile bool s_check_now    = false;
 bool s_written               = false; // an image waits for the next start-up
 char s_refused[72]           = {};    // checksum of the image that failed in this run
@@ -275,9 +281,12 @@ bool tbOtaOnMqttData(const esp_mqtt_event_t *e)
   const size_t at   = sizeof(kTbAttributesTopic) - 1;
   if (tbFwChunkResponse(e->topic, tlen, &m.req, &m.n)) {
     m.kind = MsgKind::Chunk;
-  } else if ((tlen > ap && memcmp(e->topic, kTbAttrResponsePrefix, ap) == 0) ||
-             (tlen == at && memcmp(e->topic, kTbAttributesTopic, at) == 0)) {
+  } else if (tbIsFamilyResponse(e->topic, tlen)) {
+    m.kind = MsgKind::Family;
+  } else if (tlen > ap && memcmp(e->topic, kTbAttrResponsePrefix, ap) == 0) {
     m.kind = MsgKind::Attributes;
+  } else if (tlen == at && memcmp(e->topic, kTbAttributesTopic, at) == 0) {
+    m.kind = MsgKind::Live;
   } else {
     return false;
   }
@@ -302,6 +311,7 @@ void tbOtaConnected(esp_mqtt_client_handle_t c)
   esp_mqtt_client_subscribe_single(c, kTbFwResponseFilter, 0);
   publish(c, kTbTelemetryTopic, s_msg, tbFwCurrentJson(kTitle, s_version, s_msg, sizeof(s_msg)));
   s_ask_attributes = true;
+  s_ask_family     = true;
 }
 
 void tbOtaDisconnected(void)
@@ -329,10 +339,27 @@ void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms)
     s_ask_attributes = false;
     askAttributes(c);
   }
+  if (s_ask_family) {
+    s_ask_family = false;
+    char topic[64];
+    publish(c, topic, kTbFamilyKeysRequest,
+            tbFamilyRequestTopic(++s_family_req, topic, sizeof(topic)) > 0 ? sizeof(kTbFamilyKeysRequest) - 1 : 0);
+  }
   static Msg m;
   while (xQueueReceive(s_queue, &m, 0) == pdTRUE) {
+    const char *json = reinterpret_cast<const char *>(m.data);
+    TbFamilyAttrs family;
     if (m.kind == MsgKind::Attributes) {
-      onAttributes(c, reinterpret_cast<const char *>(m.data), now_ms);
+      onAttributes(c, json, now_ms);
+    } else if (m.kind == MsgKind::Live) {
+      onAttributes(c, json, now_ms);
+      if (tbParseFamily(json, false, &family)) {
+        familyApply(family, false);
+      }
+    } else if (m.kind == MsgKind::Family) {
+      if (tbParseFamily(json, true, &family)) {
+        familyApply(family, true);
+      }
     } else {
       onChunk(c, m);
     }
