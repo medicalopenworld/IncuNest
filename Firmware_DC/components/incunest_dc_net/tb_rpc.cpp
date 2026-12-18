@@ -106,6 +106,9 @@ TbRpcMethod tbParseRpc(const char *json, TbRpcWifi *wifi, char *method_out, size
   if (strcmp(method, "restart") == 0) {
     return TbRpcMethod::Restart;
   }
+  if (strcmp(method, "checkOta") == 0) {
+    return TbRpcMethod::CheckOta;
+  }
   if (strcmp(method, "setWifi") == 0) {
     if (wifi != nullptr) {
       const char *params = valueOf(json, "params");
