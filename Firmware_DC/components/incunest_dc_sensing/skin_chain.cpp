@@ -6,7 +6,8 @@
 
 namespace {
 
-// ~45 degC and ~5 degC on the YSI 400: outside, a fault, not a reading.
+// ~50.6 degC and ~4.5 degC on the YSI 400: outside, a fault, not a reading.
+// The table of skin_probe.cpp covers the whole range between them.
 constexpr float kShortOhms = 800.0f;
 constexpr float kOpenOhms  = 6000.0f;
 
@@ -39,7 +40,7 @@ SkinResult SkinChain::update(float millivolts, bool saturated, const SkinCalibra
   }
   const float raw = adcToCelsius(millivolts);
   if (std::isnan(raw)) {
-    return r; // between 800 ohm and 42 degC, or between 10 degC and 6000 ohm
+    return r; // not reached: the table spans 792 ohm to 6137 ohm
   }
   // Only the first valid reading since start-up primes the filter, as in the
   // current firmware (a probe plugged back in later goes through the filter
