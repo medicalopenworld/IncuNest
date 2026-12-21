@@ -26,6 +26,8 @@ idf_component_register(
     "disp_trend_decimate.cpp"
     "disp_trend_policy.cpp"
     "disp_trend_feed.cpp"
+    "disp_trend_file.cpp"
+    "disp_trend_journal.cpp"
   INCLUDE_DIRS "include"
   REQUIRES incunest_dc_logic incunest_dc_protocol incunest_dc_settings
 )

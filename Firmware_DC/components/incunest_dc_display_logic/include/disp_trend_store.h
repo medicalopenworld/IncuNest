@@ -3,7 +3,8 @@
  * store of the 24 h trend of the display. Pure logic.
  *
  * Ported from the current display firmware
- * (Firmware/Display_HMI/src/modules/trend/trend_store.h), stage D7.
+ * (Firmware/Display_HMI/src/modules/trend/trend_store.h), stage D7; the prepend
+ * of the restore, stage D7b.
  */
 #pragma once
 // The storage is provided by the caller (a single block, in PSRAM in the
@@ -60,5 +61,54 @@ int64_t trend_store_first_slot(const TrendStore *s);
 // spacing (transition esp_timer -> epoch).
 void trend_store_shift(TrendStore *s, int64_t delta);
 
-// Not ported: TrendJobStatus, trend_store_prepend, TrendPrependJob and
-// trend_prepend_begin/_step. They come with the persistence stage (D7b).
+// ---- Restore of a file: prepend (stage D7b) --------------------------------
+
+// State of a job spread over several passes.
+enum TrendJobStatus : int {
+  TREND_JOB_MORE = 0,  // passes remain
+  TREND_JOB_DONE,      // finished
+  TREND_JOB_RESTART,   // the ring changed underneath: start again
+  TREND_JOB_FAIL,      // it cannot go on
+};
+
+// Puts a block of `n` slots EARLIER than what is already stored before it
+// (restore of a file). `planarLE`: planar series, n int16 little-endian values
+// per series, from the oldest to the most recent; the most recent is the slot
+// `blockLastSlot`. It is read byte by byte, assuming neither alignment nor
+// endianness.
+//  - With the ring empty, the block becomes the whole content.
+//  - If not, only the slots of the block earlier than the first one already
+//    stored go in (the live ones win in the overlap), and the gap between the
+//    end of the block and that first one is filled with "no data".
+//  - What does not fit is dropped from the OLD side of the block.
+// Returns how many slots of the block were taken in (0 if none: the block is
+// later, or the gap leaves no room for anything).
+int trend_store_prepend(TrendStore *s, int64_t blockLastSlot,
+                        const uint8_t *planarLE, int n);
+
+// ---- Prepend SPREAD over passes ---------------------------------------------
+// Same result as trend_store_prepend, but writing at most `maxSlots` slots per
+// call. The slots are written in FREE positions of the ring (earlier than the
+// first one, outside `count`), so while the job is half done the visible ring
+// does NOT change: count/lastSlot/gen are only touched in the final pass. If
+// the ring changes between passes (another live sample, a shift, a clear when
+// the baby in charge changes), step() returns TREND_JOB_RESTART without having
+// modified anything visible.
+struct TrendPrependJob {
+  TrendStore *s;
+  const uint8_t *planar;
+  int n;
+  int64_t blockLast, blockFirst;
+  int64_t first, hi, lo, newestFromBlock;
+  int64_t next;       // next slot to write
+  int oldestIdx;
+  uint32_t gen;
+  bool wasEmpty;
+  int added;          // slots of the block that will go in
+};
+
+// Plans. false if there is nothing to add (invalid arguments, later block, no
+// room): then added = 0 and there is nothing to do.
+bool trend_prepend_begin(TrendPrependJob *j, TrendStore *s, int64_t blockLastSlot,
+                         const uint8_t *planarLE, int n);
+TrendJobStatus trend_prepend_step(TrendPrependJob *j, int maxSlots);

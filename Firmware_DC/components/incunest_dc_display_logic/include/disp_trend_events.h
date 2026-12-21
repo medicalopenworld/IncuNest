@@ -3,7 +3,8 @@
  * 24 h trend of the display. Pure logic.
  *
  * Ported from the current display firmware
- * (Firmware/Display_HMI/src/modules/trend/trend_events.h), stage D7.
+ * (Firmware/Display_HMI/src/modules/trend/trend_events.h), stage D7; the prepend
+ * of the restore, stage D7b.
  */
 #pragma once
 
@@ -43,5 +44,11 @@ int trend_events_in_window(const TrendEvents *e, int64_t loSlot, int64_t hiSlot,
 // Relabels all the events: slot += delta.
 void trend_events_shift(TrendEvents *e, int64_t delta);
 
-// Not ported: trend_events_prepend (older events put before the stored
-// ones). It comes with the persistence stage (D7b).
+// Puts `n` earlier (chronological) events before the ones already stored
+// (restore of a file, stage D7b). Only the ones with slot >= minSlot and with
+// slot strictly earlier than the first event already stored go in (the live
+// ones win: the same edge is not duplicated). If not all of them fit, the
+// oldest of `older` are dropped: the stored ones are never lost. Returns how
+// many go in.
+int trend_events_prepend(TrendEvents *e, const TrendEvent *older, int n,
+                         int64_t minSlot);
