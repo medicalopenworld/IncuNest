@@ -33,7 +33,7 @@ idf_component_register(
     "system/hw_test.cpp"
     "system/family_state.cpp"
     "system/ppg_snapshot.cpp"
-    "system/modem_probe.cpp"
+    "system/modem_manager.cpp"
     "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
