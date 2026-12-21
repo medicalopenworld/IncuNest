@@ -158,13 +158,16 @@ HwModemView modemView()
   return v;
 }
 
-// Asks the judge again every 200 ms until it decides; the time counts from
-// the start of the battery, as the timers of the current firmware.
+// Asks the judge again every 200 ms until it decides. The time counts from
+// the start of this step: the steps run one after another here (the SIM
+// activation alone may take 80 s), so a clock started with the battery would
+// leave the later steps no time at all.
 template <typename Judge>
 HwJudgement waitForGsm(Judge judge)
 {
+  const uint32_t t0 = esp_log_timestamp();
   for (;;) {
-    const HwJudgement j = judge(modemView(), esp_log_timestamp() - s_started_ms);
+    const HwJudgement j = judge(modemView(), esp_log_timestamp() - t0);
     if (j.status != FTEST_RUNNING) {
       return j;
     }

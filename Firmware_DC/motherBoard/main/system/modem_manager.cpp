@@ -54,6 +54,9 @@ constexpr int kStackBytes        = 6144;
 SemaphoreHandle_t s_lock   = nullptr;
 ModemManagerStatus s_status = {};
 volatile bool s_has_ip      = false;
+// Set while a dial is under way or up: an IP_EVENT_PPP_GOT_IP delivered after
+// the hang-up of a timed-out dial must not be taken for a working link.
+volatile bool s_dialing     = false;
 volatile bool s_retry_now   = false;
 
 esp_netif_t *s_ppp      = nullptr;
@@ -95,7 +98,7 @@ void copyClean(char *dst, size_t len, const char *src)
 void onIpEvent(void *, esp_event_base_t, int32_t id, void *)
 {
   if (id == IP_EVENT_PPP_GOT_IP) {
-    s_has_ip = true;
+    s_has_ip = s_dialing;
   } else if (id == IP_EVENT_PPP_LOST_IP) {
     s_has_ip = false;
   }
@@ -139,6 +142,7 @@ void hangUp()
   if (s_dce != nullptr && s_in_cmux) {
     esp_modem_set_mode(s_dce, ESP_MODEM_MODE_COMMAND);
   }
+  s_dialing = false;
   s_in_cmux = false;
   s_has_ip  = false;
 }
@@ -165,9 +169,12 @@ bool dial(size_t apn_index)
       return false;
     }
   }
+  s_dialing = true; // before CMUX: PPP may get its address while it is entered
   if (esp_modem_set_mode(s_dce, ESP_MODEM_MODE_CMUX) != ESP_OK) {
     ESP_LOGW(TAG, "CMUX not entered with APN %s", apn);
     esp_modem_set_mode(s_dce, ESP_MODEM_MODE_COMMAND);
+    s_dialing = false;
+    s_has_ip  = false;
     return false;
   }
   s_in_cmux = true;
@@ -261,6 +268,12 @@ void modemTask(void *)
       break;
     case ModemDo::PowerCut:
       powerCut();
+      // A modem that is off has no signal and no registration: the hardware
+      // test must not judge it on the last answers it gave.
+      withStatus([](ModemManagerStatus &s) {
+        s.csq      = -1;
+        s.reg_stat = -1;
+      });
       break;
     case ModemDo::Sync:
       in.ok = s_dce != nullptr && esp_modem_sync(s_dce) == ESP_OK;
@@ -276,6 +289,13 @@ void modemTask(void *)
         int ber  = -1;
         if (esp_modem_get_signal_quality(s_dce, &rssi, &ber) == ESP_OK) {
           withStatus([&](ModemManagerStatus &s) { s.csq = rssi; });
+        }
+        // The ICCID is read when the SIM is ready; if that one answer was
+        // lost, it is asked again here, or the SIM step would wait for ever.
+        bool no_ccid = false;
+        withStatus([&](ModemManagerStatus &s) { no_ccid = s.ccid[0] == '\0'; });
+        if (no_ccid && at("AT+CCID", text, 2000)) {
+          withStatus([&](ModemManagerStatus &s) { copyClean(s.ccid, sizeof(s.ccid), text); });
         }
         if (at("AT+CREG?", text, 2000)) {
           in.reg_stat = modemParseCreg(text);
@@ -390,6 +410,9 @@ void modemManagerStart()
     ESP_LOGW(TAG, "2G off for this session: the last reset was a crash or a brownout");
     return;
   }
+  // Starting from now, not "off": the task waits kStartDelayMs before its
+  // first step, and the display would say the 2G is off meanwhile.
+  withStatus([](ModemManagerStatus &s) { s.shown = static_cast<uint8_t>(ModemShown::Starting); });
   xTaskCreate(&modemTask, "modem", kStackBytes, nullptr, 4, nullptr);
 }
 
