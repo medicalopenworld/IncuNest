@@ -34,6 +34,7 @@ idf_component_register(
     "system/family_state.cpp"
     "system/ppg_snapshot.cpp"
     "system/modem_manager.cpp"
+    "system/sim_activator.cpp"
     "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES

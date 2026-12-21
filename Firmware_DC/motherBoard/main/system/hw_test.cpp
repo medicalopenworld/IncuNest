@@ -18,6 +18,9 @@
 #include "modules/spo2/spo2_module.h"
 #include "nvs.h"
 #include "protocol/CommTask.h"
+#include "sim_activation.h"
+#include "system/modem_manager.h"
+#include "system/sim_activator.h"
 #include "system/system_clock.h"
 #include "system/tb_client.h"
 #include "system/wifi_manager.h"
@@ -28,7 +31,9 @@ const char *const TAG = "HWTEST";
 
 constexpr uint32_t kStepMs          = 100;
 constexpr uint32_t kFanTestMaxMs    = 30000;
-constexpr uint32_t kStackBytes      = 6144;
+// 8 kB: the SIM step makes a TLS handshake on this task (the current
+// firmware gives its own task 8 kB for it). Only while a test runs.
+constexpr uint32_t kStackBytes      = 8192;
 constexpr const char *kAllOff       = "heat=off lamp=off hum=off fan=auto";
 
 // The steps in the order the current firmware runs them: those that switch
@@ -137,6 +142,93 @@ void order(const char *text)
 
 // ---- steps that switch nothing on -------------------------------------------
 
+// SIM_ACT: activates the unit's Onomondo SIM through the Onomondo API, over
+// the WiFi (sim_activation.h). It waits for the ICCID and the WiFi, then asks
+// and, only if the SIM is inactive, activates it. Up to 80 s, as in the
+// current firmware.
+HwJudgement simActStep()
+{
+  if (!modemManagerStatus().enabled) {
+    return hwMake(FTEST_SKIP, "2G off");
+  }
+  char key[kSimKeyMax + 1];
+  if (!simKeyRead(key, sizeof(key))) {
+    return hwMake(FTEST_WARN, "no key");
+  }
+  const uint32_t t0 = esp_log_timestamp();
+  char iccid[kSimIccidMax + 1];
+  if (!simIccidFrom(modemManagerStatus().ccid, iccid, sizeof(iccid))) {
+    modemManagerRetryNow(); // the modem may be off, waiting: the ICCID comes with the SIM
+  }
+  bool have_iccid = false;
+  bool have_wifi  = false;
+  while (esp_log_timestamp() - t0 < kSimStepBudgetMs) {
+    have_iccid = simIccidFrom(modemManagerStatus().ccid, iccid, sizeof(iccid));
+    have_wifi  = wifiManagerStatus().up;
+    if ((have_iccid && have_wifi) || (have_iccid && !simIccidIsOnomondo(iccid))) {
+      break;
+    }
+    if (!waitMs(500)) {
+      simWipe(key, sizeof(key));
+      return hwMake(FTEST_SKIP, s_stop_reason);
+    }
+  }
+  if (!have_iccid) {
+    simWipe(key, sizeof(key));
+    return hwMake(FTEST_WARN, "no iccid");
+  }
+  if (!simIccidIsOnomondo(iccid)) {
+    simWipe(key, sizeof(key));
+    return hwMake(FTEST_SKIP, "not onomondo");
+  }
+  if (!have_wifi) {
+    simWipe(key, sizeof(key));
+    return hwMake(FTEST_WARN, "no wifi");
+  }
+
+  static char resp[768];
+  SimAct act;
+  simActBegin(&act, esp_log_timestamp());
+  while (act.result == SimActResult::Running) {
+    if (esp_log_timestamp() - t0 >= kSimStepBudgetMs) {
+      act.result = SimActResult::Unreachable;
+      snprintf(act.detail, sizeof(act.detail), "timeout");
+      break;
+    }
+    const SimActRequest due = simActDue(&act, esp_log_timestamp());
+    if (due == SimActRequest::None) {
+      if (!waitMs(100)) {
+        simWipe(key, sizeof(key));
+        return hwMake(FTEST_SKIP, s_stop_reason);
+      }
+      continue;
+    }
+    int status = 0;
+    if (due == SimActRequest::Get) {
+      simApiRequest("GET", iccid, key, nullptr, &status, resp, sizeof(resp));
+    } else {
+      simApiRequest("PATCH", iccid, key, "{\"activated\":true}", &status, resp, sizeof(resp));
+    }
+    ESP_LOGI(TAG, "sim_act: %s -> %d", due == SimActRequest::Get ? "GET" : "PATCH", status);
+    simActAnswer(&act, esp_log_timestamp(), status, resp);
+  }
+  simWipe(key, sizeof(key));
+  ESP_LOGW(TAG, "sim_act iccid=%s result=%s (%s) after %u requests, stack never used %u B", iccid,
+           simActResultName(act.result), act.detail, static_cast<unsigned>(act.requests),
+           static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+  switch (act.result) {
+  case SimActResult::Activated:
+    modemManagerRetryNow(); // the network may take the SIM now
+    return hwMake(FTEST_PASS, act.detail);
+  case SimActResult::AlreadyActive:
+    return hwMake(FTEST_PASS, act.detail);
+  case SimActResult::Error:
+    return hwMake(FTEST_FAIL, act.detail);
+  default:
+    return hwMake(FTEST_WARN, act.detail);
+  }
+}
+
 HwJudgement passive(unsigned id)
 {
   const SensorsSnapshot s = sensorsSnapshot();
@@ -209,8 +301,9 @@ HwJudgement passive(unsigned id)
   case FTEST_MB_GSM_SIM:
   case FTEST_MB_GSM_SIGNAL:
   case FTEST_MB_GSM_NET:
-  case FTEST_MB_SIM_ACT:
     return hwMake(FTEST_SKIP, "2G: E1.4");
+  case FTEST_MB_SIM_ACT:
+    return simActStep();
   default: // SensorBoard by USB, power source: not in DC yet
     return hwMake(FTEST_SKIP, "not in DC");
   }

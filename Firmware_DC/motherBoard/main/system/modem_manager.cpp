@@ -54,6 +54,7 @@ constexpr int kStackBytes        = 6144;
 SemaphoreHandle_t s_lock   = nullptr;
 ModemManagerStatus s_status = {};
 volatile bool s_has_ip      = false;
+volatile bool s_retry_now   = false;
 
 esp_netif_t *s_ppp      = nullptr;
 esp_modem_dce_t *s_dce  = nullptr;
@@ -238,6 +239,10 @@ void modemTask(void *)
 
   for (;;) {
     in.now_ms = nowMs();
+    if (s_retry_now) {
+      s_retry_now = false;
+      modemLinkRetryNow(&link, in.now_ms);
+    }
     in.ppp_up = s_has_ip;
     const ModemLinkOut out = modemLinkStep(&link, in);
     in.done     = out.action;
@@ -370,13 +375,18 @@ void modemManagerStart()
   // After a crash the 2G stays off for the session, as in the current
   // firmware: if the modem code brought the board down, it does not get the
   // chance to do it again at once. A restart by software is not a crash.
-  if (gprs_boot_policy_disable_gprs(static_cast<int>(esp_reset_reason()))) {
+  // The same after a brownout: the modem draws peaks of about 2 A, and a
+  // supply that cannot give them would restart the board for ever.
+  if (gprs_boot_policy_disable_gprs(static_cast<int>(esp_reset_reason())) ||
+      esp_reset_reason() == ESP_RST_BROWNOUT) {
     s_status.crash_hold = true;
-    ESP_LOGW(TAG, "2G off for this session: the last reset was a crash");
+    ESP_LOGW(TAG, "2G off for this session: the last reset was a crash or a brownout");
     return;
   }
   xTaskCreate(&modemTask, "modem", kStackBytes, nullptr, 4, nullptr);
 }
+
+void modemManagerRetryNow() { s_retry_now = true; }
 
 ModemManagerStatus modemManagerStatus()
 {
@@ -390,6 +400,7 @@ ModemManagerStatus modemManagerStatus()
 #else // CONFIG_INCUNEST_DC_MODEM
 
 void modemManagerStart() {}
+void modemManagerRetryNow() {}
 
 ModemManagerStatus modemManagerStatus()
 {

@@ -15,7 +15,7 @@
 
 struct ModemManagerStatus {
   bool enabled;
-  bool crash_hold;     // not started this session: the last reset was a crash
+  bool crash_hold;     // not started this session: the last reset was a crash or a brownout
   const char *phase;   // modemPhaseName()
   const char *fault;   // modemFaultName(); "" when there is none
   uint32_t retry_in_s; // modem off: seconds to the next try
@@ -44,3 +44,6 @@ struct ModemManagerStatus {
 void modemManagerStart();
 
 ModemManagerStatus modemManagerStatus();
+
+// Try again soon if the modem is off and waiting (the SIM was just activated).
+void modemManagerRetryNow();

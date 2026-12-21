@@ -179,6 +179,15 @@ ModemLinkOut modemLinkStep(ModemLink *link, const ModemLinkIn &in)
   return {ModemDo::Nothing, link->apn_index};
 }
 
+void modemLinkRetryNow(ModemLink *link, uint32_t now_ms)
+{
+  (void)now_ms;
+  link->fails = 0;
+  if (link->phase == ModemPhase::Off) {
+    link->wait_ms = 0;
+  }
+}
+
 uint32_t modemLinkRetryInMs(const ModemLink *link, uint32_t now_ms)
 {
   if (link->phase != ModemPhase::Off) {

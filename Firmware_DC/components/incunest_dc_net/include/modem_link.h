@@ -122,6 +122,11 @@ void modemLinkInit(ModemLink *link, uint32_t now_ms);
 
 ModemLinkOut modemLinkStep(ModemLink *link, const ModemLinkIn &in);
 
+// Something changed that may let the next try work (the SIM was just
+// activated): forget the failures in a row and, if the modem is off, try
+// again as soon as it has been off for kModemOffMinMs.
+void modemLinkRetryNow(ModemLink *link, uint32_t now_ms);
+
 // Off: milliseconds left before the next try; 0 in any other phase.
 uint32_t modemLinkRetryInMs(const ModemLink *link, uint32_t now_ms);
 
