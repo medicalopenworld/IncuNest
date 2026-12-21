@@ -56,9 +56,11 @@ bool tryMount(bool format_if_failed)
     return false;
   }
   // esp_littlefs takes the number of blocks from the superblock on the disk.
-  // An image made for a larger partition (seen on a bench display: 8 MB in
-  // the 5.9 MB one) mounts, and littlefs would one day write past the end of
-  // the partition: such an image is not valid here.
+  // An image made for a larger partition would mount, and littlefs would one
+  // day write past the end of the partition: such an image is not valid here.
+  // The size is the one of the partition table in the flash, which on a
+  // display flashed long ago may not be partitions/hmi_16mb_ota.csv (the
+  // bench display: 8 MB at 0x610000), hence the log line.
   size_t total = 0;
   size_t used  = 0;
   const esp_partition_t *part = esp_partition_find_first(
@@ -72,7 +74,9 @@ bool tryMount(bool format_if_failed)
   }
   s_mounted = true;
   s_state   = DispFsState::Mounted;
-  ESP_LOGI(TAG, "LittleFS mounted in %lld ms; internal heap %u -> %u B",
+  ESP_LOGI(TAG, "LittleFS of %u kB mounted at 0x%lx (partition of %u kB) in %lld ms; internal heap %u -> %u B",
+           static_cast<unsigned>(total / 1024), static_cast<unsigned long>(part->address),
+           static_cast<unsigned>(part->size / 1024),
            static_cast<long long>((esp_timer_get_time() - t0) / 1000),
            static_cast<unsigned>(heap_before), static_cast<unsigned>(internalFree()));
   return true;
