@@ -38,6 +38,7 @@
 #include "system/board_sensors.h"
 #include "system/i2c_bus.h"
 #include "system/initHardware.h"
+#include "system/modem_probe.h"
 #include "system/power_rails.h"
 #include "system/remote_restart.h"
 #include "system/stored_settings.h"
@@ -269,6 +270,8 @@ extern "C" void app_main(void)
   wifiManagerStart(settings.serialNumber);
   // ThingsBoard over that WiFi; does nothing unless CONFIG_INCUNEST_DC_TB is set.
   tbClientStart(settings.serialNumber);
+  // Bench measurement of the 2G path; does nothing unless CONFIG_INCUNEST_DC_MODEM_PROBE.
+  modemProbeStart();
   // Development aid; does nothing unless CONFIG_INCUNEST_DC_BENCH_NET is set.
   incunest_dc_bench_start(&kBench);
 

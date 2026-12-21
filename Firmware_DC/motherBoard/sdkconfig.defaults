@@ -97,3 +97,17 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # MQTT task stack stays internal: a stack in PSRAM cannot be used while the
 # flash cache is off (any NVS or LittleFS write).
 CONFIG_MQTT_BUFFERS_ON_EXTERNAL_MEMORY=y
+
+# --- 2G over the SIM800C (E1.4): PPP in lwIP, with the modem as a plain link.
+# PAP for the operators that ask for a (blank) user and password.
+CONFIG_LWIP_PPP_SUPPORT=y
+CONFIG_LWIP_PPP_PAP_SUPPORT=y
+CONFIG_LWIP_PPP_CHAP_SUPPORT=y
+# The UART interrupt stays alive while the flash is written (NVS, LittleFS,
+# an update): without it the modem bytes that arrive meanwhile are lost
+# (esp-protocols issue 482, an update over PPP with a SIM800).
+CONFIG_UART_ISR_IN_IRAM=y
+# lwIP has one global DNS table and PPP overwrites it with the servers of the
+# operator when it comes up, even with WiFi as the default interface. With
+# this, the table follows the default interface.
+CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y

@@ -33,3 +33,22 @@ menu "IncuNest-DC ThingsBoard"
             1883 with it. Never for a unit in use.
 
 endmenu
+
+menu "IncuNest-DC 2G"
+
+    config INCUNEST_DC_MODEM_PROBE
+        bool "BENCH ONLY: probe the 2G path once after the boot (E1.4)"
+        default n
+        depends on INCUNEST_DC_BENCH_NET
+        help
+            Thirty seconds after the boot the board switches the SIM800C on,
+            reads the SIM and the signal, brings PPP up with the APN list of
+            the current firmware, makes one TLS handshake through it and
+            holds the link for two minutes; then it switches the modem off.
+            The internal RAM is read after each stage and shown under
+            "modem" in /debug/state.
+
+            It is the measurement of the first step of E1.4, not the 2G of
+            the product: it uses a little mobile data on every boot.
+
+endmenu

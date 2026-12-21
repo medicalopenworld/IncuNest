@@ -33,6 +33,7 @@ idf_component_register(
     "system/hw_test.cpp"
     "system/family_state.cpp"
     "system/ppg_snapshot.cpp"
+    "system/modem_probe.cpp"
     "tasks/CommTask.cpp"
   INCLUDE_DIRS "."
   PRIV_REQUIRES
@@ -53,6 +54,9 @@ idf_component_register(
     esp_wifi
     espcoredump
     espressif__mqtt
+    espressif__esp_modem
+    esp-tls
+    esp_timer
     esp_http_client
     mbedtls
     esp_netif

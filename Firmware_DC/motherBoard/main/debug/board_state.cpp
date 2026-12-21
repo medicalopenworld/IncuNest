@@ -25,6 +25,7 @@
 #include "system/tb_ota_client.h"
 #include "system/crash_reporter.h"
 #include "system/ppg_snapshot.h"
+#include "system/modem_probe.h"
 #include "system/wifi_manager.h"
 
 namespace {
@@ -216,6 +217,32 @@ size_t boardStateJson(char *buf, size_t len)
           wifi.ntp_synced ? "true" : "false", static_cast<unsigned>(wifi.dwell_days),
           static_cast<unsigned>(wifi.tz_requests), static_cast<unsigned>(wifi.tz_ok),
           wifi.tls_internal_peak, wifi.stack_free);
+
+  // The bench probe of the 2G path (E1.4). Internal RAM as free/largest/min.
+  const ModemProbeStatus modem = modemProbeStatus();
+  if (modem.enabled) {
+    const auto mem = [&out](const char *name, const ModemProbeMem &m) {
+      out.add(",\"%s\":[%u,%u,%u]", name, static_cast<unsigned>(m.free_b),
+              static_cast<unsigned>(m.largest_b), static_cast<unsigned>(m.min_b));
+    };
+    out.add(",\"modem\":{\"stage\":\"%s\",\"error\":\"%s\",\"at\":%s,\"at_ms\":%u,\"sim\":%s,"
+            "\"csq\":%d,\"ber\":%d,\"oper\":\"%s\",\"creg\":\"%s\",\"cops\":\"%s\",\"ccid\":\"%s\",\"net_ms\":%u,\"module\":\"%s\",\"apn\":\"%s\","
+            "\"ppp\":%s,\"ppp_ms\":%u,\"tls\":%s,\"tls_ms\":%u,\"tls_host\":\"%c\",\"drops\":%u",
+            modem.stage, modem.error, modem.at_ok ? "true" : "false",
+            static_cast<unsigned>(modem.at_ms), modem.sim_ready ? "true" : "false", modem.csq,
+            modem.ber, modem.oper, modem.creg, modem.cops, modem.ccid,
+            static_cast<unsigned>(modem.net_ms), modem.module, modem.apn,
+            modem.ppp_up ? "true" : "false", static_cast<unsigned>(modem.ppp_ms),
+            modem.tls_ok ? "true" : "false", static_cast<unsigned>(modem.tls_ms), modem.tls_host,
+            static_cast<unsigned>(modem.ppp_drops));
+    mem("mem_before", modem.before);
+    mem("mem_modem_on", modem.modem_on);
+    mem("mem_ppp", modem.ppp);
+    mem("mem_tls", modem.tls);
+    mem("mem_hold_end", modem.hold_end);
+    mem("mem_after", modem.after);
+    out.add("}");
+  }
 
   const TbClientStatus tb = tbClientStatus();
   out.add(",\"tb\":{\"state\":\"%s\",\"token\":%s,\"secrets\":%s,\"retry\":%u,\"requests\":%u,"
