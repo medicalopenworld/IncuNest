@@ -130,6 +130,26 @@ void modemLinkRetryNow(ModemLink *link, uint32_t now_ms);
 // Off: milliseconds left before the next try; 0 in any other phase.
 uint32_t modemLinkRetryInMs(const ModemLink *link, uint32_t now_ms);
 
+// What the display shows of the 2G link: the value of CTRL,NET (NET_MODEM_*
+// of protocol.h, same numbers). The reason of the last failed try stays
+// shown while the next one runs, until the link is up.
+enum class ModemShown : uint8_t {
+  Off       = 0, // 2G not used: off in the build, or after a crash
+  Starting  = 1, // first try, no answer yet
+  Online    = 2, // PPP up
+  NoAnswer  = 3, // the modem does not answer
+  NoSim     = 4, // no SIM
+  PinNeeded = 5, // the SIM asks for a PIN
+  Denied    = 6, // the network refuses the SIM (not activated)
+  NoNetwork = 7, // no coverage
+  NoData    = 8, // registered, but no data
+};
+constexpr int kModemShownMax = 8;
+ModemShown modemLinkShown(bool enabled, const ModemLink *link);
+
+// Bars for a 2G link from AT+CSQ: 0..4, -1 when unknown (99 or not read).
+int modemLinkBars(int csq);
+
 const char *modemPhaseName(ModemPhase phase);
 const char *modemFaultName(ModemFault fault);
 

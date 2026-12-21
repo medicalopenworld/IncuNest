@@ -52,6 +52,19 @@
 #define COMM_STATUS_WIFI        3
 #define COMM_STATUS_WIFI_SERVER 4
 
+/* CTRL,NET,<modem>: the 2G link as the display shows it, sent with each
+ * CTRL,STATE (DC, E1.4). A display that does not know the line ignores it.
+ * Same numbers as ModemShown of modem_link.h. */
+#define NET_MODEM_OFF        0
+#define NET_MODEM_STARTING   1
+#define NET_MODEM_ONLINE     2
+#define NET_MODEM_NO_ANSWER  3
+#define NET_MODEM_NO_SIM     4
+#define NET_MODEM_PIN_NEEDED 5
+#define NET_MODEM_DENIED     6
+#define NET_MODEM_NO_NETWORK 7
+#define NET_MODEM_NO_DATA    8
+
 /* CTRL,STATE, field almTest: no alarm test running. */
 #define ALARM_TEST_IDLE 255
 

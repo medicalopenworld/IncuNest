@@ -158,6 +158,27 @@ UI_STR(STR_CONN_WIFI_SERVER,   "WIFI + SERVIDOR",
                                "WIFI + SERVEUR",
                                "WIFI + SERVIDOR")
 UI_STR(STR_CONN_UNKNOWN,       "-",            "-",           "-",           "-")
+// The 2G link (CTRL,NET, DC): why there is no link, without an alarm.
+UI_STR(STR_NET_2G,             "2G:",          "2G:",         "2G:",         "2G:")
+UI_STR(STR_NET_OFF,            "APAGADO",      "OFF",         "ETEINT",      "DESLIGADO")
+UI_STR(STR_NET_STARTING,       "CONECTANDO",   "CONNECTING",  "CONNEXION",   "A LIGAR")
+UI_STR(STR_NET_ONLINE,         "CONECTADO",    "CONNECTED",   "CONNECTE",    "LIGADO")
+UI_STR(STR_NET_NO_ANSWER,      "MODEM NO RESPONDE",
+                               "NO MODEM ANSWER",
+                               "MODEM MUET",
+                               "MODEM SEM RESPOSTA")
+UI_STR(STR_NET_NO_SIM,         "SIN SIM",      "NO SIM",      "PAS DE SIM",  "SEM SIM")
+UI_STR(STR_NET_PIN_NEEDED,     "SIM CON PIN",  "SIM PIN",     "SIM AVEC PIN","SIM COM PIN")
+UI_STR(STR_NET_DENIED,         "SIM RECHAZADA",
+                               "SIM REFUSED",
+                               "SIM REFUSEE",
+                               "SIM RECUSADO")
+UI_STR(STR_NET_NO_NETWORK,     "SIN COBERTURA",
+                               "NO COVERAGE",
+                               "PAS DE RESEAU",
+                               "SEM REDE")
+UI_STR(STR_NET_NO_DATA,        "SIN DATOS",    "NO DATA",     "PAS DE DONNEES",
+                               "SEM DADOS")
 UI_STR(STR_NO_TIME,            "Sin hora",     "No time",     "Sans heure",  "Sem hora")
 // Indicador del heading mientras el aviso de corte de red esta senalizado.
 UI_STR(STR_ON_BATTERY,         "BATERIA",      "BATTERY",     "BATTERIE",    "BATERIA")

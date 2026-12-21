@@ -205,6 +205,10 @@ struct HmiStateFields {
 // length, 0 if it does not fit.
 size_t hmiFormatState(char *buf, size_t len, const HmiStateFields &f);
 
+// Writes "CTRL,NET,<modem>\n", the 2G link as the display shows it
+// (NET_MODEM_* of protocol.h). Returns the length, 0 if it does not fit.
+size_t hmiFormatNet(char *buf, size_t len, int modem);
+
 // --- CTRL,BATT: the battery gauge (block B5) ---------------------------------
 //
 // `report` is battery_gauge_pack(): state in bits 16..23, bars in 8..15 and

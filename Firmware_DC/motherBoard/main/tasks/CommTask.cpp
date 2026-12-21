@@ -31,8 +31,17 @@
 #include "system/hw_test.h"
 #include "system/family_state.h"
 #include "system/system_clock.h"
+#include "modem_link.h"
+#include "system/modem_manager.h"
 #include "system/wifi_manager.h"
 #include "wifi_policy.h"
+
+// The numbers of CTRL,NET are those of ModemShown.
+static_assert(static_cast<int>(ModemShown::Off) == NET_MODEM_OFF, "CTRL,NET");
+static_assert(static_cast<int>(ModemShown::Online) == NET_MODEM_ONLINE, "CTRL,NET");
+static_assert(static_cast<int>(ModemShown::Denied) == NET_MODEM_DENIED, "CTRL,NET");
+static_assert(static_cast<int>(ModemShown::NoData) == NET_MODEM_NO_DATA, "CTRL,NET");
+static_assert(kModemShownMax == NET_MODEM_NO_DATA, "CTRL,NET");
 
 namespace {
 
@@ -172,9 +181,12 @@ void send_state_to_hmi(void)
   f.fwVersion       = s_fw_version;
   f.alarmCount      = alarms.count;
   f.skinModeEnabled = cmd.skinModeEnabled;
-  // The WiFi of the product (E1.3); no 2G yet (E1.4).
-  const WifiManagerStatus wifi = wifiManagerStatus();
-  f.commStatus                 = wifi.comm_status;
+  // The WiFi of the product (E1.3); the 2G (E1.4) when there is no WiFi. No
+  // server through the 2G yet: GPRS only.
+  const WifiManagerStatus wifi   = wifiManagerStatus();
+  const ModemManagerStatus modem = modemManagerStatus();
+  const bool by_2g               = wifi.comm_status == COMM_STATUS_NONE && modem.ppp_up;
+  f.commStatus                   = by_2g ? COMM_STATUS_GPRS : wifi.comm_status;
   const uint32_t now_ms       = esp_log_timestamp();
   const long photo_left_s     = s_photo_timer.remainingSeconds(now_ms);
   f.photoTimeRemaining        = s_photo_timer.remainingField(now_ms); // MM.SS, 0 without a timer
@@ -190,7 +202,7 @@ void send_state_to_hmi(void)
   f.alarmTest       = alarms.running ? alarms.test_priority : ALARM_TEST_IDLE;
   f.silenceLeftS    = hmiSilenceLeftField(alarms.silence_left_ms);
   f.latchedBitmask  = alarms.latched;
-  f.linkBars  = (wifi.comm_status != COMM_STATUS_NONE) ? wifi.bars : -1;
+  f.linkBars  = by_2g ? modemLinkBars(modem.csq) : (wifi.comm_status != COMM_STATUS_NONE) ? wifi.bars : -1;
   f.activeSeq = babyModuleActiveSeq();
 
   char msg[256];
@@ -199,6 +211,10 @@ void send_state_to_hmi(void)
     return;
   }
   sendLine(msg);
+  // The 2G as the display shows it (Settings, INFO), with every state.
+  if (hmiFormatNet(msg, sizeof(msg), modem.shown) > 0) {
+    sendLine(msg);
+  }
   // The alarms being signalled go with every state (once a second): a display
   // that has just started, or that lost a line, learns of them here.
   if (alarms.count > 0) {

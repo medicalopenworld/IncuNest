@@ -275,6 +275,48 @@ void test_parsers(void)
 
 } // namespace
 
+void test_what_the_display_shows(void)
+{
+  Rig r;
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemShown::Off), static_cast<int>(modemLinkShown(false, &r.link)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemShown::Starting), static_cast<int>(modemLinkShown(true, &r.link)));
+  r.reg = kModemRegDenied;
+  TEST_ASSERT_TRUE(r.runUntil(ModemPhase::Network, 10000));
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemShown::Starting), static_cast<int>(modemLinkShown(true, &r.link)));
+  TEST_ASSERT_TRUE(r.runUntil(ModemPhase::Off, 70000));
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemShown::Denied), static_cast<int>(modemLinkShown(true, &r.link)));
+  // The reason stays while the next try runs, until the link is up.
+  r.run(40000);
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemShown::Denied), static_cast<int>(modemLinkShown(true, &r.link)));
+  r.reg = kModemRegHome;
+  r.run(120000);
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemPhase::Online), static_cast<int>(r.link.phase));
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemShown::Online), static_cast<int>(modemLinkShown(true, &r.link)));
+
+  Rig pin;
+  pin.sim = ModemSim::PinNeeded;
+  TEST_ASSERT_TRUE(pin.runUntil(ModemPhase::Sim, 10000));
+  TEST_ASSERT_TRUE(pin.runUntil(ModemPhase::Off, 2000));
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemShown::PinNeeded), static_cast<int>(modemLinkShown(true, &pin.link)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ModemShown::Off), static_cast<int>(modemLinkShown(true, nullptr)));
+}
+
+void test_bars_from_csq(void)
+{
+  TEST_ASSERT_EQUAL(-1, modemLinkBars(-1));
+  TEST_ASSERT_EQUAL(-1, modemLinkBars(99));
+  TEST_ASSERT_EQUAL(-1, modemLinkBars(32));
+  TEST_ASSERT_EQUAL(0, modemLinkBars(0));
+  TEST_ASSERT_EQUAL(0, modemLinkBars(1));
+  TEST_ASSERT_EQUAL(1, modemLinkBars(2));
+  TEST_ASSERT_EQUAL(1, modemLinkBars(9));
+  TEST_ASSERT_EQUAL(2, modemLinkBars(10));
+  TEST_ASSERT_EQUAL(3, modemLinkBars(15));
+  TEST_ASSERT_EQUAL(3, modemLinkBars(19));
+  TEST_ASSERT_EQUAL(4, modemLinkBars(20));
+  TEST_ASSERT_EQUAL(4, modemLinkBars(31));
+}
+
 int main(int, char **)
 {
   UNITY_BEGIN();
@@ -295,5 +337,7 @@ int main(int, char **)
   RUN_TEST(test_online_one_late_answer_does_not_drop_the_link);
   RUN_TEST(test_the_clock_wrap_does_not_stall_the_machine);
   RUN_TEST(test_parsers);
+  RUN_TEST(test_what_the_display_shows);
+  RUN_TEST(test_bars_from_csq);
   return UNITY_END();
 }

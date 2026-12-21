@@ -46,7 +46,7 @@ lv_obj_t *s_row_label[kSectionCount] = {};
 lv_obj_t *s_pane[kSectionCount]      = {};
 
 // INFO
-constexpr int kInfoRows = 4;
+constexpr int kInfoRows = 5;
 lv_obj_t *s_info_title[kInfoRows] = {};
 lv_obj_t *s_info_value[kInfoRows] = {};
 
@@ -343,6 +343,16 @@ void refresh_info(const UiFrame &frame)
   }
   // The connection does change: only a current state says what it is.
   uiSetText(s_info_value[3], frame.state_live ? UiRoot_Text(conn) : theme::kNoData);
+
+  // The 2G: why there is no link (sim refused, no coverage...). No alarm: it
+  // tells, the therapy does not depend on it. Only a DC board sends it.
+  static const ui_str_id_t kNet[] = {STR_NET_OFF,       STR_NET_STARTING, STR_NET_ONLINE,
+                                     STR_NET_NO_ANSWER, STR_NET_NO_SIM,   STR_NET_PIN_NEEDED,
+                                     STR_NET_DENIED,    STR_NET_NO_NETWORK, STR_NET_NO_DATA};
+  static_assert(sizeof(kNet) / sizeof(kNet[0]) == NET_MODEM_NO_DATA + 1, "CTRL,NET");
+  uiSetText(s_info_title[4], UiRoot_Text(STR_NET_2G));
+  const bool net = frame.state_live && snap.net_known && snap.net_modem <= NET_MODEM_NO_DATA;
+  uiSetText(s_info_value[4], net ? UiRoot_Text(kNet[snap.net_modem]) : theme::kNoData);
 }
 
 void refresh_language()

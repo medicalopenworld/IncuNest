@@ -362,6 +362,7 @@ void modemTask(void *)
       s.fails      = link.fails;
       s.stack_free = stack_free;
       s.sim_pin    = link.fault == ModemFault::PinNeeded;
+      s.shown      = static_cast<uint8_t>(modemLinkShown(true, &link));
     });
     vTaskDelay(pdMS_TO_TICKS(kStepMs));
   }
@@ -371,12 +372,13 @@ void modemTask(void *)
 
 void modemManagerStart()
 {
-  s_lock            = xSemaphoreCreateMutex();
   s_status.enabled  = true;
   s_status.phase    = "off";
   s_status.fault    = "";
   s_status.csq      = -1;
   s_status.reg_stat = -1;
+  // Made last: until then modemManagerStatus() answers "not started".
+  s_lock = xSemaphoreCreateMutex();
   // After a crash the 2G stays off for the session, as in the current
   // firmware: if the modem code brought the board down, it does not get the
   // chance to do it again at once. A restart by software is not a crash.
@@ -395,7 +397,16 @@ void modemManagerRetryNow() { s_retry_now = true; }
 
 ModemManagerStatus modemManagerStatus()
 {
-  ModemManagerStatus copy;
+  ModemManagerStatus copy = {};
+  // The communication task asks from its start, maybe before
+  // modemManagerStart() has made the lock: the modem has not started yet.
+  if (s_lock == nullptr) {
+    copy.phase    = "off";
+    copy.fault    = "";
+    copy.csq      = -1;
+    copy.reg_stat = -1;
+    return copy;
+  }
   xSemaphoreTake(s_lock, portMAX_DELAY);
   copy = s_status;
   xSemaphoreGive(s_lock);

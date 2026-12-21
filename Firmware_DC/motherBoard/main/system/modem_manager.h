@@ -29,6 +29,7 @@ struct ModemManagerStatus {
   bool answered;       // the modem answered AT since the boot
   bool sim_ready;      // +CPIN: READY since the boot
   bool sim_pin;        // the last try stopped because the SIM asks for a PIN
+  uint8_t shown;       // ModemShown: what the display shows (CTRL,NET); 0 = off
   uint32_t tries, onlines, drops, fails;
   uint32_t boot_ms;    // VBAT on to the first answer, last try
   uint32_t net_ms;     // SIM ready to registered, last try

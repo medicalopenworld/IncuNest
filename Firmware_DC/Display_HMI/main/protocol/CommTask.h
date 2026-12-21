@@ -84,6 +84,10 @@ struct DispLinkSnapshot {
   uint32_t duty_age_ms;
   DispDuty duty;
 
+  // Last CTRL,NET: the 2G link (NET_MODEM_*), from a DC board.
+  bool net_known;
+  uint8_t net_modem;
+
   DispAlarmTable alarms; // texts of the CTRL,ALM lines
   // Pulse oximeter (stage D3): last CTRL,PROBE and CTRL,VIT. The waveform
   // comes through Communication_PpgFifo().

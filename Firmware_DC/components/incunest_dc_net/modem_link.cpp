@@ -250,3 +250,44 @@ ModemSim modemParseCpin(const char *text)
   }
   return ModemSim::Unknown;
 }
+
+ModemShown modemLinkShown(bool enabled, const ModemLink *link)
+{
+  if (!enabled || link == nullptr) {
+    return ModemShown::Off;
+  }
+  if (link->phase == ModemPhase::Online) {
+    return ModemShown::Online;
+  }
+  switch (link->fault) {
+  case ModemFault::NoAnswer:  return ModemShown::NoAnswer;
+  case ModemFault::NoSim:     return ModemShown::NoSim;
+  case ModemFault::PinNeeded: return ModemShown::PinNeeded;
+  case ModemFault::Denied:    return ModemShown::Denied;
+  case ModemFault::NoNetwork: return ModemShown::NoNetwork;
+  case ModemFault::NoData:    return ModemShown::NoData;
+  case ModemFault::None:      break;
+  }
+  return ModemShown::Starting;
+}
+
+int modemLinkBars(int csq)
+{
+  // 3GPP TS 27.007: 0 is -113 dBm or less, 31 is -51 dBm or more, 99 unknown.
+  if (csq < 0 || csq > 31) {
+    return -1;
+  }
+  if (csq < 2) {
+    return 0;
+  }
+  if (csq < 10) {
+    return 1;
+  }
+  if (csq < 15) {
+    return 2;
+  }
+  if (csq < 20) {
+    return 3;
+  }
+  return 4;
+}
