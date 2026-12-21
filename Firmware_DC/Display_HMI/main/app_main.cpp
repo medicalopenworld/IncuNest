@@ -34,6 +34,7 @@
 #include "debug/hmi_state.h"
 #include "debug/screen_grab.h"
 #include "ui/trend_dialog.h"
+#include "system/trend_persist.h"
 #include "drivers/lcd_panel.h"
 #include "drivers/stc8.h"
 #include "incunest_dc_bench.h"
@@ -60,8 +61,9 @@ constexpr TickType_t kPanelWait       = pdMS_TO_TICKS(5000);
 // "lcdsync on|off" switches the net of the panel, "lcdshift <us> <frames>"
 // shifts the picture on purpose, "lcdhard" starts the transfer from scratch
 // (drivers/lcd_panel.h), "lcdhog <copies>" copies the whole frame buffer
-// in a row (debug/screen_grab.h) and "lcdmarks on|off" shows a mark in each
-// corner of the panel (tasks/UITask.h).
+// in a row (debug/screen_grab.h), "lcdmarks on|off" shows a mark in each
+// corner of the panel and "fswrite <kB> <gap ms>" writes a file of that size
+// to the filesystem in blocks of 4 kB (tasks/UITask.h).
 bool hmiBenchAct(const char *line)
 {
   unsigned x = 0, y = 0, ms = 150;
@@ -127,8 +129,22 @@ bool hmiBenchAct(const char *line)
     UI_BenchMarks(line[10] == 'n');
     return true;
   }
+  unsigned kb = 0, gap = 0;
+  if (sscanf(line, "fswrite %u %u", &kb, &gap) == 2) {
+    if (kb == 0 || kb > 512 || gap > 10000) {
+      return false;
+    }
+    UI_BenchFsWrite(kb, gap);
+    return true;
+  }
   if (sscanf(line, "trendsim %u", &hours) == 1) {
     return TrendDialog_BenchFill(hours);
+  }
+  // A dump of the trend at the next pass, without waiting for the 30 min (an
+  // append to the journal when possible; "full" forces a snapshot). Refused
+  // while the I/O is not allowed (alarm, link down) or nothing can be dumped.
+  if (strcmp(line, "trenddump") == 0 || strcmp(line, "trenddump full") == 0) {
+    return TrendPersist_BenchDump(line[9] != '\0');
   }
   return false;
 }

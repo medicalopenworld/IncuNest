@@ -11,8 +11,10 @@ idf_component_register(
     "drivers/lcd_panel.cpp"
     "drivers/rtc_pcf8563.cpp"
     "drivers/stc8.cpp"
+    "system/disp_fs.cpp"
     "system/i2c_bus.cpp"
     "system/settings_store.cpp"
+    "system/trend_persist.cpp"
     "tasks/CommTask.cpp"
     "tasks/UITask.cpp"
     "ui/ui_root.cpp"
@@ -53,6 +55,7 @@ idf_component_register(
     esp_app_format
     esp_system
     spi_flash
+    esp_partition
     # Not called from main, but required here: with MINIMAL_BUILD a component
     # nobody requires is left out together with its Kconfig options, and the
     # PSRAM and core dump lines of sdkconfig.defaults would be silently ignored.
