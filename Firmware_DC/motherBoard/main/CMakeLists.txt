@@ -83,10 +83,11 @@ idf_component_register(
     espcoredump
 )
 
-# The provisioning key and secret of ThingsBoard (E1.3) live in
-# motherBoard/Credentials.h, a local file that git ignores (**/Credentials.h)
-# and CI never has. Without it the build still works: the unit then cannot
-# register itself, only connect with a token it already has. Run
+# The provisioning key and secret of ThingsBoard (E1.3) and the key of the
+# Onomondo API (E1.4) live in motherBoard/Credentials.h, a local file that
+# git ignores (**/Credentials.h) and CI never has. Without it the build still
+# works: the unit then cannot register itself, only connect with a token it
+# already has, and the SIM step of the hardware test warns "no key". Run
 # `idf.py reconfigure` after creating or deleting the file.
 set(DC_CREDENTIALS_H "${CMAKE_CURRENT_LIST_DIR}/../Credentials.h")
 if(EXISTS "${DC_CREDENTIALS_H}")

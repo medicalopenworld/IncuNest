@@ -18,10 +18,8 @@
 // after 1.5 s while less than 60 s have passed since the start; any other
 // refusal is final.
 //
-// Different on purpose: the key is not built into the firmware. It is read
-// from NVS (mb_cfg, onomondo_key, the place the current firmware's own
-// proposal gives it), so no image carries the key that opens every SIM of
-// the fleet. A bench build may take it from the local Credentials.h.
+// Also kept, for now (DIF-177): the key is compiled into the image from the
+// local Credentials.h of whoever builds it; the images of the CI carry none.
 #pragma once
 
 #include <stddef.h>

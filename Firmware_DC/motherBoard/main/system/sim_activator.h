@@ -7,10 +7,10 @@
 
 #include <stddef.h>
 
-// The key, from NVS (mb_cfg, onomondo_key); on a bench build, from
-// DC_ONOMONDO_API_KEY of the local Credentials.h when NVS has none. false
-// when there is none or it does not look like a key. The caller wipes it.
-// Never logged.
+// The key, DC_ONOMONDO_API_KEY of the local Credentials.h compiled into the
+// image, as in the current firmware (DIF-177). false when the image has none
+// (the CI's) or it does not look like a key. The caller wipes it. Never
+// logged.
 bool simKeyRead(char *out, size_t len);
 
 // One request to the Onomondo API over the default route, certificate

@@ -6,21 +6,16 @@
 
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
-#include "nvs.h"
 #include "sdkconfig.h"
 
-#include "settings_keys.h"
 #include "sim_activation.h"
 
-#if CONFIG_INCUNEST_DC_BENCH_NET && __has_include("Credentials.h")
+// As the current firmware: the key is compiled in from the local, unversioned
+// Credentials.h of whoever builds the image (bench and factory alike). The
+// images of the CI have no such file, so they carry no key.
+#if __has_include("Credentials.h")
 #include "Credentials.h"
 #endif
-
-namespace {
-
-constexpr char kKeyOnomondo[] = "onomondo_key"; // the current firmware's proposal
-
-} // namespace
 
 void simWipe(void *p, size_t len)
 {
@@ -35,22 +30,11 @@ bool simKeyRead(char *out, size_t len)
   if (out == nullptr || len == 0) {
     return false;
   }
-  out[0]       = '\0';
-  bool found   = false;
-  nvs_handle_t h;
-  if (nvs_open(settings_keys::NS_CFG, NVS_READONLY, &h) == ESP_OK) {
-    size_t n = len;
-    found    = nvs_get_str(h, kKeyOnomondo, out, &n) == ESP_OK && out[0] != '\0';
-    nvs_close(h);
-  }
+  out[0] = '\0';
 #if defined(DC_ONOMONDO_API_KEY)
-  if (!found) {
-    // BENCH ONLY: the key of the local Credentials.h, never in a unit's image.
-    snprintf(out, len, "%s", DC_ONOMONDO_API_KEY);
-    found = out[0] != '\0';
-  }
+  snprintf(out, len, "%s", DC_ONOMONDO_API_KEY);
 #endif
-  if (!found || !simKeyLooksValid(out)) {
+  if (out[0] == '\0' || !simKeyLooksValid(out)) {
     simWipe(out, len);
     return false;
   }
