@@ -142,6 +142,69 @@ void order(const char *text)
 
 // ---- steps that switch nothing on -------------------------------------------
 
+// GSM_AT, GSM_SIM, GSM_SIGNAL and GSM_NET, from the state of the modem task.
+HwModemView modemView()
+{
+  const ModemManagerStatus m = modemManagerStatus();
+  HwModemView v              = {};
+  v.enabled                  = m.enabled && !m.crash_hold;
+  v.answered                 = m.answered;
+  v.sim_ready                = m.sim_ready;
+  v.pin                      = m.sim_pin;
+  v.csq                      = m.csq;
+  v.reg                      = m.reg_stat;
+  v.ppp                      = m.ppp_up;
+  v.wifi_up                  = wifiManagerStatus().up;
+  return v;
+}
+
+// Asks the judge again every 200 ms until it decides; the time counts from
+// the start of the battery, as the timers of the current firmware.
+template <typename Judge>
+HwJudgement waitForGsm(Judge judge)
+{
+  for (;;) {
+    const HwJudgement j = judge(modemView(), esp_log_timestamp() - s_started_ms);
+    if (j.status != FTEST_RUNNING) {
+      return j;
+    }
+    if (!waitMs(200)) {
+      return hwMake(FTEST_SKIP, s_stop_reason);
+    }
+  }
+}
+
+bool gsmSimOk()
+{
+  // In the whole battery GSM_SIM was judged just before; run alone, judge it now.
+  if (s_only == FTEST_ID_NONE && s_last[FTEST_MB_GSM_SIM] != FTEST_ID_NONE) {
+    return s_last[FTEST_MB_GSM_SIM] == FTEST_PASS;
+  }
+  return waitForGsm([](const HwModemView &v, uint32_t t) { return hwJudgeGsmSim(v, t); }).status == FTEST_PASS;
+}
+
+HwJudgement gsmStep(unsigned id)
+{
+  // A modem off and waiting for its next try is woken: the test is now.
+  if (id == FTEST_MB_GSM_AT || (id == FTEST_MB_GSM_SIM && !modemManagerStatus().sim_ready)) {
+    modemManagerRetryNow();
+  }
+  switch (id) {
+  case FTEST_MB_GSM_AT:
+    return waitForGsm([](const HwModemView &v, uint32_t t) { return hwJudgeGsmAt(v, t); });
+  case FTEST_MB_GSM_SIM:
+    return waitForGsm([](const HwModemView &v, uint32_t t) { return hwJudgeGsmSim(v, t); });
+  case FTEST_MB_GSM_SIGNAL: {
+    const bool sim_ok = gsmSimOk();
+    return waitForGsm([sim_ok](const HwModemView &v, uint32_t t) { return hwJudgeGsmSignal(v, t, sim_ok); });
+  }
+  default: {
+    const bool sim_ok = gsmSimOk();
+    return waitForGsm([sim_ok](const HwModemView &v, uint32_t t) { return hwJudgeGsmNet(v, t, sim_ok); });
+  }
+  }
+}
+
 // SIM_ACT: activates the unit's Onomondo SIM through the Onomondo API, over
 // the WiFi (sim_activation.h). It waits for the ICCID and the WiFi, then asks
 // and, only if the SIM is inactive, activates it. Up to 80 s, as in the
@@ -150,6 +213,9 @@ HwJudgement simActStep()
 {
   if (!modemManagerStatus().enabled) {
     return hwMake(FTEST_SKIP, "2G off");
+  }
+  if (!gsmSimOk()) {
+    return hwMake(FTEST_SKIP, "no sim");
   }
   char key[kSimKeyMax + 1];
   if (!simKeyRead(key, sizeof(key))) {
@@ -301,7 +367,7 @@ HwJudgement passive(unsigned id)
   case FTEST_MB_GSM_SIM:
   case FTEST_MB_GSM_SIGNAL:
   case FTEST_MB_GSM_NET:
-    return hwMake(FTEST_SKIP, "2G: E1.4");
+    return gsmStep(id);
   case FTEST_MB_SIM_ACT:
     return simActStep();
   default: // SensorBoard by USB, power source: not in DC yet

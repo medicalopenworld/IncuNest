@@ -101,6 +101,74 @@ void test_heap_and_skin(void)
   TEST_ASSERT_EQUAL(FTEST_FAIL, hwJudgeSkin(true, true, NAN).status);
 }
 
+HwModemView modemView()
+{
+  HwModemView v = {};
+  v.enabled     = true;
+  v.csq         = -1;
+  v.reg         = -1;
+  return v;
+}
+
+void test_gsm_at(void)
+{
+  HwModemView v = modemView();
+  TEST_ASSERT_EQUAL(FTEST_RUNNING, hwJudgeGsmAt(v, 44000).status);
+  TEST_ASSERT_EQUAL(FTEST_FAIL, hwJudgeGsmAt(v, 45000).status);
+  v.answered = true;
+  TEST_ASSERT_EQUAL(FTEST_PASS, hwJudgeGsmAt(v, 0).status);
+  v.enabled = false;
+  TEST_ASSERT_EQUAL(FTEST_SKIP, hwJudgeGsmAt(v, 0).status);
+}
+
+void test_gsm_sim(void)
+{
+  HwModemView v = modemView();
+  v.answered    = true;
+  TEST_ASSERT_EQUAL(FTEST_RUNNING, hwJudgeGsmSim(v, 14000).status);
+  TEST_ASSERT_EQUAL(FTEST_FAIL, hwJudgeGsmSim(v, 15000).status);
+  TEST_ASSERT_EQUAL_STRING("no sim", hwJudgeGsmSim(v, 15000).detail);
+  v.pin = true;
+  TEST_ASSERT_EQUAL(FTEST_FAIL, hwJudgeGsmSim(v, 1000).status);
+  TEST_ASSERT_EQUAL_STRING("pin needed", hwJudgeGsmSim(v, 1000).detail);
+  v.pin       = false;
+  v.sim_ready = true;
+  TEST_ASSERT_EQUAL(FTEST_PASS, hwJudgeGsmSim(v, 0).status);
+}
+
+void test_gsm_signal(void)
+{
+  HwModemView v = modemView();
+  TEST_ASSERT_EQUAL(FTEST_SKIP, hwJudgeGsmSignal(v, 0, false).status);
+  v.wifi_up = true;
+  v.csq     = 20;
+  TEST_ASSERT_EQUAL(FTEST_SKIP, hwJudgeGsmSignal(v, 0, true).status);
+  v.wifi_up = false;
+  TEST_ASSERT_EQUAL(FTEST_PASS, hwJudgeGsmSignal(v, 0, true).status);
+  TEST_ASSERT_EQUAL_STRING("csq 20", hwJudgeGsmSignal(v, 0, true).detail);
+  v.csq = 99;
+  TEST_ASSERT_EQUAL(FTEST_RUNNING, hwJudgeGsmSignal(v, 14000, true).status);
+  TEST_ASSERT_EQUAL(FTEST_WARN, hwJudgeGsmSignal(v, 15000, true).status);
+  v.csq = 0;
+  TEST_ASSERT_EQUAL(FTEST_WARN, hwJudgeGsmSignal(v, 15000, true).status);
+}
+
+void test_gsm_net(void)
+{
+  HwModemView v = modemView();
+  TEST_ASSERT_EQUAL(FTEST_SKIP, hwJudgeGsmNet(v, 0, false).status);
+  v.reg = 3;
+  TEST_ASSERT_EQUAL(FTEST_RUNNING, hwJudgeGsmNet(v, 29000, true).status);
+  TEST_ASSERT_EQUAL(FTEST_WARN, hwJudgeGsmNet(v, 30000, true).status);
+  TEST_ASSERT_EQUAL_STRING("sim refused", hwJudgeGsmNet(v, 30000, true).detail);
+  v.reg = 1;
+  TEST_ASSERT_EQUAL_STRING("no data", hwJudgeGsmNet(v, 30000, true).detail);
+  v.reg = 2;
+  TEST_ASSERT_EQUAL_STRING("no network", hwJudgeGsmNet(v, 30000, true).detail);
+  v.ppp = true;
+  TEST_ASSERT_EQUAL(FTEST_PASS, hwJudgeGsmNet(v, 0, true).status);
+}
+
 void test_detail_fits_the_line(void)
 {
   char line[FTEST_TX_LINE_MAX];
@@ -160,5 +228,9 @@ int main(void)
   RUN_TEST(test_combine_takes_the_worst);
   RUN_TEST(test_average_counts_each_sample_once);
   RUN_TEST(test_tally);
+  RUN_TEST(test_gsm_at);
+  RUN_TEST(test_gsm_sim);
+  RUN_TEST(test_gsm_signal);
+  RUN_TEST(test_gsm_net);
   return UNITY_END();
 }

@@ -97,6 +97,32 @@ HwJudgement hwJudgeHumidifier(bool have, float delta_amps, bool usb_fault, bool 
 HwJudgement hwJudgeHeap(uint32_t free_bytes, const char *fw);
 HwJudgement hwJudgeSkin(bool fresh, bool valid, float celsius);
 
+// The four 2G steps, from the state of the modem task. Each one is asked
+// again until it says something other than FTEST_RUNNING; elapsed_ms counts
+// from the start of the battery, as the timers of the current firmware.
+inline constexpr uint32_t kHwGsmAtMs     = 45000; // gsm_at
+inline constexpr uint32_t kHwGsmSimMs    = 15000; // gsm_sim
+inline constexpr uint32_t kHwGsmSignalMs = 15000; // gsm_signal
+inline constexpr uint32_t kHwGsmNetMs    = 30000; // gsm_net, FTEST_CONN_TIMEOUT_MS
+
+struct HwModemView {
+  bool enabled;   // the 2G is built in and was started
+  bool answered;  // the modem answered AT since the boot
+  bool sim_ready; // +CPIN: READY since the boot
+  bool pin;       // the SIM asks for a PIN or a PUK
+  int csq;        // 0..31, 99 unknown, -1 not read
+  int reg;        // +CREG stat, -1 not read
+  bool ppp;       // the data link is up
+  bool wifi_up;
+};
+
+HwJudgement hwJudgeGsmAt(const HwModemView &v, uint32_t elapsed_ms);
+HwJudgement hwJudgeGsmSim(const HwModemView &v, uint32_t elapsed_ms);
+// sim_ok: GSM_SIM passed. Without WiFi only, as the current firmware: with
+// WiFi the unit does not need the 2G to leave the factory.
+HwJudgement hwJudgeGsmSignal(const HwModemView &v, uint32_t elapsed_ms, bool sim_ok);
+HwJudgement hwJudgeGsmNet(const HwModemView &v, uint32_t elapsed_ms, bool sim_ok);
+
 // The step ACTUATORS of the current firmware is fan, heater and lamp
 // together: the worst of the three, and the detail of the first that is not
 // a pass (or of the fan if all pass).

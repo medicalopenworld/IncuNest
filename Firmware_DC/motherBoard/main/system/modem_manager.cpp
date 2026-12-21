@@ -302,12 +302,16 @@ void modemTask(void *)
                link.fault != ModemFault::None ? ", " : "", modemFaultName(link.fault),
                static_cast<unsigned>(spent));
       if (was_phase == ModemPhase::Boot && link.phase == ModemPhase::Sim) {
-        withStatus([&](ModemManagerStatus &s) { s.boot_ms = spent; });
+        withStatus([&](ModemManagerStatus &s) {
+          s.boot_ms  = spent;
+          s.answered = true;
+        });
         if (esp_modem_get_module_name(s_dce, text) == ESP_OK) {
           withStatus([&](ModemManagerStatus &s) { copyClean(s.module, sizeof(s.module), text); });
         }
       }
       if (was_phase == ModemPhase::Sim && link.phase == ModemPhase::Network) {
+        withStatus([](ModemManagerStatus &s) { s.sim_ready = true; });
         if (at("AT+CCID", text, 2000)) {
           withStatus([&](ModemManagerStatus &s) { copyClean(s.ccid, sizeof(s.ccid), text); });
         }
@@ -357,6 +361,7 @@ void modemTask(void *)
       s.drops      = link.drops;
       s.fails      = link.fails;
       s.stack_free = stack_free;
+      s.sim_pin    = link.fault == ModemFault::PinNeeded;
     });
     vTaskDelay(pdMS_TO_TICKS(kStepMs));
   }
