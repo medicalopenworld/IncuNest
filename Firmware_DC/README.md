@@ -627,6 +627,12 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   por el módem en unos 4 s, reintento a los 30 s del primer fallo y vuelta a la
   WiFi sola; memoria interna mínima, 42,7 kB. Ningún dato llegó al servidor, ni
   por WiFi ni por 2G: el 8883 no habla MQTT (H-109).
+  Repetido el mismo día sin cifrar, con el sí de Alex (modo de banco, puerto
+  1883, WiFi cortada 100 s): el servidor acepta la conexión por 2G en 2,1 s, salen
+  la configuración y una telemetría, la sesión se mantiene 69 s y vuelve a la
+  WiFi; memoria interna mínima, 45,4 kB. La placa volvió después a la versión
+  cifrada. Sin probar en la placa: los periodos de 60 s y 180 s (hace falta una
+  terapia en marcha) y el aviso al apagarla.
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura
