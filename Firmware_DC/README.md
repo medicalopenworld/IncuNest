@@ -612,16 +612,21 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   actualización); con TLS espera a H-109.
 - **Siguientes:** la tarjeta del aviso a la familia en la pantalla (interfaz),
   `mb_rcfg` con E1.4, y probar contra el servidor lo que espera a H-109.
-- **H-109, 2026-12-22:** el 8883 del servidor ya contesta con TLS 1.3 y un
-  certificado válido, comprobado desde el PC. Falta repetir desde la placa las
-  pruebas que se hicieron sin cifrar.
-- **E1.4, ThingsBoard por 2G (escrito y compilado; sin probar en la placa):** el
+- **H-109, 2026-12-22, sigue abierto:** el 8883 del servidor acepta TLS 1.3 con
+  un certificado válido, pero detrás contesta un servidor web (HTTP 404), no
+  MQTT. Con un token inventado, el 1883 contesta a MQTT en 0,3 s y el 8883 no
+  contesta en 12 s (medido desde el PC).
+- **E1.4, ThingsBoard por 2G (el paso de red, probado en el banco):** el
   mismo cliente sale por el 2G cuando la WiFi lleva 30 s caída, con los periodos
   de envío del firmware actual, y vuelve a la WiFi en cuanto hay (DIF-183 a
   DIF-186). La actualización por 2G no está: espera una decisión. Para probarlo
   en el banco, `POST /debug/act` con `wifi_off=<segundos>` (máximo 900) deja la
   WiFi ese tiempo; al volver, `/debug/state` → `tb` dice `connects_2g`,
   `sent_2g` y `open_ms`.
+  En el banco (2026-12-22, WiFi cortada 150 s): relevo a los 30 s justos, TLS
+  por el módem en unos 4 s, reintento a los 30 s del primer fallo y vuelta a la
+  WiFi sola; memoria interna mínima, 42,7 kB. Ningún dato llegó al servidor, ni
+  por WiFi ni por 2G: el 8883 no habla MQTT (H-109).
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura
