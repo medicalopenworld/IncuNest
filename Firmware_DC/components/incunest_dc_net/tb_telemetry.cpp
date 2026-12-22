@@ -74,6 +74,7 @@ size_t tbBuildTelemetry(const TbPeriodicInput &in, const TbTelemetryState &state
   JsonOut j(out, len);
 
   after.alarms_reported = addAlarms(j, in.alarms, state.alarms_reported);
+  after.alarms_told |= after.alarms_reported;
 
   j.number(SKIN_TEMPERATURE_KEY, in.skin_c, kTbDecimals);
   j.number(AIR_TEMPERATURE_KEY, in.air_c, kTbDecimals);
@@ -183,6 +184,14 @@ const char *tbPathName(TbPath p)
     case TbPath::Cellular: return "2g";
   }
   return "?";
+}
+
+TbTelemetryState tbStateForNewConnection(const TbTelemetryState &state)
+{
+  TbTelemetryState s = state;
+  s.alarms_reported |= s.alarms_told;
+  s.mode_posted = false;
+  return s;
 }
 
 TbPath tbChoosePath(bool wifi_up, uint32_t wifi_down_ms, bool ppp_up)

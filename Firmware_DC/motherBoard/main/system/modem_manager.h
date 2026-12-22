@@ -43,7 +43,7 @@ struct ModemManagerStatus {
   uint32_t tls_ms;
   uint32_t mem_tls_b;
   int stack_free;
-  char cclk[28];       // last answer to AT+CCLK?, as it came
+  char cclk[32];       // last answer to AT+CCLK?, as it came
   uint32_t clock_reads, clock_valid;
 };
 

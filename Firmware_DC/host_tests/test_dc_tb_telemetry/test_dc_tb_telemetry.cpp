@@ -494,6 +494,37 @@ void test_the_retries_over_the_2g_get_slower(void)
   TEST_ASSERT_EQUAL_UINT32(960000, tbRetryMs(TbPath::Cellular, 0xffffffffu));
 }
 
+void test_a_new_connection_says_again_what_may_have_been_lost(void)
+{
+  TbPeriodicInput in;
+  TbTelemetryState state;
+  TbTelemetryState next;
+  char msg[2048];
+  in.temperature_control = true;
+  in.alarms              = 1u << 3;
+  TEST_ASSERT_TRUE(tbBuildTelemetry(in, state, &next, msg, sizeof(msg)) > 0);
+  state = next;
+  TEST_ASSERT_TRUE(state.mode_posted);
+  // The alarm clears; its "false" goes out just as the network dies.
+  in.alarms = 0;
+  TEST_ASSERT_TRUE(tbBuildTelemetry(in, state, &next, msg, sizeof(msg)) > 0);
+  state = next;
+  TEST_ASSERT_EQUAL_UINT32(0, state.alarms_reported);
+  // On the same connection it is not said twice; on a new one it is.
+  TbTelemetryState unused;
+  char same[2048];
+  char again[2048];
+  TEST_ASSERT_TRUE(tbBuildTelemetry(in, state, &unused, same, sizeof(same)) > 0);
+  state = tbStateForNewConnection(state);
+  TEST_ASSERT_FALSE(state.mode_posted);
+  TEST_ASSERT_EQUAL_UINT32(1u << 3, state.alarms_reported);
+  TEST_ASSERT_TRUE(tbBuildTelemetry(in, state, &next, again, sizeof(again)) > 0);
+  TEST_ASSERT_TRUE(strlen(again) > strlen(same));
+  TEST_ASSERT_TRUE(next.mode_posted);
+  // An alarm never reported is never mentioned.
+  TEST_ASSERT_EQUAL_UINT32(0, tbStateForNewConnection(TbTelemetryState{}).alarms_reported);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -520,5 +551,6 @@ int main(void)
   RUN_TEST(test_the_wifi_wins_and_the_2g_waits_for_a_real_loss);
   RUN_TEST(test_the_period_over_the_2g_follows_what_the_unit_does);
   RUN_TEST(test_the_retries_over_the_2g_get_slower);
+  RUN_TEST(test_a_new_connection_says_again_what_may_have_been_lost);
   return UNITY_END();
 }

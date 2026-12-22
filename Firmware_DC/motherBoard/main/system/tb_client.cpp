@@ -301,6 +301,7 @@ void stopClient()
   s_open      = false;
   s_requested = false;
   s_schedule.disconnected();
+  s_tel_state = tbStateForNewConnection(s_tel_state);
   clearEvents();
 }
 
@@ -816,6 +817,8 @@ void tbTask(void *)
   loadToken();
   therapy_off_edge_init(&s_off_edge);
   uint32_t wifi_seen_ms = nowMs(); // counted from the start until the WiFi first comes up
+  bool wifi_gone        = false;   // out for kTbWifiGoneMs: kept, or it would wrap after 49 days
+  TbPath last_used      = TbPath::None;
   withStatus([](TbClientStatus &s) {
     s.has_token        = s_has_token;
     s.secrets_built_in = kSecrets;
@@ -843,20 +846,33 @@ void tbTask(void *)
     const bool wifi_up = wifiManagerStatus().up;
     if (wifi_up) {
       wifi_seen_ms = now;
+      wifi_gone    = false;
+    } else if (now - wifi_seen_ms >= kTbWifiGoneMs) {
+      wifi_gone = true;
     }
-    const TbPath path = tbChoosePath(wifi_up, now - wifi_seen_ms, modemManagerStatus().ppp_up);
+    const TbPath path = tbChoosePath(wifi_up, wifi_gone ? kTbWifiGoneMs : now - wifi_seen_ms, modemManagerStatus().ppp_up);
     if (path != s_path) {
       // The connection belongs to the network it was opened on: a new one.
       ESP_LOGI(TAG, "network for ThingsBoard: %s -> %s", tbPathName(s_path), tbPathName(path));
       if (s_mode != Mode::None) {
         stopClient();
       }
-      s_path        = path;
-      s_fails       = 0;
-      s_next_try_ms = now;
+      s_path = path;
+      // A 2G link that comes and goes keeps its wait: every new try costs
+      // mobile data. The WiFi starts afresh.
+      if (path != TbPath::None) {
+        if (path != TbPath::Cellular || last_used != TbPath::Cellular) {
+          s_fails       = 0;
+          s_next_try_ms = now;
+        }
+        last_used = path;
+      }
       withStatus([&](TbClientStatus &s) { s.path = path; });
     }
     if (path == TbPath::None) {
+      if (static_cast<int32_t>(now - s_next_try_ms) > 0) {
+        s_next_try_ms = now; // a wait that is over stays over, however long this lasts
+      }
       setState(TbClientState::WaitNetwork);
       continue;
     }

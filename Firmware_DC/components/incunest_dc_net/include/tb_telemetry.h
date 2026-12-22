@@ -82,7 +82,13 @@ struct TbPeriodicInput {
 struct TbTelemetryState {
   bool mode_posted         = false; // Control_mode went out for this run of the temperature control
   uint32_t alarms_reported = 0;     // alarms last reported as true
+  uint32_t alarms_told     = 0;     // alarms reported as true at any time since the start
 };
+
+// A new connection: what was handed to the old one may have been lost with
+// it (QoS 0). The mode goes again, and so does the "false" of every alarm
+// ever reported, or the server would show a cleared alarm as active.
+TbTelemetryState tbStateForNewConnection(const TbTelemetryState &state);
 
 // Builds the periodic message. *next is what the state becomes if the message
 // is delivered. Returns the length, 0 if it does not fit (out is then empty

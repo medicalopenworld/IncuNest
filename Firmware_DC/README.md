@@ -640,6 +640,16 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   módem y tras reiniciarlo, su reloj sigue en 2004 a los 2 min. Así, una unidad
   que nunca haya tenido WiFi sabe la hora UTC, pero no su huso. Estado en
   `/debug/state` → `modem` (`cclk`, `clock_reads`, `clock_valid`).
+- **E1.4, velocidad del 2G (medida en el banco el 2026-12-22):** 100 kB por HTTPS
+  desde el servidor de ThingsBoard en 20,1 s, unos 5 kB/s, con CSQ 17; abrir la
+  conexión cifrada, 4,5 s. La imagen de la placa (1,5 MB) tardaría unos 5 min
+  como mínimo; por MQTT, bloque a bloque, más. Un servidor público de descargas
+  no contestó por esta SIM; ThingsBoard, la hora y otros dos sitios sí.
+- **E1.4, revisión de otra sesión (2026-12-22):** corregido que el «false» de una
+  alarma ya apagada pudiera perderse al cambiar de red (cada conexión nueva lo
+  repite, y también el modo de control); la espera entre intentos por 2G se
+  conserva si el enlace va y viene; la pantalla ya no puede mostrar «WiFi con
+  servidor» por una sesión del 2G; y `/debug/state` tiene sitio de sobra.
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura

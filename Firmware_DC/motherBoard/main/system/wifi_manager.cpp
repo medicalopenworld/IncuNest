@@ -497,7 +497,8 @@ void netTask(void *)
     }
     // "WiFi and server" once the ThingsBoard client is connected, as the
     // current firmware (WIFIIsConnectedToServer()).
-    const bool server_up = tbClientStatus().state == TbClientState::Connected;
+    const TbClientStatus tb = tbClientStatus();
+    const bool server_up    = tb.state == TbClientState::Connected && tb.path == TbPath::Wifi;
     withStatus([&](WifiManagerStatus &s) { s.comm_status = wifiCommStatus(s.up, server_up); });
   }
 }
