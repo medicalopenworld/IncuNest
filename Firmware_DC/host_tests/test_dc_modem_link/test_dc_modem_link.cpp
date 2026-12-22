@@ -317,6 +317,34 @@ void test_bars_from_csq(void)
   TEST_ASSERT_EQUAL(4, modemLinkBars(31));
 }
 
+void test_the_clock_of_the_network()
+{
+  uint32_t epoch = 1;
+  int q          = 99;
+  TEST_ASSERT_TRUE(modemParseCclk("+CCLK: \"26/12/22,10:41:07+04\"", &epoch, &q));
+  TEST_ASSERT_EQUAL_UINT32(1797932467u, epoch); // 2026-12-22 09:41:07 UTC
+  TEST_ASSERT_EQUAL(4, q);
+  TEST_ASSERT_TRUE(modemParseCclk("\r\n+CCLK: \"26/12/22,06:41:07-12\"\r\n", &epoch, &q));
+  TEST_ASSERT_EQUAL_UINT32(1797932467u, epoch);
+  TEST_ASSERT_EQUAL(-12, q);
+  // Nothing is touched by an answer that is no good.
+  epoch = 7;
+  q     = 7;
+  TEST_ASSERT_FALSE(modemParseCclk("+CCLK: \"04/01/01,00:00:12+00\"", &epoch, &q)); // never set
+  TEST_ASSERT_FALSE(modemParseCclk("+CCLK: \"26/13/22,10:41:07+04\"", &epoch, &q));
+  TEST_ASSERT_FALSE(modemParseCclk("+CCLK: \"26/12/22,10:41:07+99\"", &epoch, &q));
+  TEST_ASSERT_FALSE(modemParseCclk("+CCLK: \"26/12/22,10:41", &epoch, &q)); // cut short
+  TEST_ASSERT_FALSE(modemParseCclk("+CCLK: \"26/12/22,10:41:07\"", &epoch, &q)); // no offset
+  TEST_ASSERT_FALSE(modemParseCclk("ERROR", &epoch, &q));
+  TEST_ASSERT_FALSE(modemParseCclk(nullptr, &epoch, &q));
+  TEST_ASSERT_EQUAL_UINT32(7, epoch);
+  TEST_ASSERT_EQUAL(7, q);
+
+  TEST_ASSERT_EQUAL_UINT32(kModemClockRetryMs, modemClockNextMs(false, 4));
+  TEST_ASSERT_EQUAL_UINT32(kModemClockRetryMs, modemClockNextMs(true, 0));
+  TEST_ASSERT_EQUAL_UINT32(kModemClockRefreshMs, modemClockNextMs(true, 4));
+}
+
 int main(int, char **)
 {
   UNITY_BEGIN();
@@ -339,5 +367,6 @@ int main(int, char **)
   RUN_TEST(test_parsers);
   RUN_TEST(test_what_the_display_shows);
   RUN_TEST(test_bars_from_csq);
+  RUN_TEST(test_the_clock_of_the_network);
   return UNITY_END();
 }

@@ -633,6 +633,13 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   WiFi; memoria interna mínima, 45,4 kB. La placa volvió después a la versión
   cifrada. Sin probar en la placa: los periodos de 60 s y 180 s (hace falta una
   terapia en marcha) y el aviso al apagarla.
+- **E1.4, hora sin WiFi (probada en el banco el 2026-12-22):** arrancando con el
+  punto de acceso apagado, la hora por NTP llega por el 2G a los 28 s del
+  arranque, 5 s después de tener enlace (DIF-187). La hora y el huso de la red
+  móvil (NITZ) no llegan con la SIM del banco: con el ajuste ya guardado en el
+  módem y tras reiniciarlo, su reloj sigue en 2004 a los 2 min. Así, una unidad
+  que nunca haya tenido WiFi sabe la hora UTC, pero no su huso. Estado en
+  `/debug/state` → `modem` (`cclk`, `clock_reads`, `clock_valid`).
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura

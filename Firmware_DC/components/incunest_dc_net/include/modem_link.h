@@ -157,3 +157,17 @@ const char *modemFaultName(ModemFault fault);
 int modemParseCreg(const char *text);
 // "+CPIN: READY" -> Ready; "+CPIN: SIM PIN" or "SIM PUK" -> PinNeeded.
 ModemSim modemParseCpin(const char *text);
+
+// The clock of the modem, which the mobile network sets (NITZ):
+// "+CCLK: \"26/12/22,10:41:07+04\"", local time and its offset in quarters of
+// an hour. false when the text is not that, or the date is not plausible: the
+// SIM800 starts in 2004 and stays there when the operator sends no time.
+bool modemParseCclk(const char *text, uint32_t *epoch_utc, int *quarters);
+
+// How long to the next reading of that clock, as the current firmware: 2 min
+// without a time zone, one day with it (summer time comes and goes). An
+// offset of 0 does not count as one: operators send it when they do not fill
+// it in (Movistar, bench, 2026-08-31).
+constexpr uint32_t kModemClockRetryMs   = 2 * 60 * 1000;
+constexpr uint32_t kModemClockRefreshMs = 24 * 60 * 60 * 1000;
+uint32_t modemClockNextMs(bool valid, int quarters);

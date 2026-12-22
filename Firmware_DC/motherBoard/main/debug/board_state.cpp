@@ -233,11 +233,13 @@ size_t boardStateJson(char *buf, size_t len)
             static_cast<unsigned>(modem.boot_ms), static_cast<unsigned>(modem.net_ms),
             static_cast<unsigned>(modem.dial_ms));
     out.add("\"mem_off\":%u,\"mem_on\":%u,\"mem_ppp\":%u,\"mem_tls\":%u,\"mem_min\":%u,"
-            "\"tls_done\":%s,\"tls\":%s,\"tls_ms\":%u,\"stack_free\":%d}",
+            "\"tls_done\":%s,\"tls\":%s,\"tls_ms\":%u,\"stack_free\":%d,"
+            "\"cclk\":\"%s\",\"clock_reads\":%u,\"clock_valid\":%u}",
             static_cast<unsigned>(modem.mem_off_b), static_cast<unsigned>(modem.mem_on_b),
             static_cast<unsigned>(modem.mem_ppp_b), static_cast<unsigned>(modem.mem_tls_b),
             static_cast<unsigned>(modem.mem_min_b), modem.tls_done ? "true" : "false",
-            modem.tls_ok ? "true" : "false", static_cast<unsigned>(modem.tls_ms), modem.stack_free);
+            modem.tls_ok ? "true" : "false", static_cast<unsigned>(modem.tls_ms), modem.stack_free, modem.cclk,
+            static_cast<unsigned>(modem.clock_reads), static_cast<unsigned>(modem.clock_valid));
   }
 
   const TbClientStatus tb = tbClientStatus();

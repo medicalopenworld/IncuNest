@@ -25,6 +25,7 @@
 #include "modules/actuators/actuators_module.h"
 #include "modules/util/wifi_dwell.h"
 #include "nvs.h"
+#include "system/modem_manager.h"
 #include "system/tb_client.h"
 #include "tz_by_ip.h"
 #include "wifi_policy.h"
@@ -480,6 +481,12 @@ void netTask(void *)
           s.bars = s.up ? wifiBarsFromRssi(rssi) : -1;
         });
       }
+    }
+    // SNTP goes out by whichever network there is: over the 2G too. (The time
+    // zone by IP does not: the address of a SIM is that of its operator, which
+    // may be in another country.)
+    if (!s_sntp_started && modemManagerStatus().ppp_up) {
+      startSntp();
     }
     if (s_tz_poll.due(s_retry.up(), now)) {
       s_tz_poll.result(askTimeZone());

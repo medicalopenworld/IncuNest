@@ -43,12 +43,19 @@ struct ModemManagerStatus {
   uint32_t tls_ms;
   uint32_t mem_tls_b;
   int stack_free;
+  char cclk[28];       // last answer to AT+CCLK?, as it came
+  uint32_t clock_reads, clock_valid;
 };
 
 // Starts the task. Does nothing unless CONFIG_INCUNEST_DC_MODEM.
 void modemManagerStart();
 
 ModemManagerStatus modemManagerStatus();
+
+// The time the mobile network gave (NITZ), as an epoch (UTC) of now, and its
+// offset in quarters of an hour: true once per valid reading. For the
+// communication task, which hands them to time_source and tz_source.
+bool modemManagerTakeNetworkTime(uint32_t *epoch_utc, int *quarters);
 
 // Try again soon if the modem is off and waiting (the SIM was just activated).
 void modemManagerRetryNow();

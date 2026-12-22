@@ -59,6 +59,12 @@ volatile bool s_has_ip      = false;
 volatile bool s_dialing     = false;
 volatile bool s_retry_now   = false;
 
+// The last valid reading of the network clock, not taken yet. Under s_lock.
+bool s_clock_new      = false;
+uint32_t s_clock_epoch = 0;
+int s_clock_quarters  = 0;
+int64_t s_clock_us    = 0; // esp_timer when it was read
+
 esp_netif_t *s_ppp      = nullptr;
 esp_modem_dce_t *s_dce  = nullptr;
 bool s_in_cmux          = false;
@@ -226,6 +232,28 @@ void tlsProbe()
 }
 #endif
 
+// Reads the clock of the modem. Returns how long to the next reading.
+uint32_t readClock(char *text)
+{
+  uint32_t epoch = 0;
+  int quarters   = 0;
+  const bool got   = at("AT+CCLK?", text, 2000);
+  const int64_t us = esp_timer_get_time();
+  const bool valid = got && modemParseCclk(text, &epoch, &quarters);
+  withStatus([&](ModemManagerStatus &s) {
+    s.clock_reads++;
+    copyClean(s.cclk, sizeof(s.cclk), got ? text : "no answer");
+    if (valid) {
+      s.clock_valid++;
+      s_clock_new      = true;
+      s_clock_epoch    = epoch;
+      s_clock_quarters = quarters;
+      s_clock_us       = us;
+    }
+  });
+  return modemClockNextMs(valid, quarters);
+}
+
 void modemTask(void *)
 {
   vTaskDelay(pdMS_TO_TICKS(kStartDelayMs));
@@ -241,6 +269,8 @@ void modemTask(void *)
   ModemPhase was_phase = link.phase;
   uint32_t phase_ms    = nowMs();
   uint32_t dial_ms     = 0;
+  uint32_t clock_ms    = 0; // last reading of the network clock
+  uint32_t clock_wait  = 0; // 0: read it as soon as the link is up
   bool tls_probed      = false;
   char text[CONFIG_ESP_MODEM_C_API_STR_MAX];
 
@@ -329,6 +359,15 @@ void modemTask(void *)
         if (esp_modem_get_module_name(s_dce, text) == ESP_OK) {
           withStatus([&](ModemManagerStatus &s) { copyClean(s.module, sizeof(s.module), text); });
         }
+        // The modem takes the clock of the network only with AT+CLTS=1, kept
+        // in its own memory and applied when it starts: written once in the
+        // life of the modem. The current firmware relies on what is stored.
+        if (at("AT+CLTS?", text, 2000) && strstr(text, "+CLTS: 0") != nullptr) {
+          const bool set  = at("AT+CLTS=1", text, 2000);
+          const bool kept = set && at("AT&W", text, 5000);
+          ESP_LOGI(TAG, "network clock switched on in the modem: %s", kept ? "stored" : "FAILED");
+        }
+        clock_wait = 0;
         memset(text, 0, sizeof(text));
         if (esp_modem_get_imei(s_dce, text) == ESP_OK) {
           withStatus([&](ModemManagerStatus &s) { copyClean(s.imei, sizeof(s.imei), text); });
@@ -371,6 +410,11 @@ void modemTask(void *)
       phase_ms  = nowMs();
     }
     (void)tls_probed;
+    if (link.phase == ModemPhase::Online && s_dce != nullptr &&
+        (clock_wait == 0 || static_cast<uint32_t>(nowMs() - clock_ms) >= clock_wait)) {
+      clock_wait = readClock(text);
+      clock_ms   = nowMs();
+    }
 
     const uint32_t retry_s = (modemLinkRetryInMs(&link, nowMs()) + 999) / 1000;
     const int stack_free   = static_cast<int>(uxTaskGetStackHighWaterMark(nullptr));
@@ -422,6 +466,22 @@ void modemManagerStart()
 
 void modemManagerRetryNow() { s_retry_now = true; }
 
+bool modemManagerTakeNetworkTime(uint32_t *epoch_utc, int *quarters)
+{
+  if (s_lock == nullptr) {
+    return false;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool fresh = s_clock_new;
+  s_clock_new      = false;
+  if (fresh) {
+    *epoch_utc = s_clock_epoch + static_cast<uint32_t>((esp_timer_get_time() - s_clock_us) / 1000000);
+    *quarters  = s_clock_quarters;
+  }
+  xSemaphoreGive(s_lock);
+  return fresh;
+}
+
 ModemManagerStatus modemManagerStatus()
 {
   ModemManagerStatus copy = {};
@@ -444,6 +504,7 @@ ModemManagerStatus modemManagerStatus()
 
 void modemManagerStart() {}
 void modemManagerRetryNow() {}
+bool modemManagerTakeNetworkTime(uint32_t *, int *) { return false; }
 
 ModemManagerStatus modemManagerStatus()
 {

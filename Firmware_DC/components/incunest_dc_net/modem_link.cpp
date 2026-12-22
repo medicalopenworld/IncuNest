@@ -1,6 +1,9 @@
 // The 2G link of the motherBoard, pure part (E1.4). See modem_link.h.
 #include "modem_link.h"
 
+#include "civil_time.h"
+#include "modules/util/tz_source.h"
+
 #include <cstring>
 
 namespace {
@@ -235,6 +238,48 @@ int modemParseCreg(const char *text)
     return kModemRegUnknown;
   }
   return p[1] - '0';
+}
+
+bool modemParseCclk(const char *text, uint32_t *epoch_utc, int *quarters)
+{
+  const char *p = text != nullptr ? strstr(text, "+CCLK:") : nullptr;
+  p             = p != nullptr ? strchr(p, '"') : nullptr;
+  if (p == nullptr) {
+    return false;
+  }
+  // yy/MM/dd,hh:mm:ss+zz: every digit in its place, or nothing is taken.
+  static const char kShape[] = "dd/dd/dd,dd:dd:ddsdd\"";
+  int v[7]                   = {};
+  size_t n                   = 0;
+  ++p;
+  for (size_t i = 0; kShape[i] != '\0'; ++i) {
+    const char c = p[i];
+    if (kShape[i] == 'd') {
+      if (c < '0' || c > '9') {
+        return false;
+      }
+      v[n / 2] = v[n / 2] * 10 + (c - '0');
+      ++n;
+    } else if (kShape[i] == 's' ? (c != '+' && c != '-') : c != kShape[i]) {
+      return false;
+    }
+  }
+  const int q = p[17] == '-' ? -v[6] : v[6];
+  uint32_t epoch = 0;
+  if (q < TZ_QUARTER_MIN || q > TZ_QUARTER_MAX ||
+      !civil_to_unix_utc(2000 + v[0], static_cast<unsigned>(v[1]), static_cast<unsigned>(v[2]),
+                         static_cast<unsigned>(v[3]), static_cast<unsigned>(v[4]),
+                         static_cast<unsigned>(v[5]), q, &epoch)) {
+    return false;
+  }
+  *epoch_utc = epoch;
+  *quarters  = q;
+  return true;
+}
+
+uint32_t modemClockNextMs(bool valid, int quarters)
+{
+  return (valid && quarters != 0) ? kModemClockRefreshMs : kModemClockRetryMs;
 }
 
 ModemSim modemParseCpin(const char *text)

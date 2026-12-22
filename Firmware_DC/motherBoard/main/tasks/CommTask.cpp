@@ -959,6 +959,21 @@ void Communication_Task(void *)
                  ntp_epoch, static_cast<int>(was));
       }
     }
+    // The time and the time zone of the mobile network (E1.4). Its time ranks
+    // below every other source: it is what is left without data.
+    uint32_t nitz_epoch = 0;
+    int nitz_quarters   = 0;
+    if (modemManagerTakeNetworkTime(&nitz_epoch, &nitz_quarters)) {
+      const uint32_t had = systemClockNowEpoch();
+      const bool set     = systemClockSet(nitz_epoch, PROTO_TIME_SOURCE_NITZ);
+      // An offset of 0 is what operators send when they do not fill it in.
+      const bool zone = nitz_quarters != 0 && tz_source_set(nitz_quarters, TZ_SOURCE_NITZ);
+      ESP_LOGI(TAG, "mobile network: epoch %" PRIu32 " (%s, clock had %" PRIu32 "), %d quarters (%s)", nitz_epoch,
+               set ? "taken" : "not taken", had, nitz_quarters, zone ? "taken" : "no change");
+      if (set || zone) {
+        next_time = now;
+      }
+    }
     // The time zone by IP (E1.3): below NITZ and MANUAL in tz_source.
     int tz_quarters = 0;
     if (wifiManagerTakeTimeZone(&tz_quarters)) {
