@@ -612,6 +612,16 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   actualización); con TLS espera a H-109.
 - **Siguientes:** la tarjeta del aviso a la familia en la pantalla (interfaz),
   `mb_rcfg` con E1.4, y probar contra el servidor lo que espera a H-109.
+- **H-109, 2026-12-22:** el 8883 del servidor ya contesta con TLS 1.3 y un
+  certificado válido, comprobado desde el PC. Falta repetir desde la placa las
+  pruebas que se hicieron sin cifrar.
+- **E1.4, ThingsBoard por 2G (escrito y compilado; sin probar en la placa):** el
+  mismo cliente sale por el 2G cuando la WiFi lleva 30 s caída, con los periodos
+  de envío del firmware actual, y vuelve a la WiFi en cuanto hay (DIF-183 a
+  DIF-186). La actualización por 2G no está: espera una decisión. Para probarlo
+  en el banco, `POST /debug/act` con `wifi_off=<segundos>` (máximo 900) deja la
+  WiFi ese tiempo; al volver, `/debug/state` → `tb` dice `connects_2g`,
+  `sent_2g` y `open_ms`.
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura

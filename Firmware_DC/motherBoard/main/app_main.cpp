@@ -184,7 +184,7 @@ bool benchSerial(const char *arg)
 // restarts the board on purpose (benchCrash()); "serial=<n> 1234" sets the
 // serial number of a unit that has none (benchSerial()); "remote_restart=1234"
 // starts the remote restart of the RPC, with the same checks, without the
-// server.
+// server; "wifi_off=<s>" leaves the WiFi for that long, to try the 2G.
 bool benchActLine(const char *line)
 {
   static const char kWipe[]  = "baby_wipe=";
@@ -198,6 +198,10 @@ bool benchActLine(const char *line)
   static const char kSerial[] = "serial=";
   if (strncmp(line, kSerial, sizeof(kSerial) - 1) == 0) {
     return benchSerial(line + sizeof(kSerial) - 1);
+  }
+  static const char kWifiOff[] = "wifi_off=";
+  if (strncmp(line, kWifiOff, sizeof(kWifiOff) - 1) == 0) {
+    return wifiManagerBenchPause(strtoul(line + sizeof(kWifiOff) - 1, nullptr, 10));
   }
   if (strcmp(line, "remote_restart=1234") == 0) {
     return remoteRestartRequest("bench") == REMOTE_RESTART_OK;

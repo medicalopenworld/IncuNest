@@ -24,6 +24,7 @@ struct ModemManagerStatus {
   char oper[24];
   char module[24];
   char ccid[24];
+  char imei[20];
   char apn[24];        // APN of the link, "" without one
   bool ppp_up;
   bool answered;       // the modem answered AT since the boot

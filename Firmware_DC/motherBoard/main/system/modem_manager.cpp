@@ -329,6 +329,10 @@ void modemTask(void *)
         if (esp_modem_get_module_name(s_dce, text) == ESP_OK) {
           withStatus([&](ModemManagerStatus &s) { copyClean(s.module, sizeof(s.module), text); });
         }
+        memset(text, 0, sizeof(text));
+        if (esp_modem_get_imei(s_dce, text) == ESP_OK) {
+          withStatus([&](ModemManagerStatus &s) { copyClean(s.imei, sizeof(s.imei), text); });
+        }
       }
       if (was_phase == ModemPhase::Sim && link.phase == ModemPhase::Network) {
         withStatus([](ModemManagerStatus &s) { s.sim_ready = true; });

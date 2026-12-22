@@ -33,6 +33,7 @@
 #include "system/system_clock.h"
 #include "modem_link.h"
 #include "system/modem_manager.h"
+#include "system/tb_client.h"
 #include "system/wifi_manager.h"
 #include "wifi_policy.h"
 
@@ -181,12 +182,13 @@ void send_state_to_hmi(void)
   f.fwVersion       = s_fw_version;
   f.alarmCount      = alarms.count;
   f.skinModeEnabled = cmd.skinModeEnabled;
-  // The WiFi of the product (E1.3); the 2G (E1.4) when there is no WiFi. No
-  // server through the 2G yet: GPRS only.
+  // The WiFi of the product (E1.3); the 2G (E1.4) when there is no WiFi.
   const WifiManagerStatus wifi   = wifiManagerStatus();
   const ModemManagerStatus modem = modemManagerStatus();
   const bool by_2g               = wifi.comm_status == COMM_STATUS_NONE && modem.ppp_up;
-  f.commStatus                   = by_2g ? COMM_STATUS_GPRS : wifi.comm_status;
+  const TbClientStatus tb        = tbClientStatus();
+  const bool server_2g           = tb.path == TbPath::Cellular && tb.state == TbClientState::Connected;
+  f.commStatus                   = !by_2g ? wifi.comm_status : server_2g ? COMM_STATUS_GPRS_SERVER : COMM_STATUS_GPRS;
   const uint32_t now_ms       = esp_log_timestamp();
   const long photo_left_s     = s_photo_timer.remainingSeconds(now_ms);
   f.photoTimeRemaining        = s_photo_timer.remainingField(now_ms); // MM.SS, 0 without a timer

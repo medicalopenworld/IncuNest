@@ -93,6 +93,9 @@ WifiDwell s_dwell     = {};
 bool s_dwell_loaded   = false;
 bool s_sntp_started   = false;
 bool s_told_no_creds  = false;
+uint32_t s_pause_from_ms       = 0; // bench: no WiFi for s_pause_ms from here
+uint32_t s_pause_ms            = 0;
+volatile uint32_t s_pause_ask_s = 0; // written by the HTTP task
 bool s_leaving        = false; // we left the network on purpose, to join another
 char s_joined_ssid[kWifiSsidMax + 1] = "";
 
@@ -454,7 +457,17 @@ void netTask(void *)
       wifiCredentialsWipe(&m.creds);
     }
     const uint32_t now = nowMs();
-    if (s_retry.due(now)) {
+    if (s_pause_ask_s != 0) {
+      s_pause_from_ms = now;
+      s_pause_ms      = s_pause_ask_s * 1000u;
+      s_pause_ask_s   = 0;
+      ESP_LOGW(TAG, "bench: WiFi off for %" PRIu32 " s", s_pause_ms / 1000);
+      esp_wifi_disconnect();
+    }
+    if (s_pause_ms != 0 && static_cast<uint32_t>(now - s_pause_from_ms) >= s_pause_ms) {
+      s_pause_ms = 0;
+    }
+    if (s_pause_ms == 0 && s_retry.due(now)) {
       attempt();
     }
     if (s_retry.up() && static_cast<uint32_t>(now - last_rssi) >= kRssiPeriodMs) {
@@ -591,6 +604,15 @@ bool wifiManagerSetCredentials(const char *ssid, const char *password)
   const bool ok = post(m);
   wifiCredentialsWipe(&m.creds);
   return ok;
+}
+
+bool wifiManagerBenchPause(uint32_t seconds)
+{
+  if (s_net_task == nullptr || seconds == 0 || seconds > kWifiBenchPauseMaxS) {
+    return false;
+  }
+  s_pause_ask_s = seconds;
+  return true;
 }
 
 WifiManagerStatus wifiManagerStatus(void)

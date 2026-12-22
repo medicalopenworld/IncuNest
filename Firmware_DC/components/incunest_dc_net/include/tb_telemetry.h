@@ -72,6 +72,9 @@ struct TbPeriodicInput {
   float photo_h;
 
   uint32_t alarms; // being signalled, one bit per AlarmId
+
+  bool cellular; // going out over the 2G
+  int csq;       // AT+CSQ, sent only over the 2G and with a value (0..31)
 };
 
 // What the last message that reached the broker said, where the next one
@@ -102,9 +105,39 @@ struct TbConfigInput {
   int language;
   bool calibrated;       // the skin probe has its two-point calibration
   bool fan_has_feedback; // the start-up test saw the tachometer
+  bool cellular;         // going out over the 2G; the fields below only then
+  const char *ccid;      // nullptr or "": not known, not sent
+  const char *imei;
+  const char *apn;
+  const char *oper;
+  uint32_t modem_power_cycles; // VBAT of the modem cut since the start-up
 };
 
 size_t tbBuildConfig(const TbConfigInput &in, char *out, size_t len);
+
+// Which way the unit reaches ThingsBoard. As the current firmware, the WiFi
+// wins whenever it has an address, whether or not the server answers on it.
+enum class TbPath : uint8_t { None, Wifi, Cellular };
+const char *tbPathName(TbPath p);
+
+// How long the WiFi must be gone before the 2G takes over: a short drop is
+// not worth a TLS handshake of mobile data.
+constexpr uint32_t kTbWifiGoneMs = 30000;
+TbPath tbChoosePath(bool wifi_up, uint32_t wifi_down_ms, bool ppp_up);
+
+// How often the telemetry goes out. WiFi: TX_WIFI_PUBLISH_MS. 2G: the periods
+// of the unit (mb_gprs, seconds), by what it is doing, as GPRSSetPostPeriod().
+struct TbCellularPeriods {
+  int32_t control_s;
+  int32_t phototherapy_s;
+  int32_t standby_s;
+};
+uint32_t tbPeriodMs(TbPath path, bool control, bool phototherapy, const TbCellularPeriods &p);
+
+// The wait before connecting again after `fails` failures in a row (1 = the
+// first). WiFi: always 30 s, TX_THINGSBOARD_RECONNECT_MS. 2G: it doubles up
+// to 16 min, since every try costs the mobile data of a TLS handshake.
+uint32_t tbRetryMs(TbPath path, uint32_t fails);
 
 // When each message is due. TX_WIFI_PUBLISH_MS of the current firmware.
 class TbPublishSchedule {
@@ -119,7 +152,7 @@ class TbPublishSchedule {
   bool configDue(void) const { return up_ && !config_sent_; }
   void configSent(void) { config_sent_ = true; }
 
-  bool telemetryDue(uint32_t now_ms) const;
+  bool telemetryDue(uint32_t now_ms, uint32_t period_ms = kPeriodMs) const;
   // Called for a message handed to the broker, and also for one that could
   // not be built or sent: the next try waits a full period either way.
   void telemetryTried(uint32_t now_ms);

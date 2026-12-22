@@ -45,8 +45,9 @@ menu "IncuNest-DC 2G"
             firmware; a modem that gets no link is switched off and tried
             again later. Its state is under "modem" in /debug/state.
 
-            Off by default until the rest of the stage is there: nothing
-            uses the link yet (ThingsBoard, the display, the update).
+            ThingsBoard goes out over it when there is no WiFi. Off by
+            default until the rest of the stage is there (the time from
+            the network, the update).
 
     config INCUNEST_DC_MODEM_TLS_PROBE
         bool "BENCH ONLY: one TLS handshake through PPP when the link comes up"

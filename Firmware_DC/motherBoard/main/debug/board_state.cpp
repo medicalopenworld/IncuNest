@@ -244,7 +244,7 @@ size_t boardStateJson(char *buf, size_t len)
   out.add(",\"tb\":{\"state\":\"%s\",\"token\":%s,\"secrets\":%s,\"retry\":%u,\"requests\":%u,"
           "\"connects\":%u,\"disconnects\":%u,\"refused\":%u,\"refusal_code\":%d,\"sent\":%u,"
           "\"failed\":%u,\"too_long\":%u,\"config_sent\":%u,\"rpc\":%u,\"rpc_dropped\":%u,"
-          "\"rpc_answered\":%u,\"stack_free\":%d}",
+          "\"rpc_answered\":%u,\"stack_free\":%d,\"path\":\"%s\",\"connects_2g\":%u,\"sent_2g\":%u,\"open_ms\":%u}",
           tbClientStateName(tb.state), tb.has_token ? "true" : "false",
           tb.secrets_built_in ? "true" : "false", tb.provision_retry,
           static_cast<unsigned>(tb.provision_requests), static_cast<unsigned>(tb.connects),
@@ -252,7 +252,9 @@ size_t boardStateJson(char *buf, size_t len)
           static_cast<unsigned>(tb.telemetry_sent), static_cast<unsigned>(tb.telemetry_failed),
           static_cast<unsigned>(tb.telemetry_too_long), static_cast<unsigned>(tb.config_sent),
           static_cast<unsigned>(tb.rpc_received), static_cast<unsigned>(tb.rpc_dropped),
-          static_cast<unsigned>(tb.rpc_answered), tb.stack_free);
+          static_cast<unsigned>(tb.rpc_answered), tb.stack_free, tbPathName(tb.path),
+          static_cast<unsigned>(tb.connects_2g), static_cast<unsigned>(tb.telemetry_sent_2g),
+          static_cast<unsigned>(tb.open_ms));
 
   const TbOtaStatus ota = tbOtaStatus();
   out.add(",\"tb_ota\":{\"state\":\"%s\",\"assigned\":\"%s\",\"chunk\":%u,\"chunks\":%u,"

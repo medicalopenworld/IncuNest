@@ -58,6 +58,13 @@ uint32_t addAlarms(JsonOut &out, uint32_t active, uint32_t reported)
   return now_true;
 }
 
+void addKnownText(JsonOut &out, const char *key, const char *value)
+{
+  if (value != nullptr && value[0] != '\0') {
+    out.text(key, value);
+  }
+}
+
 } // namespace
 
 size_t tbBuildTelemetry(const TbPeriodicInput &in, const TbTelemetryState &state,
@@ -124,6 +131,9 @@ size_t tbBuildTelemetry(const TbPeriodicInput &in, const TbTelemetryState &state
     }
     j.integer(FAN_PWM_KEY, in.fan_pwm);
   }
+  if (in.cellular && in.csq >= 0 && in.csq <= 31) {
+    j.integer(CELL_SIGNAL_QUALITY_KEY, in.csq);
+  }
 
   const size_t n = j.finish();
   if (next != nullptr) {
@@ -153,9 +163,55 @@ size_t tbBuildConfig(const TbConfigInput &in, char *out, size_t len)
   j.boolean(FAN_FEEDBACK_PRESENT_KEY, in.fan_has_feedback);
   j.integer(UI_LANGUAGE_KEY, in.language);
   j.boolean(CALIBRATED_SENSOR_KEY, in.calibrated);
-  j.boolean(GPRS_CONNECTIVITY_KEY, false);
-  j.boolean(WIFI_CONNECTIVITY_KEY, true);
+  if (in.cellular) {
+    addKnownText(j, CCID_KEY, in.ccid);
+    addKnownText(j, IMEI_KEY, in.imei);
+    addKnownText(j, APN_KEY, in.apn);
+    addKnownText(j, COP_KEY, in.oper);
+    j.integer(GSM_POWER_CYCLES_KEY, static_cast<long>(in.modem_power_cycles));
+  }
+  j.boolean(GPRS_CONNECTIVITY_KEY, in.cellular);
+  j.boolean(WIFI_CONNECTIVITY_KEY, !in.cellular);
   return j.finish();
+}
+
+const char *tbPathName(TbPath p)
+{
+  switch (p) {
+    case TbPath::None:     return "none";
+    case TbPath::Wifi:     return "wifi";
+    case TbPath::Cellular: return "2g";
+  }
+  return "?";
+}
+
+TbPath tbChoosePath(bool wifi_up, uint32_t wifi_down_ms, bool ppp_up)
+{
+  if (wifi_up) {
+    return TbPath::Wifi;
+  }
+  return (ppp_up && wifi_down_ms >= kTbWifiGoneMs) ? TbPath::Cellular : TbPath::None;
+}
+
+uint32_t tbPeriodMs(TbPath path, bool control, bool phototherapy, const TbCellularPeriods &p)
+{
+  if (path != TbPath::Cellular) {
+    return TbPublishSchedule::kPeriodMs;
+  }
+  const int32_t s = control ? p.control_s : phototherapy ? p.phototherapy_s : p.standby_s;
+  // The settings are already checked on load (10 s to one day).
+  return static_cast<uint32_t>(s) * 1000u;
+}
+
+uint32_t tbRetryMs(TbPath path, uint32_t fails)
+{
+  constexpr uint32_t kBaseMs   = 30000;
+  constexpr uint32_t kMaxShift = 5; // 30 s x 32 = 16 min
+  if (path != TbPath::Cellular || fails <= 1) {
+    return kBaseMs;
+  }
+  const uint32_t shift = fails - 1;
+  return kBaseMs << (shift < kMaxShift ? shift : kMaxShift);
 }
 
 void TbPublishSchedule::connected(void)
@@ -170,7 +226,7 @@ void TbPublishSchedule::disconnected(void)
   up_ = false;
 }
 
-bool TbPublishSchedule::telemetryDue(uint32_t now_ms) const
+bool TbPublishSchedule::telemetryDue(uint32_t now_ms, uint32_t period_ms) const
 {
   if (!up_) {
     return false;
@@ -178,7 +234,7 @@ bool TbPublishSchedule::telemetryDue(uint32_t now_ms) const
   if (!ever_tried_) {
     return true;
   }
-  return static_cast<uint32_t>(now_ms - last_ms_) >= kPeriodMs;
+  return static_cast<uint32_t>(now_ms - last_ms_) >= period_ms;
 }
 
 void TbPublishSchedule::telemetryTried(uint32_t now_ms)

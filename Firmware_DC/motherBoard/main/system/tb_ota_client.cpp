@@ -59,6 +59,7 @@ esp_ota_handle_t s_ota       = 0;
 const esp_partition_t *s_part = nullptr;
 psa_hash_operation_t s_hash  = PSA_HASH_OPERATION_INIT;
 bool s_updated_reported      = false;
+bool s_may_download          = true;
 char s_msg[160];
 
 template <typename F>
@@ -196,6 +197,11 @@ void onAttributes(esp_mqtt_client_handle_t c, const char *json, uint32_t now)
     fail(c, tbFwDecisionName(d));
     return;
   case TbFwDecision::Update:
+    if (!s_may_download) {
+      ESP_LOGI(TAG, "%s assigned: it waits for the WiFi", info.version);
+      withStatus([](TbOtaStatus &s) { s.state = "waits_wifi"; });
+      return;
+    }
     s_info = info;
     start(c, now);
     return;
@@ -329,8 +335,9 @@ void tbOtaDisconnected(void)
 
 void tbOtaCheckNow(void) { s_check_now = true; }
 
-void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms)
+void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms, bool may_download)
 {
+  s_may_download = may_download;
   if (s_check_now) {
     s_check_now      = false;
     s_ask_attributes = true;
