@@ -343,8 +343,21 @@ def _discover_mdns(timeout_s: float) -> list[WifiBoard]:
     ]
 
 
+# Windows Mobile Hotspot always uses this /24, and it is where the boards are.
+_HOTSPOT_SUBNET = '192.168.137'
+
+# Hosts probed at once. Three /24 subnets (hotspot, LAN, Hyper-V) must fit in
+# the 2.5 s discover_boards() gives the scan; most hosts burn the full 0.3 s.
+_SCAN_WORKERS = 150
+
+
 def _local_subnets() -> list[str]:
-    """Return /24 subnet prefixes for every local non-loopback IPv4 interface.
+    """Return /24 subnet prefixes for the local IPv4 interfaces, likeliest first.
+
+    Link-local addresses (169.254.x.x) are skipped: they belong to adapters with
+    no network, and scanning them used up the whole time budget before the
+    hotspot was reached. The hotspot goes first and the Hyper-V switches last
+    (not skipped: an external switch carries the real LAN).
 
     Uses ifaddr to enumerate all adapters so the hotspot interface (e.g.
     192.168.137.x) is included even when the PC also has internet access on a
@@ -354,17 +367,21 @@ def _local_subnets() -> list[str]:
     try:
         import ifaddr
         seen: list[str] = []
+        virtual: set[str] = set()
         for adapter in ifaddr.get_adapters():
             for ip_info in adapter.ips:
                 if not isinstance(ip_info.ip, str):
                     continue  # skip IPv6 tuples
-                if ip_info.ip.startswith('127.') or ip_info.ip == '0.0.0.0':
+                if (ip_info.ip.startswith(('127.', '169.254.'))
+                        or ip_info.ip == '0.0.0.0'):
                     continue
                 base = ip_info.ip.rsplit('.', 1)[0]
                 if base not in seen:
                     seen.append(base)
+                    if 'hyper-v' in str(adapter.nice_name).lower():
+                        virtual.add(base)
         if seen:
-            return seen
+            return sorted(seen, key=lambda b: (b != _HOTSPOT_SUBNET, b in virtual))
     except Exception:
         pass
     # socket fallback: finds only the internet-facing interface
@@ -379,7 +396,7 @@ def _local_subnets() -> list[str]:
             return [ip.rsplit('.', 1)[0]]
     except Exception:
         pass
-    return ['192.168.137']
+    return [_HOTSPOT_SUBNET]
 
 
 def _probe_ip(ip: str) -> Optional[WifiBoard]:
@@ -412,7 +429,7 @@ def _discover_subnet(timeout_s: float) -> list[WifiBoard]:
     ips = [f'{base}.{i}' for base in subnets for i in range(1, 255)]
     results: list[WifiBoard] = []
 
-    with ThreadPoolExecutor(max_workers=50) as ex:
+    with ThreadPoolExecutor(max_workers=_SCAN_WORKERS) as ex:
         futures = {ex.submit(_probe_ip, ip) for ip in ips}
         try:
             for future in as_completed(futures, timeout=timeout_s):

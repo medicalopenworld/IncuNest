@@ -417,3 +417,33 @@ class TestMotherboardRevisionOverWifi:
         with patch('wifi_flasher.requests.get', return_value=r):
             wb = _probe_ip('192.168.1.5')
         assert wb.board == Board.MOTHERBOARD and wb.hw == 19
+
+
+# --- Subnets to scan ------------------------------------------------------
+# Real case, 2026-12-22: three link-local adapters came before the hotspot and
+# the scan ran out of time without probing a single hotspot address.
+
+def _fake_adapters(monkeypatch, adapters):
+    import ifaddr
+    from types import SimpleNamespace as NS
+    monkeypatch.setattr(ifaddr, 'get_adapters', lambda: [
+        NS(nice_name=name, ips=[NS(ip=ip) for ip in ips]) for name, ips in adapters
+    ])
+
+
+def test_subnets_skip_link_local_and_put_hotspot_first(monkeypatch):
+    from wifi_flasher import _local_subnets
+    _fake_adapters(monkeypatch, [
+        ('KM-TEST Loopback', ['169.254.39.90']),
+        ('Hyper-V Virtual Ethernet Adapter', ['172.26.0.1']),
+        ('Intel Wi-Fi', [('fe80::1', 0, 0), '192.168.50.88']),
+        ('Wi-Fi Direct Virtual Adapter', ['192.168.137.1']),
+        ('Software Loopback', ['127.0.0.1']),
+    ])
+    assert _local_subnets() == ['192.168.137', '192.168.50', '172.26.0']
+
+
+def test_subnets_keep_hyperv_when_it_is_the_only_one(monkeypatch):
+    from wifi_flasher import _local_subnets
+    _fake_adapters(monkeypatch, [('Hyper-V Virtual Ethernet Adapter', ['192.168.1.7'])])
+    assert _local_subnets() == ['192.168.1']
