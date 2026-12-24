@@ -1533,3 +1533,31 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
         rebooted. Treatment was switched on with `/debug/inject`.
 *   **Not verified on hardware**: on a V19 with an old display firmware (no
     ACK), the `PWR_5V_EN` rail-cut fallback.
+
+## 34. The humidifier stays off after a WiFi update, a crash or a remote restart, until a power cycle — FIXED (motherBoard 18.72.1, benched on a V19)
+
+*   **Symptom**: after updating the motherBoard over WiFi the humidifier did
+    not turn on. Humidity control looked active and no alarm was raised.
+    Switching the unit off and on brought it back.
+*   **Cause**: `in3_hum.begin(HUMIDIFIER_BINARY, USB_EN)` was called only from
+    `initActuators()`, and `initHardware()` skips `initActuators()` when
+    `restoreState` is set. The driver then kept its zero-initialized
+    `controlPin`, so `turn()` switched IO0 instead of `USB_EN` (IO5).
+*   **Which boots**: every one with `restoreState` = true, i.e. any reset
+    reason except POWERON and BROWNOUT. Since `02985c77` (2026-09-20) that
+    includes every `ESP.restart()`; before it, only crashes and watchdogs
+    (`f0c8fd9a`). Flashing over the serial port ends in an EN reset, which
+    reads as POWERON, so it never showed the fault. The code is shared by V17,
+    V18 and V19.
+*   **Fix**: `begin()` is called in `initHardware()` on every boot, before the
+    self-test decision.
+*   **Benched on a V19.A, 2026-12-24**, with test 14 (`HUMID_USB`):
+
+    | Boot | Firmware | IO5 while commanded on | Humidifier current |
+    |---|---|---|---|
+    | `ESP.restart()` | before the fix | 0 | not measured (none connected) |
+    | EN reset | with the fix | 1 | 266 mA |
+    | `ESP.restart()` | with the fix | 1 | 267 mA |
+
+*   **Not verified on hardware**: V17 and V18, and a real WiFi update. The
+    bench used `ESP.restart()`, the same call the update handler makes.

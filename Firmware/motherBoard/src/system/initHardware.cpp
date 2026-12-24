@@ -916,7 +916,6 @@ bool actuatorsTest() {
 }
 
 bool initActuators() {
-  in3_hum.begin(HUMIDIFIER_BINARY, USB_EN);
   { Preferences _p; _p.begin(NS_CFG, true);
     bool _heaterTest = _p.getUChar(KEY_HEATER_TEST, 0);
     _p.end();
@@ -1019,6 +1018,11 @@ void initHardware(bool printOutputTest) {
   }
   ledcWrite(SCREENBACKLIGHT_PWM_CHANNEL, BACKLIGHT_POWER_DEFAULT);
   testSensors();
+  // En TODOS los arranques, no dentro de initActuators(): con restoreState el
+  // autotest se salta, y sin begin() el driver se queda con controlPin = 0 y
+  // conmuta IO0 en vez de USB_EN. El humidificador no encendia tras una
+  // actualizacion por WiFi hasta apagar y encender el equipo.
+  in3_hum.begin(HUMIDIFIER_BINARY, USB_EN);
   if (!in3.restoreState) {
     in3.HW_critical_error = initActuators();
   } else {
