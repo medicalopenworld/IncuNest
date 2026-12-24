@@ -144,7 +144,7 @@ def fill_header(header, text, text_width, colour=BLUE, bold=False, border_hex="1
     return hp
 
 
-def page_setup(doc, meta, year):
+def page_setup(doc, meta, issued):
     """A4 page, margins, and the running header and footer of the manual."""
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)
@@ -159,7 +159,7 @@ def page_setup(doc, meta, year):
     fp.paragraph_format.tab_stops.add_tab_stop(text_width, WD_TAB_ALIGNMENT.RIGHT)
     set_border(fp, "top")
     for piece in ("Page ", ("PAGE",), " of ", ("NUMPAGES",),
-                  f"\tRef: {meta['doc_ref']} (Rev. {meta['revision']}) | {year}"):
+                  f"\tRef: {meta['doc_ref']} (Rev. {meta['revision']}) | {issued}"):
         if isinstance(piece, tuple):
             add_field(fp, piece[0])
         else:
@@ -167,16 +167,16 @@ def page_setup(doc, meta, year):
             r.font.size, r.font.name = Pt(9), FONT
 
 
-def build(meta, out=OUT, year=None):
+def build(meta, out=OUT, issued=None):
     """Write the reference docx for this manual's metadata."""
-    year = year or datetime.date.today().year
+    issued = issued or meta.get("revision_date") or datetime.date.today().isoformat()
     pandoc = find_pandoc()
     data = subprocess.run([pandoc, "--print-default-data-file", "reference.docx"],
                           capture_output=True, check=True).stdout
     out.write_bytes(data)
 
     doc = Document(str(out))
-    page_setup(doc, meta, year)
+    page_setup(doc, meta, issued)
     styles = doc.styles
 
     names = [s.name for s in styles]
