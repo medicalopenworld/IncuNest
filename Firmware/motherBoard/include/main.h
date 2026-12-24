@@ -73,25 +73,39 @@
 // Con tres componentes deja de parecer un numero y se queda como texto.
 // Nada del firmware ni del flash tool ordena versiones: ThingsBoard compara
 // por igualdad y el flash tool elige por la revision de HW del entorno.
-#define FWversion "18.48.0"
+#define FWversion "18.72.0"
 #define WIFI_NAME "IncuNest"
+// Titulo del firmware en ThingsBoard (OTA por MQTT). ThingsBoard solo ofrece un
+// paquete cuyo titulo coincide con el que declara la unidad, asi que una V19
+// que se declare como "IncuNest" recibiria el paquete de la V18. Desde la V19 el
+// titulo lleva la revision ("IncuNest_HW19"); la V18 y anteriores conservan
+// "IncuNest". Hay que crear un paquete OTA con ese titulo en ThingsBoard. La
+// marca de imagen (kFwBoardTag, Wifi_OTA.cpp) es la segunda barrera.
+#if (HW_NUM >= 19)
+#define FW_TITLE_STR_(x) #x
+#define FW_TITLE_STR(x) FW_TITLE_STR_(x)
+#define CURRENT_FIRMWARE_TITLE "IncuNest_HW" FW_TITLE_STR(HW_NUM)
+#else
 #define CURRENT_FIRMWARE_TITLE "IncuNest"
+#endif
 
 #define DEFAULT_WIFI_EN ON
 
 #define LOG_MODEM_DATA true
+// LOG_INFORMATION / LOG_ERRORS / LOG_CHARGER se pueden encender desde
+// platformio.ini (entorno de banco IncuNest_V19_bench) sin tocar este fichero.
+#ifndef LOG_INFORMATION
 #define LOG_INFORMATION false
+#endif
+#ifndef LOG_ERRORS
 #define LOG_ERRORS false
+#endif
 #define LOG_ALARMS true
 #define LOG_PULSIOXIMETRY false
 #define LOG_DRIVE false // Google Drive upload + MB/HMI crash capture
+#ifndef LOG_CHARGER
 #define LOG_CHARGER false
-
-// Diagnostic: set to 1 to skip the upload task entirely. Writer keeps rotating
-// but every closed window is deleted instead of enqueued. Isolates whether the
-// crash originates in TLS/upload (heap corruption) or in the writer/littlefs
-// path itself.
-#define DRIVE_DISABLE_UPLOAD 0
+#endif
 
 #define USE_SYSTEM_WITHOUT_ACTUATORS_TEST \
   true // only if previous test was OK and that fail cause is not being able to
@@ -490,8 +504,11 @@ typedef struct
   bool previousAlarmReport;
 
   double fan_rpm = false;
-  bool fanEncoderUpdate = false;
-  long fanEncoderPeriod[2] = {false, false};
+  // Los escribe fanEncoderISR() (ISR.cpp) tras el filtro de flancos de
+  // modules/control/fan_tach.h: periodo COMPLETO (subida a subida) en us.
+  volatile bool fanEncoderUpdate = false;
+  volatile uint32_t fanTachPeriodUs = 0;
+  volatile uint32_t fanTachGlitches = 0; // flancos descartados (diagnostico)
   bool fanCommandedOn = false;
 
   byte language;
@@ -571,7 +588,9 @@ void wifiRequestEnable(bool enable);
 void securityCheck();
 
 void turnFans(bool mode);
-void setFanPidEnabled(bool enabled);
+bool setFanPidEnabled(bool enabled);
+bool fanPidPersist(bool enabled);   // solo NVS
+void fanPidApplyRam(bool enabled);  // solo RAM y PID
 void alarmTimerStart(long graceMinutes = ACTUATORS_ALARM_STABILIZATION_MINS);
 void timeTrackHandler();
 
@@ -606,10 +625,18 @@ void loaddefaultValues();
 void recapVariables();
 
 void initRoomSensor();
+void releaseI2C2ForUsb();
 void initAmbientSensor();
 void initSkinSensor();
 void powerMonitor();
 void currentMonitor();
+// Escribe el PWM de la lampara de fototerapia (0 si in3.phototherapy es false,
+// in3.phototherapy_intensity si es true) bajo un spinlock que comparten el lazo
+// de intensidad de currentMonitor() y applyPhotoState()/la caducidad del
+// temporizador. El duty se calcula DENTRO de la seccion critica, asi que gana
+// siempre la escritura que ve el estado mas reciente. No respeta
+// g_factoryTestActive: eso lo decide quien llama.
+void photoPwmRefresh(void);
 void voltageMonitor();
 
 // Incremented only when in3.heater_current is genuinely refreshed

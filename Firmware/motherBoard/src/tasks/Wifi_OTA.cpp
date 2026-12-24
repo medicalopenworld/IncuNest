@@ -36,11 +36,18 @@
 #include "PpgSnapshot.h"
 #include "PpgSnapshotPublish.h"
 #include "main.h"
+#include "modules/config/runtime_config_tb.h"
+#include "modules/family/family_tb.h"
 #include "tasks/CrashReporter.h"
+#include "system/power_rails.h"
+#include "system/remote_restart.h"
 #include "modules/debug/debug_mode.h"
+#include "modules/service/service_hours.h"
+#include "modules/util/time_source.h"
 #include "modules/util/tz_source.h"
 #include "modules/util/ip_geoloc.h"
 #include "modules/util/wifi_dwell.h"
+#include "modules/util/retry_backoff.h"
 #include "modules/baby_profile/baby_cloud.h"
 #include "modules/baby_profile/baby_profile_store.h"
 #include "civil_time.h"
@@ -57,8 +64,17 @@ static const char *TAG __attribute__((unused)) = "WiFi";
 // el flujo OTA antes de dar por buena una imagen (ver fw_image_tag.h). No es
 // static ni const-plegable a proposito: tiene que existir como cadena en
 // .rodata aunque el compilador vea que solo se usa como patron.
+//
+// A partir de la V19 lleva la revision ("IncuNestFW:hw19:motherboard"), de modo
+// que una OTA de una revision no se aplica en la otra; la V18 y anteriores
+// conservan "IncuNestFW:motherboard", asi que siguen aceptando imagenes V18
+// antiguas. Ver el comentario de fw_image_tag.h.
 extern "C" const char kFwBoardTag[] __attribute__((used)) =
+#if (HW_NUM >= 19)
+    FW_TAG_PREFIX FW_BOARD_ID_MOTHERBOARD_HW(HW_NUM);
+#else
     FW_TAG_PREFIX FW_BOARD_ID_MOTHERBOARD;
+#endif
 
 // Cabecera con la que el flasher declara a que placa CREE que esta hablando.
 static const char *const OTA_BOARD_HEADER = "X-IncuNest-Board";
@@ -339,16 +355,16 @@ const char *configIndex =
     "<h3>System Configuration</h3>"
     "<label>Serial Number:</label><br>"
     "<input type='number' name='serial' id='serial'><br><br>"
-    "<label>Fan Supply PWM (0-255):</label><br>"
+    "<label>Fan Supply PWM (1-255):</label><br>"
     "<input type='number' name='fan_supply_pwm' id='fan_supply_pwm'><br><br>"
-    "<label>Fan Control PWM (0-255):</label><br>"
+    "<label>Fan Control PWM (1-255):</label><br>"
     "<input type='number' name='fan_ctl_pwm' id='fan_ctl_pwm'><br><br>"
     "<label>Fan Speed PID:</label><br>"
     "<select name='fan_pid_en' id='fan_pid_en'>"
     "<option value='1'>Enabled</option>"
     "<option value='0'>Disabled (fixed Fan Control PWM)</option>"
     "</select><br><br>"
-    "<label>Heater Max Power (Amps):</label><br>"
+    "<label>Heater Max Power (Amps, 1-12):</label><br>"
     "<input type='number' step='0.1' name='heater_amps' id='heater_amps'><br><br>"
     "<label>Air Temp Max (C):</label><br>"
     "<input type='number' step='0.1' name='air_tmax' id='air_tmax'><br><br>"
@@ -357,11 +373,11 @@ const char *configIndex =
     "<button type='button' onclick='saveSection([\"serial\",\"fan_supply_pwm\",\"fan_ctl_pwm\",\"fan_pid_en\",\"heater_amps\",\"air_tmax\",\"skin_tmax\"])'>Save System Configuration</button>"
     "<br><br>"
     "<h3>GPRS Reporting Periods (seconds)</h3>"
-    "<label>Actuating Period:</label><br>"
+    "<label>Actuating Period (10-86400):</label><br>"
     "<input type='number' name='gprs_act' id='gprs_act'><br><br>"
-    "<label>Phototherapy Period:</label><br>"
+    "<label>Phototherapy Period (10-86400):</label><br>"
     "<input type='number' name='gprs_photo' id='gprs_photo'><br><br>"
-    "<label>Standby Period:</label><br>"
+    "<label>Standby Period (10-86400):</label><br>"
     "<input type='number' name='gprs_stby' id='gprs_stby'><br><br>"
     "<button type='button' onclick='saveSection([\"gprs_act\",\"gprs_photo\",\"gprs_stby\"])'>Save GPRS Reporting</button>"
     "<br><br>"
@@ -410,6 +426,8 @@ const char *configIndex =
     "  fields.forEach(function(f) { data[f] = $('#'+f).val(); });"
     "  $.post('/config', data, function(resp) {"
     "    $('#msg').text(resp);"
+    "  }).fail(function(xhr) {"
+    "    $('#msg').text(xhr.responseText || 'Request failed');"
     "  });"
     "}"
     "function pad(n) { return (n < 10 ? '0' : '') + n; }"
@@ -553,6 +571,13 @@ void configWifiServer() {
     // "board" es la identidad que declara el propio dispositivo: es lo que el
     // flasher debe creerse, en vez de deducir la placa del hostname mDNS.
     json += ",\"board\":\"" FW_BOARD_ID_MOTHERBOARD "\"";
+    // Revision de hardware (HW_NUM): el flasher la usa para elegir entre la
+    // carpeta de la V18 y la de la V19 al actualizar por WiFi. Sin ella
+    // mandaba el binario de la V18 a una V19, que lo rechazaba por su marca
+    // (fw_image_tag.h) y no habia forma de actualizarla por WiFi. No es un
+    // dato sensible (es la revision de la PCB), por eso va sin credencial pese
+    // al aviso de arriba.
+    json += ",\"hw\":" + String(HW_NUM);
     json += "}";
     wifiServer.sendHeader("Connection", "close");
     wifiServer.send(200, "application/json", json);
@@ -618,50 +643,45 @@ void configWifiServer() {
     if (!wifiServer.authenticate(WEB_SERVER_USERNAME, WEB_SERVER_PASSWORD)) {
       return wifiServer.requestAuthentication();
     }
-    extern float maxDesiredTemp[2];
+    // Los nueve parametros de la lista blanca (fan_*, heater_amps, *_tmax,
+    // gprs_*) pasan por runtime_config, el mismo punto que usan la consola
+    // USB y ThingsBoard. Primero se COMPRUEBAN todos los presentes y solo si
+    // todos valen se aplican: un formulario con un campo malo no queda a
+    // medias. serial, reference_temp y set_time se quedan aqui debajo.
+    {
+      // La web local acepta los NUEVE (la lista remota de ThingsBoard es otra,
+      // mas corta: ver runtime_config_policy.h).
+      const char *keys[RCFG_COUNT];
+      const size_t nKeys = RCFG_COUNT;
+      for (size_t i = 0; i < nKeys; i++) {
+        keys[i] = runtime_config_name((RuntimeConfigId)i);
+      }
+      char msg[96];
+      for (size_t i = 0; i < nKeys; i++) {
+        if (wifiServer.hasArg(keys[i]) &&
+            !runtime_config_check_text(RCFG_ORIGIN_WEB, keys[i],
+                                       wifiServer.arg(keys[i]).c_str(), msg,
+                                       sizeof(msg))) {
+          wifiServer.sendHeader("Connection", "close");
+          wifiServer.send(400, "text/plain", String("Rejected, nothing applied. ") + msg);
+          return;
+        }
+      }
+      for (size_t i = 0; i < nKeys; i++) {
+        if (wifiServer.hasArg(keys[i]) &&
+            !runtime_config_apply_text(RCFG_ORIGIN_WEB, keys[i],
+                                       wifiServer.arg(keys[i]).c_str(), msg,
+                                       sizeof(msg))) {
+          // Ya validado arriba: aqui solo falla la NVS.
+          wifiServer.sendHeader("Connection", "close");
+          wifiServer.send(500, "text/plain", String("Not saved. ") + msg);
+          return;
+        }
+      }
+    }
     if (wifiServer.hasArg("serial")) {
       in3.serialNumber = wifiServer.arg("serial").toInt();
       { Preferences p; p.begin(NS_CFG, false); p.putInt(KEY_SERIAL, in3.serialNumber); p.end(); }
-    }
-    if (wifiServer.hasArg("fan_supply_pwm")) {
-      in3.fanPwrSupplyPWM = wifiServer.arg("fan_supply_pwm").toInt();
-      { Preferences p; p.begin(NS_CFG, false); p.putInt(KEY_FAN_PWR_SUPPLY_PWM, in3.fanPwrSupplyPWM); p.end(); }
-    }
-    if (wifiServer.hasArg("fan_ctl_pwm")) {
-      in3.fanCtlPWM = wifiServer.arg("fan_ctl_pwm").toInt();
-      { Preferences p; p.begin(NS_CFG, false); p.putInt(KEY_FAN_CTL_PWM, in3.fanCtlPWM); p.end(); }
-      ledcWrite(FAN_CTL_PWM_CHANNEL, in3.fanCtlPWM);
-    }
-    if (wifiServer.hasArg("fan_pid_en")) {
-      setFanPidEnabled(wifiServer.arg("fan_pid_en").toInt() != 0);
-    }
-    if (wifiServer.hasArg("heater_amps")) {
-      in3.heaterMaxPowerAmps = wifiServer.arg("heater_amps").toFloat();
-      { Preferences p; p.begin(NS_CFG, false); p.putFloat(KEY_HEAT_MAX_A, in3.heaterMaxPowerAmps); p.end(); }
-    }
-    if (wifiServer.hasArg("air_tmax")) {
-      in3.airTemperatureSetMax =
-          alarm_clamp_air_cutout(wifiServer.arg("air_tmax").toFloat());
-      maxDesiredTemp[CONTROL_AIR] = in3.airTemperatureSetMax;
-      { Preferences p; p.begin(NS_CFG, false); p.putFloat(KEY_AIR_T_MAX, in3.airTemperatureSetMax); p.end(); }
-    }
-    if (wifiServer.hasArg("skin_tmax")) {
-      in3.skinTemperatureSetMax =
-          alarm_clamp_skin_cutout(wifiServer.arg("skin_tmax").toFloat());
-      maxDesiredTemp[CONTROL_SKIN] = in3.skinTemperatureSetMax;
-      { Preferences p; p.begin(NS_CFG, false); p.putFloat(KEY_SKIN_T_MAX, in3.skinTemperatureSetMax); p.end(); }
-    }
-    if (wifiServer.hasArg("gprs_act")) {
-      in3.actuating_gprs_period = wifiServer.arg("gprs_act").toInt();
-      { Preferences p; p.begin(NS_GPRS, false); p.putInt(KEY_ACT_PERIOD, in3.actuating_gprs_period); p.end(); }
-    }
-    if (wifiServer.hasArg("gprs_photo")) {
-      in3.phototherapy_gprs_period = wifiServer.arg("gprs_photo").toInt();
-      { Preferences p; p.begin(NS_GPRS, false); p.putInt(KEY_PHOTO_PERIOD, in3.phototherapy_gprs_period); p.end(); }
-    }
-    if (wifiServer.hasArg("gprs_stby")) {
-      in3.standby_gprs_period = wifiServer.arg("gprs_stby").toInt();
-      { Preferences p; p.begin(NS_GPRS, false); p.putInt(KEY_STBY_PERIOD, in3.standby_gprs_period); p.end(); }
     }
     if (wifiServer.hasArg("reference_temp")) {
       double referenceTemp = wifiServer.arg("reference_temp").toDouble();
@@ -1282,6 +1302,15 @@ void switchAlarmTelemetryWIFI(int alarm, bool value) {
   case ALARM_SENSORBOARD_DOOR_FAULT:
     alarmKey = ALARM_SENSORBOARD_DOOR_FAULT_KEY;
     break;
+  case ALARM_PHOTO_LAMP_FAULT:
+    alarmKey = ALARM_PHOTO_LAMP_FAULT_KEY;
+    break;
+  case ALARM_BATTERY_LOW:
+    alarmKey = ALARM_BATTERY_LOW_KEY;
+    break;
+  case ALARM_NOISE_HIGH:
+    alarmKey = ALARM_NOISE_HIGH_KEY;
+    break;
   default:
     return;
   }
@@ -1335,12 +1364,25 @@ void addConfigTelemetriesToWIFIJSON() {
   addVariableToTelemetryWIFIJSON[BOOT_COUNT_KEY] = g_bootCount;
   addVariableToTelemetryWIFIJSON[GPRS_KILL_COUNT_KEY] = g_gprsKillCount;
   addVariableToTelemetryWIFIJSON[GPRS_MON_KILL_COUNT_KEY] = g_monKillCount;
+#if (HW_NUM >= 19)
+  addVariableToTelemetryWIFIJSON[GSM_POWER_CYCLES_KEY] = gsmPowerCycles();
+#endif
+  addVariableToTelemetryWIFIJSON[AFE_DIAG_KEY] = afeDiagCode();
+  addVariableToTelemetryWIFIJSON[AFE_STALLS_KEY] = afeStallCount();
   addVariableToTelemetryWIFIJSON[FREE_HEAP_KEY] = (uint32_t)ESP.getFreeHeap();
   addVariableToTelemetryWIFIJSON[MIN_FREE_HEAP_KEY] =
       (uint32_t)ESP.getMinFreeHeap();
   addVariableToTelemetryWIFIJSON[UPTIME_S_KEY] = (uint32_t)(millis() / 1000);
   addVariableToTelemetryWIFIJSON[HMI_BOOT_COUNT_KEY] = g_hmiBootCount;
   addVariableToTelemetryWIFIJSON[HMI_LAST_RST_KEY] = g_hmiLastRst;
+  addVariableToTelemetryWIFIJSON[SVC_HEATER_H_KEY] =
+      ServiceHours_SinceHours(SVC_HEATER);
+  addVariableToTelemetryWIFIJSON[SVC_FAN_H_KEY] =
+      ServiceHours_SinceHours(SVC_FAN);
+  addVariableToTelemetryWIFIJSON[SVC_HUM_H_KEY] =
+      ServiceHours_SinceHours(SVC_HUMIDIFIER);
+  addVariableToTelemetryWIFIJSON[SVC_PHOTO_H_KEY] =
+      ServiceHours_SinceHours(SVC_PHOTO);
 #endif
 
 #if TX_GROUP_CELLULAR_WIFI // grupo CELLULAR — config/transport_policy.h
@@ -1552,33 +1594,10 @@ void addTelemetriesToWIFIJSON() {
                                              : in3.fanCtlPWM;
   }
 
-  // Suppress SpO2/HR telemetry unless the probe is actually on the patient —
-  // no probe or probe-present-but-not-applied readings aren't valid vitals.
-  if (g_spo2_data.probe_state == ProbeState::PROBE_APPLIED) {
-    if (g_spo2_data.spo2_sqi > 0.0f) {
-      addVariableToTelemetryWIFIJSON[SPO2_KEY] =
-          roundSignificantDigits(g_spo2_data.spo2, TELEMETRIES_DECIMALS);
-      addVariableToTelemetryWIFIJSON[SPO2_SQI_KEY] =
-          roundSignificantDigits(g_spo2_data.spo2_sqi, TELEMETRIES_DECIMALS);
-      addVariableToTelemetryWIFIJSON[PI_KEY] =
-          roundSignificantDigits(g_spo2_data.pi, TELEMETRIES_DECIMALS);
-    }
-    if (g_spo2_data.hr1_sqi > 0.0f) {
-      addVariableToTelemetryWIFIJSON[HR1_KEY] = (int)(g_spo2_data.hr1 + 0.5f);
-      addVariableToTelemetryWIFIJSON[HR1_SQI_KEY] =
-          roundSignificantDigits(g_spo2_data.hr1_sqi, TELEMETRIES_DECIMALS);
-    }
-    if (g_spo2_data.hr2_sqi > 0.0f) {
-      addVariableToTelemetryWIFIJSON[HR2_KEY] = (int)(g_spo2_data.hr2 + 0.5f);
-      addVariableToTelemetryWIFIJSON[HR2_SQI_KEY] =
-          roundSignificantDigits(g_spo2_data.hr2_sqi, TELEMETRIES_DECIMALS);
-    }
-    if (g_spo2_data.hr3_sqi > 0.0f) {
-      addVariableToTelemetryWIFIJSON[HR3_KEY] = (int)(g_spo2_data.hr3 + 0.5f);
-      addVariableToTelemetryWIFIJSON[HR3_SQI_KEY] =
-          roundSignificantDigits(g_spo2_data.hr3_sqi, TELEMETRIES_DECIMALS);
-    }
-  }
+  // Pulse oximeter: SpO2, PI and the three HR, each sent only when the
+  // library publishes a value. One function for both transports
+  // (drivers/SPO2.cpp).
+  spo2AddTelemetry(addVariableToTelemetryWIFIJSON);
 
 #if TX_GROUP_SENSORBOARD_WIFI // grupo SENSORBOARD — config/transport_policy.h
   sensorboard_add_telemetry(addVariableToTelemetryWIFIJSON);
@@ -1756,9 +1775,9 @@ static void rpc_setwifi_wifi_cb(JsonVariantConst const & data,
 // señal no está lista todavía (ej. sonda no puesta).
 static void rpc_capture_ppg_cb(JsonVariantConst const & /*data*/,
                                JsonDocument & response) {
+  const AFE4490Data afe_s = spo2Snapshot();
   PpgSnapshotStatus st = ppgSnapshotRequestCapture(
-      g_spo2_data.probe_state == ProbeState::PROBE_APPLIED, g_spo2_data.rsqi,
-      millis());
+      afe_s.probe_state == ProbeState::PROBE_APPLIED, afe_s.rsqi, millis());
   switch (st) {
     case PpgSnapshotStatus::STARTED:
       response["status"] = "started";
@@ -1769,6 +1788,20 @@ static void rpc_capture_ppg_cb(JsonVariantConst const & /*data*/,
     case PpgSnapshotStatus::SIGNAL_NOT_READY:
       response["status"] = "signal_not_ready";
       break;
+  }
+}
+
+// Gemelo de rpc_restart_cb (GPRS.cpp) para el cliente ThingsBoard de WiFi:
+// cada transporte se suscribe por su cuenta, y sin este el RPC solo existia por
+// 2G. La guarda y la secuencia son las mismas (system/remote_restart.h).
+static void rpc_restart_wifi_cb(JsonVariantConst const & /*data*/,
+                                JsonDocument &response) {
+  const RemoteRestartVerdict v = remoteRestartRequest("WiFi");
+  if (v == REMOTE_RESTART_OK) {
+    response["status"] = "restarting";
+  } else {
+    response["status"] = "refused";
+    response["reason"] = remote_restart_reason(v);
   }
 }
 
@@ -1788,9 +1821,10 @@ static void rpc_check_ota_wifi_cb(JsonVariantConst const & /*data*/,
 // cero, la respuesta se descarta al desbordar y el RPC expira con 504
 // aunque el handler haya corrido.
 static RPC_Callback wifi_rpc_callbacks[] = {
-  RPC_Callback("setWifi", rpc_setwifi_wifi_cb, JSON_OBJECT_SIZE(1)),
-  RPC_Callback("capturePPG", rpc_capture_ppg_cb, JSON_OBJECT_SIZE(1)),
-  RPC_Callback("checkOta", rpc_check_ota_wifi_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("setWifi", rpc_setwifi_wifi_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("capturePPG", rpc_capture_ppg_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("checkOta", rpc_check_ota_wifi_cb, JSON_OBJECT_SIZE(1)),
+    RPC_Callback("restart", rpc_restart_wifi_cb, JSON_OBJECT_SIZE(2)),
 };
 
 // El array de PPG_snapshot necesita un ts real por muestra (20 ms entre
@@ -1802,17 +1836,24 @@ static RPC_Callback wifi_rpc_callbacks[] = {
 // La comprobación de reloj para el snapshot se hace ahora dentro de
 // ppgSnapshotPublish(), común a los dos transportes. Aquí solo queda el
 // arranque de SNTP, que sigue haciendo falta para tener hora por WiFi.
+//
+// La condición era "reloj antes de 2021". Con la semilla del RTC del HMI el
+// reloj ya tiene hora al arrancar, así que SNTP no se arrancaba NUNCA y lo
+// que guardase el chip quedaba como verdad para siempre (IncuNest 353, ~2 h
+// adelantada durante semanas, 2026-11-25). Ahora se arranca mientras nada
+// mejor que esa semilla haya fijado el reloj. Una sola vez: lwIP reintenta
+// por su cuenta y, una vez sincronizado, resincroniza solo cada hora, que
+// además corrige la deriva. Llamar a configTime() en cada vuelta (50 ms)
+// reiniciaba SNTP antes de que pudiera contestar.
 static void ensureWifiTimeStarted() {
   static bool s_requested = false;
   if (s_requested)
     return;
-  time_t now = 0;
-  time(&now);
-  if (now < 1609459200L) { // antes de 2021-01-01: aún no sincronizado
-    configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-    return; // reintenta en la siguiente vuelta hasta que SNTP conteste
-  }
   s_requested = true;
+  if (!time_source_should_seek_ntp(systemClockSource())) {
+    return; // NTP ya puso el reloj, o la hora es manual y manda
+  }
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
 }
 
 // Zona horaria por WiFi, preguntando a quién sí la sabe.
@@ -1934,6 +1975,31 @@ static constexpr size_t WIFI_RPC_CB_COUNT =
     sizeof(wifi_rpc_callbacks) / sizeof(wifi_rpc_callbacks[0]);
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Suscripcion a los atributos compartidos de configuracion: UNA vez por cliente
+// (ver runtime_config_tb.h). Solo la toca la tarea WiFi.
+static bool s_cfgSubscribed = false;
+static RuntimeConfigPubState s_cfgPub = {};
+
+// Aviso "Coge mi mano" (family_tb.h): su propia suscripcion unica por cliente y
+// sus dos callbacks (cambio en vivo / respuesta a la peticion de reconexion).
+static bool s_familySubscribed = false;
+static void family_on_update_wifi(JsonObjectConst const &data) {
+  family_state_apply_json(data, false);
+}
+static void family_on_request_wifi(JsonObjectConst const &data) {
+  family_state_apply_json(data, true);
+}
+
+// Growing wait between provisioning attempts that fail before the request is
+// out (5 s, 10 s ... 5 min, modules/util/retry_backoff). Until 18.63.0 there
+// was none: with a ThingsBoard host that does not resolve, WIFITBProvision()
+// ran again on the very next pass, about 2 800 DNS lookups an hour, and each
+// one was a chance for the lwIP race of known_issues.md #27. A rejected
+// request still retries at once (WIFIProvisionResponse): the server answered,
+// and that path has its own cap (PROVISION_MAX_RETRIES). Only the WiFi task
+// touches it; all zeros is the initial state.
+static Backoff s_provisionBackoff = {};
+
 void WIFI_TB_OTA() {
   if (WIFIIsConnected()) {
     // Independiente del aprovisionamiento en ThingsBoard a propósito: mismo
@@ -1953,8 +2019,16 @@ void WIFI_TB_OTA() {
       if (in3.serialNumber == 0) {
         ESP_LOGW(TAG, "SIN NUMERO DE SERIE (0): no se puede provisionar. El "
                     "flasher lo escribe en NVS (mb_cfg/serial).");
-      } else if (!Wifi_TB.provision_request_sent) {
+      } else if (!Wifi_TB.provision_request_sent &&
+                 backoff_due(&s_provisionBackoff, millis())) {
         WIFITBProvision();
+        if (Wifi_TB.provision_request_sent) {
+          backoff_ok(&s_provisionBackoff);
+        } else {
+          backoff_failed(&s_provisionBackoff, millis());
+          ESP_LOGW(TAG, "provisioning: siguiente intento en %u s",
+                   (unsigned)(s_provisionBackoff.delay_ms / 1000u));
+        }
       }
     } else {
       if (!tb_wifi.connected()) {
@@ -2000,6 +2074,14 @@ void WIFI_TB_OTA() {
           for (size_t i = 0; i < WIFI_RPC_CB_COUNT; i++) {
             tb_wifi.RPC_Subscribe(wifi_rpc_callbacks[i]);
           }
+          // Configuracion remota por atributos compartidos (mb-remote-config):
+          // suscripcion en caliente (una vez) + peticion de los valores
+          // actuales (cada conexion) + eco de lo que tiene la placa.
+          runtime_config_tb_connected(tb_wifi, runtime_config_on_update_wifi,
+                                  runtime_config_on_request_wifi, &s_cfgSubscribed,
+                                  "WIFI");
+          family_tb_connected(tb_wifi, family_on_update_wifi,
+                              family_on_request_wifi, &s_familySubscribed);
           if (ENABLE_WIFI_OTA && !Wifi_TB.OTA_requested) {
             Wifi_TB.OTA_requested = true;
           }
@@ -2007,6 +2089,9 @@ void WIFI_TB_OTA() {
           Wifi_TB.lastOTACheck = millis();
         }
       } else {
+        // Eco del valor efectivo de la configuracion, fuera de cualquier
+        // callback del SDK. Una lectura atomica cuando no hay nada pendiente.
+        runtime_config_tb_service(tb_wifi, &s_cfgPub);
         if (millis() - Wifi_TB.lastMQTTPublish > WIFI_PUBLISH_INTERVAL) {
           addTelemetriesToWIFIJSON();
           warnIfWifiTelemetryTruncated("telemetria");
@@ -2030,26 +2115,33 @@ void WIFI_TB_OTA() {
           Wifi_TB.lastOTACheck = millis();
         }
 
-        // PPG snapshot: captura automática cada PPG_SNAPSHOT_AUTO_INTERVAL_MS
+        // PPG snapshot: captura automática cada TX_PPG_AUTOCAPTURE_WIFI_MS
         // mientras haya WiFi/TB arriba (además del botón "capturar ahora" del
-        // RPC capturePPG). BUSY/SIGNAL_NOT_READY se ignoran aquí a propósito:
-        // simplemente se reintenta en el siguiente intervalo.
+        // RPC capturePPG). Sin señal se reintenta a los
+        // PPG_SNAPSHOT_AUTO_RETRY_MS; BUSY cuenta como captura (ya hay una).
 #if TX_FEATURE_PPG_AUTOCAPTURE_WIFI
-        if (millis() - Wifi_TB.lastPpgSnapshotAttempt >
-            PPG_SNAPSHOT_AUTO_INTERVAL_MS) {
-          Wifi_TB.lastPpgSnapshotAttempt = millis();
-          ppgSnapshotRequestCapture(
-              g_spo2_data.probe_state == ProbeState::PROBE_APPLIED,
-              g_spo2_data.rsqi, millis());
+        if (ppg_autocapture_due(&Wifi_TB.ppgAuto, millis(),
+                                TX_PPG_AUTOCAPTURE_WIFI_MS,
+                                PPG_SNAPSHOT_AUTO_RETRY_MS)) {
+          const AFE4490Data afe_s = spo2Snapshot();
+          PpgSnapshotStatus const st = ppgSnapshotRequestCapture(
+              afe_s.probe_state == ProbeState::PROBE_APPLIED, afe_s.rsqi,
+              millis());
+          ppg_autocapture_record(&Wifi_TB.ppgAuto, millis(),
+                                 st != PpgSnapshotStatus::SIGNAL_NOT_READY);
         }
 #endif
         // El montaje del JSON es idéntico por GPRS: vive en
-        // PpgSnapshotPublish.cpp para no tener dos copias que diverjan.
-        ppgSnapshotPublish(tb_wifi, "WIFI");
+        // PpgSnapshotPublish.cpp para no tener dos copias que diverjan. Un
+        // trozo por vuelta: tb_wifi.loop() corre entre medias.
+        ppgSnapshotPublish(tb_wifi, "WIFI", false);
       }
     }
   } else {
     Wifi_TB.serverConnectionStatus = false;
+    // A new WiFi connection is a new situation (another network, the router
+    // back): its first provisioning attempt does not wait for the old one.
+    backoff_ok(&s_provisionBackoff);
   }
   tb_wifi.loop();
 }

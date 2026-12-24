@@ -33,6 +33,9 @@
 
 // Común a ambos transportes.
 #define TX_THINGSBOARD_RECONNECT_MS 30000UL
+// Keepalive MQTT (PINGREQ con la conexión callada): 120 s. NO está aquí sino
+// en platformio.ini (-D MQTT_KEEPALIVE=120), porque lo lee PubSubClient.cpp,
+// que es una librería y no ve esta cabecera. Ver known_issues.md #30.
 
 // Zona horaria: una vez resuelta (por NITZ o por IP) se refresca cada 24 h en
 // vez de darse por buena para siempre, para que un cambio de horario de
@@ -65,12 +68,18 @@
 #define TX_GROUP_CELLULAR_GPRS 1
 #define TX_GROUP_CELLULAR_WIFI 0
 
-// DIAG: boot count, heap libre, uptime, resets del HMI, kills del módem.
-//       No tienen nada de específico del transporte. Está a 0 en WiFi porque
-//       es lo que hace el firmware hoy, no porque se decidiera: ponlo a 1 si
-//       quieres diagnóstico también en los equipos conectados por WiFi.
+// DIAG: boot count, heap libre, uptime, resets del HMI, kills del módem, las
+//       horas desde servicio de cada actuador (svc_*_h, 4 claves) y los
+//       fallos técnicos de diagnóstico (cargador, AFE).
+//       No tienen nada de específico del transporte. Desde 2026-10-25 va por
+//       los dos: heap, uptime y reinicios del HMI hacen falta también en los
+//       equipos conectados por WiFi, donde la red es gratis. Estaba a 0 por
+//       herencia (solo se había escrito la copia de GPRS), no por decisión.
+//       mb-hw19: +AFE_diag y +AFE_stalls (todas las placas) y
+//       +GSM_power_cycles (solo HW >= 19). Presupuesto de campos: ver
+//       python tools/check_transport_matrix.py (límite 112).
 #define TX_GROUP_DIAG_GPRS 1
-#define TX_GROUP_DIAG_WIFI 0
+#define TX_GROUP_DIAG_WIFI 1
 
 // Log COMPLETO de la ultima caida (Crash_log_full): los ~4 KB del anillo de
 // CrashReporter, publicados una sola vez en el arranque siguiente a un reinicio
@@ -159,7 +168,8 @@
 // presupuesto de THINGSBOARD_FIELDS_AMOUNT. Ver modules/util/wifi_dwell.h.
 #define TX_FEATURE_WIFI_DWELL_GPRS 0
 #define TX_FEATURE_WIFI_DWELL_WIFI 1
-// Snapshot PPG. Un snapshot son 400 muestras ≈ 23 KB de JSON.
+// Snapshot PPG. Un snapshot son 400 muestras ≈ 23 KB de JSON, que se mandan
+// en 16 trozos de ~1,5 KB (ver modules/util/ppg_snapshot_plan.h).
 // El RPC capturePPG (captura bajo demanda) está en los dos transportes.
 #define TX_FEATURE_PPG_SNAPSHOT_GPRS 1
 #define TX_FEATURE_PPG_SNAPSHOT_WIFI 1
@@ -176,11 +186,17 @@
 // correlacion, no causa demostrada, pero es el unico camino de codigo
 // estrenado ese dia y el publish son ~23 KB en streaming por MQTT.
 //
-// Queda a 0 hasta validarlo en banco con el monitor serie delante, buscando
-// "[WIFI] -> PPG snapshot PUBLISH SUCCESS (400 muestras, ...)". El RPC
-// capturePPG sigue disponible en los dos transportes para provocarlo a mano,
-// que es justo como hay que probarlo: una captura controlada y mirando.
-#define TX_FEATURE_PPG_AUTOCAPTURE_WIFI 0
+// Banco 2026-09-23 (IncuNest-1_2, FW 18.49.0) lo reprodujo con el monitor
+// serie delante: con el publish de una pieza, WiFiClient::write() daba EAGAIN
+// una vez por segundo durante ~30 s, luego BEACON_TIMEOUT y reconexion MQTT;
+// no llego ni un punto en 2 de 3 capturas. Desde entonces el snapshot sale en
+// trozos, uno por vuelta de la tarea, y la autocaptura vuelve a 1.
+//
+// Cada TX_PPG_AUTOCAPTURE_WIFI_MS mientras haya sonda con rsqi==1: ~115 000
+// puntos/dia por equipo en TB. Sin senal se reintenta a los 10 s
+// (PPG_SNAPSHOT_AUTO_RETRY_MS), no al intervalo siguiente.
+#define TX_FEATURE_PPG_AUTOCAPTURE_WIFI 1
+#define TX_PPG_AUTOCAPTURE_WIFI_MS (5UL * 60UL * 1000UL)
 
 // -----------------------------------------------------------------------------
 // 4. RPC DISPONIBLES POR TRANSPORTE

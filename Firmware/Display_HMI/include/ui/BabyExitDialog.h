@@ -19,8 +19,9 @@ bool BabyExitDialog_IsOpen(void);
 
 // Call once per UI_Task tick, inside LVGL_Lock(), with the current control
 // state. Handles the idle-edge detection itself and opens the dialog when
-// warranted; cheap no-op otherwise.
-void BabyExitDialog_Tick(bool anyControlActive);
+// warranted; cheap no-op otherwise. allowOpen = false sigue los flancos pero
+// no abre nada (formacion fuera de la leccion de salida).
+void BabyExitDialog_Tick(bool anyControlActive, bool allowOpen = true);
 
 // Para el motor de lecciones (hmi-training-courses): saber si esta abierto y
 // cerrarlo sin registrar nada (como el boton X).

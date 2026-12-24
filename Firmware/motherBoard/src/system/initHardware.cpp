@@ -23,6 +23,8 @@
 
 */
 #include <Arduino.h>
+#include "driver/gpio.h"
+#include "soc/gpio_struct.h"
 
 #include "main.h"
 #include "modules/control/alarm_machine.h"
@@ -219,6 +221,10 @@ bool initI2C() {
     return false;
   }
 
+  // IO19/IO20 son el I2C2 hacia la placa de sensores por I2C (SHTC3 + STS35)
+  // o el USB hacia la SensorBoard, segun lo que lleve el equipo. En la V19
+  // tambien (antes no se levantaba Wire1 en HW19): initRoomSensor() sondea y,
+  // si no responde ningun sensor, libera los pines para el host USB.
   logI("[HW] -> Initializing I2C2 (SDA=" + String(I2C2_SDA) +
        " SCL=" + String(I2C2_SCL) + ")");
   Wire1.begin(I2C2_SDA, I2C2_SCL, DEFAULT_I2C_SPEED);
@@ -249,6 +255,18 @@ void initPWMGPIO() {
   ledcWrite(FAN_PWM_CHANNEL, 0);
   ledcSetup(FAN_CTL_PWM_CHANNEL, FAN_PWM_FREQUENCY, DEFAULT_PWM_RESOLUTION);
   ledcAttachPin(FAN_CTL, FAN_CTL_PWM_CHANNEL);
+#if (HW_NUM >= 19)
+  // V19 (CHANGELOG, firmware 7 / limitacion 6): IO11 va directo al PWM del
+  // ventilador (J5), que en un ventilador de 4 hilos suele llevar pull-up
+  // interno a 5 V. En push-pull el pin quedaria por encima de 3,6 V: drenador
+  // abierto, y el nivel alto lo pone el pull-up del propio ventilador.
+  //
+  // Solo el bit pad_driver del pad, y NO gpio_set_direction(): en este IDF
+  // (4.4) gpio_set_direction() llama a gpio_output_enable(), que reconecta el
+  // pin a SIG_GPIO_OUT_IDX y lo DESCONECTA del LEDC. Con eso IO11 se quedaba
+  // fijo a 0 y el ventilador parado (banco V19.A, 19/11/2026).
+  GPIO.pin[FAN_CTL].pad_driver = 1;
+#endif
   ledcWrite(FAN_CTL_PWM_CHANNEL, in3.fanCtlPWM);
 
   logI("[HW] -> PWM GPIOs initialized");
@@ -258,7 +276,7 @@ void initGPIO() {
   initI2C();
   logI("[HW] -> Initializing GPIOs");
   pinMode(FAN_SPEED_FEEDBACK, INPUT_PULLUP);
-#if (GPRS_PWRKEY)
+#if GPRS_PWRKEY_PRESENT
   pinMode(GPRS_PWRKEY, OUTPUT);
 #endif
   pinMode(encoderpinA, INPUT_PULLUP);
@@ -285,10 +303,33 @@ void initInterrupts() {
   attachInterrupt(FAN_SPEED_FEEDBACK, fanEncoderISR, CHANGE);
 }
 
+// El equipo va con la SensorBoard por USB: IO19/IO20 dejan de ser I2C2. Se
+// cierra Wire1 y se quitan los pull-up internos que dejo puestos (unos 45k):
+// con ellos en D+/D- el host USB puede no detectar bien la SensorBoard. El
+// enlace USB de la V19 se valido sin Wire1 levantado, y asi queda igual.
+void releaseI2C2ForUsb() {
+  if (wire2 == nullptr) return;
+  Wire1.end();
+  wire2 = nullptr;
+  gpio_pullup_dis((gpio_num_t)I2C2_SDA);
+  gpio_pulldown_dis((gpio_num_t)I2C2_SDA);
+  gpio_pullup_dis((gpio_num_t)I2C2_SCL);
+  gpio_pulldown_dis((gpio_num_t)I2C2_SCL);
+  logI("[HW] -> I2C2 released: IO19/IO20 go to the SensorBoard USB link");
+}
+
 void initRoomSensor() {
   static int16_t room_sensor_error;
   static char errorMessage[64];
 
+  if (wire2 == nullptr) {
+    // I2C2 liberado para el USB de la SensorBoard (releaseI2C2ForUsb()):
+    // no hay sensores de cabina por I2C.
+    for (int i = 0; i < ROOM_SENSOR_POSIBILITIES; i++) {
+      roomSensorPresent[i] = false;
+    }
+    return;
+  }
   // Without an explicit timeout, the ESP32 Wire library blocks ~1s per probe
   // for any address that returns NACK. At 3 sensor possibilities this costs ~3s.
   wire2->setTimeOut(10);

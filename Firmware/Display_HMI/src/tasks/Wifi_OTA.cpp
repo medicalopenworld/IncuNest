@@ -31,6 +31,12 @@
 #include "fw_image_tag.h"
 #include "main.h"
 #include "modules/debug/debug_mode.h"
+#include "modules/debug/bmp565.h"
+#include "display_config.h"
+#if HMI_DEBUG_UI_AUTOMATION
+#include "modules/debug/touch_sim.h"
+#include "ui/i18n.h"
+#endif
 #include "UITask.h"
 #include "CommTask.h"
 
@@ -456,6 +462,146 @@ void configWifiServer() {
     wifiServer.send(200, "text/plain", "OK");
   });
 
+  // GET /debug/screenshot -> image/bmp, the screen as the user sees it.
+  //
+  // For the user manual's screenshots. 16-bit BMP (BI_BITFIELDS, RGB565),
+  // 800x480, 768,066 bytes; the PC script converts it to PNG. It reads the
+  // panel's framebuffer, so menus, dialogs and toasts on lv_layer_top() are
+  // in it. The copy goes to a temporary PSRAM buffer under LVGL_Lock (a few
+  // ms) and is sent outside the lock, so the UI does not freeze while the
+  // ~1 s of WiFi transfer runs. Debug mode only: nothing is allocated or
+  // touched in normal use.
+  wifiServer.on("/debug/screenshot", HTTP_GET, []() {
+    if (!wifiServer.authenticate(WEB_SERVER_USERNAME, WEB_SERVER_PASSWORD)) {
+      return wifiServer.requestAuthentication();
+    }
+    wifiServer.sendHeader("Connection", "close");
+    if (!debug_mode_enabled()) {
+      wifiServer.send(409, "text/plain", "el modo depuracion esta apagado");
+      return;
+    }
+    const size_t n_px = (size_t)DISPLAY_WIDTH * DISPLAY_HEIGHT;
+    const size_t n_bytes = n_px * sizeof(uint16_t);
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < n_bytes) {
+      wifiServer.send(503, "text/plain", "sin PSRAM para la copia");
+      return;
+    }
+    uint16_t *px = (uint16_t *)heap_caps_malloc(n_bytes, MALLOC_CAP_SPIRAM);
+    if (px == nullptr) {
+      wifiServer.send(503, "text/plain", "sin PSRAM para la copia");
+      return;
+    }
+    if (!UI_CopyScreen(px, n_px)) {
+      free(px);
+      wifiServer.send(503, "text/plain", "panel no disponible");
+      return;
+    }
+    uint8_t header[BMP565_HEADER_SIZE];
+    bmp565_write_header(header, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    wifiServer.setContentLength(
+        bmp565_file_size(DISPLAY_WIDTH, DISPLAY_HEIGHT));
+    wifiServer.send(200, "image/bmp", "");
+    wifiServer.sendContent((const char *)header, sizeof(header));
+    // 800 px x 2 = 1600 bytes per row is already a multiple of 4: no padding.
+    const size_t kChunk = 16 * 1024;
+    const char *p = (const char *)px;
+    for (size_t off = 0; off < n_bytes; off += kChunk) {
+      const size_t len = (n_bytes - off < kChunk) ? (n_bytes - off) : kChunk;
+      wifiServer.sendContent(p + off, len);
+      if (!wifiServer.client().connected()) break;
+    }
+    free(px);
+  });
+
+#if HMI_DEBUG_UI_AUTOMATION
+  // ---- Remote UI driving, for the user manual's screenshots ----
+  // Only in the hmi_screenshots build (platformio.ini): a simulated touch
+  // operates the incubator, and the /debug credentials are public. In
+  // env:main none of this exists and these paths answer 404.
+
+  // POST /debug/touch?x=<0-799>&y=<0-479>[&ms=80]
+  // Presses (x, y) for ms milliseconds (80 = tap, 2000 = the unlock long
+  // press) and answers 200 once the finger has been released, so the next
+  // request starts from a settled UI. Coordinates are those of
+  // /debug/screenshot.
+  wifiServer.on("/debug/touch", HTTP_POST, []() {
+    if (!wifiServer.authenticate(WEB_SERVER_USERNAME, WEB_SERVER_PASSWORD)) {
+      return wifiServer.requestAuthentication();
+    }
+    wifiServer.sendHeader("Connection", "close");
+    if (!debug_mode_enabled()) {
+      wifiServer.send(409, "text/plain", "el modo depuracion esta apagado");
+      return;
+    }
+    if (!wifiServer.hasArg("x") || !wifiServer.hasArg("y")) {
+      wifiServer.send(400, "text/plain", "faltan x e y");
+      return;
+    }
+    const long x = wifiServer.arg("x").toInt();
+    const long y = wifiServer.arg("y").toInt();
+    const long ms = wifiServer.hasArg("ms") ? wifiServer.arg("ms").toInt()
+                                            : (long)TOUCH_SIM_DEFAULT_MS;
+    if (x < 0 || y < 0 || x >= DISPLAY_WIDTH || y >= DISPLAY_HEIGHT ||
+        ms <= 0 || ms > (long)TOUCH_SIM_MAX_MS) {
+      wifiServer.send(400, "text/plain", "x 0-799, y 0-479, ms 1-10000");
+      return;
+    }
+    if (!UI_DebugTouch((int16_t)x, (int16_t)y, (uint32_t)ms)) {
+      wifiServer.send(503, "text/plain", "cola de toques llena");
+      return;
+    }
+    // Wait for the release (plus any touches queued before this one).
+    const uint32_t t0 = millis();
+    const uint32_t limit =
+        (uint32_t)ms + 3000u + TOUCH_SIM_QUEUE_LEN * TOUCH_SIM_MAX_MS;
+    while (UI_DebugTouchBusy() && millis() - t0 < limit) {
+      delay(10);
+    }
+    wifiServer.send(200, "application/json",
+                    String("{\"x\":") + x + ",\"y\":" + y + ",\"ms\":" + ms +
+                        ",\"waited_ms\":" + (millis() - t0) + "}");
+  });
+
+  // POST /debug/ui?lang=en|es|fr|pt   -> same as Settings > LANGUAGE
+  // POST /debug/ui?autolock=0|1       -> auto-lock off/on, not saved
+  // Both can go in one request; with neither it just reports the state.
+  wifiServer.on("/debug/ui", HTTP_POST, []() {
+    if (!wifiServer.authenticate(WEB_SERVER_USERNAME, WEB_SERVER_PASSWORD)) {
+      return wifiServer.requestAuthentication();
+    }
+    wifiServer.sendHeader("Connection", "close");
+    if (!debug_mode_enabled()) {
+      wifiServer.send(409, "text/plain", "el modo depuracion esta apagado");
+      return;
+    }
+    static const char *const kLangCodes[] = {"es", "en", "fr",
+                                             "pt"}; // ui_lang_t
+    if (wifiServer.hasArg("lang")) {
+      const String code = wifiServer.arg("lang");
+      int lang = -1;
+      for (int i = 0; i < (int)(sizeof(kLangCodes) / sizeof(kLangCodes[0]));
+           i++) {
+        if (code == kLangCodes[i]) lang = i;
+      }
+      if (lang < 0 || !UI_DebugSetLanguage(lang)) {
+        wifiServer.send(400, "text/plain", "lang=en|es|fr|pt");
+        return;
+      }
+    }
+    if (wifiServer.hasArg("autolock")) {
+      UI_DebugSetAutolock(wifiServer.arg("autolock").toInt() != 0);
+    }
+    const int cur = (int)g_lang;
+    const char *code =
+        (cur >= 0 && cur < (int)(sizeof(kLangCodes) / sizeof(kLangCodes[0])))
+            ? kLangCodes[cur]
+            : "?";
+    wifiServer.send(200, "application/json",
+                    String("{\"lang\":\"") + code + "\",\"autolock\":" +
+                        (UI_DebugAutolock() ? 1 : 0) + "}");
+  });
+#endif
+
   wifiServer.on(
       "/update", HTTP_POST,
       []() {
@@ -615,7 +761,25 @@ void WIFIProvisionResponse(const JsonObjectConst &data) {
   serializeJson(data, buffer, jsonSize);
 
   if (strncmp(data["status"], "SUCCESS", strlen("SUCCESS")) != 0) {
-    ESP_LOGE(TAG, "Provision FAIL: %s", data["errorMsg"].as<String>().c_str());
+    // Nombre ya dado de alta (token perdido u otra unidad con el mismo
+    // numero de serie): se reintenta con sufijo, como la placa. Sin esto el
+    // HMI repetia la misma peticion rechazada indefinidamente.
+    Wifi_TB.provision_retry_count++;
+    if (Wifi_TB.provision_retry_count <= PROVISION_MAX_RETRIES) {
+      ESP_LOGW(TAG, "Provision FAIL: %s - reintento %u como %s-%d_%u",
+               data["errorMsg"].as<String>().c_str(),
+               (unsigned)Wifi_TB.provision_retry_count, WIFI_NAME,
+               in3.serialNumber, (unsigned)Wifi_TB.provision_retry_count);
+      Wifi_TB.provision_request_sent = false;
+    } else {
+      ESP_LOGE(TAG,
+               "Provision AGOTADO tras %u reintentos: %s-%d y sus _1.._%u ya "
+               "existen en el servidor. No se vuelve a intentar hasta "
+               "reiniciar; hay que borrarlos en ThingsBoard o dar otro numero "
+               "de serie a la unidad.",
+               (unsigned)PROVISION_MAX_RETRIES, WIFI_NAME, in3.serialNumber,
+               (unsigned)PROVISION_MAX_RETRIES);
+    }
     return;
   }
 
@@ -663,7 +827,12 @@ void WIFITBProvision() {
       return;
     }
   }
+  // Agotados los reintentos no se insiste: la peticion seria rechazada igual.
+  if (Wifi_TB.provision_retry_count > PROVISION_MAX_RETRIES) return;
   String deviceName = String(WIFI_NAME) + "-" + String(in3.serialNumber);
+  if (Wifi_TB.provision_retry_count > 0)
+    deviceName += "_" + String(Wifi_TB.provision_retry_count);
+  ESP_LOGI(TAG, "Provisioning request as %s", deviceName.c_str());
   const Provision_Callback provisionCallback(
       Access_Token(), &WIFIProvisionResponse, PROVISION_DEVICE_KEY,
       PROVISION_DEVICE_SECRET, deviceName.c_str());
