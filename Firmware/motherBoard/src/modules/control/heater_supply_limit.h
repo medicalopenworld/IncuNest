@@ -10,10 +10,24 @@
 //   adaptador de 24 V (CHRG_OK=1, VBUS>18V)  100 %
 //   coche (CHRG_OK=1, VBUS<16V)              ~50 %  (12 V x 8 A ~ 96 W; por
 //                                                    encima completa la bateria)
-//   solo bateria (CHRG_OK=0)                 ~40 %  (eficaz de bateria <~8 A)
+//   solo bateria (CHRG_OK=0)                 ~80 %  (ver nota de abajo)
 //
 // Con CHRG_OK=1 y VBUS desconocido o en la franja 16-18 V se aplica el tope de
 // coche: ante la duda, el lado que no sobrecarga J9.
+//
+// Battery cap raised from 40 % to 80 % (motherBoard 18.72.0, 2026-12-24).
+// Incubators are fed through J9 (CHRG_OK=0), so this is the cap that applies
+// in the field. Open-loop runs on INC 00375 (2026-12-19/20, 12 V supply on J9):
+//   40 % ->  ~3.0 A total, ~33 W: cabin air rises only 8-13 C, never reaches
+//            36 C.
+//   80 % ->  6.7-7.0 A total, ~79 W: 22.7 C -> 36.0 C in 50 min, stable, no
+//            cut-offs; board tracks/Q1/Q2 at 44 C after 60 min on the bench.
+//   100 % -> not usable: total current ran away from 7.5 A to 12 A in 30 s.
+// 80 % keeps the total below the ~8 A budget of J9/R59/Q13. The current
+// throttle of heaterPowerConsumptionCheck() (in3.heaterMaxPowerAmps, total
+// system current on HW >= 18) stays active on top of this cap.
+// Known side effect, NOT solved by the cap: heater outlet air runs ~13 C above
+// cabin air at 80 % (48.7 C measured with the cabin at 36 C).
 //
 // Logica pura (sin Arduino) para poder probarla en host: test_heater_supply_limit.
 
@@ -27,7 +41,7 @@ typedef enum {
 
 #define HEATER_SUPPLY_ADAPTER_MIN_MV 18000u
 #define HEATER_SUPPLY_CAR_PCT 50u
-#define HEATER_SUPPLY_BATTERY_PCT 40u
+#define HEATER_SUPPLY_BATTERY_PCT 80u
 // Lectura de VBUS mas vieja que esto no cuenta (el BQ se lee cada 1 s).
 #define HEATER_SUPPLY_VBUS_MAX_AGE_MS 15000u
 

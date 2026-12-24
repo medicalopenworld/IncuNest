@@ -198,7 +198,7 @@ Con el calefactor a 10 A y el resto del sistema a ~2 A, V_SYS llega a ~12 A. En 
 |---|---|---|
 | Adaptador de 24 V (CHRG_OK = 1, VBUS >18 V) | 100 % | 8 A × 24 V ≈ 190 W disponibles |
 | Coche (CHRG_OK = 1, VBUS <16 V) | **~50 %** | 12 V × 8 A ≈ 96 W; por encima, el BQ completa desde la batería |
-| Solo batería (CHRG_OK = 0) | **~40 %** | Corriente eficaz de batería ≲8 A por J9, R59 y Q13 |
+| Solo batería (CHRG_OK = 0) | **~80 %** (era ~40 % hasta motherBoard 18.71.0) | Corriente eficaz de batería ≲8 A por J9, R59 y Q13. Medido en la INC 00375 (19 y 20-dic-2026): 40 % = ~3,0 A y ~33 W, no llega a 36 °C; 80 % = 6,7 A a 7,0 A y ~79 W, estable; 100 % no utilizable (la corriente se embala de 7,5 A a 12 A en 30 s) |
 
 - [ ] Además, vigilar la corriente de sistema (U7, canal 1) y recortar el duty si pasa de 10 A sostenidos.
 
