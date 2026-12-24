@@ -35,7 +35,8 @@ static void test_topes(void) {
   TEST_ASSERT_EQUAL_UINT16(255, heater_supply_max_pwm(HEATER_SUPPLY_ADAPTER, 255));
   TEST_ASSERT_EQUAL_UINT16(127, heater_supply_max_pwm(HEATER_SUPPLY_CAR, 255));
   // 80 % of 255, rounded down (was 102 = 40 % up to motherBoard 18.71.0).
-  TEST_ASSERT_EQUAL_UINT16(204, heater_supply_max_pwm(HEATER_SUPPLY_BATTERY, 255));
+  TEST_ASSERT_EQUAL_UINT16(204,
+                           heater_supply_max_pwm(HEATER_SUPPLY_BATTERY, 255));
 }
 
 int main(int, char **) {
