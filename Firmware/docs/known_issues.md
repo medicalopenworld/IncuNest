@@ -1559,5 +1559,15 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
     | EN reset | with the fix | 1 | 266 mA |
     | `ESP.restart()` | with the fix | 1 | 267 mA |
 
-*   **Not verified on hardware**: V17 and V18, and a real WiFi update. The
-    bench used `ESP.restart()`, the same call the update handler makes.
+*   **Real WiFi update, same V19.A, 2026-12-25**: `POST /update` to the running
+    board, with no power cycle between updates. The two images are the same
+    bench build and differ only in this fix. Both booted with `reset=SW`,
+    `restoreState=1`.
+
+    | Image sent over WiFi | Test 14 (`HUMID_USB`) | Humidity control on (output 83-92 %) |
+    |---|---|---|
+    | without the fix | FAIL, 0 mA | 0 mA |
+    | with the fix | PASS, 280 mA | 181-272 mA, off again on command |
+
+*   **V17 and V18**: not tested, and not needed: no V17 or V18 unit carries a
+    humidifier (confirmed by Pablo, 2026-12-25).
