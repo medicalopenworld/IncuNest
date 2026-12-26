@@ -48,17 +48,25 @@ void test_same_pattern_as_the_shared_one(void)
 
 void test_pulse_positions_of_a_high_burst(void)
 {
-  // 5 + 5 pulses of 150 ms: 100 ms apart, 400 ms between the two groups.
+  // 3 + 2, a pause, 3 + 2 pulses of 150 ms (Table 3, finding H-90): 100 ms
+  // apart, 350 ms after the third and the eighth, 700 ms between the halves.
   TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(0, ALARM_PRIORITY_HIGH));
   TEST_ASSERT_EQUAL_INT32(149, alarmPulseElapsedMs(149, ALARM_PRIORITY_HIGH));
   TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(150, ALARM_PRIORITY_HIGH));
   TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(250, ALARM_PRIORITY_HIGH));
-  TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(1000, ALARM_PRIORITY_HIGH)); // fifth
-  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(1150, ALARM_PRIORITY_HIGH));
-  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(1549, ALARM_PRIORITY_HIGH));
-  TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(1550, ALARM_PRIORITY_HIGH)); // sixth
-  TEST_ASSERT_EQUAL_INT32(149, alarmPulseElapsedMs(2699, ALARM_PRIORITY_HIGH));
-  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(2700, ALARM_PRIORITY_HIGH));
+  TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(500, ALARM_PRIORITY_HIGH)); // third
+  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(750, ALARM_PRIORITY_HIGH));
+  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(999, ALARM_PRIORITY_HIGH));
+  TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(1000, ALARM_PRIORITY_HIGH)); // fourth
+  TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(1250, ALARM_PRIORITY_HIGH)); // fifth
+  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(1400, ALARM_PRIORITY_HIGH));
+  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(2099, ALARM_PRIORITY_HIGH));
+  TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(2100, ALARM_PRIORITY_HIGH)); // sixth
+  TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(2600, ALARM_PRIORITY_HIGH)); // eighth
+  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(3099, ALARM_PRIORITY_HIGH));
+  TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(3100, ALARM_PRIORITY_HIGH)); // ninth
+  TEST_ASSERT_EQUAL_INT32(149, alarmPulseElapsedMs(3499, ALARM_PRIORITY_HIGH));
+  TEST_ASSERT_EQUAL_INT32(-1, alarmPulseElapsedMs(3500, ALARM_PRIORITY_HIGH));
 }
 
 void test_ramps(void)
@@ -104,10 +112,10 @@ void test_bursts_repeat_for_ever_one_period_apart(void)
     const uint32_t t0 = 123456;
     for (int burst = 0; burst < 4; ++burst) {
       const uint32_t from = t0 + static_cast<uint32_t>(burst) * c.period;
-      // The whole burst is inside the first 3 s of each period...
-      TEST_ASSERT_EQUAL_INT(c.pulses, pulsesStarted(b, c.priority, from, from + 3000, &on));
+      // The whole burst is inside the first 3.6 s of each period...
+      TEST_ASSERT_EQUAL_INT(c.pulses, pulsesStarted(b, c.priority, from, from + 3600, &on));
       // ... and the rest of the period is silence.
-      TEST_ASSERT_EQUAL_INT(0, pulsesStarted(b, c.priority, from + 3000, from + c.period, &on));
+      TEST_ASSERT_EQUAL_INT(0, pulsesStarted(b, c.priority, from + 3600, from + c.period, &on));
     }
   }
 }
@@ -131,7 +139,7 @@ void test_a_change_of_priority_starts_its_burst_at_once(void)
   TEST_ASSERT_EQUAL_UINT32(kPeak, b.update(true, ALARM_PRIORITY_HIGH, 11001 + 60, kPeak));
   bool on = true;
   // The rest of the ten pulses of the HIGH burst follow (the first has started).
-  TEST_ASSERT_EQUAL_INT(9, pulsesStarted(b, ALARM_PRIORITY_HIGH, 11001 + 61, 11001 + 3000, &on));
+  TEST_ASSERT_EQUAL_INT(9, pulsesStarted(b, ALARM_PRIORITY_HIGH, 11001 + 61, 11001 + 3600, &on));
 }
 
 void test_silence_and_back_starts_a_new_burst(void)

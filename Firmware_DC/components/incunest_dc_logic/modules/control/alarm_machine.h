@@ -26,7 +26,8 @@ typedef enum {
 // el audio tras el CUARTO pulso de los cinco que exige 6.10).
 //
 //   ALARM_PULSE_MS = 150, espaciado x = 100 (ALTA) e y = 200 (MEDIA).
-//   ALTA:  media rafaga = 5 pulsos -> 5*150 + 4*100 = 1150 ms.
+//   ALTA:  media rafaga = 5 pulsos -> 5*150 + 3*100 + 350 = 1400 ms
+//          (finding H-90: the gap after the third pulse is 2x + td, not x).
 //   MEDIA: rafaga entera = 3 pulsos -> 3*150 + 2*200 =  850 ms.
 //
 // Los valores de abajo cubren esas duraciones con margen. Ya divergieron una
@@ -34,7 +35,7 @@ typedef enum {
 // cinco que exige 6.10), asi que desde entonces Buzzer.cpp lleva static_assert
 // que fallan la compilacion si el patron y estos numeros dejan de cuadrar:
 // no hace falta acordarse de rehacer la cuenta, la compilacion avisa.
-#define ALARM_MIN_BURST_MS_HIGH   1300u
+#define ALARM_MIN_BURST_MS_HIGH   1450u
 #define ALARM_MIN_BURST_MS_MEDIUM 1000u
 
 void alarm_machine_init(void);

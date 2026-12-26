@@ -38,7 +38,7 @@ extern "C" {
 // entorno de test nativo). El sobrante de cada tramo es silencio.
 #define ALARM_TEST_PHASE_MS_LOW     600u
 #define ALARM_TEST_PHASE_MS_MEDIUM 1200u
-#define ALARM_TEST_PHASE_MS_HIGH   3000u
+#define ALARM_TEST_PHASE_MS_HIGH   4000u
 #define ALARM_TEST_GAP_MS           500u
 
 void alarm_test_init(void);

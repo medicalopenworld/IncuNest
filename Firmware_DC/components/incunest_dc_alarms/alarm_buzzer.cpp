@@ -38,10 +38,12 @@ static_assert(ALARM_BURST_PERIOD_MS_LOW - ALARM_PULSE_MS >=
               "Table 3: the LOW interval cannot be shorter than the MEDIUM one");
 static_assert(ALARM_PULSE_SPACING_Y_MS >= ALARM_PULSE_SPACING_X_MS,
               "Table 3: MEDIUM spacing not below the HIGH one");
+static_assert(ALARM_GROUP_GAP_MS >= 350u && ALARM_GROUP_GAP_MS <= 1300u,
+              "Table 3: the gap between the 5th and the 6th HIGH pulse, 0.35 s to 1.30 s");
+static_assert(ALARM_GROUP_GAP_MS > ALARM_TRIPLET_GAP_MS,
+              "the pause between the two halves must be the longest gap of the burst");
 // 6.10: half a burst in HIGH, a whole burst in MEDIUM.
-static_assert(ALARM_MIN_BURST_MS_HIGH >=
-                  (ALARM_BURST_PULSES_HIGH / 2u) * ALARM_PULSE_MS +
-                      (ALARM_BURST_PULSES_HIGH / 2u - 1u) * ALARM_PULSE_SPACING_X_MS,
+static_assert(ALARM_MIN_BURST_MS_HIGH >= ALARM_HALF_BURST_MS_HIGH,
               "6.10: ALARM_MIN_BURST_MS_HIGH does not cover half a burst");
 static_assert(ALARM_MIN_BURST_MS_MEDIUM >= ALARM_BURST_LEN_MS_MEDIUM,
               "6.10: ALARM_MIN_BURST_MS_MEDIUM does not cover the whole burst");
@@ -53,17 +55,11 @@ static_assert(ALARM_TEST_PHASE_MS_HIGH > ALARM_BURST_LEN_MS_HIGH, "the test cuts
 
 int32_t alarmPulseElapsedMs(uint32_t elapsed_in_burst_ms, AlarmPriority priority)
 {
-  uint32_t pulses  = ALARM_BURST_PULSES_HIGH;
-  uint32_t spacing = ALARM_PULSE_SPACING_X_MS;
-  bool split       = true; // the 2x + y gap after the fifth pulse, HIGH only
+  uint32_t pulses = ALARM_BURST_PULSES_HIGH;
   if (priority == ALARM_PRIORITY_LOW) {
-    pulses  = ALARM_BURST_PULSES_LOW;
-    spacing = 0u;
-    split   = false;
+    pulses = ALARM_BURST_PULSES_LOW;
   } else if (priority == ALARM_PRIORITY_MEDIUM) {
-    pulses  = ALARM_BURST_PULSES_MEDIUM;
-    spacing = ALARM_PULSE_SPACING_Y_MS;
-    split   = false;
+    pulses = ALARM_BURST_PULSES_MEDIUM;
   }
   // Pulse by pulse, as alarm_audio_pulse_on(): the host test checks that both
   // agree at every millisecond of a period.
@@ -75,8 +71,7 @@ int32_t alarmPulseElapsedMs(uint32_t elapsed_in_burst_ms, AlarmPriority priority
     if (elapsed_in_burst_ms < cursor + ALARM_PULSE_MS) {
       return static_cast<int32_t>(elapsed_in_burst_ms - cursor);
     }
-    cursor += ALARM_PULSE_MS;
-    cursor += (split && i == 4u) ? ALARM_GROUP_GAP_MS : spacing;
+    cursor += ALARM_PULSE_MS + alarm_audio_gap_after_ms(i, static_cast<int>(priority));
   }
   return -1;
 }
