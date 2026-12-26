@@ -14,6 +14,9 @@
 #include "drivers/gt911.h"
 #include "drivers/lcd_panel.h"
 #include "drivers/stc8.h"
+#include "system/disp_fs.h"
+#include "system/trend_persist.h"
+#include "ui/trend_dialog.h"
 #include "ui/ui_root.h"
 
 namespace {
@@ -90,6 +93,73 @@ std::atomic<uint32_t> s_bench_drag_to_xy{0};
 std::atomic<int64_t> s_bench_drag_from_us{0};
 std::atomic<uint32_t> s_bench_freeze_ms{0};
 std::atomic<int> s_bench_marks{-1}; // 1 = show, 0 = hide, -1 = nothing asked
+// Bench write to the filesystem (UI_BenchFsWrite): kB still to write, the gap
+// between two blocks of 4 kB, and the file being written.
+std::atomic<uint32_t> s_bench_fs_kb{0};
+std::atomic<uint32_t> s_bench_fs_gap_ms{0};
+DispFsAtomicWriter s_bench_fs_writer;
+uint32_t s_bench_fs_left   = 0;
+uint32_t s_bench_fs_last   = 0;
+uint32_t s_bench_fs_worst  = 0;
+uint32_t s_bench_fs_blocks = 0;
+
+// One pass of the filesystem, outside the LVGL lock: mount (never formats),
+// a step of the deferred format, a slice of the persistence of the trend, and
+// the bench write, one block of 4 kB per pass at most.
+void storagePass(int64_t mono_ms)
+{
+  const uint32_t now_ms = static_cast<uint32_t>(mono_ms);
+  if (dispFsState() == DispFsState::Unmounted) {
+    dispFsBegin();
+  }
+  // What the last refresh of the trend saw (same task): the I/O rule is the
+  // same for the format and for the trend (no alarm, link alive).
+  const TrendPersistInput persist = TrendDialog_PersistInput();
+  dispFsService(persist.io_allowed, now_ms);
+  if (TrendPersist_Service(persist, mono_ms, now_ms)) {
+    TrendDialog_NoteRestored();
+  }
+  const uint32_t asked = s_bench_fs_kb.exchange(0, std::memory_order_relaxed);
+  if (asked > 0 && !s_bench_fs_writer.isOpen()) {
+    if (s_bench_fs_writer.begin("/bench.bin")) {
+      s_bench_fs_left   = (asked + 3) / 4;
+      s_bench_fs_last   = now_ms - s_bench_fs_gap_ms.load(std::memory_order_relaxed);
+      s_bench_fs_worst  = 0;
+      s_bench_fs_blocks = 0;
+    } else {
+      ESP_LOGW(TAG, "bench write: filesystem not mounted");
+    }
+  }
+  if (!s_bench_fs_writer.isOpen() ||
+      now_ms - s_bench_fs_last < s_bench_fs_gap_ms.load(std::memory_order_relaxed)) {
+    return;
+  }
+  if (s_bench_fs_left > 0) {
+    static uint8_t block[4096];
+    for (size_t i = 0; i < sizeof(block); i++) {
+      block[i] = static_cast<uint8_t>(i + s_bench_fs_blocks);
+    }
+    const int64_t t0 = esp_timer_get_time();
+    const size_t w   = s_bench_fs_writer.write(block, sizeof(block));
+    const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - t0);
+    s_bench_fs_worst  = us > s_bench_fs_worst ? us : s_bench_fs_worst;
+    s_bench_fs_blocks++;
+    s_bench_fs_left--;
+    s_bench_fs_last = now_ms;
+    if (w != sizeof(block)) {
+      ESP_LOGW(TAG, "bench write: block %u short", static_cast<unsigned>(s_bench_fs_blocks));
+      s_bench_fs_writer.abort();
+    }
+    return;
+  }
+  const int64_t t0  = esp_timer_get_time();
+  const bool ok     = s_bench_fs_writer.commit();
+  const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - t0);
+  dispFsRemove("/bench.bin");
+  ESP_LOGI(TAG, "bench write: %u blocks of 4 kB, worst block %u us, commit %u us (%s)",
+           static_cast<unsigned>(s_bench_fs_blocks), static_cast<unsigned>(s_bench_fs_worst),
+           static_cast<unsigned>(us), ok ? "ok" : "FAILED");
+}
 
 // Bench only ("lcdmarks on|off"): an L in each corner of the panel, flush
 // with its edges, on the system layer (over everything else). Each arm is a
@@ -239,6 +309,7 @@ void UI_Task(void *)
     s_loop_count.fetch_add(1, std::memory_order_relaxed);
     // The net that keeps the picture of the panel in its place.
     lcdPanelPoll(static_cast<uint32_t>(esp_timer_get_time() / 1000));
+    storagePass(esp_timer_get_time() / 1000);
     vTaskDelay(kLoopPeriod);
   }
 }
@@ -291,6 +362,12 @@ void UI_BenchDrag(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint32_t m
 void UI_BenchFreeze(uint32_t ms)
 {
   s_bench_freeze_ms.store(ms, std::memory_order_relaxed);
+}
+
+void UI_BenchFsWrite(uint32_t kb, uint32_t gap_ms)
+{
+  s_bench_fs_gap_ms.store(gap_ms, std::memory_order_relaxed);
+  s_bench_fs_kb.store(kb, std::memory_order_relaxed);
 }
 
 void UI_BenchMarks(bool on)

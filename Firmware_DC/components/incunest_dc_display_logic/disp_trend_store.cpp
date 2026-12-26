@@ -89,3 +89,93 @@ void trend_store_shift(TrendStore *s, int64_t delta) {
   s->lastSlot += delta;
   s->gen++;
 }
+
+namespace {
+
+// Little-endian int16 at position i of series ser of a planar block.
+int16_t readLE(const uint8_t *planar, int ser, int i, int n) {
+  const uint8_t *p = planar + ((size_t)ser * (size_t)n + (size_t)i) * 2u;
+  return (int16_t)(uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+}  // namespace
+
+bool trend_prepend_begin(TrendPrependJob *j, TrendStore *s, int64_t blockLastSlot,
+                         const uint8_t *planarLE, int n) {
+  if (!j) return false;
+  j->added = 0;
+  if (!s || !s->data || s->capacity <= 0 || !planarLE || n <= 0) return false;
+
+  const int64_t blockFirst = blockLastSlot - n + 1;
+  // First slot already stored. With the ring empty, the whole block is the
+  // earlier part: "the first" is the one after its last.
+  const int64_t first =
+      (s->count > 0) ? s->lastSlot - s->count + 1 : blockLastSlot + 1;
+  const int64_t hi = first - 1;  // last slot that can go in
+  const int room = s->capacity - s->count;
+  if (room <= 0 || hi < blockFirst) return false;
+
+  int64_t lo = hi - room + 1;  // what does not fit is lost from the old side
+  if (lo < blockFirst) lo = blockFirst;
+  const int64_t newestFromBlock = (hi < blockLastSlot) ? hi : blockLastSlot;
+  if (lo > newestFromBlock) return false;  // the gap eats all the room
+
+  j->s = s;
+  j->planar = planarLE;
+  j->n = n;
+  j->blockLast = blockLastSlot;
+  j->blockFirst = blockFirst;
+  j->first = first;
+  j->hi = hi;
+  j->lo = lo;
+  j->newestFromBlock = newestFromBlock;
+  j->next = lo;
+  j->wasEmpty = (s->count == 0);
+  // With the ring empty the write cursor is at 0 (init/clear).
+  j->oldestIdx = (s->writeIdx - s->count + s->capacity) % s->capacity;
+  j->gen = s->gen;
+  j->added = (int)(newestFromBlock - lo + 1);
+  return true;
+}
+
+TrendJobStatus trend_prepend_step(TrendPrependJob *j, int maxSlots) {
+  if (!j || !j->s || j->added <= 0) return TREND_JOB_FAIL;
+  TrendStore *s = j->s;
+  // The ring changed since the plan (live sample, shift, clear...): the "free"
+  // positions may no longer be free. Nothing visible was touched, so planning
+  // again is enough.
+  if (s->gen != j->gen) return TREND_JOB_RESTART;
+
+  int64_t end = j->next + (maxSlots > 0 ? maxSlots : 1) - 1;
+  if (end > j->hi) end = j->hi;
+  for (int64_t slot = j->next; slot <= end; slot++) {
+    // first - slot is in 1..room <= capacity: int arithmetic.
+    int idx = j->oldestIdx - (int)(j->first - slot);
+    if (idx < 0) idx += s->capacity;
+    const bool fromBlock = (slot <= j->blockLast);
+    const int bi = fromBlock ? (int)(slot - j->blockFirst) : 0;
+    for (int ser = 0; ser < TREND_SERIES; ser++)
+      s->data[(size_t)ser * (size_t)s->capacity + (size_t)idx] =
+          fromBlock ? readLE(j->planar, ser, bi, j->n) : TREND_NO_DATA;
+  }
+  j->next = end + 1;
+  if (j->next <= j->hi) return TREND_JOB_MORE;
+
+  // Last pass: now the ring changes all at once.
+  s->count += (int)(j->hi - j->lo + 1);
+  if (j->wasEmpty) {
+    s->writeIdx = 0;
+    s->lastSlot = j->blockLast;
+  }
+  s->gen++;
+  return TREND_JOB_DONE;
+}
+
+int trend_store_prepend(TrendStore *s, int64_t blockLastSlot,
+                        const uint8_t *planarLE, int n) {
+  TrendPrependJob j;
+  if (!trend_prepend_begin(&j, s, blockLastSlot, planarLE, n)) return 0;
+  while (trend_prepend_step(&j, 1 << 30) == TREND_JOB_MORE) {
+  }
+  return j.added;
+}

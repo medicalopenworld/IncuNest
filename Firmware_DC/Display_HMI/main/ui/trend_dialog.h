@@ -14,8 +14,9 @@
  * Unlike the current display:
  *  - the trend is emptied whenever the baby in charge changes (decision of
  *    Alex, 2026-12-15): a baby does not see the curves of the one before;
- *  - it lives in RAM only for now: it starts empty when the display restarts
- *    (writing it to flash waits for the image tremor of finding H-97);
+ *  - it is kept in flash (system/trend_persist.h, D7b) only for the baby it
+ *    was recorded for: the files go when another baby takes charge, and a
+ *    restart restores them only if the same baby is in charge;
  *  - hours without a known time zone are marked "UTC" (as the clock, D6);
  *  - the alarm marks come from the alarm mask of CTRL,STATE.
  *
@@ -25,7 +26,8 @@
  * list.
  *
  * Every function runs in the user-interface task with the LVGL lock held,
- * except the two of the bench.
+ * except the two of the persistence (same task, outside the lock) and the
+ * two of the bench.
  */
 #pragma once
 
@@ -33,6 +35,7 @@
 
 #include "lvgl.h"
 
+#include "system/trend_persist.h"
 #include "ui/ui_root.h"
 
 void TrendDialog_Create(lv_obj_t *screen);
@@ -50,6 +53,16 @@ bool TrendDialog_IsOpen(void);
 // No alarm present or latched and a current state of the board, as of the
 // last refresh: the TREND button is greyed otherwise.
 bool TrendDialog_CanOpen(void);
+
+// ---- Persistence (system/trend_persist.h) ------------------------------------
+// User-interface task only, outside the LVGL lock (the storage pass).
+
+// The model, the I/O rule and the owner of the content, as of the last
+// refresh.
+TrendPersistInput TrendDialog_PersistInput(void);
+// The persistence restored the files into the model: the view is redrawn on
+// the next refresh, under the lock.
+void TrendDialog_NoteRestored(void);
 
 // ---- Bench (any task) -------------------------------------------------------
 

@@ -11,3 +11,10 @@ dependencies:
   ## LVGL 9 changes the API and is out (decision A2 of the plan of D1).
   lvgl/lvgl:
     version: "==8.4.0"
+
+  ## LittleFS for ESP-IDF (MIT; littlefs itself is BSD-3-Clause), the same
+  ## version as the motherBoard: the file of the 24 h trend (D7b), in the
+  ## partition labelled "spiffs", where the current display firmware keeps it
+  ## with the esp_littlefs of its Arduino core (same on-disk format).
+  joltwallet/littlefs:
+    version: "==1.23.4"

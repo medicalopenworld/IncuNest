@@ -19,6 +19,7 @@
 #include "ui/alarm_layer.h"
 #include "ui/baby_widgets.h"
 #include "ui/theme.h"
+#include "system/trend_persist.h"
 
 using namespace babyw;
 
@@ -108,6 +109,14 @@ int64_t s_draw_start = 0;
 int64_t s_draw_total = 0;
 int64_t s_draw_now   = 0;
 bool s_need_redraw   = false;
+
+// What the persistence needs (system/trend_persist.h), as of the last
+// refresh: read by the storage pass of the same task, outside the lock.
+TrendPersistInput s_persist_in = {};
+// The persistence restored the files into the model: redraw on the next
+// refresh, under the lock.
+bool s_persist_redraw = false;
+int s_prev_lock_mode  = 0;
 
 // What the last refresh saw, for the callbacks that have no frame.
 bool s_can_open       = false;
@@ -710,6 +719,12 @@ void TrendDialog_Refresh(const UiFrame &frame)
       trend_events_init(&s_model->events);
       s_clears++;
       s_need_redraw = true;
+      // Nor is what is on disk: the files go too (DIF-145).
+      TrendPersist_NoteBabyChange();
+    }
+    if (s_persist_redraw) {
+      s_persist_redraw = false;
+      s_need_redraw    = true;
     }
 
     DispTrendEdge edges[ALARM_COUNT];
@@ -737,6 +752,31 @@ void TrendDialog_Refresh(const UiFrame &frame)
       }
     }
   }
+
+  // For the persistence. The owner of the content is the last baby seen in
+  // charge (DispTrendFeed empties the trend whenever that changes); the files
+  // on disk are checked against the first current state after the start.
+  s_persist_in.model = s_model;
+  if (frame.state_live) {
+    if (!s_persist_in.state_seen) {
+      s_persist_in.state_seen = true;
+      s_persist_in.first_seq  = snap.state.activeSeq;
+    }
+    if (snap.state.activeSeq != 0) {
+      s_persist_in.owner = snap.state.activeSeq;
+    }
+  }
+  // Any alarm present or latched, or no current state of the board (link down
+  // or not yet seen): no flash I/O.
+  s_persist_in.io_allowed = trend_io_allowed(
+      snap.state.alarmBitmask != 0 || snap.state.latchedBitmask != 0, !frame.state_live);
+  // Lock entry: a dump if the last one is at least 20 min old (as the current
+  // display, TelemetryHistory_NoteLockEntered).
+  const int lock_mode = UiRoot_LockMode();
+  if (lock_mode != 0 && s_prev_lock_mode == 0) {
+    TrendPersist_RequestDumpOnLock();
+  }
+  s_prev_lock_mode = lock_mode;
 
   if (is_open()) {
     if (must_yield(frame)) {
@@ -800,4 +840,14 @@ bool TrendDialog_BenchFill(unsigned hours)
   }
   s_fill_req.store(hours);
   return true;
+}
+
+TrendPersistInput TrendDialog_PersistInput(void)
+{
+  return s_persist_in;
+}
+
+void TrendDialog_NoteRestored(void)
+{
+  s_persist_redraw = true;
 }

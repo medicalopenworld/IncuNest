@@ -90,3 +90,9 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 # showing old values. A hung interface task is caught by the board instead: it
 # watches the loop count of HMI,HB (IEC 60601-2-19 201.12.2.101).
 CONFIG_ESP_TASK_WDT_PANIC=y
+
+# LittleFS (the 24 h trend, D7b). The version written to disk is fixed at
+# 2.1, the one the current display firmware reads and writes: a display that
+# goes back to it keeps its files instead of having them formatted.
+CONFIG_LITTLEFS_MULTIVERSION=y
+CONFIG_LITTLEFS_DISK_VERSION_2_1=y
