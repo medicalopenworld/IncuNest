@@ -4,6 +4,7 @@
 
 #include <unity.h>
 
+#include "heater_cold_test.h"
 #include "heater_lock.h"
 
 namespace {
@@ -233,6 +234,80 @@ void test_from_the_fault_to_the_cold_start_that_clears_it(void)
   TEST_ASSERT_EQUAL_UINT32(0, e.takeAlarmsToDeclare());
 }
 
+// ---- The test of the heater that a cold start owes (finding H-125) ----------
+
+void test_a_restart_that_resumes_owes_no_test(void)
+{
+  HeaterColdTest t;
+  TEST_ASSERT_FALSE(t.owed());
+  t.begin(false);
+  TEST_ASSERT_FALSE(t.owed());
+  for (uint32_t now = 0; now < 20000; now += 100) {
+    TEST_ASSERT_FALSE(t.retry(true, true, now));
+  }
+}
+
+void test_a_cold_start_owes_the_test_until_its_verdict(void)
+{
+  HeaterColdTest t;
+  t.begin(true);
+  TEST_ASSERT_TRUE(t.owed());
+  t.onVerdict();
+  TEST_ASSERT_FALSE(t.owed());
+  TEST_ASSERT_FALSE(t.retry(true, true, 0));
+  TEST_ASSERT_FALSE(t.retry(true, true, 60000));
+}
+
+void test_the_owed_test_is_asked_again_with_a_fan_that_turns(void)
+{
+  HeaterColdTest t;
+  t.begin(true);
+  // The fan did not pass its test: the unit sits idle, the fan is off.
+  for (uint32_t now = 0; now < 600000; now += 100) {
+    TEST_ASSERT_FALSE(t.retry(true, false, now));
+  }
+  TEST_ASSERT_TRUE(t.owed());
+  // The operator switches something on: the fan turns. Not at once.
+  uint32_t now = 600000;
+  TEST_ASSERT_FALSE(t.retry(true, true, now));
+  for (; now < 600000 + kHeaterColdTestFanProofMs; now += 100) {
+    TEST_ASSERT_FALSE(t.retry(true, true, now));
+  }
+  TEST_ASSERT_TRUE(t.retry(true, true, now));
+  TEST_ASSERT_TRUE(t.owed()); // until the verdict
+  // The test runs (not clear), and is stopped by an alarm: owed still, and
+  // the fan has to show itself again for the whole time.
+  now += 100;
+  TEST_ASSERT_FALSE(t.retry(false, true, now));
+  const uint32_t back = now + 100;
+  for (now = back; now < back + kHeaterColdTestFanProofMs; now += 100) {
+    TEST_ASSERT_FALSE(t.retry(true, true, now));
+  }
+  TEST_ASSERT_TRUE(t.retry(true, true, now));
+  t.onVerdict();
+  TEST_ASSERT_FALSE(t.retry(true, true, now + 10000));
+}
+
+void test_the_fan_has_to_turn_without_a_gap(void)
+{
+  HeaterColdTest t;
+  t.begin(true);
+  uint32_t now = 1000;
+  for (int round = 0; round < 5; ++round) {
+    for (uint32_t k = 0; k < kHeaterColdTestFanProofMs; k += 100, now += 100) {
+      TEST_ASSERT_FALSE(t.retry(true, true, now));
+    }
+    // One cycle with the fan slow, or with an alarm cutting the heater.
+    TEST_ASSERT_FALSE(t.retry(round % 2 == 0, round % 2 != 0, now));
+    now += 100;
+  }
+  // Across the wrap of the 32-bit clock.
+  now = UINT32_MAX - 1000;
+  TEST_ASSERT_FALSE(t.retry(true, true, now));
+  TEST_ASSERT_FALSE(t.retry(true, true, now + 2000)); // 2 s later, wrapped
+  TEST_ASSERT_TRUE(t.retry(true, true, now + kHeaterColdTestFanProofMs));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -247,5 +322,9 @@ int main(void)
   RUN_TEST(test_the_stuck_heater_holds_the_enable_but_not_during_the_cold_tests);
   RUN_TEST(test_the_bench_lifts_it);
   RUN_TEST(test_from_the_fault_to_the_cold_start_that_clears_it);
+  RUN_TEST(test_a_restart_that_resumes_owes_no_test);
+  RUN_TEST(test_a_cold_start_owes_the_test_until_its_verdict);
+  RUN_TEST(test_the_owed_test_is_asked_again_with_a_fan_that_turns);
+  RUN_TEST(test_the_fan_has_to_turn_without_a_gap);
   return UNITY_END();
 }

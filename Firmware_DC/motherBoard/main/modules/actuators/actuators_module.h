@@ -99,6 +99,7 @@ struct ActuatorsStatus {
   uint32_t bench_heat_left_ms;
   HeaterTestPhase heater_test_phase; // of the start-up test of the heater
   HeaterTestReport heater_test;      // its last result
+  bool heater_test_owed;             // the cold start has not had its verdict yet (H-125)
 
   HumidifierOutputs humidifier;   // last decision of the humidity control
   bool humidifier_written;        // level written to its supply switch
