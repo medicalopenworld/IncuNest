@@ -827,6 +827,74 @@ void test_display_line_stamped_just_after_now_is_not_a_lost_link(void)
   TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
 }
 
+// Finding H-134: after 49.7 days of silence the age of the last line is small
+// again, and the alarm went away for some 15 s.
+void test_lost_link_stays_lost_when_the_clock_wraps(void)
+{
+  AlarmInputs in = alarmInputsAllWell(10000);
+  det.update(in, 10000);
+  det.update(in, 15001);
+  TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  // One wrap later: 1 s "before" the last line, the same instant, 3 s after.
+  const uint32_t later[] = {0x80000000u, UINT32_MAX - 5, 9000, 10000, 13000, 15000, 15001, 40000};
+  for (uint32_t t : later) {
+    det.update(in, t);
+    TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  }
+  // A new line: the link is back.
+  in.hmi_last_line_ms = 41000;
+  det.update(in, 41000);
+  TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
+  // And it can be lost again.
+  det.update(in, 46001);
+  TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+}
+
+void test_board_without_a_display_stays_alarmed_when_the_clock_wraps(void)
+{
+  AlarmInputs in      = alarmInputsAllWell(15001);
+  in.hmi_ever_seen    = false;
+  in.hmi_last_line_ms = 0;
+  det.update(in, 15001);
+  TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  const uint32_t later[] = {UINT32_MAX, 0, 5000, 15000, 15001};
+  for (uint32_t t : later) {
+    det.update(in, t);
+    TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  }
+}
+
+// What the owner of a stamp hands out (finding H-134).
+void test_stamp_kept_from_growing_too_old(void)
+{
+  TEST_ASSERT_EQUAL_UINT32(0, alarmStampKeptPast(0, 123456)); // never
+  TEST_ASSERT_EQUAL_UINT32(5000, alarmStampKeptPast(5000, 5000));
+  TEST_ASSERT_EQUAL_UINT32(5000, alarmStampKeptPast(5000, 5000 + kAlarmStampOldMs));
+  TEST_ASSERT_EQUAL_UINT32(5003, alarmStampKeptPast(5003, 5000)); // stamped just after now
+  TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 99, alarmStampKeptPast(UINT32_MAX - 99, 200));
+  // Too old: moved forward, still far in the past.
+  TEST_ASSERT_EQUAL_UINT32(5001 + kAlarmStampOldMs - kAlarmStampKeptMs,
+                           alarmStampKeptPast(5000, 5001 + kAlarmStampOldMs));
+  // Never 0, which means "never read".
+  TEST_ASSERT_EQUAL_UINT32(1, alarmStampKeptPast(kAlarmStampKeptMs - kAlarmStampOldMs - 1,
+                                                 kAlarmStampKeptMs));
+
+  // A reading that stopped for good, handed out once a minute for 120 days:
+  // it never looks fresh again, and it never reads as "never".
+  uint32_t stamp = 20000;
+  uint32_t now   = 20000;
+  for (uint32_t minute = 1; minute <= 120u * 24u * 60u; ++minute) {
+    now += 60000u; // wraps twice on the way
+    stamp = alarmStampKeptPast(stamp, now);
+    TEST_ASSERT_NOT_EQUAL(0, stamp);
+    if (alarmStampAgeMs(stamp, now) < 60000u) {
+      TEST_FAIL_MESSAGE("a dead reading looked fresh");
+    }
+  }
+  // The same stamp left alone does look fresh one wrap later.
+  TEST_ASSERT_EQUAL_UINT32(1000, alarmStampAgeMs(20000, 21000));
+}
+
 void test_conditions_of_later_steps_are_left_alone(void)
 {
   // Whoever declares them (the bench today, their detector later) is not
@@ -1365,6 +1433,9 @@ int main(void)
   RUN_TEST(test_display_never_seen);
   RUN_TEST(test_display_goes_silent);
   RUN_TEST(test_display_line_stamped_just_after_now_is_not_a_lost_link);
+  RUN_TEST(test_lost_link_stays_lost_when_the_clock_wraps);
+  RUN_TEST(test_board_without_a_display_stays_alarmed_when_the_clock_wraps);
+  RUN_TEST(test_stamp_kept_from_growing_too_old);
   RUN_TEST(test_conditions_of_later_steps_are_left_alone);
   RUN_TEST(test_heater_monitor_that_answers_has_no_fault);
   RUN_TEST(test_heater_monitor_lost_is_a_fault_for_as_long_as_it_lasts);

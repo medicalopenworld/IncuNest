@@ -222,6 +222,15 @@ uint32_t alarmStampAgeMs(uint32_t stamp_ms, uint32_t now_ms)
   return (age > UINT32_MAX - kAlarmStampAheadMaxMs) ? 0u : age;
 }
 
+uint32_t alarmStampKeptPast(uint32_t stamp_ms, uint32_t now_ms)
+{
+  if (stamp_ms == 0 || alarmStampAgeMs(stamp_ms, now_ms) <= kAlarmStampOldMs) {
+    return stamp_ms;
+  }
+  const uint32_t kept = now_ms - kAlarmStampKeptMs;
+  return (kept != 0) ? kept : 1u; // 0 means "never"
+}
+
 // A sensor is stale when its last good reading is older than the limit. The
 // age is counted from the LATER of that reading and the start of the periodic
 // readings, so a sensor is not declared failed at start-up before it has had
@@ -363,13 +372,25 @@ void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)
   if (!in.hmi_ever_seen) {
     // The board starts before the display: no link to lose yet. But the wait
     // ends: a board left without a display has to say so.
-    declare(ALARM_HMI_LINK_LOST, now_ms > kHmiLinkBootGraceMs, now_ms);
+    // Once: `now_ms` is small again every time the clock wraps (H-134).
+    if (now_ms > kHmiLinkBootGraceMs) {
+      hmi_boot_grace_over_ = true;
+    }
+    declare(ALARM_HMI_LINK_LOST, hmi_boot_grace_over_, now_ms);
     return;
+  }
+  // A lost link stays lost until a new line arrives (finding H-134): after
+  // 49.7 days of silence the age of the last line is small again.
+  if (hmi_lost_ && in.hmi_last_line_ms != hmi_lost_stamp_) {
+    hmi_lost_ = false;
   }
   // The link task stamps each line with its own reading of the clock, which
   // can be a moment after `now_ms`: that line is not 49.7 days old.
-  declare(ALARM_HMI_LINK_LOST,
-                          alarmStampAgeMs(in.hmi_last_line_ms, now_ms) > kHmiLinkTimeoutMs, now_ms);
+  if (!hmi_lost_ && alarmStampAgeMs(in.hmi_last_line_ms, now_ms) > kHmiLinkTimeoutMs) {
+    hmi_lost_       = true;
+    hmi_lost_stamp_ = in.hmi_last_line_ms;
+  }
+  declare(ALARM_HMI_LINK_LOST, hmi_lost_, now_ms);
 }
 
 // The decision lives in fan_guard (incunest_dc_logic), with its own tests.

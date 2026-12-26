@@ -12,6 +12,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
+#include "alarm_detectors.h"
 #include "config/board.h"
 #include "hmi_alarms.h"
 #include "modules/actuators/actuators_module.h"
@@ -1221,10 +1222,14 @@ HmiLinkStatus CommunicationHost_Status(void)
 {
   const uint32_t now = esp_log_timestamp();
   portENTER_CRITICAL(&s_mux);
+  // Finding H-134: the stamp of a display that went silent for good is not
+  // left to grow until the 32-bit clock wraps and the silence looks short.
+  s_last_line_ms       = alarmStampKeptPast(s_last_line_ms, now);
   HmiLinkStatus status = s_status;
   const uint32_t last  = s_last_line_ms;
   portEXIT_CRITICAL(&s_mux);
-  status.silence_ms   = status.ever_seen ? (now - last) : 0;
+  // A line stamped after `now` was taken is a silence of 0, not of 49.7 days.
+  status.silence_ms   = status.ever_seen ? alarmStampAgeMs(last, now) : 0;
   status.last_line_ms = status.ever_seen ? last : 0;
   status.alive      = status.ever_seen && status.silence_ms <= PROTO_HMI_LINK_TIMEOUT_MS;
   return status;

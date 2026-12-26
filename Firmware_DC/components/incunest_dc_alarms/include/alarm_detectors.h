@@ -172,6 +172,18 @@ inline constexpr uint32_t kAlarmStampAheadMaxMs     = 10000;
 // up to kAlarmStampAheadMaxMs after now_ms.
 uint32_t alarmStampAgeMs(uint32_t stamp_ms, uint32_t now_ms);
 
+// A stamp kept from growing too old (finding H-134). The 32-bit clock wraps
+// every 49.7 days: the stamp of something that stopped for good (a sensor
+// that died, a display that went silent) is "just now" again one wrap later,
+// for as long as the limit of whoever judges it. The owner of a stamp passes
+// it through here every time it hands it out: once older than
+// kAlarmStampOldMs it is moved forward to kAlarmStampKeptMs before now_ms,
+// still far older than any limit, and it never comes near the wrap. 0
+// ("never") and a stamp just after now_ms come back as they are.
+inline constexpr uint32_t kAlarmStampOldMs          = 0x40000000u; // 12.4 days
+inline constexpr uint32_t kAlarmStampKeptMs         = 0x20000000u; // 6.2 days
+uint32_t alarmStampKeptPast(uint32_t stamp_ms, uint32_t now_ms);
+
 // What the alarm checks judge from a temperature sensor (finding H-87): its
 // last good reading, however old; 0 only while it has never read. A reading
 // that fails is not a cold reading: passed as 0 it withdrew a thermal cut-out
@@ -279,6 +291,13 @@ class AlarmDetectors {
   bool skin_probe_ever_read_  = false;
   StaleWatch air_watch_;
   StaleWatch skin_watch_;
+  // The link with the display (finding H-134): once lost it stays lost until
+  // a NEW line arrives, and the wait of a board that never saw a display
+  // ends once. Told only by the age of a stamp, both came back for some
+  // seconds every time the 32-bit clock wrapped.
+  bool hmi_lost_                 = false;
+  uint32_t hmi_lost_stamp_       = 0; // the last line when the link was lost
+  bool hmi_boot_grace_over_      = false;
   uint32_t last_supply_check_ms_ = 0;
   bool supply_low_               = false; // undervoltage found and not yet over
   bool supply_recovering_        = false; // the rail is back, the hold is running
