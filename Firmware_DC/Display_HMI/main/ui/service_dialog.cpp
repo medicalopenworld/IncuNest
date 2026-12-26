@@ -1,5 +1,6 @@
 #include "ui/service_dialog.h"
 
+#include <cstdint>
 #include <cstdio>
 
 #include "esp_timer.h"
@@ -142,12 +143,18 @@ void refresh_row(int id, const DispServiceData &svc, bool waiting)
            static_cast<unsigned long>(due ? kDueColor : kOkColor),
            UiRoot_Text(due ? STR_MAINT_DUE_NOW : STR_MAINT_UP_TO_DATE));
   uiSetText(r.head, text);
+  // The total of the life, which a service never sets to zero, the hours at
+  // which the last one was noted, and those at which the next is due
+  // (finding H-95).
+  const uint32_t life = svc.lifeHours(static_cast<uint8_t>(id));
+  const uint32_t at   = svc.servicedAtHours(static_cast<uint8_t>(id));
   if (threshold != 0) {
-    snprintf(text, sizeof(text), UiRoot_Text(STR_SVC_HOURS_FMT), static_cast<unsigned long>(hours),
-             static_cast<unsigned long>(threshold));
+    const uint32_t due_at = (at > UINT32_MAX - threshold) ? UINT32_MAX : at + threshold;
+    snprintf(text, sizeof(text), UiRoot_Text(STR_SVC_HOURS_FMT), static_cast<unsigned long>(life),
+             static_cast<unsigned long>(at), static_cast<unsigned long>(due_at));
   } else {
     snprintf(text, sizeof(text), UiRoot_Text(STR_SVC_HOURS_NOLIMIT_FMT),
-             static_cast<unsigned long>(hours));
+             static_cast<unsigned long>(life), static_cast<unsigned long>(at));
   }
   uiSetText(r.sub, text);
 

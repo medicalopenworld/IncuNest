@@ -837,6 +837,7 @@ void test_service_hours(void)
   TEST_ASSERT_EQUAL_UINT8(SVC_COUNT, rep.n);
   TEST_ASSERT_EQUAL_UINT32(250, rep.entry[SVC_HEATER].hours);
   TEST_ASSERT_EQUAL_UINT32(20, rep.entry[SVC_FAN].hours);
+  TEST_ASSERT_EQUAL_UINT32(350, rep.entry[SVC_HEATER].lifeH); // the total (H-95)
 
   TEST_ASSERT_TRUE(store.markDone(kv, SVC_HEATER, s, 1797071400u));
   TEST_ASSERT_TRUE(kv.has(NS_RT, KEY_SVC_BASE_HEATER, T::Blob));
@@ -845,6 +846,8 @@ void test_service_hours(void)
   TEST_ASSERT_EQUAL_UINT32(1797071400u, kv.valueOf<uint32_t>(NS_RT, KEY_SVC_EPOCH_HEATER));
   store.buildReport(s, &rep);
   TEST_ASSERT_EQUAL_UINT32(0, rep.entry[SVC_HEATER].hours);
+  // The service noted moves the note, not the total.
+  TEST_ASSERT_EQUAL_UINT32(350, rep.entry[SVC_HEATER].lifeH);
 
   const int before = kv.writes;
   TEST_ASSERT_FALSE(store.markDone(kv, SVC_COUNT, s, 1797071400u));

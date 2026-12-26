@@ -48,6 +48,11 @@ public:
   bool hasData() const;
   // false for an id that does not exist or of which nothing came yet.
   bool get(uint8_t id, uint32_t *hours, uint32_t *threshold_h) const;
+  // The hours of the whole life of the actuator, which a service does not
+  // set to zero (finding H-95). 0 for an actuator of which nothing came.
+  uint32_t lifeHours(uint8_t id) const;
+  // At how many hours of its life the last service was noted: life - hours.
+  uint32_t servicedAtHours(uint8_t id) const;
   // Due: hours >= threshold; a threshold of 0 never is.
   bool isDue(uint8_t id) const;
   uint32_t dueMask() const; // bit i: actuator i
@@ -66,6 +71,7 @@ private:
     bool known;
     uint32_t hours;
     uint32_t threshold_h;
+    uint32_t life_h;
   };
   Slot slot_[SVC_COUNT] = {};
   Done done_            = Done::Idle;

@@ -28,6 +28,10 @@ struct ServiceEntry {
   uint8_t id;          // ServiceActuator
   uint32_t hours;      // horas de uso desde el ultimo servicio (enteras)
   uint32_t thresholdH; // umbral de servicio, 0 = sin aviso para ese actuador
+  // IncuNest-DC (finding H-95): the hours of use of the whole life of the
+  // actuator (whole hours). They are never set to zero: a service only notes
+  // at how many of them it was made, which is lifeH - hours.
+  uint32_t lifeH;
 };
 
 struct ServiceReport {
@@ -38,7 +42,7 @@ struct ServiceReport {
 // HMI -> MB: "dame el estado de servicio ahora".
 #define SERVICE_PROTO_REQ_LINE "HMI,SERVICE_REQ\n"
 
-// CTRL,SERVICE,<n>{,<id>,<horas>,<umbral>}xn\n
+// CTRL,SERVICE,<n>{,<id>,<horas>,<umbral>,<vida>}xn\n  (<vida>: IncuNest-DC, H-95)
 // Devuelve los caracteres escritos (sin contar el '\0'), 0 si no cabe en buf o
 // si el informe es incoherente (n > SVC_COUNT, id fuera de rango).
 int service_proto_build_report(char *buf, size_t len, const ServiceReport *r);

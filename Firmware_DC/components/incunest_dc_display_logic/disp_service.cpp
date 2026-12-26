@@ -3,7 +3,7 @@
 void DispServiceData::reset()
 {
   for (Slot &s : slot_) {
-    s = Slot{false, 0, 0};
+    s = Slot{false, 0, 0, 0};
   }
 }
 
@@ -14,7 +14,7 @@ void DispServiceData::apply(const ServiceReport &r)
     if (e.id >= SVC_COUNT) {
       continue;
     }
-    slot_[e.id] = Slot{true, e.hours, e.thresholdH};
+    slot_[e.id] = Slot{true, e.hours, e.thresholdH, e.lifeH};
     // The board resets the hours since service to zero when it writes the
     // service down, and reports at once.
     if (done_ == Done::Waiting && e.id == done_id_ && e.hours == 0) {
@@ -45,6 +45,19 @@ bool DispServiceData::get(uint8_t id, uint32_t *hours, uint32_t *threshold_h) co
     *threshold_h = slot_[id].threshold_h;
   }
   return true;
+}
+
+uint32_t DispServiceData::lifeHours(uint8_t id) const
+{
+  return (id < SVC_COUNT && slot_[id].known) ? slot_[id].life_h : 0;
+}
+
+uint32_t DispServiceData::servicedAtHours(uint8_t id) const
+{
+  if (id >= SVC_COUNT || !slot_[id].known || slot_[id].life_h < slot_[id].hours) {
+    return 0;
+  }
+  return slot_[id].life_h - slot_[id].hours;
 }
 
 bool DispServiceData::isDue(uint8_t id) const

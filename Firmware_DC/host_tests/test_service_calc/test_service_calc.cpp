@@ -70,6 +70,15 @@ void test_report_has_all_actuators_in_id_order(void) {
   TEST_ASSERT_EQUAL_UINT32(2000, r.entry[SVC_HUMIDIFIER].hours);
   TEST_ASSERT_EQUAL_UINT32(5000, r.entry[SVC_HEATER].thresholdH);
   TEST_ASSERT_EQUAL_UINT32(0, r.entry[SVC_PHOTO].thresholdH);
+  // Finding H-95: the whole life goes too, and it is never less than the
+  // hours since the service.
+  TEST_ASSERT_EQUAL_UINT32(100, r.entry[SVC_HEATER].lifeH);
+  TEST_ASSERT_EQUAL_UINT32(4230, r.entry[SVC_FAN].lifeH);
+  TEST_ASSERT_EQUAL_UINT32(2000, r.entry[SVC_HUMIDIFIER].lifeH);
+  TEST_ASSERT_EQUAL_UINT32(7, r.entry[SVC_PHOTO].lifeH);
+  for (uint8_t i = 0; i < SVC_COUNT; i++) {
+    TEST_ASSERT_TRUE(r.entry[i].lifeH >= r.entry[i].hours);
+  }
 }
 
 void test_report_tolerates_null(void) {

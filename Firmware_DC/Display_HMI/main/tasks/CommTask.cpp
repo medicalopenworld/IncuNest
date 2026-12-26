@@ -1043,7 +1043,8 @@ bool Communication_BenchService(unsigned id, uint32_t hours, uint32_t threshold_
   }
   ServiceReport r = {};
   r.n             = 1;
-  r.entry[0]      = ServiceEntry{static_cast<uint8_t>(id), hours, threshold_h};
+  // Bench: a part never serviced, its life is the hours since the service.
+  r.entry[0]      = ServiceEntry{static_cast<uint8_t>(id), hours, threshold_h, hours};
   Locked lock;
   s_core.service.apply(r);
   return true;

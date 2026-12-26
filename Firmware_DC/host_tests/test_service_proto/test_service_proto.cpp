@@ -12,10 +12,12 @@ static ServiceReport sample(void) {
   r.n = 4;
   const uint32_t hours[4] = {12, 30, 2001, 0};
   const uint32_t thr[4] = {5000, 10000, 2000, 10000};
+  const uint32_t life[4] = {1012, 30, 4001, 250};
   for (uint8_t i = 0; i < 4; i++) {
     r.entry[i].id = i;
     r.entry[i].hours = hours[i];
     r.entry[i].thresholdH = thr[i];
+    r.entry[i].lifeH = life[i];
   }
   return r;
 }
@@ -27,7 +29,7 @@ void test_build_report_exact_line(void) {
   char buf[96];
   const int n = service_proto_build_report(buf, sizeof(buf), &r);
   TEST_ASSERT_EQUAL_STRING(
-      "CTRL,SERVICE,4,0,12,5000,1,30,10000,2,2001,2000,3,0,10000\n", buf);
+      "CTRL,SERVICE,4,0,12,5000,1012,1,30,10000,30,2,2001,2000,4001,3,0,10000,250\n", buf);
   TEST_ASSERT_EQUAL_INT((int)strlen(buf), n);
 }
 
@@ -64,6 +66,7 @@ void test_report_roundtrip(void) {
     TEST_ASSERT_EQUAL_UINT8(r.entry[i].id, back.entry[i].id);
     TEST_ASSERT_EQUAL_UINT32(r.entry[i].hours, back.entry[i].hours);
     TEST_ASSERT_EQUAL_UINT32(r.entry[i].thresholdH, back.entry[i].thresholdH);
+    TEST_ASSERT_EQUAL_UINT32(r.entry[i].lifeH, back.entry[i].lifeH);
   }
 }
 
@@ -77,20 +80,25 @@ void test_parse_report_rejects_malformed(void) {
   ServiceReport r;
   // n dice 4 pero solo hay tres entradas
   TEST_ASSERT_FALSE(service_proto_parse_report(
-      "CTRL,SERVICE,4,0,12,5000,1,30,10000,2,2001,2000", &r));
-  // entrada a medias
+      "CTRL,SERVICE,4,0,12,5000,12,1,30,10000,30,2,2001,2000,2001", &r));
+  // entrada a medias (tambien la linea de tres campos de antes de H-95)
   TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,12", &r));
+  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,12,5000", &r));
   // campos de mas
   TEST_ASSERT_FALSE(
-      service_proto_parse_report("CTRL,SERVICE,1,0,12,5000,7", &r));
+      service_proto_parse_report("CTRL,SERVICE,1,0,12,5000,12,7", &r));
   // no numerico, vacio, negativo
-  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,x,5000", &r));
-  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,,5000", &r));
-  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,-4,5000", &r));
+  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,x,5000,12", &r));
+  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,,5000,12", &r));
+  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,-4,5000,12", &r));
+  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,12,5000,x", &r));
   // id desconocido y repetido
-  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,9,12,5000", &r));
+  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,9,12,5000,12", &r));
   TEST_ASSERT_FALSE(
-      service_proto_parse_report("CTRL,SERVICE,2,1,1,5,1,2,5", &r));
+      service_proto_parse_report("CTRL,SERVICE,2,1,1,5,1,1,2,5,2", &r));
+  // mas horas desde el servicio que de vida: incoherente
+  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,13,5000,12", &r));
+  TEST_ASSERT_TRUE(service_proto_parse_report("CTRL,SERVICE,1,0,12,5000,12", &r));
   // n fuera de rango
   TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,5", &r));
   // otra linea / nula
@@ -103,7 +111,7 @@ void test_parse_report_rejects_malformed(void) {
 void test_parse_report_failure_leaves_empty_report(void) {
   ServiceReport r;
   r.n = 3;
-  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,2,0,1,5", &r));
+  TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,2,0,1,5,1", &r));
   TEST_ASSERT_EQUAL_UINT8(0, r.n);
 }
 

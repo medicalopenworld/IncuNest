@@ -13,7 +13,7 @@ ServiceReport report1(uint8_t id, uint32_t hours, uint32_t threshold)
 {
   ServiceReport r = {};
   r.n             = 1;
-  r.entry[0]      = ServiceEntry{id, hours, threshold};
+  r.entry[0]      = ServiceEntry{id, hours, threshold, hours + 1000};
   return r;
 }
 
@@ -21,10 +21,10 @@ ServiceReport reportAll(uint32_t heater, uint32_t fan, uint32_t hum, uint32_t ph
 {
   ServiceReport r = {};
   r.n             = 4;
-  r.entry[0]      = ServiceEntry{SVC_HEATER, heater, 5000};
-  r.entry[1]      = ServiceEntry{SVC_FAN, fan, 10000};
-  r.entry[2]      = ServiceEntry{SVC_HUMIDIFIER, hum, 2000};
-  r.entry[3]      = ServiceEntry{SVC_PHOTO, photo, 10000};
+  r.entry[0]      = ServiceEntry{SVC_HEATER, heater, 5000, heater};
+  r.entry[1]      = ServiceEntry{SVC_FAN, fan, 10000, fan};
+  r.entry[2]      = ServiceEntry{SVC_HUMIDIFIER, hum, 2000, hum};
+  r.entry[3]      = ServiceEntry{SVC_PHOTO, photo, 10000, photo};
   return r;
 }
 
@@ -103,12 +103,38 @@ void test_reset_forgets_the_hours(void)
 void test_a_report_line_reaches_the_state(void)
 {
   ServiceReport r = {};
-  TEST_ASSERT_TRUE(service_proto_parse_report("CTRL,SERVICE,2,0,5001,5000,3,12,10000", &r));
+  TEST_ASSERT_TRUE(
+      service_proto_parse_report("CTRL,SERVICE,2,0,5001,5000,7301,3,12,10000,12", &r));
   DispServiceData d;
   d.apply(r);
   TEST_ASSERT_TRUE(d.isDue(SVC_HEATER));
   TEST_ASSERT_FALSE(d.isDue(SVC_PHOTO));
   TEST_ASSERT_FALSE(d.get(SVC_FAN, nullptr, nullptr));
+  // Finding H-95: the total of the life and the hours of the last service.
+  TEST_ASSERT_EQUAL_UINT32(7301, d.lifeHours(SVC_HEATER));
+  TEST_ASSERT_EQUAL_UINT32(2300, d.servicedAtHours(SVC_HEATER));
+  TEST_ASSERT_EQUAL_UINT32(12, d.lifeHours(SVC_PHOTO));
+  TEST_ASSERT_EQUAL_UINT32(0, d.servicedAtHours(SVC_PHOTO));
+  TEST_ASSERT_EQUAL_UINT32(0, d.lifeHours(SVC_FAN));
+}
+
+// Finding H-95: a service noted does not set the total to zero. The hours
+// since the service go to zero, and the total stays.
+void test_a_service_noted_keeps_the_total(void)
+{
+  DispServiceData d;
+  ServiceReport r = {};
+  r.n             = 1;
+  r.entry[0]      = ServiceEntry{SVC_HEATER, 5200, 5000, 5200};
+  d.apply(r);
+  TEST_ASSERT_TRUE(d.isDue(SVC_HEATER));
+  TEST_ASSERT_TRUE(d.startDone(SVC_HEATER, 1000));
+  r.entry[0] = ServiceEntry{SVC_HEATER, 0, 5000, 5200};
+  d.apply(r);
+  TEST_ASSERT_EQUAL(DispServiceData::Done::Recorded, d.done());
+  TEST_ASSERT_FALSE(d.isDue(SVC_HEATER));
+  TEST_ASSERT_EQUAL_UINT32(5200, d.lifeHours(SVC_HEATER));
+  TEST_ASSERT_EQUAL_UINT32(5200, d.servicedAtHours(SVC_HEATER));
 }
 
 // ---- The reminder ----------------------------------------------------------------
@@ -238,6 +264,7 @@ int main(void)
   RUN_TEST(test_due_at_the_threshold_and_never_with_threshold_zero);
   RUN_TEST(test_reset_forgets_the_hours);
   RUN_TEST(test_a_report_line_reaches_the_state);
+  RUN_TEST(test_a_service_noted_keeps_the_total);
   RUN_TEST(test_warns_when_due_enabled_and_not_snoozed);
   RUN_TEST(test_later_is_quiet_for_24_hours);
   RUN_TEST(test_later_across_the_wrap_of_the_clock);
