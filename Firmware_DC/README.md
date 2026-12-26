@@ -164,8 +164,8 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
     otro lazo se para y el nuevo entra como al encender.
   - Límites, por este orden: rampa de corriente (entra en 1 y sube 3 cuentas
     cada 3 muestras mientras la corriente del sistema esté 1 A por debajo del
-    límite guardado, 9,5 A), tope por fuente (100 %, 50 % o 40 %; con 12 V por
-    J9 la V19 se clasifica como «batería»: 40 %, H-53) y corte por alarma.
+    límite guardado, 9,5 A), tope por fuente (100 %, 50 % u 80 %; con 12 V por
+    J9 la V19 se clasifica como «batería»: 80 %, H-53) y corte por alarma.
   - Los cortes los decide el sistema de alarmas (corte térmico de aire y de
     piel, fallo de sensor, fallo de ventilador, salida obstruida, desviación
     caliente, fallo de calefactor y de su sensor). Al acabar un corte la rampa

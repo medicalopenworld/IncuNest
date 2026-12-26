@@ -112,7 +112,8 @@ loop is never removed once it is on (H-56); an alarm of heater fault, fan
 failure or undervoltage stops the control on the next line of the display and
 the control starts again by itself when the alarm goes (H-55); on the V19 fed
 with 12 V through J9 the supply is classified as "battery" and the heater is
-capped at 40 % (H-53); a warm restart does not repeat the start-up test and
+capped at 80 % (H-53; 40 % until 2026-12-21, as the current firmware until
+its 18.72.0); a warm restart does not repeat the start-up test and
 forgets an earlier heater fault.
 
 ## The heater that takes current while ordered off (finding H-86)
