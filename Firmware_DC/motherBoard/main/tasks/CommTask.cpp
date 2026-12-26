@@ -703,10 +703,10 @@ void parse_line(const char *line)
     count(&HmiLinkStatus::rx_noise);
     return;
   }
-  // A line of the display keeps the link alive, except a heartbeat whose loop
-  // count has not moved: the interface of the display is hung even if its
-  // communication task still writes (frozen screen, IEC 60601-2-19
-  // 201.12.2.101), and the link-lost alarm must follow.
+  // What keeps the link alive is the heartbeat of the display, when its loop
+  // count moves: with the interface hung, its communication task still
+  // writes (frozen screen, IEC 60601-2-19 201.12.2.101), and the link-lost
+  // alarm must follow. Any line does while the display starts (hmi_link.h).
   static HmiAliveWatch alive_watch; // this task only
   const bool alive   = alive_watch.counts(kind, line);
   const uint32_t now = esp_log_timestamp();

@@ -60,9 +60,62 @@ void test_heartbeat_counts_only_when_the_display_loop_moves(void)
   TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,180"));
   TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,x"));   // damaged
   TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));    // moved (wrapped, restarted)
-  // Any other line still counts.
-  TEST_ASSERT_TRUE(w.counts(HmiLine::AlmTest, "HMI,ALM_TEST"));
+  // Once the display beats, no other line counts (finding H-124): its
+  // communication task sends them with the interface hung.
+  TEST_ASSERT_FALSE(w.counts(HmiLine::AlmTest, "HMI,ALM_TEST"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Command, "HMI,0,0,1,32,36,60,0,0,1,0"));
+}
+
+// Finding H-124: a display that has lost the state of the board asks for it
+// every second instead of beating. That is not a display that works.
+void test_asking_for_the_state_is_not_being_alive(void)
+{
+  HmiAliveWatch w;
+  // A display that starts: everything counts until it beats.
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Boot, "HMI,BOOT,1,0"));
   TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::UiReady, "HMI,UI_READY"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,40"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,95"));
+  // It stops beating and asks for the state, again and again.
+  for (int i = 0; i < 20; ++i) {
+    TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  }
+  // The state is back: it beats again.
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,2000"));
+
+  // The display restarts: it is starting again, and everything counts until
+  // its first heartbeat, whatever its count (it starts from 0).
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Boot, "HMI,BOOT,3,1"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,2000"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+}
+
+// The board restarts with the display running: it sees no HMI,BOOT and no
+// HMI,UI_READY, only heartbeats. The first one puts the watch on them.
+void test_a_board_that_restarts_goes_by_the_heartbeat_at_once(void)
+{
+  HmiAliveWatch w;
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,7000"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,7000")); // hung
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,7090"));
+}
+
+// A display whose interface never comes up: the state is known, so it beats,
+// with a count that does not move. One heartbeat counts, the first.
+void test_an_interface_that_never_comes_up_stops_counting(void)
+{
+  HmiAliveWatch w;
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Boot, "HMI,BOOT,1,0"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));
+  for (int i = 0; i < 20; ++i) {
+    TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));
+  }
 }
 
 void test_classify(void)
@@ -788,6 +841,9 @@ int main(void)
   RUN_TEST(test_battery_line);
   RUN_TEST(test_classify);
   RUN_TEST(test_heartbeat_counts_only_when_the_display_loop_moves);
+  RUN_TEST(test_asking_for_the_state_is_not_being_alive);
+  RUN_TEST(test_a_board_that_restarts_goes_by_the_heartbeat_at_once);
+  RUN_TEST(test_an_interface_that_never_comes_up_stops_counting);
   RUN_TEST(test_command_with_and_without_minutes);
   RUN_TEST(test_malformed_command_is_dropped_whole);
   RUN_TEST(test_boot_line);

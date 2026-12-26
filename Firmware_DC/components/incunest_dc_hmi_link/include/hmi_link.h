@@ -73,14 +73,35 @@ bool hmiParseHeartbeat(const char *line, uint32_t *n);
 // Whether a line of the display proves that its interface is alive (stage D2,
 // IEC 60601-2-19 201.12.2.101). A display whose interface hangs may still
 // send lines: its communication task keeps going. So a heartbeat counts only
-// when its loop count has moved since the last one; any other line counts as
-// before (it is sent on a touch of the operator or at start).
+// when its loop count has moved since the last one.
+//
+// And once the display beats, nothing but its heartbeat counts (finding
+// H-124). Its communication task sends other lines by itself, whatever its
+// interface does: HMI,REQ,STATE every second while it has no state of the
+// board, the language, the requests of the service hours. Counted as life,
+// they hid from the board a display that could show nothing. A display that
+// beats and then stops, to ask for the state instead, has lost what the board
+// tells it: the board must say so too.
+//
+// Until the first heartbeat any line counts, as before: the display is
+// starting. HMI,BOOT is that start, and puts the watch back there.
 class HmiAliveWatch {
  public:
   bool counts(HmiLine kind, const char *line)
   {
-    if (kind != HmiLine::Heartbeat) {
+    if (kind == HmiLine::Boot) {
+      beating_ = false;
+      known_   = false;
       return true;
+    }
+    if (kind == HmiLine::UiReady) {
+      // Sent once, by a display whose screens are up: its heartbeats follow.
+      beating_ = true;
+      known_   = false;
+      return true;
+    }
+    if (kind != HmiLine::Heartbeat) {
+      return !beating_;
     }
     uint32_t n = 0;
     if (!hmiParseHeartbeat(line, &n)) {
@@ -89,10 +110,12 @@ class HmiAliveWatch {
     const bool moved = !known_ || n != last_;
     known_           = true;
     last_            = n;
+    beating_         = true;
     return moved;
   }
 
  private:
+  bool beating_  = false; // the display sends heartbeats: only they count
   bool known_    = false;
   uint32_t last_ = 0;
 };
