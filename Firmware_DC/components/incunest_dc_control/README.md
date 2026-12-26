@@ -4,7 +4,7 @@ Control of the actuators of the motherBoard (block B of E1.2), as pure logic:
 no hardware and no RTOS, so it builds and is tested on a PC
 (`Firmware_DC/host_tests`: `test_dc_pid_v1`, `test_dc_fan_control`,
 `test_dc_fan_selftest`, `test_dc_heater_control`, `test_dc_heater_selftest`,
-`test_dc_humidifier_control`, `test_dc_phototherapy_control`,
+`test_dc_heater_stuck`, `test_dc_humidifier_control`, `test_dc_phototherapy_control`,
 `test_dc_phototherapy_timer`, `test_dc_hw_test`).
 
 | File | What it is |
@@ -14,11 +14,12 @@ no hardware and no RTOS, so it builds and is tested on a PC
 | `fan_selftest.h` | The start-up test of the fan, run once after a cold start: current between 0.03 and 0.8 A, whether there is a tachometer (stored when it changes), and, with one, the speed and the duty the loop settles at. Port of the fan part of `actuatorsTest()`. What it finds is declared to the alarms (fan failure, blocked air outlet). |
 | `heater_control.h` | The heater (step B2): the air loop and the skin loop, the current ramp, the supply cap and the alarm gate. Port of `startPID()`, `PIDHandler()` and `heaterPowerConsumptionCheck()`. Its header lists, one by one, what is reproduced and what is different. |
 | `heater_selftest.h` | The start-up test of the heater, run after that of the fan on a cold start: full duty for 1.5 to 8 s, current between 1.5 and 13 A. A failure is declared to the alarms (heater fault: medium priority, latching, blocks the start of the control). |
+| `heater_stuck.h` | A heater that takes current while duty 0 is written to it (finding H-86), found in the total current of the board. New in IncuNest-DC. See its section below. |
 | `humidifier_control.h` | The humidifier (step B3, on the bench since 2026-12-13): the humidity loop (on-time from 0 to 95 % of a window of 5 s) and the overload of its connector. Port of `startPID(humidityPID)`, the humidity block of `PIDHandler()` and `checkUsbFault()`. The differences with the current firmware are at the top of the file. |
 | `phototherapy_control.h` | The phototherapy lamp (step B4; in the motherBoard since 2026-12-13, tried on the bench V19 that day): the switch-on, the 3 s of settling, the current loop at 0.45 A (one count of PWM up a second at most, up to 20 down), the seed for the next sessions and the lamp fault. Port of `applyPhotoState()` and of the lamp part of `currentMonitor()`; the step of the loop and the decision of the fault are `photo_slew` and `photo_fault` of `incunest_dc_logic`, unchanged. The differences with the current firmware are at the top of the file. |
 | `phototherapy_timer.h` | The timer of the phototherapy (step B4; used by the communication task of the motherBoard since 2026-12-13, tried on the bench V19 that day): the three cases of a line of the display, the expiry, what to store and when, and the latch against a late line (`photo_expiry_latch` of `incunest_dc_logic`). Port of the timer of `CommTask.cpp`. It writes nothing: it says what to store. |
 | `hw_test_judge.h` | What decides each step of the HARDWARE TEST (E1.5): limits (standby below 1.0 A; heater at duty 102 for 4 s between 0.6 and 6.5 A; lamp at duty 26 for 3 s, reversed or off below 0.05 A; humidifier rise between 0.020 and 0.800 A), the average of the end of each switch-on and the verdict with its detail. Each run is judged by its own measurements only (H-107). The task that runs the steps is `system/hw_test.cpp` of the motherBoard. Test: `test_dc_hw_test`. |
-| `actuator_bench.h` | Bench orders (`POST /debug/act`, one line: `fan=on for=60`, `fan=auto`, `loop=open\|closed\|stored`, `tach=yes\|no\|stored`, `ctl=<1..255>\|stored`, `selftest`, `heat=<1..255> for=<s>` (10 s by default, 120 at most; it brings the fan, obeys the alarm cut and stops above the stored current limit; no ramp and no supply cap), `heat=off`, `heattest`, `hum=on\|off`, `lamp=<1..255> for=<s>` (5 s by default, 60 at most; it brings the fan, obeys the alarm cut and stops above 0.60 A; open loop), `lamp=off`, `clear`). Each one ends by itself. Development aid, not part of the product. |
+| `actuator_bench.h` | Bench orders (`POST /debug/act`, one line: `fan=on for=60`, `fan=auto`, `loop=open\|closed\|stored`, `tach=yes\|no\|stored`, `ctl=<1..255>\|stored`, `selftest`, `heat=<1..255> for=<s>` (10 s by default, 120 at most; it brings the fan, obeys the alarm cut and stops above the stored current limit; no ramp and no supply cap), `heat=off`, `heattest`, `stucktest`, `hum=on\|off`, `lamp=<1..255> for=<s>` (5 s by default, 60 at most; it brings the fan, obeys the alarm cut and stops above 0.60 A; open loop), `lamp=off`, `clear`). Each one ends by itself. Development aid, not part of the product. |
 
 What moves the pins is in the motherBoard: `main/drivers/fan_pwm.*`,
 `main/drivers/heater_pwm.*`, `main/drivers/lamp_pwm.*` and `main/modules/actuators/actuators_module.*`
@@ -111,6 +112,17 @@ the control starts again by itself when the alarm goes (H-55); on the V19 fed
 with 12 V through J9 the supply is classified as "battery" and the heater is
 capped at 40 % (H-53); a warm restart does not repeat the start-up test and
 forgets an earlier heater fault.
+
+## The heater that takes current while ordered off (finding H-86)
+
+`heater_stuck.h`. New in IncuNest-DC. If the switch of the heater (Q2 of the
+V19 board) fails short, the heater is at full power for as long as the common
+enable of the actuators is up, whatever duty is written. The detector looks at
+the total current of the board while duty 0 is written to the heater: above
+3.0 A in 5 readings in a row, after 1.5 s for the readings to settle, it trips
+and stays tripped. The control task then keeps the common enable down until
+the unit is switched off and on, and declares `ALARM_HEATER_STUCK_ON` (HIGH).
+The bench word `stucktest` trips it by hand, with no heat, to see what follows.
 
 ## Bench of 2026-12-13 and 2026-12-14 (heater)
 

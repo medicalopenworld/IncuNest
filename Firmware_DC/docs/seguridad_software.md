@@ -58,7 +58,16 @@ Son los peligros que tocan los cambios de seguridad en curso. La lista no está 
 
 Cada cambio de seguridad añade aquí una fila en el mismo commit que el código y su prueba. La fila dice qué debe hacer el software, de qué peligro protege y qué prueba lo comprueba.
 
-La tabla está vacía hasta el primer cambio.
-
 | Id | Requisito | Peligro | Hallazgo | Código | Prueba |
 | --- | --- | --- | --- | --- | --- |
+| RS-01 | Con el calefactor mandado a cero, si la corriente total de la placa supera 3,0 A en 5 lecturas seguidas (1 s), contadas tras 1,5 s de espera, el software abre la habilitación común de los actuadores (`ACTUATORS_EN`) y la mantiene abierta hasta que el equipo se apague y se encienda. A la vez señala una alarma de prioridad alta, sin retardo y sin reinicio manual | P-01, P-04 | H-86 | `heater_stuck.h` y `heater_stuck.cpp` (detector); `actuators_module.cpp` (habilitación); `alarm_engine.cpp` y `alarm_policy.cpp` (alarma 23) | En el PC: `test_dc_heater_stuck` (13 casos), `test_dc_alarm_engine` (caso del calefactor que no se apaga) y `test_alarm_policy`. En el banco, pendiente: orden `stucktest`, que da la avería por encontrada sin encender el calefactor |
+
+### Límites conocidos de cada requisito
+
+**RS-01.**
+
+- No cubre el fallo del transistor de la habilitación común (Q1). Si Q1 y el transistor del calefactor (Q2) fallan en corto a la vez, el software sólo puede avisar.
+- Un reinicio por software borra el bloqueo. El equipo vuelve a detectar la avería en unos segundos, en cuanto se cierra la habilitación. Guardar el bloqueo entre reinicios es el cambio de H-42 y H-88.
+- Depende del medidor de la corriente total. Si ese medidor deja de contestar, no hay lecturas nuevas y la avería no se detecta. Hoy ese fallo no tiene alarma.
+- El límite de 3,0 A sale de medidas en una sola incubadora con alimentación de 12 V (0,32 A a 0,34 A sin calefactor; 6,7 A a 7,0 A con el calefactor al 80 %). Falta comprobarlo con la lámpara y el humidificador encendidos.
+- La detección en una placa real no está probada. Poner en corto el transistor no es una prueba razonable; la orden de banco `stucktest` prueba lo que pasa después de detectar, no la detección.

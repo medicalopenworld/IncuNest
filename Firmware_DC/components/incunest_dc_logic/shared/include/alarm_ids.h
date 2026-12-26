@@ -73,6 +73,14 @@ typedef enum {
   // encima de 65 dB durante 10 s (motherBoard, modules/control/noise_detector).
   // BAJA. Solo aviso.
   ALARM_NOISE_HIGH = 22,
+  // The heater takes current while it is ordered off (finding H-86): its
+  // switch (Q2 of the V19 board) failed short, or its gate is held high. The
+  // control task of the actuators finds it in the total current of the board
+  // (incunest_dc_control, heater_stuck.h) and opens the common enable of the
+  // actuators, which stops the fan and the lamp too: nothing else can take
+  // the power from the heater. HIGH. It stays until the unit is switched off
+  // and on. IncuNest-DC only: the current firmware does not have it.
+  ALARM_HEATER_STUCK_ON = 23,
   ALARM_COUNT
 } AlarmId;
 

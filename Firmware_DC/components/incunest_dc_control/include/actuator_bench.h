@@ -21,6 +21,11 @@
  *   heattest          runs the start-up test of the heater now
  *                     (heater_selftest.h), with the fan on; refused by the
  *                     control task while the heater is in use
+ *   stucktest         as if the heater had just been found taking current
+ *                     while ordered off (heater_stuck.h, finding H-86): the
+ *                     unit opens the common enable of its actuators and
+ *                     raises the alarm, until it is switched off and on. To
+ *                     see on the bench what follows, with no heat at all
  *   hum=on            the humidifier on, with the fan on. hum=off ends it
  *   lamp=25           the phototherapy lamp at a fixed duty, 1..255, with the
  *                     fan on. lamp=0 or lamp=off ends it
@@ -82,6 +87,7 @@ struct ActuatorBenchOrder {
   bool has_ctl;
   uint32_t ctl_pwm; // 0: the stored one
   bool heattest;    // one shot, as selftest
+  bool stucktest;   // one shot, as selftest
   bool has_heat;
   uint32_t heat_duty; // 0: off
   bool has_hum;

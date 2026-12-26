@@ -4,7 +4,7 @@
 # builds and is tested on a PC (host_tests).
 idf_component_register(
   SRCS "pid_v1.cpp" "fan_control.cpp" "fan_selftest.cpp" "heater_control.cpp"
-       "heater_selftest.cpp" "humidifier_control.cpp" "phototherapy_control.cpp"
+       "heater_selftest.cpp" "heater_stuck.cpp" "humidifier_control.cpp" "phototherapy_control.cpp"
        "phototherapy_timer.cpp" "actuator_bench.cpp" "hw_test_judge.cpp"
   INCLUDE_DIRS "include"
   REQUIRES incunest_dc_logic

@@ -68,6 +68,10 @@ struct ActuatorsStatus {
   bool pwm_ready;
   bool enable;    // level written to ACTUATORS_EN
   bool interlock; // the enable is refused: heater pin or lamp pin not low at duty 0
+  // The heater took current while ordered off (heater_stuck.h, finding H-86):
+  // the enable is refused until the unit is switched off and on.
+  bool heater_stuck;
+  float heater_stuck_a; // the total current that gave it away; 0 from the bench
 
   FanSetup fan_setup; // in force: stored, or changed by the bench
   FanOutputs fan;     // last decision of the fan control

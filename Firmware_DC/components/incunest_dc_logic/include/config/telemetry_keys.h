@@ -184,6 +184,8 @@
 #define ALARM_PHOTO_LAMP_FAULT_KEY "photo_lamp_alarm"
 #define ALARM_BATTERY_LOW_KEY "battery_low_alarm"
 #define ALARM_NOISE_HIGH_KEY "noise_alarm"
+// IncuNest-DC only (finding H-86): the heater takes current while ordered off.
+#define ALARM_HEATER_STUCK_ON_KEY "heater_stuck_alarm"
 
 #define CALIBRATION_RAW_TEMPERATURE_RANGE_SKIN_KEY "Cal_raw_range_skin_temp"
 #define CALIBRATION_RAW_TEMPERATURE_LOW_SKIN_KEY "Cal_raw_low_skin_temp"

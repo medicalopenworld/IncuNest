@@ -24,6 +24,7 @@
 #include "fan_speed.h"
 #include "heater_control.h"
 #include "heater_selftest.h"
+#include "heater_stuck.h"
 #include "humidifier_control.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/control/heater_supply_limit.h"
@@ -85,6 +86,7 @@ ActuatorBench s_bench;
 FanSelfTest s_test;
 HeaterControl s_heater;
 HeaterSelfTest s_heater_test;
+HeaterStuckDetector s_stuck;
 HumidifierControl s_humidifier;
 PhototherapyControl s_lamp;
 
@@ -264,6 +266,7 @@ void controlTask(void *)
   bool was_no_reading      = false;
   bool was_heating         = false;
   bool monitor_lost_told   = false;
+  bool was_heater_stuck    = false;
   uint32_t was_bench_heat  = 0;
   int was_supply           = -1;
   bool was_hum_regulating  = false;
@@ -295,9 +298,12 @@ void controlTask(void *)
         heater_test_wanted  = true;
         heater_test_is_cold = false;
       }
+      if (order.stucktest) {
+        s_stuck.trip();
+      }
       say(ESP_LOG_WARN, "bench: order taken (fan %s%s%s%s%s), %u s",
           s_bench.fanOn() ? "ON" : "follows the unit", order.selftest ? ", fan test" : "",
-          order.heattest ? ", heater test" : "",
+          order.heattest ? ", heater test" : order.stucktest ? ", STUCK HEATER TEST" : "",
           !order.has_hum ? "" : order.hum_on ? ", humidifier ON" : ", humidifier off",
           !order.has_lamp ? "" : order.lamp_duty != 0 ? ", LAMP ON" : ", lamp off",
           static_cast<unsigned>(s_bench.leftMs(now) / 1000u));
@@ -484,6 +490,23 @@ void controlTask(void *)
       monitor_lost_told = true;
       declare_mask |= 1u << ALARM_HEATER_SENSOR_FAULT;
     }
+    // A heater that takes current with duty 0 written to it (finding H-86):
+    // its switch failed short, and only the common enable can stop it. Looked
+    // at in the total current of the board, in every cycle and whatever the
+    // unit is doing. Kept until the unit is switched off and on.
+    HeaterStuckInputs kin = {};
+    kin.heater_off        = heater_zero_cycles >= 1; // what the last cycle wrote
+    kin.current_seq       = sensors.system_samples;
+    kin.current_a         = sensors.system_a;
+    const bool heater_stuck = s_stuck.update(kin, now);
+    if (heater_stuck && !was_heater_stuck) {
+      declare_mask |= 1u << ALARM_HEATER_STUCK_ON;
+      say(ESP_LOG_ERROR,
+          "HEATER ON BY ITSELF: %.1f A with duty 0 written to it (limit %.1f A). ACTUATORS "
+          "DISABLED until the unit is switched off and on",
+          static_cast<double>(s_stuck.tripAmps()), static_cast<double>(kHeaterStuckAmps));
+    }
+    was_heater_stuck = heater_stuck;
     // The alarm task may not be up yet on a cold start: asked again until taken.
     for (int id = ALARM_NONE + 1; declare_mask != 0 && id < ALARM_COUNT; ++id) {
       if ((declare_mask & (1u << id)) && alarmsDeclare(static_cast<AlarmId>(id))) {
@@ -508,7 +531,8 @@ void controlTask(void *)
     const bool lamp_pin_stuck   = lamp_zero_cycles >= 2 && lampPwmPinLevel() != 0;
     const bool wanted    = fan.commanded || testing;
     const bool interlock = wanted && (lamp_pin_stuck || heater_pin_stuck);
-    const bool enable    = wanted && !interlock && fanPwmReady() && s_readback && !s_shutting_down;
+    const bool enable    = wanted && !interlock && !heater_stuck && fanPwmReady() && s_readback &&
+                           !s_shutting_down;
     const uint32_t supply_written = !enable ? 0 : testing ? drive.supply_duty : fan.supply_duty;
     const uint32_t ctl_written    = !enable ? 0 : testing ? drive.ctl_duty : fan.ctl_duty;
 
@@ -738,6 +762,8 @@ void controlTask(void *)
     s_status.pwm_ready     = fanPwmReady();
     s_status.enable        = enable;
     s_status.interlock     = interlock;
+    s_status.heater_stuck   = heater_stuck;
+    s_status.heater_stuck_a = s_stuck.tripAmps();
     s_status.fan_setup     = setup;
     s_status.fan           = fan;
     s_status.supply_written = supply_written;
@@ -959,9 +985,11 @@ size_t actuatorsJson(char *buf, size_t len)
   const SensorsSnapshot sensors = sensorsSnapshot();
 
   Writer out = {buf, len, 0};
-  out.add("{\"running\":%s,\"enable\":%s,\"interlock\":%s,\"readback\":%s,\"heater_pin\":%d,"
+  out.add("{\"running\":%s,\"enable\":%s,\"interlock\":%s,\"heater_stuck\":%s,"
+          "\"heater_stuck_a\":%.2f,\"readback\":%s,\"heater_pin\":%d,"
           "\"lamp_pin\":%d,\"unit\":%s,\"bench\":%s,\"bench_left_s\":%u",
-          yesNo(st.running), yesNo(st.enable), yesNo(st.interlock), yesNo(s_readback),
+          yesNo(st.running), yesNo(st.enable), yesNo(st.interlock), yesNo(st.heater_stuck),
+          static_cast<double>(st.heater_stuck_a), yesNo(s_readback),
           heaterPwmPinLevel(), lampPwmPinLevel(), yesNo(st.unit_orders_fan),
           yesNo(st.bench), static_cast<unsigned>((st.bench_left_ms + 999u) / 1000u));
   out.add(",\"fan\":{\"pwm\":\"%s\",\"commanded\":%s,\"energised\":%s,\"rpm\":%.0f,\"ctl\":%u,"

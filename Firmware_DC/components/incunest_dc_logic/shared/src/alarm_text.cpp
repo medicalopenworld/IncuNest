@@ -131,6 +131,11 @@ const char *alarm_title_text(AlarmId id, Language lang) {
       FR("BRUIT ELEVE");
       PT("RUIDO ELEVADO");
       return "HIGH NOISE";
+    case ALARM_HEATER_STUCK_ON:
+      ES("CALEFACTOR NO SE APAGA");
+      FR("CHAUFFAGE NE S ARRETE PAS");
+      PT("AQUECEDOR NAO DESLIGA");
+      return "HEATER WILL NOT TURN OFF";
     default:
       return "ALARM";
   }
@@ -264,6 +269,13 @@ const char *alarm_action_text(AlarmId id, Language lang) {
       FR("REDUIRE LE BRUIT PRES DE L INCUBATEUR");
       PT("REDUZIR O RUIDO PERTO DA INCUBADORA");
       return "REDUCE THE NOISE NEAR THE INCUBATOR";
+    // The unit has taken the power from all its actuators, fan and lamp
+    // included: the text says so, and that the unit is not to be used.
+    case ALARM_HEATER_STUCK_ON:
+      ES("TODO APAGADO - REVISAR AL BEBE - NO USAR EL EQUIPO - SERVICIO TECNICO");
+      FR("TOUT EST ARRETE - VERIFIER LE BEBE - NE PAS UTILISER - SERVICE TECHNIQUE");
+      PT("TUDO DESLIGADO - VERIFICAR O BEBE - NAO USAR - ASSISTENCIA TECNICA");
+      return "ALL SWITCHED OFF - CHECK THE BABY - DO NOT USE THE UNIT - CALL SERVICE";
     default:
       return "alarm";
   }

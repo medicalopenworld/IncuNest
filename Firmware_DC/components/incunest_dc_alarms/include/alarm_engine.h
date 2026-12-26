@@ -40,7 +40,9 @@ struct AlarmOutputs {
   // (H-01: the current firmware leaves the heater on with the fan cut).
   bool heater_must_cut;
   // undervoltage, or heater fault on a unit without tachometer: there is no
-  // way to check that fan (ongoingFanCriticalAlarm() of the current firmware)
+  // way to check that fan (ongoingFanCriticalAlarm() of the current firmware).
+  // And a heater that takes current while ordered off (finding H-86): the
+  // actuators have opened their common enable, so the fan is stopped already.
   bool fan_must_cut;
   // The humidifier: off while the fan failure is signalled or a thermal
   // cut-out is present (not merely latched), and whenever the fan is cut. Without air moving the mist stays
@@ -54,7 +56,8 @@ struct AlarmOutputs {
   // comes back by itself when the condition goes. The current firmware stops the
   // lamp with no alarm at all (finding H-70).
   bool lamp_must_cut;
-  bool blocks_control_start;   // heater fault, fan failure or undervoltage signalled
+  // heater fault, fan failure, undervoltage or heater stuck on signalled
+  bool blocks_control_start;
 
   // Sound.
   bool audio_required;
