@@ -73,14 +73,68 @@ void test_the_full_log_keeps_its_newest_part(void)
 void test_the_telemetry_message(void)
 {
   char out[512];
-  crashTelemetryJson("PANIC", 2, "E (3) C: x", "comm", "pc=0x4200 0x4201", "", out, sizeof(out));
+  crashTelemetryJson("PANIC", 2, "E (3) C: x", "comm", "pc=0x4200 0x4201", "", "", out, sizeof(out));
   TEST_ASSERT_EQUAL_STRING("{\"Crash_reason\":\"PANIC\",\"Crash_reboots\":2,\"Crash_log\":\"E (3) C: x\","
                            "\"Crash_task\":\"comm\",\"Crash_bt\":\"pc=0x4200 0x4201\"}",
                            out);
-  crashTelemetryJson("TASK_WDT", 1, "", "", "", "a | b", out, sizeof(out));
+  crashTelemetryJson("TASK_WDT", 1, "", "", "", "", "a | b", out, sizeof(out));
   TEST_ASSERT_NOT_NULL(strstr(out, "\"Crash_log_full\":\"a | b\"}"));
   char small[20];
-  TEST_ASSERT_EQUAL_UINT(0, crashTelemetryJson("PANIC", 1, "x", "", "", "", small, sizeof(small)));
+  TEST_ASSERT_EQUAL_UINT(0, crashTelemetryJson("PANIC", 1, "x", "", "", "", "", small, sizeof(small)));
+}
+
+void test_the_telemetry_message_says_what_the_watchdog_blamed(void)
+{
+  char out[512];
+  const size_t n = crashTelemetryJson("TASK_WDT", 3, "x", "ipc0", "pc=0x4200", "IDLE0 (CPU 0); running: httpd, ipc1",
+                                      "a | b", out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("{\"Crash_reason\":\"TASK_WDT\",\"Crash_reboots\":3,\"Crash_log\":\"x\","
+                           "\"Crash_task\":\"ipc0\",\"Crash_bt\":\"pc=0x4200\","
+                           "\"Crash_wdt\":\"IDLE0 (CPU 0); running: httpd, ipc1\",\"Crash_log_full\":\"a | b\"}",
+                           out);
+  TEST_ASSERT_EQUAL_UINT(strlen(out), n);
+  // A message that does not fit whole is not sent cut: nothing, in any part.
+  for (size_t len = 1; len <= n; len++) {
+    TEST_ASSERT_EQUAL_UINT(0, crashTelemetryJson("TASK_WDT", 3, "x", "ipc0", "pc=0x4200",
+                                                 "IDLE0 (CPU 0); running: httpd, ipc1", "a | b", out, len));
+  }
+  TEST_ASSERT_EQUAL_UINT(n, crashTelemetryJson("TASK_WDT", 3, "x", "ipc0", "pc=0x4200",
+                                               "IDLE0 (CPU 0); running: httpd, ipc1", "a | b", out, n + 1));
+}
+
+// The pieces as esp_task_wdt_print_triggered_tasks of ESP-IDF 6.0.1 gives them.
+void test_the_note_of_the_watchdog(void)
+{
+  CrashWdtNote note;
+  crashWdtNoteBegin(note);
+  crashWdtNotePiece(note, "Task watchdog got triggered. The following tasks/users did not reset the watchdog in time:");
+  crashWdtNotePiece(note, "\n - ");
+  crashWdtNotePiece(note, "IDLE0");
+  crashWdtNotePiece(note, " (CPU 0)");
+  crashWdtNotePiece(note, "\n - ");
+  crashWdtNotePiece(note, "comm");
+  crashWdtNotePiece(note, " (CPU 0/1)");
+  crashWdtNoteRunning(note, "httpd");
+  crashWdtNoteRunning(note, "ipc1");
+  TEST_ASSERT_EQUAL_STRING("IDLE0 (CPU 0), comm (CPU 0/1); running: httpd, ipc1", note.text);
+  TEST_ASSERT_EQUAL_UINT(strlen(note.text), note.len);
+}
+
+void test_the_note_stays_clean_and_within_its_size(void)
+{
+  CrashWdtNote note;
+  crashWdtNoteBegin(note);
+  crashWdtNotePiece(note, nullptr);
+  crashWdtNotePiece(note, "\n - ");
+  crashWdtNotePiece(note, "a\"b\\c\x01");
+  crashWdtNoteRunning(note, nullptr);
+  crashWdtNoteRunning(note, "");
+  TEST_ASSERT_EQUAL_STRING("abc; running: ?, ?", note.text);
+  for (int i = 0; i < 40; i++) {
+    crashWdtNoteRunning(note, "a_task_name_15ch");
+  }
+  TEST_ASSERT_EQUAL_UINT(kCrashWdtMax - 1, strlen(note.text));
+  TEST_ASSERT_EQUAL_UINT(kCrashWdtMax - 1, note.len);
 }
 
 void test_a_newest_line_longer_than_the_tail_is_cut_not_lost(void)
@@ -110,5 +164,8 @@ int main(void)
   RUN_TEST(test_a_newest_line_longer_than_the_tail_is_cut_not_lost);
   RUN_TEST(test_the_full_log_keeps_its_newest_part);
   RUN_TEST(test_the_telemetry_message);
+  RUN_TEST(test_the_telemetry_message_says_what_the_watchdog_blamed);
+  RUN_TEST(test_the_note_of_the_watchdog);
+  RUN_TEST(test_the_note_stays_clean_and_within_its_size);
   return UNITY_END();
 }

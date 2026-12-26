@@ -183,7 +183,7 @@ size_t crashFullLog(const char *text, size_t n, bool cut_first, char *out, size_
 }
 
 size_t crashTelemetryJson(const char *reason, uint32_t reboots, const char *tail, const char *task,
-                          const char *bt, const char *full, char *out, size_t len)
+                          const char *bt, const char *wdt, const char *full, char *out, size_t len)
 {
   if (out == nullptr || len == 0 || reason == nullptr) {
     return 0;
@@ -191,17 +191,67 @@ size_t crashTelemetryJson(const char *reason, uint32_t reboots, const char *tail
   const char *t  = (tail != nullptr) ? tail : "";
   const char *tk = (task != nullptr) ? task : "";
   const char *b  = (bt != nullptr) ? bt : "";
-  int w;
-  if (full != nullptr && full[0] != '\0') {
-    w = snprintf(out, len,
-                 "{\"Crash_reason\":\"%s\",\"Crash_reboots\":%lu,\"Crash_log\":\"%s\",\"Crash_task\":\"%s\","
-                 "\"Crash_bt\":\"%s\",\"Crash_log_full\":\"%s\"}",
-                 reason, static_cast<unsigned long>(reboots), t, tk, b, full);
-  } else {
-    w = snprintf(out, len,
-                 "{\"Crash_reason\":\"%s\",\"Crash_reboots\":%lu,\"Crash_log\":\"%s\",\"Crash_task\":\"%s\","
-                 "\"Crash_bt\":\"%s\"}",
-                 reason, static_cast<unsigned long>(reboots), t, tk, b);
+  int w = snprintf(out, len,
+                   "{\"Crash_reason\":\"%s\",\"Crash_reboots\":%lu,\"Crash_log\":\"%s\",\"Crash_task\":\"%s\","
+                   "\"Crash_bt\":\"%s\"",
+                   reason, static_cast<unsigned long>(reboots), t, tk, b);
+  if (w <= 0 || static_cast<size_t>(w) >= len) {
+    return 0;
   }
-  return (w > 0 && static_cast<size_t>(w) < len) ? static_cast<size_t>(w) : 0;
+  size_t pos = static_cast<size_t>(w);
+  if (wdt != nullptr && wdt[0] != '\0') {
+    w = snprintf(out + pos, len - pos, ",\"Crash_wdt\":\"%s\"", wdt);
+    if (w <= 0 || static_cast<size_t>(w) >= len - pos) {
+      return 0;
+    }
+    pos += static_cast<size_t>(w);
+  }
+  if (full != nullptr && full[0] != '\0') {
+    w = snprintf(out + pos, len - pos, ",\"Crash_log_full\":\"%s\"", full);
+    if (w <= 0 || static_cast<size_t>(w) >= len - pos) {
+      return 0;
+    }
+    pos += static_cast<size_t>(w);
+  }
+  if (pos + 2 > len) {
+    return 0;
+  }
+  out[pos++] = '}';
+  out[pos]   = '\0';
+  return pos;
+}
+
+void crashWdtNoteBegin(CrashWdtNote &note)
+{
+  note.text[0]       = '\0';
+  note.len           = 0;
+  note.in_list       = false;
+  note.running_begun = false;
+}
+
+void crashWdtNotePiece(CrashWdtNote &note, const char *piece)
+{
+  if (piece == nullptr) {
+    return;
+  }
+  if (piece[0] == '\n') { // "\n - ": the next task of the list begins
+    if (note.in_list) {
+      note.len = appendClean(", ", 2, note.text, note.len, sizeof(note.text));
+    }
+    note.in_list = true;
+    return;
+  }
+  if (!note.in_list) {
+    return; // the caption
+  }
+  note.len = appendClean(piece, strlen(piece), note.text, note.len, sizeof(note.text));
+}
+
+void crashWdtNoteRunning(CrashWdtNote &note, const char *task_name)
+{
+  const char *const sep = note.running_begun ? ", " : "; running: ";
+  note.running_begun    = true;
+  note.len              = appendClean(sep, strlen(sep), note.text, note.len, sizeof(note.text));
+  const char *const name = (task_name != nullptr && task_name[0] != '\0') ? task_name : "?";
+  note.len               = appendClean(name, strlen(name), note.text, note.len, sizeof(note.text));
 }

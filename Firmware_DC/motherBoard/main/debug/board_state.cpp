@@ -271,9 +271,9 @@ size_t boardStateJson(char *buf, size_t len)
           static_cast<unsigned>(ppg.sent), static_cast<unsigned>(ppg.not_ready));
 
   const CrashReportStatus crash = crashReportStatus();
-  out.add(",\"crash\":{\"pending\":%s,\"sent\":%s,\"reason\":\"%s\",\"reboots\":%u,\"task\":\"%s\",\"tail\":\"%s\"}",
+  out.add(",\"crash\":{\"pending\":%s,\"sent\":%s,\"reason\":\"%s\",\"reboots\":%u,\"task\":\"%s\",\"wdt\":\"%s\",\"tail\":\"%s\"}",
           crash.pending ? "true" : "false", crash.sent ? "true" : "false", crash.reason,
-          static_cast<unsigned>(crash.reboots), crash.task, crash.tail);
+          static_cast<unsigned>(crash.reboots), crash.task, crash.wdt, crash.tail);
 
   {
     char hw[700];
