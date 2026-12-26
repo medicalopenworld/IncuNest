@@ -892,7 +892,9 @@ El firmware actual (HMI 4.15.2) ocupa 2,79 MB: el 89 % de esas mitades.
 
 Borradores, sin aprobar:
 
+- Plan de desarrollo: [docs/plan_desarrollo_software.md](docs/plan_desarrollo_software.md).
 - Clase de seguridad, peligros y requisitos de seguridad: [docs/seguridad_software.md](docs/seguridad_software.md).
+- Arquitectura: [docs/arquitectura_software.md](docs/arquitectura_software.md).
 - Software de terceros (lista SOUP): [docs/lista_soup.md](docs/lista_soup.md).
 - Liberación de la primera versión, con lo que falta: [docs/liberacion_primera_version.md](docs/liberacion_primera_version.md).
 - Diferencias de comportamiento con el firmware actual: [docs/diferencias_ard_dc.md](docs/diferencias_ard_dc.md).
