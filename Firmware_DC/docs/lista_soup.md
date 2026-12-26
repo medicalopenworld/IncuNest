@@ -94,6 +94,13 @@ La IEC 62304 pide más que la identificación para un software de clase C. Nada 
 Otros cabos:
 
 - **Texto de las licencias.** El repositorio no incluye el texto de la licencia OFL 1.1 de Roboto Flex. Falta decidir cómo se entregan los avisos de licencia de todo lo anterior junto con el producto.
+- **Retirar ArduinoJson antes de la 1.0.0** (pedido el 2026-12-26). Es un elemento entero de terceros para muy poco uso, y su nombre confunde en un proyecto que ha dejado Arduino. Entró el 2026-12-12 (commit `95cfb3c0`) al traer tal cual lógica del firmware anterior. Hoy la usan sólo:
+  - la configuración remota: `components/incunest_dc_logic/modules/config/runtime_config_rules.cpp` y `.h`;
+  - la instantánea de la onda: `components/incunest_dc_logic/modules/util/ppg_snapshot_plan.cpp` y `.h`, y `motherBoard/main/system/ppg_snapshot.cpp`;
+  - `components/incunest_dc_net/tb_family.cpp`;
+  - las pruebas `test_runtime_config` y `test_ppg_snapshot_plan`.
+
+  El resto del firmware ya escribe JSON con `json_out.h`. Propuesta, sin medir el trabajo: escribir ese JSON con `json_out.h` y leer la configuración remota con cJSON (de Espressif) o con un lector propio mínimo. Antes de retirarla, comprobar en el PC que lo que se envía a ThingsBoard no cambia ni en un carácter. Al quitarla hay que actualizar `idf_component.yml` de `incunest_dc_logic`, `dependencies.lock` de las dos placas, `host_tests/CMakeLists.txt` y este documento. Ojo: cJSON sería otro elemento de terceros que apuntar aquí.
 - **Bibliotecas de WiFi sin código fuente.** No se pueden revisar; sólo se puede seguir la lista de fallos y de avisos de seguridad de Espressif.
 - **lwIP en rama de desarrollo.** ESP-IDF 6.0.1 trae lwIP 2.2.0 marcado como versión de desarrollo, con cambios de Espressif. La referencia para sus fallos es Espressif, no el proyecto original.
 - **Comparar la compilación local con la de la CI.** No se ha comprobado que las dos den la misma imagen.

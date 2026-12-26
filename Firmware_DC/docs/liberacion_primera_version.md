@@ -149,7 +149,8 @@ La norma pide además valorar cada fallo conocido y dejar escrito que no supone 
 3. Prueba larga en una incubadora real.
 4. Clave de firma de liberación y procedimiento de compilación (apartado 2).
 5. Lo que falta de la lista SOUP ([lista_soup.md](lista_soup.md), apartado 5).
-6. Documentos que no existen: plan de desarrollo, especificación de requisitos completa, arquitectura y expediente de riesgos (ISO 14971).
-7. Fijar la versión 1.0.0 en las dos placas, etiquetar el commit y archivar las imágenes con sus huellas.
+6. Retirar la biblioteca ArduinoJson ([lista_soup.md](lista_soup.md), apartado 5). No es urgente ni de seguridad.
+7. Documentos que no existen: plan de desarrollo, especificación de requisitos completa, arquitectura y expediente de riesgos (ISO 14971).
+8. Fijar la versión 1.0.0 en las dos placas, etiquetar el commit y archivar las imágenes con sus huellas.
 
-Los puntos 1 a 4 son los que hacen falta para una primera versión de uso en pruebas. Los puntos 5 y 6 son los que pide además un producto certificable.
+Los puntos 1 a 4 son los que hacen falta para una primera versión de uso en pruebas. Los puntos 5 a 7 son los que pide además un producto certificable.
