@@ -19,7 +19,8 @@
 #include "mqtt_client.h"
 
 struct TbOtaStatus {
-  const char *state;        // idle, waits_wifi, downloading, written (waits for a start-up), failed
+  const char *state;        // idle, waits_wifi, waits_therapy, downloading, written (waits for a
+                            // start-up), failed
   char version[40];         // the image assigned, if any
   uint32_t chunk;           // next chunk
   uint32_t chunks;
@@ -36,7 +37,12 @@ void tbOtaConnected(esp_mqtt_client_handle_t c);
 void tbOtaDisconnected(void);
 // may_download false (over the 2G): an image assigned is noted, state
 // "waits_wifi", and downloaded on the next connection over WiFi.
-void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms, bool may_download);
+// therapy_ordered (finding H-129): the display orders a control or the
+// phototherapy on. Nothing is downloaded or written to the flash meanwhile:
+// an image assigned is noted, state "waits_therapy", a download in course is
+// dropped, and it is all asked for again when the therapy ends. An image
+// already written still starts on the next start-up, whatever its cause.
+void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms, bool may_download, bool therapy_ordered);
 // RPC checkOta: ask for the fw_* attributes again.
 void tbOtaCheckNow(void);
 TbOtaStatus tbOtaStatus(void);
