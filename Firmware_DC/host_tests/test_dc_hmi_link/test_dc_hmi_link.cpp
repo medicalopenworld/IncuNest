@@ -129,7 +129,7 @@ void test_classify(void)
   TEST_ASSERT_EQUAL(HmiLine::Boot, hmiClassify("HMI,BOOT,1,7"));
   TEST_ASSERT_EQUAL(HmiLine::RestartAck, hmiClassify("HMI,RESTART_ACK"));
   TEST_ASSERT_EQUAL(HmiLine::RtcTime, hmiClassify("HMI,RTC_TIME,1797071400,4,1"));
-  TEST_ASSERT_EQUAL(HmiLine::SetTime, hmiClassify("HMI,SET_TIME,2026,12,12,10,30"));
+  TEST_ASSERT_EQUAL(HmiLine::SetTime, hmiClassify("HMI,SET_TIME,2026,12,12,10,30,4"));
   TEST_ASSERT_EQUAL(HmiLine::ServiceReq, hmiClassify("HMI,SERVICE_REQ"));
   TEST_ASSERT_EQUAL(HmiLine::ServiceDone, hmiClassify("HMI,SERVICE_DONE,2"));
   TEST_ASSERT_EQUAL(HmiLine::Wifi, hmiClassify("HMI,WIFI,net,secret"));
@@ -227,13 +227,51 @@ void test_boot_line(void)
 void test_set_time(void)
 {
   uint32_t epoch = 0;
-  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30", &epoch));
-  TEST_ASSERT_EQUAL_UINT32(1797071400u, epoch); // local time taken with offset 0
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2020,1,1,0,0", &epoch)); // before 2021
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,13,1,0,0", &epoch));
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10", &epoch));
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30x", &epoch));
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,-1,12,10,30", &epoch));
+  int tzq        = 99;
+  // Finding H-93: the time typed is local, and its zone comes with it.
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,0", &epoch, &tzq));
+  TEST_ASSERT_EQUAL_UINT32(1797071400u, epoch); // UTC+00:00: the same instant
+  TEST_ASSERT_EQUAL_INT(0, tzq);
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,4", &epoch, &tzq));
+  TEST_ASSERT_EQUAL_UINT32(1797071400u - 3600u, epoch); // 10:30 in UTC+01:00 is 09:30 UTC
+  TEST_ASSERT_EQUAL_INT(4, tzq);
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,-14\n", &epoch, &tzq));
+  TEST_ASSERT_EQUAL_UINT32(1797071400u + 14u * 900u, epoch); // UTC-03:30
+  TEST_ASSERT_EQUAL_INT(-14, tzq);
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,23", &epoch, &tzq)); // UTC+05:45
+  TEST_ASSERT_EQUAL_UINT32(1797071400u - 23u * 900u, epoch);
+
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2028,2,29,0,0,0", &epoch, &tzq)); // a leap year
+
+  // Refused, and nothing is written.
+  epoch = 7;
+  tzq   = 99;
+  const char *const bad[] = {
+      "HMI,SET_TIME,2026,12,12,10,30",      // no zone: the order of before
+      "HMI,SET_TIME,2026,12,12,10,30,",     // empty zone
+      "HMI,SET_TIME,2026,12,12,10,30,57",   // beyond UTC+14:00
+      "HMI,SET_TIME,2026,12,12,10,30,-49",  // beyond UTC-12:00
+      "HMI,SET_TIME,2026,12,12,10,30,4,1",  // a seventh field
+      "HMI,SET_TIME,2026,12,12,10,30,4x",
+      "HMI,SET_TIME,2026,12,12,10,30,+4",
+      "HMI,SET_TIME,2026,12,12,10,30, 4",
+      "HMI,SET_TIME,2020,1,1,0,0,0",        // before 2021
+      "HMI,SET_TIME,2026,13,1,0,0,0",
+      "HMI,SET_TIME,2026,2,30,0,0,0",       // no such day
+      "HMI,SET_TIME,2027,2,29,0,0,0",       // not a leap year
+      "HMI,SET_TIME,2026,4,31,0,0,0",
+      "HMI,SET_TIME,2026,12,12,24,0,0",
+      "HMI,SET_TIME,2026,12,12,10,60,0",
+      "HMI,SET_TIME,2026,12,12,10",
+      "HMI,SET_TIME,2026,-1,12,10,30,0",
+      "HMI,SET_TIME,2026,12,12,1e1,30,0",
+      "HMI,SET_TIME,2021,1,1,0,0,56",       // the UTC instant falls before 2021
+  };
+  for (const char *line : bad) {
+    TEST_ASSERT_FALSE_MESSAGE(hmiParseSetTime(line, &epoch, &tzq), line);
+  }
+  TEST_ASSERT_EQUAL_UINT32(7, epoch);
+  TEST_ASSERT_EQUAL_INT(99, tzq);
 }
 
 void test_line_tag_keeps_no_fields(void)

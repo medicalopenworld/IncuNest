@@ -1187,10 +1187,10 @@ void Communication_AlarmTest(void)
   queueAlarmRequest(AlarmRequest{AlarmRequestKind::Test, 0, false});
 }
 
-bool Communication_SetTime(const DispTimeFields &fields)
+bool Communication_SetTime(const DispTimeFields &fields, int tz_quarters)
 {
   char line[kProfileOrderLen];
-  const int n = dispBuildSetTime(fields, line, sizeof(line));
+  const int n = dispBuildSetTime(fields, tz_quarters, line, sizeof(line));
   if (s_lock == nullptr || n <= 0) {
     return false;
   }

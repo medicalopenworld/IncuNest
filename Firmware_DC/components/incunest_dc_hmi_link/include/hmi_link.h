@@ -49,7 +49,7 @@ enum class HmiLine {
   Boot,        // HMI,BOOT,lastReset,bootCount
   RestartAck,  // HMI,RESTART_ACK
   RtcTime,     // HMI,RTC_TIME,epoch,tzq,tzsrc
-  SetTime,     // HMI,SET_TIME,y,mo,d,h,mi
+  SetTime,     // HMI,SET_TIME,y,mo,d,h,mi,tzq
   ServiceReq,  // HMI,SERVICE_REQ
   ServiceDone, // HMI,SERVICE_DONE,id
   Wifi,        // HMI,WIFI,ssid,password: carries a secret, never logged
@@ -131,10 +131,13 @@ bool hmiParseCommand(const char *line, HmiCommand *out);
 // HMI,BOOT,<lastReset>,<bootCount>.
 bool hmiParseBoot(const char *line, int *last_reset, int *boot_count);
 
-// HMI,SET_TIME,y,mo,d,h,mi: local time as the operator typed it, taken as an
-// epoch with offset 0 (the current firmware's contract). Stricter than the
-// current firmware on one point: text after the last field rejects the line.
-bool hmiParseSetTime(const char *line, uint32_t *epoch);
+// HMI,SET_TIME,y,mo,d,h,mi,tzq: the local time the operator typed and the
+// time zone picked with it, in quarters of an hour east of UTC (finding
+// H-93). *epoch_utc is the real UTC instant: the local time less the zone.
+// The current firmware has no zone in this order and keeps the local time as
+// if it were UTC. Six fields and nothing else, each a plain number; the line
+// of five fields of before is refused.
+bool hmiParseSetTime(const char *line, uint32_t *epoch_utc, int *tz_quarters);
 
 // Copies the message name of a line ("HMI,PROFILE_NEW") into out, without its
 // fields: what is safe to log or show of a line not handled yet, since some

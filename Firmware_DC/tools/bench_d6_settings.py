@@ -43,6 +43,7 @@ ROW_MODES = (140, 245)
 HUM_SWITCH = (727, 207)
 TIME_CLEAR = (101, 169)
 TIME_APPLY = (679, 169)
+TIME_TZ_UP = (740, 296)         # "+1 h" of the time zone (DIF-211)
 DIGITS = {"1": (268, 247), "2": (397, 247), "3": (527, 247), "4": (268, 301),
           "5": (397, 301), "6": (527, 301), "7": (268, 355), "8": (397, 355),
           "9": (527, 355), "0": (494, 410)}
@@ -162,11 +163,21 @@ def main(out):
         for k in time.strftime("%d%m%y%H%M", now):
             tap(DIGITS[k], 0.25, 80)
         want = calendar.timegm((now.tm_year, now.tm_mon, now.tm_mday, now.tm_hour, now.tm_min, 0))
+        # No time zone is proposed (DIF-211): without one nothing goes.
+        tx0 = b.hmi()["link"]["tx_commands"]
+        tap(TIME_APPLY, 0.6)
+        h = b.hmi()
+        check(h["store"]["time_req"] == 0 and h["link"]["tx_commands"] == tx0,
+              "without a time zone picked nothing is sent")
+        time.sleep(2.6)  # the toast
+        tap(TIME_TZ_UP, 0.4)  # the first touch picks UTC+00:00: the time typed is the UTC instant
         rtc0 = store()["rtc_writes"]
         tap(TIME_APPLY, 0.2)
         ok = b.wait(lambda: b.hmi()["clock"]["board_src"] == TIME_SOURCE_MANUAL
                     and abs(b.hmi()["clock"]["board_epoch"] - want) < 30, timeout=3)
         check(ok, "the board took the time typed and broadcast it within 3 s")
+        c = b.hmi()["clock"]
+        check(c["tzq"] == 0 and c["tzsrc"] == 3, "with the zone picked, UTC+00:00 and MANUAL")
         check(b.wait(lambda: store()["rtc_writes"] > rtc0 or store()["rtc_errors"] > 0, timeout=4)
               and store()["rtc_errors"] == 0, "the display wrote its RTC")
         shot("d6_2_time_set.png")

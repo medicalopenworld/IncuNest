@@ -559,14 +559,16 @@ void handleRtcSeed(const char *line)
 void handleSetTime(const char *line)
 {
   uint32_t epoch = 0;
-  const bool ok  = hmiParseSetTime(line, &epoch) && systemClockSetManual(epoch);
+  int tzq        = 0;
+  const bool ok  = hmiParseSetTime(line, &epoch, &tzq) && systemClockSetManual(epoch, tzq);
   sendLine(ok ? "CTRL,TIME_ACK,0\n" : "CTRL,TIME_ACK,1\n");
   if (ok) {
     // The new time at once, not at the next broadcast (up to 10 s later): the
     // display shows the board's time, and would keep the old one on the
     // screen right after telling the operator that the time was set.
     send_time_to_hmi();
-    ESP_LOGI(TAG, "clock set by hand from the display, epoch %lu", static_cast<unsigned long>(epoch));
+    ESP_LOGI(TAG, "clock set by hand from the display, epoch %lu UTC, zone %d quarters",
+             static_cast<unsigned long>(epoch), tzq);
   } else {
     count(&HmiLinkStatus::rx_malformed);
     ESP_LOGW(TAG, "HMI,SET_TIME rejected");

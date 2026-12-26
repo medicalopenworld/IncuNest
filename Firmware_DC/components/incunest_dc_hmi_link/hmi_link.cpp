@@ -258,16 +258,55 @@ bool hmiParseBoot(const char *line, int *last_reset, int *boot_count)
   return true;
 }
 
-bool hmiParseSetTime(const char *line, uint32_t *epoch)
+bool hmiParseSetTime(const char *line, uint32_t *epoch_utc, int *tz_quarters)
 {
-  int y = 0, mo = 0, d = 0, h = 0, mi = 0;
-  char extra = 0;
-  if (sscanf(line, "HMI,SET_TIME,%9d,%9d,%9d,%9d,%9d%c", &y, &mo, &d, &h, &mi, &extra) != 5 || mo < 0 ||
-      d < 0 || h < 0 || mi < 0) {
+  constexpr int kFields    = 6;
+  constexpr char kPrefix[] = "HMI,SET_TIME,";
+  if (strncmp(line, kPrefix, sizeof(kPrefix) - 1) != 0) {
     return false;
   }
-  return civil_to_unix_utc(y, static_cast<unsigned>(mo), static_cast<unsigned>(d),
-                           static_cast<unsigned>(h), static_cast<unsigned>(mi), 0, 0, epoch);
+  CmdField f[kFields];
+  const char *p = line + sizeof(kPrefix) - 1;
+  for (int i = 0; i < kFields; ++i) {
+    f[i].p = p;
+    while (*p != '\0' && *p != ',' && *p != '\r' && *p != '\n') {
+      ++p;
+    }
+    f[i].n = static_cast<size_t>(p - f[i].p);
+    if (i < kFields - 1) {
+      if (*p != ',') {
+        return false; // fewer than six fields: also the order without a zone
+      }
+      ++p;
+    }
+  }
+  while (*p == '\r' || *p == '\n') {
+    ++p;
+  }
+  if (*p != '\0') {
+    return false;
+  }
+  int y = 0, mo = 0, d = 0, h = 0, mi = 0, tzq = 0;
+  if (!cmdFieldInt(f[0], 2021, 2099, &y) || !cmdFieldInt(f[1], 1, 12, &mo) ||
+      !cmdFieldInt(f[2], 1, 31, &d) || !cmdFieldInt(f[3], 0, 23, &h) || !cmdFieldInt(f[4], 0, 59, &mi) ||
+      !cmdFieldInt(f[5], PROTO_TZ_QUARTERS_MIN, PROTO_TZ_QUARTERS_MAX, &tzq)) {
+    return false;
+  }
+  // The day against its month: civil_to_unix_utc() would take the 30th of
+  // February as the 2nd of March.
+  static const int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  const bool leap            = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+  if (d > kDays[mo - 1] + ((mo == 2 && leap) ? 1 : 0)) {
+    return false;
+  }
+  // civil_to_unix_utc() takes the zone off: the result is UTC. It refuses an
+  // instant before 2021.
+  if (!civil_to_unix_utc(y, static_cast<unsigned>(mo), static_cast<unsigned>(d),
+                         static_cast<unsigned>(h), static_cast<unsigned>(mi), 0, tzq, epoch_utc)) {
+    return false;
+  }
+  *tz_quarters = tzq;
+  return true;
 }
 
 size_t hmiLineTag(const char *line, char *out, size_t len)

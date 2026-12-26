@@ -4,9 +4,11 @@
  *
  * Pure logic, tested on a PC (test_dc_disp_time_entry). As the current
  * display (Firmware/Display_HMI/src/ui/TimeDialog.cpp): ten digits, DD MM YY
- * HH MM, no seconds and no time zone; the board takes them as the local time
- * the operator sees (HMI,SET_TIME, PROTOCOL.md) and answers CTRL,TIME_ACK,0
- * (accepted) or 1.
+ * HH MM, no seconds; the board takes them as the local time the operator
+ * sees (HMI,SET_TIME, PROTOCOL.md) and answers CTRL,TIME_ACK,0 (accepted) or
+ * 1. Unlike the current display, the operator picks the time zone too
+ * (finding H-93): the board then knows the real UTC, and the time is not
+ * shown hours off when another source gives the zone later.
  *
  * Unlike the current display, the wait for the answer has an end: after
  * kTimeoutMs the screen says the board did not answer; while it waits a
@@ -38,9 +40,37 @@ DispTimeCheck dispTimeEntryCheck(const char *digits, DispTimeFields *out, unsign
 // What the field shows: "DD/MM/YY HH:MM" with '_' for what is not typed yet.
 void dispTimeEntryMask(const char *digits, char *out, size_t len);
 
-// "HMI,SET_TIME,YYYY,MM,DD,HH,MM\n". Returns the characters written, 0 if it
-// does not fit.
-int dispBuildSetTime(const DispTimeFields &f, char *out, size_t len);
+// The time zone picked with a time typed by hand (finding H-93). None is
+// proposed: until the operator touches the selector there is no zone, and
+// the time cannot be sent. Whole hours with a touch each; the quarters, for
+// the zones that have them (UTC+05:45), with another key.
+class DispTzChoice {
+ public:
+  static constexpr int kMinQuarters = -48; // UTC-12:00
+  static constexpr int kMaxQuarters = 56;  // UTC+14:00
+
+  void reset() { chosen_ = false, quarters_ = 0; }
+  bool chosen() const { return chosen_; }
+  // Quarters of an hour east of UTC. 0 while nothing is chosen.
+  int quarters() const { return quarters_; }
+  // One hour up (dir > 0) or down. The first touch, of either key, picks
+  // UTC+00:00: it is a choice too. Stays within the range.
+  void stepHour(int dir);
+  // The minutes of the zone: 00, 15, 30, 45 and back to 00, away from UTC.
+  // The first touch picks UTC+00:00 as stepHour() does.
+  void cycleMinutes();
+  // "UTC+01:00", "UTC-03:30"; "UTC --:--" while nothing is chosen.
+  void text(char *out, size_t len) const;
+
+ private:
+  bool chosen_  = false;
+  int quarters_ = 0;
+};
+
+// "HMI,SET_TIME,YYYY,MM,DD,HH,MM,<tzq>\n": the local time typed and its zone
+// in quarters of an hour east of UTC. Returns the characters written, 0 if
+// it does not fit or the zone is out of range.
+int dispBuildSetTime(const DispTimeFields &f, int tz_quarters, char *out, size_t len);
 
 // "CTRL,TIME_ACK,<n>" (the line without '\n'), n a decimal number 0..255.
 bool dispParseTimeAck(const char *line, int *result);

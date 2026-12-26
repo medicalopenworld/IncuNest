@@ -88,20 +88,107 @@ void test_the_order_is_what_the_board_reads(void)
   DispTimeFields f = {};
   TEST_ASSERT_EQUAL(DispTimeCheck::Ok, dispTimeEntryCheck("0501270907", &f, nullptr));
   char line[48];
-  const int n = dispBuildSetTime(f, line, sizeof(line));
-  TEST_ASSERT_EQUAL_STRING("HMI,SET_TIME,2027,01,05,09,07\n", line);
+  // Finding H-93: 09:07 typed in UTC+02:00 is 07:07 UTC for the board.
+  const int n = dispBuildSetTime(f, 8, line, sizeof(line));
+  TEST_ASSERT_EQUAL_STRING("HMI,SET_TIME,2027,01,05,09,07,8\n", line);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(strlen(line)), n);
   line[n - 1] = '\0';
   TEST_ASSERT_EQUAL(HmiLine::SetTime, hmiClassify(line));
   uint32_t epoch = 0;
-  TEST_ASSERT_TRUE(hmiParseSetTime(line, &epoch));
+  int tzq        = 0;
+  TEST_ASSERT_TRUE(hmiParseSetTime(line, &epoch, &tzq));
   uint32_t want = 0;
-  TEST_ASSERT_TRUE(civil_to_unix_utc(2027, 1, 5, 9, 7, 0, 0, &want));
+  TEST_ASSERT_TRUE(civil_to_unix_utc(2027, 1, 5, 7, 7, 0, 0, &want));
   TEST_ASSERT_EQUAL_UINT32(want, epoch);
+  TEST_ASSERT_EQUAL_INT(8, tzq);
+
+  // Every zone the selector can give is one the board takes.
+  for (int q = DispTzChoice::kMinQuarters; q <= DispTzChoice::kMaxQuarters; q++) {
+    const int len = dispBuildSetTime(f, q, line, sizeof(line));
+    TEST_ASSERT_GREATER_THAN(0, len);
+    line[len - 1] = '\0';
+    TEST_ASSERT_TRUE_MESSAGE(hmiParseSetTime(line, &epoch, &tzq), line);
+    TEST_ASSERT_EQUAL_INT(q, tzq);
+  }
+  TEST_ASSERT_EQUAL_INT(0, dispBuildSetTime(f, 57, line, sizeof(line)));
+  TEST_ASSERT_EQUAL_INT(0, dispBuildSetTime(f, -49, line, sizeof(line)));
 
   char tiny[12];
-  TEST_ASSERT_EQUAL_INT(0, dispBuildSetTime(f, tiny, sizeof(tiny)));
-  TEST_ASSERT_EQUAL_INT(0, dispBuildSetTime(f, nullptr, 0));
+  TEST_ASSERT_EQUAL_INT(0, dispBuildSetTime(f, 0, tiny, sizeof(tiny)));
+  TEST_ASSERT_EQUAL_INT(0, dispBuildSetTime(f, 0, nullptr, 0));
+}
+
+// Finding H-93: no zone until the operator touches the selector, and the
+// first touch is UTC+00:00 whichever key it is.
+void test_no_time_zone_is_proposed(void)
+{
+  DispTzChoice tz;
+  char text[16];
+  TEST_ASSERT_FALSE(tz.chosen());
+  tz.text(text, sizeof(text));
+  TEST_ASSERT_EQUAL_STRING("UTC --:--", text);
+
+  tz.stepHour(+1);
+  TEST_ASSERT_TRUE(tz.chosen());
+  TEST_ASSERT_EQUAL_INT(0, tz.quarters());
+  tz.text(text, sizeof(text));
+  TEST_ASSERT_EQUAL_STRING("UTC+00:00", text);
+
+  tz.reset();
+  TEST_ASSERT_FALSE(tz.chosen());
+  tz.stepHour(-1);
+  TEST_ASSERT_EQUAL_INT(0, tz.quarters());
+  tz.reset();
+  tz.cycleMinutes();
+  TEST_ASSERT_TRUE(tz.chosen());
+  TEST_ASSERT_EQUAL_INT(0, tz.quarters());
+}
+
+void test_the_time_zone_moves_by_hours_and_by_quarters(void)
+{
+  DispTzChoice tz;
+  char text[16];
+  tz.stepHour(+1); // UTC+00:00
+  tz.stepHour(+1);
+  tz.stepHour(+1);
+  tz.text(text, sizeof(text));
+  TEST_ASSERT_EQUAL_STRING("UTC+02:00", text);
+  TEST_ASSERT_EQUAL_INT(8, tz.quarters());
+
+  // Nepal, UTC+05:45.
+  tz.stepHour(+1), tz.stepHour(+1), tz.stepHour(+1);
+  tz.cycleMinutes(), tz.cycleMinutes(), tz.cycleMinutes();
+  tz.text(text, sizeof(text));
+  TEST_ASSERT_EQUAL_STRING("UTC+05:45", text);
+  TEST_ASSERT_EQUAL_INT(23, tz.quarters());
+  tz.cycleMinutes(); // back to the whole hour
+  TEST_ASSERT_EQUAL_INT(20, tz.quarters());
+
+  // West of UTC the quarters go away from it too: UTC-03:30.
+  tz.reset();
+  tz.stepHour(-1); // UTC+00:00
+  tz.stepHour(-1), tz.stepHour(-1), tz.stepHour(-1);
+  tz.cycleMinutes(), tz.cycleMinutes();
+  tz.text(text, sizeof(text));
+  TEST_ASSERT_EQUAL_STRING("UTC-03:30", text);
+  TEST_ASSERT_EQUAL_INT(-14, tz.quarters());
+
+  // The ends of the range hold.
+  tz.reset();
+  for (int i = 0; i < 40; i++) {
+    tz.stepHour(+1);
+  }
+  TEST_ASSERT_EQUAL_INT(56, tz.quarters());
+  tz.cycleMinutes(); // UTC+14:15 does not exist
+  TEST_ASSERT_EQUAL_INT(56, tz.quarters());
+  for (int i = 0; i < 80; i++) {
+    tz.stepHour(-1);
+  }
+  TEST_ASSERT_EQUAL_INT(-48, tz.quarters());
+  tz.cycleMinutes();
+  TEST_ASSERT_EQUAL_INT(-48, tz.quarters());
+  tz.text(text, sizeof(text));
+  TEST_ASSERT_EQUAL_STRING("UTC-12:00", text);
 }
 
 void test_time_ack(void)
@@ -171,6 +258,8 @@ int main(void)
   RUN_TEST(test_february);
   RUN_TEST(test_mask);
   RUN_TEST(test_the_order_is_what_the_board_reads);
+  RUN_TEST(test_no_time_zone_is_proposed);
+  RUN_TEST(test_the_time_zone_moves_by_hours_and_by_quarters);
   RUN_TEST(test_time_ack);
   RUN_TEST(test_request_accepted_and_rejected);
   RUN_TEST(test_request_times_out_and_drops_the_late_answer);
