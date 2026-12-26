@@ -15,8 +15,15 @@ struct YsiPoint {
 // B=2.3730e-4, C=1.0540e-7) with a correction of +0.37 degC taken from one
 // real calibration point (36 degC read 36.6 degC):
 // R_corr(T) = R_theory(T - 0.37 degC) for each entry.
+// The current firmware stops at 10 degC and 42 degC. The entries from 4 degC
+// to 9 degC and from 43 degC to 51 degC come from the same formula, so that
+// the table reaches the open (6000 ohm) and short (800 ohm) thresholds of
+// skin_chain.cpp: between them a probe always gives a temperature, and a hot
+// probe keeps the skin thermal cut-out instead of reading as no reading.
 // Resistances in descending order (NTC: hotter means less resistance).
 constexpr YsiPoint ysi400Table[] = {
+    {4.0f, 6137.0f},  {5.0f, 5839.0f},  {6.0f, 5557.0f},  {7.0f, 5290.0f},
+    {8.0f, 5038.0f},  {9.0f, 4799.0f},
     {10.0f, 4574.0f}, {11.0f, 4361.0f}, {12.0f, 4156.0f}, {13.0f, 3964.0f},
     {14.0f, 3781.0f}, {15.0f, 3607.0f}, {16.0f, 3443.0f}, {17.0f, 3288.0f},
     {18.0f, 3141.0f}, {19.0f, 3000.0f}, {20.0f, 2867.0f}, {21.0f, 2741.0f},
@@ -26,6 +33,9 @@ constexpr YsiPoint ysi400Table[] = {
     {34.0f, 1559.0f}, {35.0f, 1495.0f}, {36.0f, 1435.0f}, {37.0f, 1377.0f},
     {38.0f, 1322.0f}, {39.0f, 1270.0f}, {40.0f, 1221.0f}, {41.0f, 1173.0f},
     {42.0f, 1127.0f},
+    {43.0f, 1080.0f}, {44.0f, 1038.0f}, {45.0f, 998.0f},  {46.0f, 960.0f},
+    {47.0f, 923.0f},  {48.0f, 888.0f},  {49.0f, 855.0f},  {50.0f, 823.0f},
+    {51.0f, 792.0f},
 };
 
 float resistanceToTempYSI400(float rntc)

@@ -57,10 +57,35 @@ void test_faults_give_no_temperature(void)
   r = chain.update(mvFor(1435.0f), true, kNone); // ADC saturated
   TEST_ASSERT_FALSE(r.valid);
   TEST_ASSERT_TRUE(r.reading == SkinProbeReading::Open);
-  // Not a fault, but outside the table (above 42 degC): no temperature.
-  r = chain.update(mvFor(1000.0f), false, kNone);
-  TEST_ASSERT_FALSE(r.valid);
+}
+
+// H-114: every resistance between the short and the open thresholds gives a
+// temperature. Before, a probe between 42 degC and ~50 degC gave neither a
+// temperature nor a fault, and the alarms saw 0 degC: the skin thermal
+// cut-out was withdrawn while the probe was hotter than ever.
+float firstReading(float ohms)
+{
+  SkinChain chain; // a new chain: its first reading is not filtered
+  const SkinResult r = chain.update(mvFor(ohms), false, kNone);
   TEST_ASSERT_TRUE(r.reading == SkinProbeReading::Ok);
+  TEST_ASSERT_TRUE(r.valid);
+  return r.celsius;
+}
+
+void test_a_hot_or_cold_probe_still_reads(void)
+{
+  TEST_ASSERT_FLOAT_WITHIN(0.05f, 42.0f, firstReading(1127.0f)); // the old end
+  TEST_ASSERT_FLOAT_WITHIN(0.05f, 45.0f, firstReading(998.0f));
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 50.7f, firstReading(801.0f)); // just above the short
+  TEST_ASSERT_FLOAT_WITHIN(0.05f, 5.0f, firstReading(5839.0f));
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 4.5f, firstReading(5999.0f)); // just below the open
+  // Higher means hotter all along the new entries.
+  float last = firstReading(6000.0f);
+  for (float ohms = 5900.0f; ohms > 800.0f; ohms -= 25.0f) {
+    const float t = firstReading(ohms);
+    TEST_ASSERT_TRUE(t > last);
+    last = t;
+  }
 }
 
 void test_calibration_and_fine_tune(void)
@@ -120,6 +145,7 @@ int main(void)
   RUN_TEST(test_a_calibration_that_is_not_a_number_gives_no_reading);
   RUN_TEST(test_a_spike_is_filtered);
   RUN_TEST(test_faults_give_no_temperature);
+  RUN_TEST(test_a_hot_or_cold_probe_still_reads);
   RUN_TEST(test_calibration_and_fine_tune);
   RUN_TEST(test_no_calibration_only_fine_tune);
   RUN_TEST(test_negative_is_clamped_to_zero);
