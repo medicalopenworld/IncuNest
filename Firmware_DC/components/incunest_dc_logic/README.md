@@ -55,9 +55,11 @@ be compared with their origin. Changes, all of them on purpose:
 The motherBoard requires this component since step A2 of E1.2, through
 `incunest_dc_settings` (alarm cutout clamps and configuration sanitizers). Each
 other part enters the motherBoard when the E1.2 step that needs it does.
-`runtime_config_rules` and `ppg_snapshot_plan` include ArduinoJson 6.21.5, the
-version the current firmware pins: a portable header-only JSON library (MIT),
-not the Arduino framework, declared in `idf_component.yml`.
+`runtime_config_rules` and `ppg_snapshot_plan` used the ArduinoJson library in
+the current firmware. Here they do not: the JSON is read with
+`modules/util/json_reader` and the numbers are written with
+`modules/util/json_number_text`, which gives the same text as that library
+(6.21.5) character by character. The component has no third-party dependency.
 
 `modules/control/pid_wrapper` of the current firmware is NOT here: it is tested
 there, but its four loops regulate with Arduino-PID-Library (`PID_v1`), finding

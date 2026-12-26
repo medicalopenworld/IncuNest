@@ -28,6 +28,8 @@ set(INCUNEST_DC_LOGIC_SRCS
   modules/family/family_notice.cpp
   modules/service/service_calc.cpp
   modules/util/ip_geoloc.cpp
+  modules/util/json_number_text.cpp
+  modules/util/json_reader.cpp
   modules/util/ppg_snapshot_plan.cpp
   modules/util/retry_backoff.cpp
   modules/util/therapy_off_edge.cpp

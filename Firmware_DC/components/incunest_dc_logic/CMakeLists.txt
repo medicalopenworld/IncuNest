@@ -6,15 +6,14 @@
 # README.md. Not required by any firmware yet: each part enters the motherBoard
 # when the E1.2 step that uses it does.
 #
-# runtime_config_rules and ppg_snapshot_plan include ArduinoJson, a portable
-# header-only JSON library (MIT), not the Arduino framework: idf_component.yml.
-# Their headers include it, so it is a public requirement.
+# No third-party library: the little JSON it reads and writes is its own
+# (modules/util/json_reader and json_number_text).
 include(${CMAKE_CURRENT_LIST_DIR}/sources.cmake)
 
 idf_component_register(
   SRCS ${INCUNEST_DC_LOGIC_SRCS}
   INCLUDE_DIRS "." "include" "shared/include"
-  REQUIRES incunest_dc_protocol bblanchon__arduinojson
+  REQUIRES incunest_dc_protocol
 )
 
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/incunest_dc_cxx.cmake)

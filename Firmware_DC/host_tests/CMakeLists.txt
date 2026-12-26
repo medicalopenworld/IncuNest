@@ -10,7 +10,7 @@
 # Or: Firmware_DC/host_tests/run_host_tests.ps1 (Windows) / run_host_tests.sh.
 #
 # Needs IDF_PATH (Unity is taken from ESP-IDF, so its version is pinned with
-# ESP-IDF's) and network access the first time (ArduinoJson).
+# ESP-IDF's). Nothing is downloaded.
 cmake_minimum_required(VERSION 3.22)
 project(incunest_dc_host_tests C CXX)
 
@@ -35,17 +35,6 @@ target_include_directories(unity PUBLIC "${UNITY_SRC}")
 # The suites compare floats and some doubles, as under PlatformIO.
 target_compile_definitions(unity PUBLIC UNITY_INCLUDE_DOUBLE UNITY_SUPPORT_64)
 
-# ---- ArduinoJson 6.21.5, the version the current firmware pins -------------
-include(FetchContent)
-FetchContent_Declare(arduinojson
-  GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git
-  GIT_TAG v6.21.5
-  GIT_SHALLOW TRUE)
-FetchContent_GetProperties(arduinojson)
-if(NOT arduinojson_POPULATED)
-  FetchContent_Populate(arduinojson)
-endif()
-
 # ---- Code under test ---------------------------------------------------------
 include("${LOGIC_ROOT}/sources.cmake")
 list(TRANSFORM INCUNEST_DC_LOGIC_SRCS PREPEND "${LOGIC_ROOT}/")
@@ -54,8 +43,7 @@ target_include_directories(incunest_dc_logic PUBLIC
   "${LOGIC_ROOT}"
   "${LOGIC_ROOT}/include"
   "${LOGIC_ROOT}/shared/include"
-  "${DC_ROOT}/components/incunest_dc_protocol/include"
-  "${arduinojson_SOURCE_DIR}/src")
+  "${DC_ROOT}/components/incunest_dc_protocol/include")
 # NATIVE_TEST: the define the current firmware's host build used; some modules
 # expose test hooks under it.
 target_compile_definitions(incunest_dc_logic PUBLIC NATIVE_TEST)

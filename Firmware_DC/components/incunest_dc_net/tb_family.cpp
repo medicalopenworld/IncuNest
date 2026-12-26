@@ -1,19 +1,19 @@
 #include "tb_family.h"
 
-#include <ArduinoJson.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "modules/util/json_reader.h"
 
 namespace {
 
 constexpr char kResponsePrefix[] = "v1/devices/me/attributes/response/";
 
-bool namesUrl(JsonArrayConst deleted)
+bool namesUrl(const JsonValue &deleted)
 {
-  for (JsonVariantConst v : deleted) {
-    const char *k = v.as<const char *>();
-    if (k != nullptr && strcmp(k, "family_qr_url") == 0) {
+  for (JsonValue v = jsonFirst(deleted); v.exists(); v = jsonNext(deleted, v)) {
+    if (jsonStringEquals(v, "family_qr_url")) {
       return true;
     }
   }
@@ -28,32 +28,33 @@ bool tbParseFamily(const char *json, bool from_request, TbFamilyAttrs *out)
     return false;
   }
   *out = TbFamilyAttrs{false, 0.0, FAMILY_URL_KEEP, ""};
-  StaticJsonDocument<768> doc;
-  if (deserializeJson(doc, json) != DeserializationError::Ok || !doc.is<JsonObjectConst>()) {
+  JsonValue root;
+  if (!jsonParse(json, &root) || !root.is(JsonKind::Object)) {
     return false;
   }
-  JsonObjectConst root = doc.as<JsonObjectConst>();
-  if (!from_request && root["deleted"].is<JsonArrayConst>()) {
-    if (namesUrl(root["deleted"].as<JsonArrayConst>())) {
+  const JsonValue deleted = jsonMember(root, "deleted");
+  if (!from_request && deleted.is(JsonKind::Array)) {
+    if (namesUrl(deleted)) {
       out->url_action = FAMILY_URL_CLEAR;
       return true;
     }
     return false;
   }
-  JsonObjectConst attrs = from_request ? root["shared"].as<JsonObjectConst>() : root;
+  // In the answer the attributes come inside "shared"; without it (or with
+  // something that is not an object there) there is no attribute at all.
+  const JsonValue attrs = from_request ? jsonMember(root, "shared") : root;
 
-  JsonVariantConst hold = attrs["hand_hold_until"];
-  if (hold.is<double>()) {
+  double until = 0.0;
+  if (jsonNumber(jsonMember(attrs, "hand_hold_until"), &until)) {
     out->has_hold = true;
-    out->until_ms = hold.as<double>();
+    out->until_ms = until;
   }
-  JsonVariantConst url = attrs["family_qr_url"];
-  const char *text     = url.is<const char *>() ? url.as<const char *>() : nullptr;
-  out->url_action      = family_notice_url_action(attrs.containsKey("family_qr_url"),
-                                                  text != nullptr, from_request);
-  // Longer than the limit: empty, so no QR; never a cut prefix.
-  if (out->url_action == FAMILY_URL_SET && strlen(text) <= FAMILY_URL_MAX) {
-    snprintf(out->url, sizeof(out->url), "%s", text);
+  const JsonValue url = jsonMember(attrs, "family_qr_url");
+  out->url_action     = family_notice_url_action(url.exists(), url.is(JsonKind::String), from_request);
+  // Longer than the limit: empty, so no QR; never a cut prefix. jsonString()
+  // leaves the text empty when it does not fit.
+  if (out->url_action == FAMILY_URL_SET) {
+    jsonString(url, out->url, sizeof(out->url));
   }
   return out->has_hold || out->url_action != FAMILY_URL_KEEP;
 }

@@ -25,9 +25,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <ArduinoJson.h>
-
 #include "modules/config/runtime_config_policy.h"
+#include "modules/util/json_reader.h"
 
 typedef enum {
   RCFG_FAN_SUPPLY_PWM = 0,
@@ -156,7 +155,9 @@ bool runtime_config_parse_number(const char *text, float *out);
 // Lectura de un valor JSON: un numero; y un booleano SOLO si allow_bool (true
 // = 1, false = 0), que es el caso unico de fan_pid_en. Cadenas, null, arrays y
 // objetos se rechazan. No toca *out si falla.
-bool runtime_config_json_number(JsonVariantConst v, bool allow_bool,
+// `v` is a value of a text read with json_reader.h. A number too large for a
+// float comes as an infinity: the caller's range check refuses it.
+bool runtime_config_json_number(const JsonValue &v, bool allow_bool,
                                 float *out);
 
 // Linea de la consola USB: "/config,<PARAM>,<valor>". Copia el nombre y el
