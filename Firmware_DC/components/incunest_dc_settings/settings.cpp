@@ -217,6 +217,12 @@ void readConfig(KvStore &kv, DeviceSettings *s, SettingsLoadReport *r)
   }
   s->serialNumber = getI32Or(kv, NS_CFG, KEY_SERIAL, 0);
   s->controlMode  = getU8Or(kv, NS_CFG, KEY_CTRL_MODE, d::kControlMode);
+  if (s->controlMode > 1) {
+    // Neither skin (0) nor air (1): the default (finding H-35). The current
+    // firmware keeps the value, and whatever is not 0 counts as air.
+    s->controlMode = d::kControlMode;
+    r->corrected |= FIELD_CTRL_MODE;
+  }
 
   // The setpoint is checked against the range of the stored mode (finding
   // H-03/H-57). The current firmware checks the air range whatever the mode
@@ -229,6 +235,12 @@ void readConfig(KvStore &kv, DeviceSettings *s, SettingsLoadReport *r)
     r->corrected |= FIELD_CTRL_TEMP;
   }
   s->desiredControlHumidity = getU8Or(kv, NS_CFG, KEY_CTRL_HUM, d::kHumiditySetpoint);
+  if (s->desiredControlHumidity > 100) {
+    // Not a relative humidity (finding H-35): the default. The same window as
+    // an order of the display, 0 to 100. The current firmware keeps it.
+    s->desiredControlHumidity = d::kHumiditySetpoint;
+    r->corrected |= FIELD_CTRL_HUM;
+  }
 
   s->fanPwrSupplyPwm = getI32Or(kv, NS_CFG, KEY_FAN_PWR_SUPPLY_PWM, d::kFanPwrSupplyPwm);
   if (s->fanPwrSupplyPwm <= 0 || s->fanPwrSupplyPwm > 255) {

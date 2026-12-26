@@ -39,7 +39,7 @@ void logReport(const DeviceSettings &s, const SettingsLoadReport &r, int writes)
                   "read runs on its default");
   }
   if (r.corrected != 0) {
-    ESP_LOGW(TAG, "values replaced or clamped on read: mask 0x%03" PRIx32, r.corrected);
+    ESP_LOGW(TAG, "values replaced or clamped on read: mask 0x%04" PRIx32, r.corrected);
   }
   // Warnings of the current firmware, kept as warnings: they matter on a
   // bench capture.
@@ -62,7 +62,9 @@ void logReport(const DeviceSettings &s, const SettingsLoadReport &r, int writes)
              static_cast<double>(settings_defaults::kSkinSetpointMax));
   }
   if (s.calibrationError) {
-    ESP_LOGW(TAG, "skin probe not calibrated (cal_ref_rng = 0)");
+    // Not a warning (finding H-36): no unit is calibrated one by one.
+    ESP_LOGI(TAG, "no two-point calibration stored for the skin probe (cal_ref_rng = 0): read with "
+                  "its nominal curve");
   }
   if (r.photoSeedDiscarded) {
     ESP_LOGW(TAG, "phototherapy PWM seed discarded: calibrated for another current target");

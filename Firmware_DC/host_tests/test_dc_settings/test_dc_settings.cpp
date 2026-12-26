@@ -161,6 +161,44 @@ void test_a_stored_language_that_is_not_one_gives_the_default(void)
   TEST_ASSERT_EQUAL_INT(0, kv.writes); // the stored value is left alone
 }
 
+// Finding H-35: a stored control mode or humidity set point that cannot be
+// one gives the default, and the load says so.
+void test_a_stored_mode_or_humidity_that_cannot_be_gives_the_default(void)
+{
+  FakeKvStore kv;
+  seedBenchV19(kv);
+  DeviceSettings st;
+  kv.putU8(NS_CFG, KEY_CTRL_MODE, 0); // skin
+  kv.putU8(NS_CFG, KEY_CTRL_HUM, 100);
+  SettingsLoadReport r = settingsLoad(kv, true, &st);
+  TEST_ASSERT_EQUAL_UINT8(0, st.controlMode);
+  TEST_ASSERT_EQUAL_UINT8(100, st.desiredControlHumidity);
+  TEST_ASSERT_EQUAL_UINT32(0, r.corrected & (FIELD_CTRL_MODE | FIELD_CTRL_HUM));
+  kv.putU8(NS_CFG, KEY_CTRL_HUM, 0);
+  r = settingsLoad(kv, true, &st);
+  TEST_ASSERT_EQUAL_UINT8(0, st.desiredControlHumidity);
+  TEST_ASSERT_EQUAL_UINT32(0, r.corrected & FIELD_CTRL_HUM);
+
+  kv.putU8(NS_CFG, KEY_CTRL_MODE, 2);
+  kv.putU8(NS_CFG, KEY_CTRL_HUM, 101);
+  kv.writes = 0;
+  r = settingsLoad(kv, true, &st);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kControlMode, st.controlMode);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kHumiditySetpoint, st.desiredControlHumidity);
+  TEST_ASSERT_EQUAL_UINT32(FIELD_CTRL_MODE | FIELD_CTRL_HUM,
+                           r.corrected & (FIELD_CTRL_MODE | FIELD_CTRL_HUM));
+  TEST_ASSERT_EQUAL_INT(0, kv.writes); // the stored values are left alone
+
+  kv.putU8(NS_CFG, KEY_CTRL_MODE, 255);
+  kv.putU8(NS_CFG, KEY_CTRL_HUM, 255);
+  r = settingsLoad(kv, true, &st);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kControlMode, st.controlMode);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kHumiditySetpoint, st.desiredControlHumidity);
+  // The set point is then checked in the window of the mode in use.
+  TEST_ASSERT_TRUE(settingsSetpointInRange(st.controlMode,
+                                           static_cast<double>(st.desiredControlTemperature)));
+}
+
 void test_periods_are_read_from_mb_gprs(void)
 {
   FakeKvStore kv;
@@ -614,6 +652,7 @@ int main(void)
   RUN_TEST(test_the_skin_cutout_of_a_legacy_blob_is_raised_too);
   RUN_TEST(test_a_value_with_another_type_is_ignored);
   RUN_TEST(test_a_stored_language_that_is_not_one_gives_the_default);
+  RUN_TEST(test_a_stored_mode_or_humidity_that_cannot_be_gives_the_default);
   RUN_TEST(test_other_ranges);
   RUN_TEST(test_restore_rule);
   RUN_TEST(test_cold_boot_restores_nothing);
