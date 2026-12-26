@@ -724,7 +724,7 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 |---|---|---|
 | 0.1.0 | 0.1.0 | E1.1 a E1.5: todo lo anterior al 2026-12-26 |
 | 0.2.0 | 0.2.0 | Bloque 1 de seguridad (PR #89). La pantalla cambia por la alarma 23, que comparte con la placa base |
-| 0.3.0 | 0.3.0 | Bloque 2 (en curso): modo de control guardado, ventana propia de la humedad, alarmas 24 y 25 |
+| 0.3.0 | 0.3.0 | Bloques 2 y 3, hallazgos de la auditoría, H-137 y arreglos de la revisión del bloque 1 (PR #90, #91 y #92). Los PR #91 y #92 no subieron el número: ver `docs/liberacion_primera_version.md` |
 ## Estructura
 
 | Carpeta | Contenido |
@@ -887,3 +887,12 @@ El firmware actual (HMI 4.15.2) ocupa 2,79 MB: el 89 % de esas mitades.
 ## Medidas
 
 - Memoria interna libre: [docs/memoria_interna.md](docs/memoria_interna.md).
+
+## Documentos de desarrollo
+
+Borradores, sin aprobar:
+
+- Clase de seguridad, peligros y requisitos de seguridad: [docs/seguridad_software.md](docs/seguridad_software.md).
+- Software de terceros (lista SOUP): [docs/lista_soup.md](docs/lista_soup.md).
+- Liberación de la primera versión, con lo que falta: [docs/liberacion_primera_version.md](docs/liberacion_primera_version.md).
+- Diferencias de comportamiento con el firmware actual: [docs/diferencias_ard_dc.md](docs/diferencias_ard_dc.md).
