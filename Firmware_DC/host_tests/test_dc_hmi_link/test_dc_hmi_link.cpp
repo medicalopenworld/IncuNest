@@ -263,6 +263,75 @@ void test_skin_mode_takes_the_skin_setpoint_and_stores_the_mode(void)
   TEST_ASSERT_EQUAL_FLOAT(36.2f, s.desiredControlTemperature);
 }
 
+// Findings H-03 and H-57: skin mode has its own window, 35 to 37.5.
+void test_skin_mode_has_its_own_window(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  // The edges are accepted.
+  HmiApplyResult r = hmiApplyCommand(cmdOf("HMI,1,1,0,36.50,35.00,65,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_FALSE(r.setpointRejected);
+  TEST_ASSERT_EQUAL_FLOAT(35.0f, s.desiredControlTemperature);
+  r = hmiApplyCommand(cmdOf("HMI,1,1,0,36.50,37.50,65,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_FALSE(r.setpointRejected);
+  TEST_ASSERT_EQUAL_FLOAT(37.5f, s.desiredControlTemperature);
+  const int writes = kv.writes;
+
+  // Outside it, also what the air window would take: ignored, the one of
+  // before stays and nothing is written.
+  const char *const outside[] = {"HMI,1,1,0,36.50,37.60,65,0,0,1,0", "HMI,1,1,0,36.50,38.00,65,0,0,1,0",
+                                 "HMI,1,1,0,36.50,39.00,65,0,0,1,0", "HMI,1,1,0,36.50,34.90,65,0,0,1,0",
+                                 "HMI,1,1,0,36.50,30.00,65,0,0,1,0", "HMI,1,1,0,36.50,0.00,65,0,0,1,0"};
+  for (const char *line : outside) {
+    r = hmiApplyCommand(cmdOf(line), false, &s, &p, kv);
+    TEST_ASSERT_TRUE_MESSAGE(r.setpointRejected, line);
+    TEST_ASSERT_FALSE_MESSAGE(r.setpointChanged, line);
+    TEST_ASSERT_EQUAL_FLOAT_MESSAGE(37.5f, s.desiredControlTemperature, line);
+  }
+  TEST_ASSERT_EQUAL_FLOAT(37.5f, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
+  TEST_ASSERT_EQUAL_INT(writes, kv.writes);
+
+  // The air window is still the air window.
+  r = hmiApplyCommand(cmdOf("HMI,1,0,1,38.00,36.50,65,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_FALSE(r.setpointRejected);
+  TEST_ASSERT_EQUAL_FLOAT(38.0f, s.desiredControlTemperature);
+}
+
+void test_a_mode_never_keeps_a_set_point_of_the_other_mode(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings(); // air, 34.8
+  HmiPersisted p;
+  // Skin ordered with a skin set point that is ignored: 34.8 is not a skin
+  // set point, so skin takes its own default.
+  HmiApplyResult r = hmiApplyCommand(cmdOf("HMI,1,1,0,34.80,38.20,65,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_TRUE(r.modeChanged);
+  TEST_ASSERT_TRUE(r.setpointRejected);
+  TEST_ASSERT_TRUE(r.setpointChanged);
+  TEST_ASSERT_EQUAL_FLOAT(settings_defaults::kSkinSetpoint, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_FLOAT(settings_defaults::kSkinSetpoint, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
+
+  // The same with the control off: the mode is stored, and with it a set
+  // point of that mode.
+  FakeKvStore kv2;
+  s = benchSettings();
+  HmiPersisted p2;
+  r = hmiApplyCommand(cmdOf("HMI,0,1,0,34.80,36.00,65,0,0,1,0"), false, &s, &p2, kv2);
+  TEST_ASSERT_TRUE(r.modeChanged);
+  TEST_ASSERT_FALSE(r.setpointRejected);
+  TEST_ASSERT_EQUAL_FLOAT(settings_defaults::kSkinSetpoint, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_FLOAT(settings_defaults::kSkinSetpoint, kv2.floatOf(NS_CFG, KEY_CTRL_TEMP));
+
+  // Back to air with the control off: 36.5 is also an air set point, it stays.
+  const int writes = kv2.writes;
+  r = hmiApplyCommand(cmdOf("HMI,0,0,1,34.80,36.00,65,0,0,1,0"), false, &s, &p2, kv2);
+  TEST_ASSERT_TRUE(r.modeChanged);
+  TEST_ASSERT_FALSE(r.setpointChanged);
+  TEST_ASSERT_EQUAL_FLOAT(settings_defaults::kSkinSetpoint, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_INT(writes + 1, kv2.writes); // the mode
+}
+
 void test_humidity_is_stored_only_under_humidity_control(void)
 {
   const struct {
@@ -552,6 +621,8 @@ int main(void)
   RUN_TEST(test_an_out_of_range_setpoint_is_ignored);
   RUN_TEST(test_the_repeated_command_writes_nothing);
   RUN_TEST(test_skin_mode_takes_the_skin_setpoint_and_stores_the_mode);
+  RUN_TEST(test_skin_mode_has_its_own_window);
+  RUN_TEST(test_a_mode_never_keeps_a_set_point_of_the_other_mode);
   RUN_TEST(test_humidity_is_stored_only_under_humidity_control);
   RUN_TEST(test_fraction_of_humidity_is_dropped);
   RUN_TEST(test_a_wiring_alarm_keeps_temperature_control_off);

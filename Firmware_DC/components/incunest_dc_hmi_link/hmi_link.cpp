@@ -247,19 +247,29 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
     break;
   }
 
+  float setpoint = s->desiredControlTemperature;
   if (s->temperatureControl) {
-    // controlMode 1 = air, 0 = skin (main.cpp:1295).
+    // controlMode 1 = air, 0 = skin (main.cpp:1295). Each mode has its own
+    // window (finding H-03/H-57): 30 to 39 in air, 35 to 37.5 in skin.
     const double requested = s->controlMode ? cmd.desiredAirTemperature
                                             : cmd.desiredSkinTemperature;
-    const float setpoint   = static_cast<float>(requested);
-    if (requested < settings_defaults::kAirSetpointMin ||
-        requested > settings_defaults::kAirSetpointMax) {
+    if (settingsSetpointInRange(s->controlMode, requested)) {
+      setpoint = static_cast<float>(requested);
+    } else {
       r.setpointRejected = true;
-    } else if (setpoint != s->desiredControlTemperature) {
-      s->desiredControlTemperature = setpoint;
-      kvSetFloat(kv, NS_CFG, KEY_CTRL_TEMP, setpoint);
-      r.setpointChanged = true;
     }
+  }
+  // What stays must be a set point of the mode in use. The one of before is,
+  // unless the mode has just changed and it belonged to the other mode (32 in
+  // air, then skin): the new mode then takes its own default, never a value
+  // outside its window.
+  if (!settingsSetpointInRange(s->controlMode, static_cast<double>(setpoint))) {
+    setpoint = settingsDefaultSetpoint(s->controlMode);
+  }
+  if (setpoint != s->desiredControlTemperature) {
+    s->desiredControlTemperature = setpoint;
+    kvSetFloat(kv, NS_CFG, KEY_CTRL_TEMP, setpoint);
+    r.setpointChanged = true;
   }
   if (s->humidityControl) {
     // Stored with putUChar: the fraction is dropped, as in the current firmware.

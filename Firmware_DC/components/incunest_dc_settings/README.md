@@ -32,6 +32,18 @@ default. Checked against the NVS of the bench V19 under firmware 18.65.0.
   setpoint ceiling is only reported (not migrated, as in the current firmware).
 - Values corrected on read are corrected in memory only: a normal boot writes
   nothing.
+
+## Changed on purpose
+
+- The default skin cutout is 38 °C, not 37.5 °C, which is the highest skin
+  setpoint itself (finding H-12). A unit that stored 37.5 °C is raised to 38 °C
+  once, on its first boot with this firmware: two writes, the value and
+  `mb_cfg:skin_t_max_rev`, the one key the current firmware does not have. Any
+  other stored value stays; one that is not above 37.5 °C is reported.
+- The stored setpoint is checked against the window of the stored mode
+  (findings H-03 and H-57): 30 to 39 °C in air, 35 to 37.5 °C in skin, with 32
+  and 36.5 °C as fallbacks. The current firmware checks the air window in
+  both modes.
 - What a reset restores (therapy, phototherapy and its timer) follows the
   current firmware: nothing after power-on or brownout. `settingsLoad()`
   decides it; applying it is block B.

@@ -27,6 +27,9 @@ constexpr char KEY_CTRL_HUM[]           = "ctrl_hum";        // u8
 constexpr char KEY_FAN_PWR_SUPPLY_PWM[] = "fan_pwr_sup_pwm"; // i32
 constexpr char KEY_HEAT_MAX_A[]         = "heat_max_A";      // float
 constexpr char KEY_SKIN_T_MAX[]         = "skin_t_max";      // float
+// Not in the current firmware: which default skin_t_max was checked against
+// (settings_defaults::kSkinCutoutRev), so that the old one is raised once.
+constexpr char KEY_SKIN_T_MAX_REV[]     = "skin_t_max_rev";  // u8
 constexpr char KEY_AIR_T_MAX[]          = "air_t_max";       // float
 constexpr char KEY_FAN_CTL_PWM[]        = "fan_ctl_pwm";     // i32
 constexpr char KEY_FAN_RPM_FEEDBACK[]   = "fan_rpm_fb";      // u8
