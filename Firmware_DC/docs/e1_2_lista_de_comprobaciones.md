@@ -1196,7 +1196,8 @@ Ninguna se ha resuelto aquí. Las tablas usan el valor del código.
     o los activa?
 14. **Cargador mudo sin alarma técnica.** `known_issues.md` #25 sigue abierto:
     solo hay log y `charger_comm_fault` por GPRS (E1.4). En E1.2, sin 2G,
-    queda solo el log. ¿Se añade un `AlarmId`?
+    queda solo el log. ¿Se añade un `AlarmId`? **Sí, desde el 2026-12-26:**
+    alarma 24, «fallo del cargador», de prioridad baja (DIF-201).
 15. **Logs apagados en producción.** `LOG_ERRORS` y `LOG_INFORMATION` valen
     false (`main.h:98-101`). Muchas comprobaciones del banco leen `logE`
     (`CORTOCIRCUITO`, `[MAINS]`, cargador). En el FW actual hace falta el

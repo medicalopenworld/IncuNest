@@ -51,6 +51,11 @@ AlarmPriority alarm_priority(AlarmId id) {
     // Ruido ambiental sostenido: estres y alteracion del sueno del bebe, sin
     // lesion inmediata. Un aviso para bajar el ruido de la sala.
     case ALARM_NOISE_HIGH:
+    // Technical notices of IncuNest-DC (findings H-07 and H-66): an auxiliary
+    // function is not working and somebody has to know, with no harm that
+    // starts soon. The humidifier is already stopped by its own control.
+    case ALARM_CHARGER_FAULT:
+    case ALARM_HUMIDIFIER_OVERLOAD:
       return ALARM_PRIORITY_LOW;
 
     default:

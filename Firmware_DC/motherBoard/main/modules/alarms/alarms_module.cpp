@@ -182,6 +182,9 @@ AlarmInputs readInputs(uint32_t now)
 
   in.heater_monitor_lost  = s.heater_monitor_present && s.heater_monitor_lost;
   in.heater_monitor_fails = s.heater_monitor_fails;
+
+  in.charger_fault      = s.charger_comm_fault;
+  in.humidifier_tripped = act.humidifier.tripped;
   return in;
 }
 

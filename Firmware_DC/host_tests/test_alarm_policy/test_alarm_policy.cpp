@@ -76,7 +76,6 @@ void test_battery_low_and_noise_are_appended_notify_only(void) {
 // nothing may order heat while it is on.
 void test_heater_stuck_on_is_appended_high_immediate_and_latched(void) {
   TEST_ASSERT_EQUAL_INT(23, ALARM_HEATER_STUCK_ON);
-  TEST_ASSERT_EQUAL_INT(ALARM_HEATER_STUCK_ON + 1, ALARM_COUNT);
   TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_HIGH, alarm_priority(ALARM_HEATER_STUCK_ON));
   TEST_ASSERT_TRUE(alarm_cuts_heater(ALARM_HEATER_STUCK_ON));
   TEST_ASSERT_TRUE(alarm_is_latching(ALARM_HEATER_STUCK_ON));
@@ -97,6 +96,23 @@ void test_heater_stuck_on_is_appended_high_immediate_and_latched(void) {
 //
 // El corte de red bajo de ALTA a MEDIA el 2026-10-26 (onset diferido: en
 // bateria el equipo sigue calentando; ver alarm_priority()).
+// The two technical notices of IncuNest-DC (findings H-07 and H-66): at the
+// end of the enum, LOW, and they cut nothing, latch nothing and wait their
+// turn to be announced.
+void test_charger_and_humidifier_notices_are_appended_low_notify_only(void) {
+  TEST_ASSERT_EQUAL_INT(24, ALARM_CHARGER_FAULT);
+  TEST_ASSERT_EQUAL_INT(25, ALARM_HUMIDIFIER_OVERLOAD);
+  TEST_ASSERT_EQUAL_INT(ALARM_HUMIDIFIER_OVERLOAD + 1, ALARM_COUNT);
+  const AlarmId ids[] = {ALARM_CHARGER_FAULT, ALARM_HUMIDIFIER_OVERLOAD};
+  for (unsigned i = 0; i < sizeof(ids) / sizeof(ids[0]); ++i) {
+    TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_LOW, alarm_priority(ids[i]));
+    TEST_ASSERT_FALSE(alarm_cuts_heater(ids[i]));
+    TEST_ASSERT_FALSE(alarm_is_latching(ids[i]));
+    TEST_ASSERT_FALSE(alarm_announces_immediately(ids[i]));
+    TEST_ASSERT_TRUE(alarm_is_silenceable(ids[i]));
+  }
+}
+
 void test_priority_distribution(void) {
   int counts[3] = {0, 0, 0};
   for (int id = ALARM_NONE + 1; id < ALARM_COUNT; ++id) {
@@ -104,7 +120,8 @@ void test_priority_distribution(void) {
   }
   // 2026-10-27: +1 ALTA (bateria baja) y +1 BAJA (ruido elevado).
   // 2026-12-26: +1 HIGH (heater stuck on, finding H-86).
-  TEST_ASSERT_EQUAL_INT(4, counts[ALARM_PRIORITY_LOW]);
+  // 2026-12-26: +2 LOW (charger fault and humidifier overload, H-07, H-66).
+  TEST_ASSERT_EQUAL_INT(6, counts[ALARM_PRIORITY_LOW]);
   TEST_ASSERT_EQUAL_INT(11, counts[ALARM_PRIORITY_MEDIUM]);
   TEST_ASSERT_EQUAL_INT(8, counts[ALARM_PRIORITY_HIGH]);
 }
@@ -268,6 +285,7 @@ int main(void) {
   RUN_TEST(test_photo_lamp_fault_is_notify_only);
   RUN_TEST(test_battery_low_and_noise_are_appended_notify_only);
   RUN_TEST(test_heater_stuck_on_is_appended_high_immediate_and_latched);
+  RUN_TEST(test_charger_and_humidifier_notices_are_appended_low_notify_only);
   RUN_TEST(test_priority_distribution);
   RUN_TEST(test_heater_and_its_sensor_are_separate_conditions);
   RUN_TEST(test_out_of_range_defaults_to_high);

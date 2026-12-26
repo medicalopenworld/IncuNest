@@ -99,6 +99,17 @@ void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
   checkMains(in, now_ms);
   checkBattery(in, now_ms);
   checkHeaterMonitor(in, now_ms);
+  checkNotices(in, now_ms);
+}
+
+// Two technical notices of low priority, each decided elsewhere and only told
+// here. In the current firmware neither shows anything on the screen: a
+// silent charger is only published to the server (finding H-07), and an
+// overloaded humidifier connector is only written to the log (finding H-66).
+void AlarmDetectors::checkNotices(const AlarmInputs &in, uint32_t now_ms)
+{
+  declare(ALARM_CHARGER_FAULT, in.charger_fault, now_ms);
+  declare(ALARM_HUMIDIFIER_OVERLOAD, in.humidifier_tripped, now_ms);
 }
 
 // The decision lives in mains_detector (incunest_dc_logic), with its own

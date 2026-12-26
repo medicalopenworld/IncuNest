@@ -236,7 +236,7 @@ void test_state_malformed_lines_are_rejected(void)
       {0, "4"},        {0, "-1"},     {0, "x"},        {0, ""},      {0, " 1"},     {0, "+1"},
       {1, "2"},        {2, "nan"},    {2, "inf"},      {2, "-inf"},  {2, "1e999"},  {2, "0x10"},
       {2, "100.01"},   {2, "-0.5"},   {3, "NAN"},      {4, "abc"},   {5, "2"},      {6, "2"},
-      {7, "3x"},       {8, "-1"},     {9, "AB"},       {9, ""},      {11, "25"},    {11, "-1"},
+      {7, "3x"},       {8, "-1"},     {9, "AB"},       {9, ""},      {11, "27"},    {11, "-1"},
       {12, "2"},       {13, "5"},     {14, "601.0"},   {14, "-1"},   {14, "nan"},   {15, "4"},
       {16, "7"},       {16, "-1"},    {17, "0x"},      {17, "1020"}, {17, "0x123456789"},
       {17, "0xG"},     {18, "20"},    {19, "3"},       {19, "256"},  {19, "254"},   {20, "-1"},
@@ -515,7 +515,7 @@ void test_alarm_malformed_lines_are_rejected(void)
       too_long_title.c_str(),
       too_long_desc.c_str(),
       "CTRL,ALM,0,T,D,1,2",      // ALARM_NONE is not an alarm
-      "CTRL,ALM,24,T,D,1,2",     // ALARM_COUNT
+      "CTRL,ALM,26,T,D,1,2",     // ALARM_COUNT
       "CTRL,ALM,-1,T,D,1,2",
       "CTRL,ALM,3,T,D,2,2",      // active not 0/1
       "CTRL,ALM,3,T,D,1,3",      // priority out of range

@@ -48,6 +48,8 @@ firmware:
 | 7 | Mains interruption | the mains detector of the current firmware (`mains_detector.h`), one sample for every reading of the mains (200 ms apart): two in a row without mains declare it, ten in a row with mains withdraw it, and never before the mains have been seen twice since start-up. A reading that is not valid changes nothing. Medium priority, not latching, cuts nothing |
 | 17 | Heater current monitor fault | the sensors task says the monitor of the heater current is lost (10 failed readings in a row, 2 s). It ends by itself once the monitor has answered for 60 s without one failed reading (finding H-41). Medium priority, not latching, cuts the heater |
 | 21 | Low battery | the battery gauge says discharging and at 10 % or less. Switched off with `PROTO_BATT_ENABLED 0`, as in the current firmware |
+| 24 | Charger fault | the sensors task says the charger (BQ25730) has given no valid reading of the mains for 30 s, or its configuration is failing (finding H-07). Low priority, cuts nothing, ends by itself. The mains alarm stays as it was meanwhile, as in the current firmware |
+| 25 | Humidifier overload | the humidity control has stopped the humidifier for an overload of its connector (finding H-66), until the humidity is switched off at the display. Low priority, cuts nothing: the control has already stopped it |
 
 Not declared here: fan failure at start-up, heater fault and stuck heater
 (the start-up tests and the control declare them, B1 and B2),

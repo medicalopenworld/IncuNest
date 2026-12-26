@@ -32,6 +32,8 @@ const char *tbAlarmKey(unsigned alarm_id)
     case ALARM_BATTERY_LOW:                 return ALARM_BATTERY_LOW_KEY;
     case ALARM_NOISE_HIGH:                  return ALARM_NOISE_HIGH_KEY;
     case ALARM_HEATER_STUCK_ON:             return ALARM_HEATER_STUCK_ON_KEY;
+    case ALARM_CHARGER_FAULT:               return ALARM_CHARGER_FAULT_KEY;
+    case ALARM_HUMIDIFIER_OVERLOAD:         return ALARM_HUMIDIFIER_OVERLOAD_KEY;
     default:                                return nullptr;
   }
 }

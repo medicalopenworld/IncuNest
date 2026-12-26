@@ -85,6 +85,13 @@ struct AlarmInputs {
   // first good one; `heater_monitor_fails` counts every failed reading.
   bool heater_monitor_lost;
   uint32_t heater_monitor_fails;
+
+  // The charger gives no valid reading of the mains for 30 s, or cannot be
+  // configured (sensors task; finding H-07).
+  bool charger_fault;
+  // The humidity control has stopped the humidifier for an overload of its
+  // connector, until it is switched off (humidifier_control.h; finding H-66).
+  bool humidifier_tripped;
 };
 
 // --- Thresholds and times of the current firmware (security.cpp, board.h) ----
@@ -240,6 +247,7 @@ class AlarmDetectors {
   void checkMains(const AlarmInputs &in, uint32_t now_ms);
   void checkBattery(const AlarmInputs &in, uint32_t now_ms);
   void checkHeaterMonitor(const AlarmInputs &in, uint32_t now_ms);
+  void checkNotices(const AlarmInputs &in, uint32_t now_ms);
   struct StaleWatch {
     uint32_t last_ok_ms     = 0;
     uint32_t first_check_ms = 0;

@@ -186,6 +186,9 @@
 #define ALARM_NOISE_HIGH_KEY "noise_alarm"
 // IncuNest-DC only (finding H-86): the heater takes current while ordered off.
 #define ALARM_HEATER_STUCK_ON_KEY "heater_stuck_alarm"
+// IncuNest-DC only (findings H-07 and H-66): two technical notices.
+#define ALARM_CHARGER_FAULT_KEY "charger_alarm"
+#define ALARM_HUMIDIFIER_OVERLOAD_KEY "humidifier_overload_alarm"
 
 #define CALIBRATION_RAW_TEMPERATURE_RANGE_SKIN_KEY "Cal_raw_range_skin_temp"
 #define CALIBRATION_RAW_TEMPERATURE_LOW_SKIN_KEY "Cal_raw_low_skin_temp"

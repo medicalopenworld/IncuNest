@@ -642,6 +642,34 @@ void test_a_window_that_is_over_stays_over_when_the_clock_wraps(void)
   TEST_ASSERT_TRUE(present(ALARM_HUMIDITY_DEVIATION));
 }
 
+// Findings H-07 and H-66: two notices decided elsewhere and told here.
+void test_charger_fault_and_humidifier_overload_are_told_while_they_last(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_CHARGER_FAULT));
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDIFIER_OVERLOAD));
+
+  in.charger_fault = true;
+  det.update(in, 2100);
+  TEST_ASSERT_TRUE(present(ALARM_CHARGER_FAULT));
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDIFIER_OVERLOAD));
+  in.charger_fault = false; // the charger answers again
+  det.update(in, 2200);
+  TEST_ASSERT_FALSE(present(ALARM_CHARGER_FAULT));
+
+  in.humidity_control   = true;
+  in.humidifier_tripped = true;
+  det.update(in, 2300);
+  TEST_ASSERT_TRUE(present(ALARM_HUMIDIFIER_OVERLOAD));
+  TEST_ASSERT_FALSE(present(ALARM_CHARGER_FAULT));
+  // The humidity control switched off lifts the trip, and the notice with it.
+  in.humidity_control   = false;
+  in.humidifier_tripped = false;
+  det.update(in, 2400);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDIFIER_OVERLOAD));
+}
+
 void test_undervoltage_every_two_seconds(void)
 {
   AlarmInputs in = alarmInputsAllWell(1000);
@@ -1325,6 +1353,7 @@ int main(void)
   RUN_TEST(test_window_counts_from_start_up_if_never_started);
   RUN_TEST(test_humidity_deviation);
   RUN_TEST(test_humidity_switched_on_later_has_its_own_window);
+  RUN_TEST(test_charger_fault_and_humidifier_overload_are_told_while_they_last);
   RUN_TEST(test_a_window_that_is_over_stays_over_when_the_clock_wraps);
   RUN_TEST(test_undervoltage_every_two_seconds);
   RUN_TEST(test_undervoltage_needs_a_reading);
