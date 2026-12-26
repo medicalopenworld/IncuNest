@@ -377,6 +377,88 @@ void test_a_wiring_alarm_keeps_temperature_control_off(void)
   TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_TEMP));
 }
 
+// Finding A-01 of the audit of 2026-12-26: an order that comes during a
+// blocking alarm must not leave the temperature control off once the alarm
+// is over. No new order comes: the display only sends when it is touched.
+void test_the_temperature_control_comes_back_when_the_blocking_alarm_ends(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiCommand order = cmdOf("HMI,3,0,1,36,35,70,0,0,1");
+  hmiApplyCommand(order, true, &s, &p, kv);
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  // The alarm goes on: nothing changes, and nothing is reported as a change.
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(order, true, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  // The alarm is over: the control is back, with the set point of the order.
+  TEST_ASSERT_TRUE(hmiReviewTemperatureBlock(order, false, &s, kv));
+  TEST_ASSERT_TRUE(s.temperatureControl);
+  TEST_ASSERT_TRUE(s.humidityControl);
+  TEST_ASSERT_EQUAL_FLOAT(36.0f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_FLOAT(36.0f, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(order, false, &s, kv));
+}
+
+// The same review holds a running control off while the alarm lasts, with no
+// order at all, as an order repeated every second did in the current firmware.
+void test_a_blocking_alarm_holds_a_running_temperature_control_off(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiCommand order = cmdOf("HMI,1,0,1,36,35,70,0,0,1");
+  hmiApplyCommand(order, false, &s, &p, kv);
+  TEST_ASSERT_TRUE(s.temperatureControl);
+
+  TEST_ASSERT_TRUE(hmiReviewTemperatureBlock(order, true, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+  TEST_ASSERT_EQUAL_UINT8(actuation::kTemperature, s.actuation); // the order stays
+  TEST_ASSERT_TRUE(hmiReviewTemperatureBlock(order, false, &s, kv));
+  TEST_ASSERT_TRUE(s.temperatureControl);
+}
+
+// It never switches on what was not ordered, and a set point out of range in
+// the last order is not taken when the control comes back.
+void test_the_review_of_the_block_only_brings_back_what_was_ordered(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiCommand humidity_only = cmdOf("HMI,2,0,1,36,35,70,0,0,1");
+  hmiApplyCommand(humidity_only, true, &s, &p, kv);
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(humidity_only, false, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  const HmiCommand off = cmdOf("HMI,0,0,1,36,35,70,0,0,1");
+  hmiApplyCommand(off, false, &s, &p, kv);
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(off, false, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  const HmiCommand wrong = cmdOf("HMI,1,0,1,96,35,70,0,0,1");
+  hmiApplyCommand(wrong, true, &s, &p, kv);
+  TEST_ASSERT_TRUE(hmiReviewTemperatureBlock(wrong, false, &s, kv));
+  TEST_ASSERT_TRUE(s.temperatureControl);
+  TEST_ASSERT_EQUAL_FLOAT(34.8f, s.desiredControlTemperature);
+}
+
+// After a cold start the settings still hold the order of before the unit
+// was switched off, and the control is off. The review must not take that
+// stored order for an order.
+void test_the_review_of_the_block_switches_nothing_on_after_a_cold_start(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  s.actuation      = actuation::kTempAndHumidity; // as stored
+  const HmiCommand none = hmiColdStartCommand(s);
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(none, false, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(none, true, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+}
+
 // Second review of PR #62: the first command of the display that comes
 // already on after a cold start opens the stabilisation window; after a reset
 // that resumes the temperature control it does not.
@@ -655,6 +737,10 @@ int main(void)
   RUN_TEST(test_humidity_is_stored_only_under_humidity_control);
   RUN_TEST(test_fraction_of_humidity_is_dropped);
   RUN_TEST(test_a_wiring_alarm_keeps_temperature_control_off);
+  RUN_TEST(test_the_temperature_control_comes_back_when_the_blocking_alarm_ends);
+  RUN_TEST(test_a_blocking_alarm_holds_a_running_temperature_control_off);
+  RUN_TEST(test_the_review_of_the_block_only_brings_back_what_was_ordered);
+  RUN_TEST(test_the_review_of_the_block_switches_nothing_on_after_a_cold_start);
   RUN_TEST(test_phototherapy_order_and_language);
   RUN_TEST(test_cold_start_echo_carries_the_stored_mode);
   RUN_TEST(test_resume_command_after_a_reset_that_restores);

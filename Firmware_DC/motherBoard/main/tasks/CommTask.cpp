@@ -165,8 +165,8 @@ void send_state_to_hmi(void)
   // display sent, minus a late line after its timer was over, and off once
   // the timer is over. The echo says what was ordered, not what is being
   // done: with a control or the lamp held off by an alarm it is still set,
-  // or the display would drop the order and nothing would come back by
-  // itself when the alarm goes.
+  // or the display would drop the order. What brings the temperature control
+  // back when the alarm goes is reviewTemperatureBlock().
   f.actuation        = cmd.actuation & 3; // bit 0: temperature; bit 1: humidity
   f.controlMode      = cmd.controlMode;
   f.airSetpoint      = cmd.desiredAirTemperature;
@@ -345,6 +345,27 @@ void applyPhotoTimerEvents(const PhotoTimerEvents &ev)
   if (ev.filtered_log) {
     ESP_LOGW(TAG, "photo=1 of the display ignored: its timer is over (a late line); "
                   "waiting for its photo=0");
+  }
+}
+
+// The alarms that keep the temperature control off, looked at in every turn
+// and not only when an order comes (finding A-01 of the audit of 2026-12-26):
+// the display of IncuNest-DC does not repeat its orders, so nothing else
+// would bring the control back when the alarm ends.
+void reviewTemperatureBlock(void)
+{
+  portENTER_CRITICAL(&s_mux);
+  const HmiCommand last = s_status.last_cmd;
+  portEXIT_CRITICAL(&s_mux);
+  if (!hmiReviewTemperatureBlock(last, alarmsStatus().blocks_control_start, &s_applied, s_kv)) {
+    return;
+  }
+  publishApplied();
+  s_state_requested = true;
+  if (s_applied.temperatureControl) {
+    ESP_LOGW(TAG, "temperature control back ON: the alarm that held it off is over");
+  } else {
+    ESP_LOGW(TAG, "temperature control held OFF by an alarm that blocks it");
   }
 }
 
@@ -878,6 +899,7 @@ void Communication_Task(void *)
 
     const uint32_t now = esp_log_timestamp();
     photoTimerTick(now);
+    reviewTemperatureBlock();
     // One whole copy of the reading of the pulse oximeter for this turn: the
     // state of the probe, the waveform and the vitals below belong to the
     // same instant. A turn that lasts more than 20 ms (a baby profile being

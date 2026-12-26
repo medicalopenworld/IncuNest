@@ -219,6 +219,60 @@ int hmiResumedActuation(const DeviceSettings &s)
   return s.temperatureControl ? actuation::kTemperature : actuation::kOff;
 }
 
+// The temperature set point of an order, on the applied state. Taken only
+// while the temperature control runs, as in the current firmware.
+static void adoptTemperatureSetpoint(const HmiCommand &cmd, DeviceSettings *s, KvStore &kv,
+                                     HmiApplyResult *result)
+{
+  HmiApplyResult &r = *result;
+  float setpoint = s->desiredControlTemperature;
+  if (s->temperatureControl) {
+    // controlMode 1 = air, 0 = skin (main.cpp:1295). Each mode has its own
+    // window (finding H-03/H-57): 30 to 39 in air, 35 to 37.5 in skin.
+    const double requested = s->controlMode ? cmd.desiredAirTemperature
+                                            : cmd.desiredSkinTemperature;
+    if (settingsSetpointInRange(s->controlMode, requested)) {
+      setpoint = static_cast<float>(requested);
+    } else {
+      r.setpointRejected = true;
+    }
+  }
+  // What stays must be a set point of the mode in use. The one of before is,
+  // unless the mode has just changed and it belonged to the other mode (32 in
+  // air, then skin): the new mode then takes its own default, never a value
+  // outside its window.
+  if (!settingsSetpointInRange(s->controlMode, static_cast<double>(setpoint))) {
+    setpoint = settingsDefaultSetpoint(s->controlMode);
+  }
+  if (setpoint != s->desiredControlTemperature) {
+    s->desiredControlTemperature = setpoint;
+    kvSetFloat(kv, NS_CFG, KEY_CTRL_TEMP, setpoint);
+    r.setpointChanged = true;
+  }
+}
+
+bool hmiReviewTemperatureBlock(const HmiCommand &last, bool temperature_blocked, DeviceSettings *s,
+                               KvStore &kv)
+{
+  // The order of this session, never what is stored: after a cold start
+  // s->actuation still holds the order of before the unit was switched off,
+  // and nothing may go on by itself then. `last` is all off until the display
+  // sends an order or a reset resumes one (hmiColdStartCommand()).
+  const uint8_t order = static_cast<uint8_t>(last.actuation);
+  const bool ordered  = order == s->actuation && (order == actuation::kTemperature ||
+                                                  order == actuation::kTempAndHumidity);
+  const bool wanted  = ordered && !temperature_blocked;
+  if (wanted == s->temperatureControl) {
+    return false;
+  }
+  s->temperatureControl = wanted;
+  if (wanted) {
+    HmiApplyResult r = {};
+    adoptTemperatureSetpoint(last, s, kv, &r);
+  }
+  return true;
+}
+
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv)
 {
@@ -258,30 +312,7 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
     break;
   }
 
-  float setpoint = s->desiredControlTemperature;
-  if (s->temperatureControl) {
-    // controlMode 1 = air, 0 = skin (main.cpp:1295). Each mode has its own
-    // window (finding H-03/H-57): 30 to 39 in air, 35 to 37.5 in skin.
-    const double requested = s->controlMode ? cmd.desiredAirTemperature
-                                            : cmd.desiredSkinTemperature;
-    if (settingsSetpointInRange(s->controlMode, requested)) {
-      setpoint = static_cast<float>(requested);
-    } else {
-      r.setpointRejected = true;
-    }
-  }
-  // What stays must be a set point of the mode in use. The one of before is,
-  // unless the mode has just changed and it belonged to the other mode (32 in
-  // air, then skin): the new mode then takes its own default, never a value
-  // outside its window.
-  if (!settingsSetpointInRange(s->controlMode, static_cast<double>(setpoint))) {
-    setpoint = settingsDefaultSetpoint(s->controlMode);
-  }
-  if (setpoint != s->desiredControlTemperature) {
-    s->desiredControlTemperature = setpoint;
-    kvSetFloat(kv, NS_CFG, KEY_CTRL_TEMP, setpoint);
-    r.setpointChanged = true;
-  }
+  adoptTemperatureSetpoint(cmd, s, kv, &r);
   if (s->humidityControl) {
     // Stored with putUChar: the fraction is dropped, as in the current firmware.
     // Out of 0..100 it is ignored: converting such a double to uint8_t is

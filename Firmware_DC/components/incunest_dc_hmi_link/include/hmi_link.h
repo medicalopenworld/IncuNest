@@ -151,6 +151,21 @@ struct HmiApplyResult {
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv);
 
+// The block of the temperature control, looked at again without a new order.
+// hmiApplyCommand() decides it when an order comes. The display of the current
+// firmware repeats its order every second, so there the control comes back
+// within a second of the alarm ending. The display of IncuNest-DC only sends
+// an order when the operator touches something (DIF-24): an order received
+// during a blocking alarm left the control off for good, with the display
+// showing it on and no deviation alarm (finding A-01 of the audit of
+// 2026-12-26). Called every cycle of the link task with the last order. When
+// the control comes back it takes the set point of that order, as a repeated
+// order would. It looks at that order and never at the stored one: after a
+// cold start nothing goes on until the display orders it. Returns true if the
+// temperature control changed.
+bool hmiReviewTemperatureBlock(const HmiCommand &last, bool temperature_blocked, DeviceSettings *s,
+                               KvStore &kv);
+
 // What the board echoes in CTRL,STATE before the first command of the
 // display when nothing is resumed: everything off, in the stored control mode
 // (finding H-89). The current firmware, and this one until block 2, echoed air
