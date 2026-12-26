@@ -99,6 +99,20 @@ void test_raise_and_clear_make_events_and_history(void)
   TEST_ASSERT_EQUAL_UINT32(1700000003u, e->clearedEpoch);
 }
 
+// Finding H-136: a magnitude that does not fit in the hundredths of the
+// history is kept at the edge instead of cast out of range.
+void test_history_magnitude_out_of_range_is_kept_at_the_edge(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c       = 5000.0f; // 500 000 hundredths
+  engine.cycle(in, 2000, 1700000000u, kPeak);
+  const AlarmHistoryEntry *e = alarm_history_get(0);
+  TEST_ASSERT_NOT_NULL(e);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_AIR_THERMAL_CUTOUT, e->id);
+  TEST_ASSERT_EQUAL_INT16(INT16_MAX, e->valueCenti);
+  TEST_ASSERT_EQUAL_INT16(4000, e->limitCenti);
+}
+
 void test_history_without_clock(void)
 {
   AlarmInputs in = alarmInputsAllWell(2000);
@@ -747,6 +761,7 @@ int main(void)
   RUN_TEST(test_only_what_a_start_up_test_can_find_is_declared);
   RUN_TEST(test_quiet_when_all_is_well);
   RUN_TEST(test_raise_and_clear_make_events_and_history);
+  RUN_TEST(test_history_magnitude_out_of_range_is_kept_at_the_edge);
   RUN_TEST(test_history_without_clock);
   RUN_TEST(test_brief_condition_still_sounds_its_minimum_burst);
   RUN_TEST(test_buzzer_follows_the_audio);

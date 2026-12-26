@@ -100,7 +100,7 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 **RS-04.**
 
 - La línea del enlace sigue sin suma de comprobación (segunda parte de H-03): un valor dañado que caiga dentro del rango se acepta. Queda abierto.
-- Una orden dañada que cambie el modo se adopta durante un ciclo (1 s), hasta que llega la siguiente línea buena.
+- Una orden dañada cuyo valor caiga dentro del rango de su campo (por ejemplo, el modo cambiado de aire a piel) se adopta y se queda: la pantalla de DC no repite sus órdenes y construye la siguiente sobre lo que la placa le devuelve (H-123). En ARD duraba 1 s, hasta la siguiente línea. Desde el 2026-12-26 la placa rechaza la línea entera si no trae exactamente sus diez campos o si alguno está fuera de su rango (`hmiParseCommand`; en el PC, `test_dc_hmi_link`, 23 líneas dañadas), lo que deja como único caso abierto el del valor dañado pero válido: necesita la suma de comprobación.
 - La configuración remota (aplazada a E1.4) tendrá que pasar por la misma comprobación.
 
 **RS-05.**

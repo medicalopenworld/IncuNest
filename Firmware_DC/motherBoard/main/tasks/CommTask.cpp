@@ -348,6 +348,27 @@ void applyPhotoTimerEvents(const PhotoTimerEvents &ev)
   }
 }
 
+// An order whose write to the NVS failed is written again, once a second
+// until it is stored (finding H-128): a reset that restores must not resume
+// what the operator switched off.
+void storePendingOrders(uint32_t now)
+{
+  static uint32_t last_try_ms = 0;
+  static bool was_pending     = false;
+  if (!s_persisted.retry || (now - last_try_ms) < 1000) {
+    return;
+  }
+  last_try_ms = now;
+  if (!was_pending) {
+    ESP_LOGE(TAG, "ORDER NOT STORED: the write to the NVS failed, trying again every second");
+    was_pending = true;
+  }
+  if (hmiStorePending(s_applied, &s_persisted, s_kv)) {
+    ESP_LOGW(TAG, "order stored at last");
+    was_pending = false;
+  }
+}
+
 // The alarms that keep the temperature control off, looked at in every turn
 // and not only when an order comes (finding A-01 of the audit of 2026-12-26):
 // the display of IncuNest-DC does not repeat its orders, so nothing else
@@ -377,8 +398,11 @@ void photoTimerTick(uint32_t now)
   if (ev.expired) {
     s_applied.phototherapy = false;
     if (s_persisted.phototherapy != 0) {
-      s_kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_ACTIVE, 0);
-      s_persisted.phototherapy = 0;
+      if (s_kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_ACTIVE, 0) == KvStatus::Ok) {
+        s_persisted.phototherapy = 0;
+      } else {
+        s_persisted.retry = true; // storePendingOrders() tries again (finding H-128)
+      }
     }
     publishApplied();
     s_state_requested = true;
@@ -434,7 +458,6 @@ void handleCommand(const char *line)
   }
 
   portENTER_CRITICAL(&s_mux);
-  const bool mute_edge = (s_status.last_cmd.muteAlarm == 0) && (cmd.muteAlarm != 0);
   s_status.last_cmd = cmd;
   s_status.has_cmd  = true;
   s_status.rx_commands++;
@@ -454,12 +477,8 @@ void handleCommand(const char *line)
              static_cast<unsigned>(s_applied.desiredControlHumidity),
              s_applied.phototherapy ? 1 : 0);
   }
-  // The display keeps `mute` high while its view is muted and repeats the
-  // line every second: only the rising edge pauses the audio, or the pause
-  // would start again for ever.
-  if (mute_edge) {
-    alarmsSilenceAll();
-  }
+  // `mute` of the command line is not acted on: hmiParseCommand() only takes
+  // 0. The display silences alarm by alarm (HMI,ALM_SILENCE).
   if (r.languageChanged) {
     ESP_LOGI(TAG, "language %d", cmd.language);
     resendAlarms(alarmsStatus().bitmask, false); // their texts, in the new language
@@ -900,6 +919,7 @@ void Communication_Task(void *)
     const uint32_t now = esp_log_timestamp();
     photoTimerTick(now);
     reviewTemperatureBlock();
+    storePendingOrders(now);
     // One whole copy of the reading of the pulse oximeter for this turn: the
     // state of the probe, the waveform and the vitals below belong to the
     // same instant. A turn that lasts more than 20 ms (a baby profile being

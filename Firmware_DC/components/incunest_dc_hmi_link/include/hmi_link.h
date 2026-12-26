@@ -97,10 +97,12 @@ class HmiAliveWatch {
   uint32_t last_ = 0;
 };
 
-// Parses a command line. false, and *out untouched, for a malformed line:
-// fewer than 9 fields, photo not 0/1, photoMin outside 0..600 (the current
-// firmware's photo_hmi_fields_valid), or a temperature or humidity that is not
-// a finite number (sscanf takes "nan" and "inf").
+// Parses a command line. false, and *out untouched, unless the line holds
+// exactly the ten fields the display sends, each one a plain number in its
+// range: act 0..3, skinE and mode 0/1, the three set points 0..100, photo
+// 0/1, mute 0, language 0..255 and photoMin 0..600 (findings H-122, H-123
+// and H-136). The current firmware takes nine fields or more with sscanf,
+// whatever comes after and whatever their value.
 bool hmiParseCommand(const char *line, HmiCommand *out);
 
 // HMI,BOOT,<lastReset>,<bootCount>.
@@ -122,6 +124,9 @@ size_t hmiLineTag(const char *line, char *out, size_t len);
 struct HmiPersisted {
   int actuation = -1;
   int phototherapy = -1;
+  // A write of one of them failed: what is stored is not what was ordered
+  // (finding H-128). hmiStorePending() tries again.
+  bool retry = false;
 };
 
 struct HmiApplyResult {
@@ -150,6 +155,11 @@ struct HmiApplyResult {
 // alarm keeps temperature control off (none until A5).
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv);
+
+// Tries again the writes of the orders that failed (finding H-128), from the
+// applied state. Nothing is written unless a write of this session failed.
+// true when nothing is left to store. Called once a second by the link task.
+bool hmiStorePending(const DeviceSettings &s, HmiPersisted *persisted, KvStore &kv);
 
 // The block of the temperature control, looked at again without a new order.
 // hmiApplyCommand() decides it when an order comes. The display of the current
