@@ -63,6 +63,43 @@ DeviceSettings s;
 
 } // namespace
 
+// ---- Finding H-132: a store that cannot be read is not a first boot -------
+
+void test_a_store_that_cannot_be_read_is_not_a_first_boot(void)
+{
+  FakeKvStore kv;
+  seedBenchV19(kv);
+  kv.putU8(NS_STATE, KEY_HEATER_LOCK, 0x01);
+  const size_t entries = kv.entries.size();
+  const int writes     = kv.writes;
+
+  kv.fail_reads = true;
+  const SettingsLoadReport r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_FALSE(r.firstBoot);
+  TEST_ASSERT_TRUE(r.storeUnreadable);
+  // Nothing erased, nothing written: the calibration, the configuration and
+  // the lock of the heater are still there for the next start.
+  TEST_ASSERT_EQUAL_size_t(entries, kv.entries.size());
+  TEST_ASSERT_EQUAL_INT(writes, kv.writes);
+  TEST_ASSERT_EQUAL_UINT8(0x01, kv.valueOf<uint8_t>(NS_STATE, KEY_HEATER_LOCK));
+
+  // The next start, with the store working, reads it as it was.
+  kv.fail_reads = false;
+  const SettingsLoadReport again = settingsLoad(kv, false, &s);
+  TEST_ASSERT_FALSE(again.firstBoot);
+  TEST_ASSERT_FALSE(again.storeUnreadable);
+  TEST_ASSERT_EQUAL_FLOAT(34.8f, s.desiredControlTemperature);
+}
+
+// A key that is missing is still a first boot.
+void test_a_missing_key_is_still_a_first_boot(void)
+{
+  FakeKvStore kv;
+  const SettingsLoadReport r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_TRUE(r.firstBoot);
+  TEST_ASSERT_FALSE(r.storeUnreadable);
+}
+
 // ---- A2-01 / A2-04: the data of the current firmware, read as it is -------
 
 void test_bench_v19_is_read_as_the_current_firmware_left_it(void)
@@ -554,6 +591,8 @@ void test_a_skin_calibration_that_is_not_a_number_is_no_calibration(void)
 int main(void)
 {
   UNITY_BEGIN();
+  RUN_TEST(test_a_store_that_cannot_be_read_is_not_a_first_boot);
+  RUN_TEST(test_a_missing_key_is_still_a_first_boot);
   RUN_TEST(test_bench_v19_is_read_as_the_current_firmware_left_it);
   RUN_TEST(test_a_skin_calibration_that_is_not_a_number_is_no_calibration);
   RUN_TEST(test_a_normal_boot_writes_nothing);

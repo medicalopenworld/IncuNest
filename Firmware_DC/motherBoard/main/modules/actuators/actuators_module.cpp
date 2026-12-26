@@ -64,7 +64,7 @@ QueueHandle_t s_bench_orders = nullptr;
 QueueHandle_t s_log          = nullptr; // messages of the control task waiting to be written
 // What the control task wants stored: the helper task writes it.
 struct StoreRequest {
-  enum class Kind : uint8_t { Tachometer, LampSeed, HeaterLock };
+  enum class Kind : uint8_t { Tachometer, LampSeed, HeaterLock, LampOvercurrent };
   Kind kind;
   uint8_t value;
 };
@@ -90,6 +90,9 @@ HeaterControl s_heater;
 HeaterSelfTest s_heater_test;
 HeaterStuckDetector s_stuck;
 HeaterLock s_lock; // begun at start-up, before the control task exists
+// The lamp was off for too much current before this start (finding H-133).
+// Read at start-up, given to the control of the lamp with the first order.
+bool s_lamp_over_kept = false;
 HumidifierControl s_humidifier;
 PhototherapyControl s_lamp;
 
@@ -288,6 +291,7 @@ void controlTask(void *)
   bool was_lamp_lit        = false;
   bool was_lamp_cut        = false;
   bool was_lamp_over       = false;
+  bool lamp_over_given     = false; // s_lamp_over_kept handed to the control of the lamp
   bool was_lamp_fault      = false;
   uint32_t was_bench_lamp  = 0;
   uint32_t lamp_seeds      = 0;
@@ -665,7 +669,26 @@ void controlTask(void *)
     lin.sample_seq           = sensors.lamp_samples;
     lin.monitor_answering    = sensors.lamp_ok_ms != 0 &&
                                alarmStampAgeMs(sensors.lamp_ok_ms, now) < kLampReadingMaxAgeMs;
+    // What the store kept of the cut for too much current, for a phototherapy
+    // that this start resumes: given with the resumed order, not before (an
+    // update() without an order would take it as ordered off and drop it).
+    if (!lamp_over_given && hmi.has_cmd) {
+      lamp_over_given = true;
+      s_lamp.setStoredOvercurrent(s_lamp_over_kept);
+      if (s_lamp_over_kept && lamp_ordered) {
+        say(ESP_LOG_ERROR, "LAMP KEPT OFF: it was off for too much current before this restart. "
+                           "It stays off until the phototherapy is ordered off");
+      }
+    }
     const PhototherapyOutputs lamp = s_lamp.update(lin, now);
+    if (lamp.save_overcurrent) {
+      const StoreRequest over = {StoreRequest::Kind::LampOvercurrent,
+                                 static_cast<uint8_t>(lamp.overcurrent ? 1 : 0)};
+      if (xQueueSend(s_store, &over, 0) != pdTRUE) {
+        say(ESP_LOG_ERROR, "lamp: its cut for too much current (%d) could NOT be queued for storage",
+            lamp.overcurrent ? 1 : 0);
+      }
+    }
     const uint32_t lamp_duty       = (bench_lamp != 0) ? (lamp_cut ? 0 : bench_lamp) : lamp.duty;
     const uint32_t lamp_written    = lamp_may_run ? lamp_duty : 0;
     // A lamp whose output could not be set up never lights, and its control
@@ -917,6 +940,15 @@ void auxTask(void *)
       } else {
         ESP_LOGE(TAG, "THE TACHOMETER RESULT COULD NOT BE STORED");
       }
+    } else if (req.kind == StoreRequest::Kind::LampOvercurrent) {
+      if (kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_OVER, req.value) ==
+          KvStatus::Ok) {
+        ESP_LOGW(TAG, "stored: lamp %s", req.value != 0 ? "off for too much current, kept for the "
+                                                          "next restart"
+                                                        : "free of its cut for too much current");
+      } else {
+        ESP_LOGE(TAG, "THE CUT OF THE LAMP COULD NOT BE STORED: A RESTART WOULD LOSE IT");
+      }
     } else if (req.kind == StoreRequest::Kind::HeaterLock) {
       if (kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_HEATER_LOCK, req.value) ==
           KvStatus::Ok) {
@@ -990,6 +1022,28 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
     }
   }
   s_lock.begin(kept_lock, s_cold_start);
+  {
+    NvsKvStore kv;
+    uint8_t over = 0;
+    const KvStatus got = kv.getU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_OVER, &over);
+    // Not readable: taken as kept. The lamp of a resumed phototherapy then
+    // stays off until it is ordered off and on, which costs one touch.
+    const bool kept = (got == KvStatus::Ok && over != 0) || got == KvStatus::Error;
+    if (got == KvStatus::Error) {
+      ESP_LOGE(TAG, "THE STORED CUT OF THE LAMP COULD NOT BE READ: taken as cut");
+    }
+    // It only holds a phototherapy that this start resumes (the settings come
+    // with it off after a cold start). Otherwise nothing is resumed, the next
+    // order is a new one, and the mark is dropped here.
+    s_lamp_over_kept = kept && restore_state && settings.phototherapy;
+    if (kept && !s_lamp_over_kept) {
+      if (kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_OVER, 0) == KvStatus::Ok) {
+        ESP_LOGW(TAG, "the stored cut of the lamp is dropped: the phototherapy is not resumed");
+      } else {
+        ESP_LOGE(TAG, "THE STORED CUT OF THE LAMP COULD NOT BE DROPPED");
+      }
+    }
+  }
   // The tachometer is mandatory (finding H-51): what the current firmware
   // stored about it no longer decides anything here.
   s_nvs_says_tach       = (settings.fanHasSpeedFeedback != 0);

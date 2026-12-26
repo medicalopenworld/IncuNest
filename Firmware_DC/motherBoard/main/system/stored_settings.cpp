@@ -34,6 +34,10 @@ void logReport(const DeviceSettings &s, const SettingsLoadReport &r, int writes)
            static_cast<double>(s.airTemperatureSetMax), static_cast<double>(s.skinTemperatureSetMax),
            static_cast<double>(s.heaterMaxPowerAmps), s.fanCtlPwm, s.fanPwrSupplyPwm,
            static_cast<unsigned>(s.fanPidEnabled), static_cast<unsigned>(s.fanHasSpeedFeedback));
+  if (r.storeUnreadable) {
+    ESP_LOGE(TAG, "THE STORE COULD NOT BE READ: nothing erased, nothing written; what could not be "
+                  "read runs on its default");
+  }
   if (r.corrected != 0) {
     ESP_LOGW(TAG, "values replaced or clamped on read: mask 0x%03" PRIx32, r.corrected);
   }

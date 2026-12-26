@@ -39,7 +39,8 @@ default. Checked against the NVS of the bench V19 under firmware 18.65.0.
   setpoint itself (finding H-12). A unit that stored 37.5 °C is raised to 38 °C
   once, on its first boot with this firmware: two writes, the value and
   `mb_cfg:skin_t_max_rev`, a key the current firmware does not have (the other
-  one is `mb_state:heater_lock`, which the control writes: `heater_lock.h`). Any
+  ones are `mb_state:heater_lock` and `mb_state:photo_over`, which the control
+  writes: `heater_lock.h` and `phototherapy_control.h`). Any
   other stored value stays; one that is not above 37.5 °C is reported.
 - The stored setpoint is checked against the window of the stored mode
   (findings H-03 and H-57): 30 to 39 °C in air, 35 to 37.5 °C in skin, with 32

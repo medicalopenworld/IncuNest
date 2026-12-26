@@ -27,6 +27,7 @@ public:
   std::map<Key, Entry> entries;
   int writes = 0;
   bool fail_writes = false; // every write answers Error and stores nothing
+  bool fail_reads  = false; // every read answers Error, and hasKey() false
 
   // ---- Seeding, without counting writes ----
   void putU8(const char *ns, const char *key, uint8_t v) { put(ns, key, Type::U8, &v, sizeof(v)); }
@@ -56,7 +57,10 @@ public:
   }
 
   // ---- KvStore ----
-  bool hasKey(const char *ns, const char *key) override { return entries.count({ns, key}) != 0; }
+  bool hasKey(const char *ns, const char *key) override
+  {
+    return !fail_reads && entries.count({ns, key}) != 0;
+  }
 
   KvStatus getU8(const char *ns, const char *key, uint8_t *out) override { return get(ns, key, Type::U8, out, sizeof(*out)); }
   KvStatus getU16(const char *ns, const char *key, uint16_t *out) override { return get(ns, key, Type::U16, out, sizeof(*out)); }
@@ -64,6 +68,9 @@ public:
   KvStatus getU32(const char *ns, const char *key, uint32_t *out) override { return get(ns, key, Type::U32, out, sizeof(*out)); }
   KvStatus getBlob(const char *ns, const char *key, void *buf, size_t *len) override
   {
+    if (fail_reads) {
+      return KvStatus::Error;
+    }
     auto it = entries.find({ns, key});
     if (it == entries.end() || it->second.type != Type::Blob) {
       return KvStatus::Missing;
@@ -122,6 +129,9 @@ private:
   }
   KvStatus get(const char *ns, const char *key, Type type, void *out, size_t n)
   {
+    if (fail_reads) {
+      return KvStatus::Error;
+    }
     auto it = entries.find({ns, key});
     if (it == entries.end() || it->second.type != type) {
       return KvStatus::Missing;

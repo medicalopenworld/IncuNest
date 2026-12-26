@@ -23,6 +23,8 @@ struct Rig {
   bool frozen        = false;       // the monitor answers, with the same reading
   bool nan_reading   = false;
   int seeds_saved    = 0;
+  int overs_saved    = 0;     // times the cut for too much current was sent to the store
+  bool stored_over   = false; // what the store holds of it
   uint8_t last_seed  = 0;
 
   Rig()
@@ -45,6 +47,10 @@ struct Rig {
       }
     }
     out = photo.update(in, t);
+    if (out.save_overcurrent) {
+      overs_saved++;
+      stored_over = out.overcurrent;
+    }
     if (out.save_seed) {
       seeds_saved++;
       last_seed = out.intensity;
@@ -420,6 +426,76 @@ void test_too_much_current_switches_the_lamp_off_and_keeps_it_off(void)
   TEST_ASSERT_TRUE(rig.out.overcurrent);
 }
 
+// Finding H-133: the cut is sent to the store when it is made and when it is
+// lifted, and a restart that resumes the phototherapy keeps the lamp off.
+void test_the_cut_for_too_much_current_outlives_a_restart(void)
+{
+  Rig before;
+  before.gain = 2.5f / 250.0f;
+  before.photo.setStoredSeed(250);
+  before.in.ordered_on = true;
+  before.run(2000);
+  TEST_ASSERT_TRUE(before.out.overcurrent);
+  TEST_ASSERT_EQUAL_INT(1, before.overs_saved);
+  TEST_ASSERT_TRUE(before.stored_over);
+  before.run(60000);
+  TEST_ASSERT_EQUAL_INT(1, before.overs_saved); // stored once, not in every cycle
+
+  // The restart: the seed of 250 is still what is stored, the phototherapy is
+  // resumed. The lamp is now a good one, and it stays off all the same.
+  Rig after;
+  after.photo.setStoredSeed(250);
+  after.photo.setStoredOvercurrent(before.stored_over);
+  after.in.ordered_on = true;
+  for (int i = 0; i < 60; ++i) {
+    after.run(10000);
+    TEST_ASSERT_EQUAL_UINT32(0, after.out.duty);
+    TEST_ASSERT_TRUE(after.out.overcurrent);
+    TEST_ASSERT_TRUE(after.out.fault);
+  }
+  TEST_ASSERT_EQUAL_INT(0, after.overs_saved); // nothing new to store
+
+  // Ordered off: the cut is lifted, and the store is told.
+  after.in.ordered_on = false;
+  after.run(500);
+  TEST_ASSERT_FALSE(after.out.overcurrent);
+  TEST_ASSERT_FALSE(after.out.fault);
+  TEST_ASSERT_EQUAL_INT(1, after.overs_saved);
+  TEST_ASSERT_FALSE(after.stored_over);
+  // The new try starts at the 40 % of a first session, not at the stored 250.
+  after.in.ordered_on = true;
+  after.step();
+  TEST_ASSERT_EQUAL_UINT32(kPhotoInitialPwm, after.out.duty);
+}
+
+// A cold start, or a restart with the phototherapy off: the mark is dropped
+// by the first cycle, and the lamp works when ordered.
+void test_a_stored_cut_is_dropped_when_the_phototherapy_is_not_resumed(void)
+{
+  Rig rig;
+  rig.photo.setStoredOvercurrent(true);
+  rig.run(500);
+  TEST_ASSERT_FALSE(rig.out.overcurrent);
+  TEST_ASSERT_EQUAL_INT(1, rig.overs_saved);
+  TEST_ASSERT_FALSE(rig.stored_over);
+  rig.in.ordered_on = true;
+  rig.run(10000);
+  TEST_ASSERT_TRUE(rig.out.lit);
+  TEST_ASSERT_FALSE(rig.out.fault);
+}
+
+// Nothing stored: nothing is written until there is a cut.
+void test_no_cut_stored_means_no_write(void)
+{
+  Rig rig;
+  rig.photo.setStoredOvercurrent(false);
+  rig.in.ordered_on = true;
+  rig.run(120000);
+  rig.in.ordered_on = false;
+  rig.run(1000);
+  TEST_ASSERT_EQUAL_INT(0, rig.overs_saved);
+}
+
 void test_ordering_the_lamp_off_allows_a_new_try_no_higher_than_a_first_session(void)
 {
   // A stored PWM of 250, with a lamp that takes 2.5 A there.
@@ -592,5 +668,8 @@ int main(void)
   RUN_TEST(test_the_working_current_and_its_peak_are_not_too_much);
   RUN_TEST(test_one_reading_too_high_is_not_enough);
   RUN_TEST(test_a_lamp_that_is_off_is_never_too_much_current);
+  RUN_TEST(test_the_cut_for_too_much_current_outlives_a_restart);
+  RUN_TEST(test_a_stored_cut_is_dropped_when_the_phototherapy_is_not_resumed);
+  RUN_TEST(test_no_cut_stored_means_no_write);
   return UNITY_END();
 }

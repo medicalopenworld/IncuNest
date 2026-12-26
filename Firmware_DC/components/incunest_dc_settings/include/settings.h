@@ -105,6 +105,7 @@ struct DeviceSettings {
 // firmware, so that a bench capture answers "what did it read, and why".
 struct SettingsLoadReport {
   bool firstBoot;        // mb_cfg had no "lang": the unit was not initialised
+  bool storeUnreadable;  // "lang" could not be read (an error, not a missing key): nothing erased
   bool migrated;         // ... and the legacy "eeprom" blob was migrated
   bool serialRestored;   // first boot kept the serial number written by the flasher
   bool restoreState;     // the reset is one after which the therapy is restored

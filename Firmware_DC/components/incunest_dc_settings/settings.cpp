@@ -396,10 +396,21 @@ void readState(KvStore &kv, bool restore_state, DeviceSettings *s, SettingsLoadR
 // chosen by somebody and is not touched.
 void raiseLegacySkinCutout(KvStore &kv, SettingsLoadReport *r)
 {
-  if (getU8Or(kv, NS_CFG, KEY_SKIN_T_MAX_REV, 0) >= d::kSkinCutoutRev) {
+  // Only on what was read for sure: with a read that failed, the mark of
+  // "already looked at" would be written over a cut-out never looked at, and
+  // the old 37.5 C would stay for good (found with finding H-132).
+  uint8_t rev          = 0;
+  const KvStatus got   = kv.getU8(NS_CFG, KEY_SKIN_T_MAX_REV, &rev);
+  if (got == KvStatus::Error || (got == KvStatus::Ok && rev >= d::kSkinCutoutRev)) {
     return;
   }
-  if (getFloatOr(kv, NS_CFG, KEY_SKIN_T_MAX, d::kSkinCutout) == d::kSkinCutoutLegacy) {
+  float stored     = 0.0f;
+  size_t len       = sizeof(stored);
+  const KvStatus c = kv.getBlob(NS_CFG, KEY_SKIN_T_MAX, &stored, &len);
+  if (c == KvStatus::Error) {
+    return;
+  }
+  if (c == KvStatus::Ok && len == sizeof(stored) && stored == d::kSkinCutoutLegacy) {
     setFloat(kv, NS_CFG, KEY_SKIN_T_MAX, d::kSkinCutout);
     r->skinCutoutRaised = true;
   }
@@ -433,7 +444,21 @@ SettingsLoadReport settingsLoad(KvStore &kv, bool restore_state, DeviceSettings 
 
   // initEEPROM(): the serial number the flasher may have written survives the
   // clearing of a first boot.
-  const bool initialized       = kv.hasKey(NS_CFG, KEY_LANG);
+  bool initialized = kv.hasKey(NS_CFG, KEY_LANG);
+  if (!initialized) {
+    // hasKey() answers false to any failure of the store, not only to a key
+    // that is not there. Taken as a first boot, a read that failed would
+    // erase the calibration, the configuration and the stored state, the
+    // lock of the heater with them (finding H-132). Asked again as a value,
+    // the store tells the two apart: only a key that is missing is a first
+    // boot. On an error nothing is erased or written, and what cannot be read
+    // takes its default in memory.
+    uint8_t lang = 0;
+    if (kv.getU8(NS_CFG, KEY_LANG, &lang) == KvStatus::Error) {
+      report.storeUnreadable = true;
+      initialized            = true;
+    }
+  }
   const int32_t flashed_serial = getI32Or(kv, NS_CFG, KEY_SERIAL, -1);
   if (!initialized) {
     report.firstBoot = true;
@@ -449,7 +474,9 @@ SettingsLoadReport settingsLoad(KvStore &kv, bool restore_state, DeviceSettings 
     }
   }
 
-  raiseLegacySkinCutout(kv, &report);
+  if (!report.storeUnreadable) {
+    raiseLegacySkinCutout(kv, &report);
+  }
   readConfig(kv, out, &report);
   readCalibration(kv, out, &report);
   readCounters(kv, out);
