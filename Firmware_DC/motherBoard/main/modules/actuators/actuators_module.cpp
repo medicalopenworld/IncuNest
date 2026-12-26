@@ -287,6 +287,7 @@ void controlTask(void *)
   bool was_lamp_ordered    = false;
   bool was_lamp_lit        = false;
   bool was_lamp_cut        = false;
+  bool was_lamp_over       = false;
   bool was_lamp_fault      = false;
   uint32_t was_bench_lamp  = 0;
   uint32_t lamp_seeds      = 0;
@@ -706,13 +707,25 @@ void controlTask(void *)
       say(ESP_LOG_INFO, "lamp output %s (duty %u)", lamp_written != 0 ? "ON" : "off",
           static_cast<unsigned>(lamp_written));
     }
+    if (lamp.overcurrent != was_lamp_over) {
+      if (lamp.overcurrent) {
+        say(ESP_LOG_ERROR,
+            "LAMP OFF: %.2f A, above its limit of %.1f A. It stays off until the phototherapy "
+            "is ordered off",
+            static_cast<double>(s_lamp.overcurrentAmps()),
+            static_cast<double>(kPhotoOvercurrentA));
+      } else {
+        say(ESP_LOG_WARN, "lamp: the cut for too much current is over");
+      }
+    }
     if (lamp.cut != was_lamp_cut) {
       say(ESP_LOG_WARN, "the alarms %s the lamp", lamp.cut ? "STOP" : "no longer stop");
     }
     if (lamp_fault != was_lamp_fault) {
       say(lamp_fault ? ESP_LOG_ERROR : ESP_LOG_INFO, "lamp: %s (%.3f A at duty %u)",
           !lamp_fault ? "no fault any more"
-                      : lampPwmReady() ? "NO CURRENT, lamp fault" : "OUTPUT NOT USABLE, lamp fault",
+          : lamp.overcurrent ? "TOO MUCH CURRENT, lamp fault"
+          : lampPwmReady() ? "NO CURRENT, lamp fault" : "OUTPUT NOT USABLE, lamp fault",
           static_cast<double>(sensors.lamp_a), static_cast<unsigned>(lamp_written));
     }
     if (bench_lamp != was_bench_lamp) {
@@ -726,6 +739,7 @@ void controlTask(void *)
     was_lamp_ordered = lamp_ordered;
     was_lamp_lit     = (lamp_written != 0);
     was_lamp_cut     = lamp.cut;
+    was_lamp_over    = lamp.overcurrent;
     was_lamp_fault   = lamp_fault;
     was_bench_lamp   = bench_lamp;
     if (heater.regulating != was_regulating) {
@@ -1154,10 +1168,12 @@ size_t actuatorsJson(char *buf, size_t len)
           static_cast<unsigned>(st.humidifier_switch_ons));
   const PhototherapyOutputs &l = st.lamp;
   out.add(",\"lamp\":{\"pwm\":\"%s\",\"duty\":%u,\"ordered\":%s,\"lit\":%s,\"settling\":%s,"
-          "\"cut\":%s,\"fault\":%s,\"intensity\":%u,\"bench\":%u,\"bench_left_s\":%u,"
+          "\"cut\":%s,\"fault\":%s,\"overcurrent\":%s,\"intensity\":%u,\"bench\":%u,"
+          "\"bench_left_s\":%u,"
           "\"seeds_stored\":%u",
           st.lamp_pwm_ready ? "ok" : "FAILED", static_cast<unsigned>(st.lamp_written),
           yesNo(st.lamp_ordered), yesNo(l.lit), yesNo(l.settling), yesNo(l.cut), yesNo(st.lamp_fault),
+          yesNo(l.overcurrent),
           static_cast<unsigned>(l.intensity), static_cast<unsigned>(st.bench_lamp),
           static_cast<unsigned>((st.bench_lamp_left_ms + 999u) / 1000u),
           static_cast<unsigned>(st.lamp_seeds_stored));

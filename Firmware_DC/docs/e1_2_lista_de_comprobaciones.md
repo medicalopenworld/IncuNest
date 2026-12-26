@@ -550,8 +550,8 @@ Dos diferencias con lo que dicen las filas, a propósito:
 2. **Sin medir:** la corriente real de la lámpara con una pinza o un
    osciloscopio, para saber cuánto del salto de ±0,05 A es ruido (H-76).
 3. **Sin escribir:** minutos de fototerapia por bebé (E12-B4-06), la
-   indicación de las horas de lámpara (el contador ya existe, E12-A2-12), límite de corriente con la lámpara
-   encendida (H-71).
+   indicación de las horas de lámpara (el contador ya existe, E12-A2-12). El límite de corriente con la lámpara
+   encendida (H-71) se escribió el 2026-12-26: corte a 2,0 A (DIF-197), sin probar en el banco.
 4. **Por decidir con Pablo:** promediar la corriente antes del lazo (H-76),
    la orden de cancelar el temporizador (H-77), las tres cláusulas de la
    IEC 60601-2-50 (H-75) y qué hace la lámpara si se pierde la pantalla en
