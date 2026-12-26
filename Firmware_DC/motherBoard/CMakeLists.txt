@@ -8,8 +8,9 @@ cmake_minimum_required(VERSION 3.22)
 # Code shared by the two boards.
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../components")
 
-# Provisional: the version numbering of IncuNest-DC is not decided yet.
-set(PROJECT_VER "0.1.0")
+# Version of this board, major.minor.patch (Firmware_DC/README.md, "Versiones").
+# It goes up in the same pull request that changes what this image does.
+set(PROJECT_VER "0.2.0")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 

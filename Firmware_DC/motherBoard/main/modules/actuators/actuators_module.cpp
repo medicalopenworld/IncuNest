@@ -24,6 +24,8 @@
 #include "fan_speed.h"
 #include "heater_control.h"
 #include "heater_selftest.h"
+#include "heater_lock.h"
+#include "heater_stuck.h"
 #include "humidifier_control.h"
 #include "modules/alarms/alarms_module.h"
 #include "modules/control/heater_supply_limit.h"
@@ -62,17 +64,18 @@ QueueHandle_t s_bench_orders = nullptr;
 QueueHandle_t s_log          = nullptr; // messages of the control task waiting to be written
 // What the control task wants stored: the helper task writes it.
 struct StoreRequest {
-  enum class Kind : uint8_t { Tachometer, LampSeed };
+  enum class Kind : uint8_t { Tachometer, LampSeed, HeaterLock };
   Kind kind;
   uint8_t value;
 };
-constexpr UBaseType_t kStoreQueueLen = 2;
+constexpr UBaseType_t kStoreQueueLen = 4;
 // A reading of the current of the lamp older than this is no reading (it is
 // taken every 200 ms): five in a row missed.
 constexpr uint32_t kLampReadingMaxAgeMs = 1000;
 
 QueueHandle_t s_store        = nullptr; // StoreRequest waiting to be stored
-FanSetup s_stored            = {};      // read at start-up; the start-up test updates has_feedback
+FanSetup s_stored            = {};      // read at start-up; has_feedback is always true (H-51)
+bool s_nvs_says_tach         = false;   // what is stored, for the current firmware to read
 bool s_cold_start            = false;
 bool s_readback              = false;   // set once at start-up
 volatile bool s_shutting_down = false;  // the unit is restarting: every output off
@@ -85,6 +88,8 @@ ActuatorBench s_bench;
 FanSelfTest s_test;
 HeaterControl s_heater;
 HeaterSelfTest s_heater_test;
+HeaterStuckDetector s_stuck;
+HeaterLock s_lock; // begun at start-up, before the control task exists
 HumidifierControl s_humidifier;
 PhototherapyControl s_lamp;
 
@@ -208,7 +213,10 @@ void reportTest(const FanTestReport &r)
         static_cast<double>(r.amps), static_cast<double>(r.offset_a),
         r.has_feedback ? "tachometer" : "NO tachometer", r.rpm);
   }
-  if (r.rpm_low) {
+  if (r.feedback_decided && !r.has_feedback) {
+    say(ESP_LOG_ERROR, "fan test: FAIL, NO SPEED READING. The tachometer is mandatory: check the "
+                       "fan and its tachometer wire");
+  } else if (r.rpm_low) {
     say(ESP_LOG_ERROR, "fan test: FAIL, %.0f rpm below %.0f", r.rpm, kFanTestMinRpm);
   }
   if (r.loop_checked) {
@@ -257,13 +265,15 @@ void controlTask(void *)
 
   bool heater_test_wanted  = false;
   bool heater_test_is_cold = false; // asked by the cold start, not by the bench
+  bool heater_cold_running = false; // the heater test in course is the one of the cold start
+  bool was_lock_active     = s_lock.active();
   bool was_heater_testing  = false;
   bool was_regulating      = false;
   bool was_air_loop        = false;
   bool was_skin_loop       = false;
   bool was_no_reading      = false;
   bool was_heating         = false;
-  bool monitor_lost_told   = false;
+  bool was_heater_stuck    = false;
   uint32_t was_bench_heat  = 0;
   int was_supply           = -1;
   bool was_hum_regulating  = false;
@@ -277,6 +287,7 @@ void controlTask(void *)
   bool was_lamp_ordered    = false;
   bool was_lamp_lit        = false;
   bool was_lamp_cut        = false;
+  bool was_lamp_over       = false;
   bool was_lamp_fault      = false;
   uint32_t was_bench_lamp  = 0;
   uint32_t lamp_seeds      = 0;
@@ -295,9 +306,16 @@ void controlTask(void *)
         heater_test_wanted  = true;
         heater_test_is_cold = false;
       }
+      if (order.stucktest) {
+        s_stuck.trip();
+      }
+      if (order.lockclear) {
+        s_lock.clearFromBench();
+        say(ESP_LOG_WARN, "bench: stored lock of the heater LIFTED");
+      }
       say(ESP_LOG_WARN, "bench: order taken (fan %s%s%s%s%s), %u s",
           s_bench.fanOn() ? "ON" : "follows the unit", order.selftest ? ", fan test" : "",
-          order.heattest ? ", heater test" : "",
+          order.heattest ? ", heater test" : order.stucktest ? ", STUCK HEATER TEST" : "",
           !order.has_hum ? "" : order.hum_on ? ", humidifier ON" : ", humidifier off",
           !order.has_lamp ? "" : order.lamp_duty != 0 ? ", LAMP ON" : ", lamp off",
           static_cast<unsigned>(s_bench.leftMs(now) / 1000u));
@@ -355,11 +373,14 @@ void controlTask(void *)
     if (was_testing && !testing) {
       const FanTestReport &r = s_test.report();
       reportTest(r);
-      if (r.feedback_decided && r.has_feedback != s_stored.has_feedback) {
-        s_stored.has_feedback = r.has_feedback;
-        const StoreRequest value = {StoreRequest::Kind::Tachometer,
-                                    static_cast<uint8_t>(r.has_feedback ? 1 : 0)};
-        if (xQueueSend(s_store, &value, 0) != pdTRUE) {
+      // The unit is never taken as "without tachometer" (finding H-51): no
+      // speed is a fan failure, declared below. Only a tachometer seen is
+      // stored, where the current firmware keeps its own answer.
+      if (r.feedback_decided && r.has_feedback && !s_nvs_says_tach) {
+        const StoreRequest value = {StoreRequest::Kind::Tachometer, 1};
+        if (xQueueSend(s_store, &value, 0) == pdTRUE) {
+          s_nvs_says_tach = true;
+        } else {
           say(ESP_LOG_ERROR, "fan test: the tachometer result could NOT be queued for storage");
         }
       }
@@ -373,6 +394,7 @@ void controlTask(void *)
         // The heater is only tested with a fan that has just shown it works.
         if (r.fanFailure() || r.outlet_blocked) {
           say(ESP_LOG_ERROR, "heater test SKIPPED: the fan did not pass its test");
+          s_lock.onColdTestEnded(false);
         } else {
           heater_test_wanted  = true;
           heater_test_is_cold = true;
@@ -417,7 +439,9 @@ void controlTask(void *)
                            alarmStampAgeMs(sensors.skin_ok_ms, now) < kSkinSensorStaleMs;
     hin.air_c  = air_read ? static_cast<double>(sensors.air_c) : no_temperature;
     hin.skin_c = skin_read ? static_cast<double>(sensors.skin_c) : no_temperature;
-    hin.must_cut     = heater_cut;
+    // Nor while a fault of the heater found before a restart stands
+    // (heater_lock.h): the start-up test is not held back by it.
+    hin.must_cut     = heater_cut || s_lock.active();
     hin.current_seq  = sensors.system_samples;
     hin.current_a    = sensors.system_a;
     hin.max_amps     = s_heater_max_amps;
@@ -440,6 +464,9 @@ void controlTask(void *)
       if (!heaterPwmReady()) {
         heater_test_wanted = false;
         say(ESP_LOG_ERROR, "heater test NOT POSSIBLE: its output is not usable");
+        if (heater_test_is_cold) {
+          s_lock.onColdTestEnded(false);
+        }
         declare_mask |= 1u << ALARM_HEATER_FAULT;
         if (!s_stored.has_feedback) {
           declare_mask |= 1u << ALARM_FAN_FAILURE;
@@ -448,7 +475,8 @@ void controlTask(void *)
         heater_test_wanted = false;
         say(ESP_LOG_WARN, "heater test refused: the heater is in use");
       } else if (alarms.running) { // else: asked again in the next cycle
-        heater_test_wanted = false;
+        heater_test_wanted  = false;
+        heater_cold_running = heater_test_is_cold;
         s_heater_test.start(now);
         say(ESP_LOG_INFO, "heater test started");
         portENTER_CRITICAL(&s_mux);
@@ -470,6 +498,12 @@ void controlTask(void *)
     if (was_heater_testing && !heater_testing) {
       const HeaterTestReport &r = s_heater_test.report();
       reportHeaterTest(r);
+      if (heater_cold_running) {
+        // Only this lifts a fault of the heater kept from before: the test
+        // of a cold start, passed (findings H-42 and H-88).
+        heater_cold_running = false;
+        s_lock.onColdTestEnded(r.passed());
+      }
       if (r.heaterFault()) {
         declare_mask |= 1u << ALARM_HEATER_FAULT;
         // disableFanOnUnverifiedHeaterFault(): without a tachometer nothing
@@ -480,10 +514,54 @@ void controlTask(void *)
       }
     }
     was_heater_testing = heater_testing;
-    if (sensors.heater_monitor_lost && !monitor_lost_told) {
-      monitor_lost_told = true;
-      declare_mask |= 1u << ALARM_HEATER_SENSOR_FAULT;
+    // A heater that takes current with duty 0 written to it (finding H-86):
+    // its switch failed short, and only the common enable can stop it. Looked
+    // at in the total current of the board, in every cycle and whatever the
+    // unit is doing. Kept until the unit is switched off and on.
+    HeaterStuckInputs kin = {};
+    kin.heater_off        = heater_zero_cycles >= 1; // what the last cycle wrote
+    kin.current_seq       = sensors.system_samples;
+    kin.current_a         = sensors.system_a;
+    const bool heater_stuck = s_stuck.update(kin, now);
+    if (heater_stuck && !was_heater_stuck) {
+      declare_mask |= 1u << ALARM_HEATER_STUCK_ON;
+      say(ESP_LOG_ERROR,
+          "HEATER ON BY ITSELF: %.1f A with duty 0 written to it (limit %.1f A). ACTUATORS "
+          "DISABLED until the unit is switched off and on",
+          static_cast<double>(s_stuck.tripAmps()), static_cast<double>(kHeaterStuckAmps));
     }
+    was_heater_stuck = heater_stuck;
+    // The faults of the heater that outlive a restart (heater_lock.h). What
+    // was kept from before a restart is declared again, with the fan failure
+    // that goes with a heater fault in a unit without tachometer; what is
+    // declared now is kept.
+    const uint32_t kept = s_lock.takeAlarmsToDeclare();
+    if (kept != 0) {
+      declare_mask |= kept;
+      if ((kept & (1u << ALARM_HEATER_FAULT)) && !s_stored.has_feedback) {
+        declare_mask |= 1u << ALARM_FAN_FAILURE;
+      }
+      say(ESP_LOG_ERROR,
+          "HEATER FAULT KEPT FROM BEFORE THE RESTART (lock 0x%02x): declared again. Switch the "
+          "unit off, check the heater and switch it on",
+          static_cast<unsigned>(s_lock.bits()));
+    }
+    if (declare_mask & (1u << ALARM_HEATER_FAULT)) {
+      s_lock.onAlarm(ALARM_HEATER_FAULT);
+    }
+    if (declare_mask & (1u << ALARM_HEATER_STUCK_ON)) {
+      s_lock.onAlarm(ALARM_HEATER_STUCK_ON);
+    }
+    if (s_lock.dirty()) {
+      const StoreRequest value = {StoreRequest::Kind::HeaterLock, s_lock.bits()};
+      if (xQueueSend(s_store, &value, 0) == pdTRUE) { // else: asked again in the next cycle
+        s_lock.stored();
+      }
+    }
+    if (was_lock_active && !s_lock.active()) {
+      say(ESP_LOG_WARN, "heater lock lifted: nothing is kept for the next restart");
+    }
+    was_lock_active = s_lock.active();
     // The alarm task may not be up yet on a cold start: asked again until taken.
     for (int id = ALARM_NONE + 1; declare_mask != 0 && id < ALARM_COUNT; ++id) {
       if ((declare_mask & (1u << id)) && alarmsDeclare(static_cast<AlarmId>(id))) {
@@ -508,7 +586,14 @@ void controlTask(void *)
     const bool lamp_pin_stuck   = lamp_zero_cycles >= 2 && lampPwmPinLevel() != 0;
     const bool wanted    = fan.commanded || testing;
     const bool interlock = wanted && (lamp_pin_stuck || heater_pin_stuck);
-    const bool enable    = wanted && !interlock && fanPwmReady() && s_readback && !s_shutting_down;
+    // When the alarms cut the fan (undervoltage above all) the enable goes
+    // down with it (finding H-47): a four-wire fan on J5 keeps turning with
+    // its speed input at 0, so only this stops it, and it sheds every other
+    // load at the same stroke. The start-up test of the fan keeps the fan to
+    // itself, as it always did.
+    const bool shed      = in.must_cut && !testing;
+    const bool enable    = wanted && !interlock && !heater_stuck && !s_lock.holdsEnable() &&
+                           !shed && fanPwmReady() && s_readback && !s_shutting_down;
     const uint32_t supply_written = !enable ? 0 : testing ? drive.supply_duty : fan.supply_duty;
     const uint32_t ctl_written    = !enable ? 0 : testing ? drive.ctl_duty : fan.ctl_duty;
 
@@ -519,7 +604,7 @@ void controlTask(void *)
     if (heater_testing) {
       heater_duty = heater_test_duty;
     } else if (bench_heat != 0) {
-      heater_duty = heater_cut ? 0 : bench_heat;
+      heater_duty = (heater_cut || s_lock.active()) ? 0 : bench_heat;
     } else {
       // The control never goes past the cap of the supply, whatever it says.
       heater_duty = (heater.duty > supply_cap) ? supply_cap : heater.duty;
@@ -622,13 +707,25 @@ void controlTask(void *)
       say(ESP_LOG_INFO, "lamp output %s (duty %u)", lamp_written != 0 ? "ON" : "off",
           static_cast<unsigned>(lamp_written));
     }
+    if (lamp.overcurrent != was_lamp_over) {
+      if (lamp.overcurrent) {
+        say(ESP_LOG_ERROR,
+            "LAMP OFF: %.2f A, above its limit of %.1f A. It stays off until the phototherapy "
+            "is ordered off",
+            static_cast<double>(s_lamp.overcurrentAmps()),
+            static_cast<double>(kPhotoOvercurrentA));
+      } else {
+        say(ESP_LOG_WARN, "lamp: the cut for too much current is over");
+      }
+    }
     if (lamp.cut != was_lamp_cut) {
       say(ESP_LOG_WARN, "the alarms %s the lamp", lamp.cut ? "STOP" : "no longer stop");
     }
     if (lamp_fault != was_lamp_fault) {
       say(lamp_fault ? ESP_LOG_ERROR : ESP_LOG_INFO, "lamp: %s (%.3f A at duty %u)",
           !lamp_fault ? "no fault any more"
-                      : lampPwmReady() ? "NO CURRENT, lamp fault" : "OUTPUT NOT USABLE, lamp fault",
+          : lamp.overcurrent ? "TOO MUCH CURRENT, lamp fault"
+          : lampPwmReady() ? "NO CURRENT, lamp fault" : "OUTPUT NOT USABLE, lamp fault",
           static_cast<double>(sensors.lamp_a), static_cast<unsigned>(lamp_written));
     }
     if (bench_lamp != was_bench_lamp) {
@@ -642,6 +739,7 @@ void controlTask(void *)
     was_lamp_ordered = lamp_ordered;
     was_lamp_lit     = (lamp_written != 0);
     was_lamp_cut     = lamp.cut;
+    was_lamp_over    = lamp.overcurrent;
     was_lamp_fault   = lamp_fault;
     was_bench_lamp   = bench_lamp;
     if (heater.regulating != was_regulating) {
@@ -738,6 +836,9 @@ void controlTask(void *)
     s_status.pwm_ready     = fanPwmReady();
     s_status.enable        = enable;
     s_status.interlock     = interlock;
+    s_status.heater_stuck   = heater_stuck;
+    s_status.heater_stuck_a = s_stuck.tripAmps();
+    s_status.heater_lock    = s_lock.bits();
     s_status.fan_setup     = setup;
     s_status.fan           = fan;
     s_status.supply_written = supply_written;
@@ -816,6 +917,14 @@ void auxTask(void *)
       } else {
         ESP_LOGE(TAG, "THE TACHOMETER RESULT COULD NOT BE STORED");
       }
+    } else if (req.kind == StoreRequest::Kind::HeaterLock) {
+      if (kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_HEATER_LOCK, req.value) ==
+          KvStatus::Ok) {
+        ESP_LOGW(TAG, "stored: heater lock 0x%02x (%s)", static_cast<unsigned>(req.value),
+                 req.value != 0 ? "kept for the next restart" : "none");
+      } else {
+        ESP_LOGE(TAG, "THE LOCK OF THE HEATER COULD NOT BE STORED: A RESTART WOULD LOSE IT");
+      }
     } else {
       // The PWM that gives the target current, with the target it was found
       // for (photoPwmSeedSave() of the current firmware): a seed found for
@@ -867,7 +976,24 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
     return;
   }
   s_cold_start          = !restore_state;
-  s_stored.has_feedback = (settings.fanHasSpeedFeedback != 0);
+  // What a fault of the heater left stored before this start (heater_lock.h).
+  uint8_t kept_lock = 0;
+  {
+    NvsKvStore kv;
+    const KvStatus got =
+        kv.getU8(settings_keys::NS_STATE, settings_keys::KEY_HEATER_LOCK, &kept_lock);
+    if (got != KvStatus::Ok) {
+      kept_lock = 0;
+    }
+    if (got == KvStatus::Error) {
+      ESP_LOGE(TAG, "THE STORED LOCK OF THE HEATER COULD NOT BE READ: taken as none");
+    }
+  }
+  s_lock.begin(kept_lock, s_cold_start);
+  // The tachometer is mandatory (finding H-51): what the current firmware
+  // stored about it no longer decides anything here.
+  s_nvs_says_tach       = (settings.fanHasSpeedFeedback != 0);
+  s_stored.has_feedback = true;
   s_stored.pid_enabled  = (settings.fanPidEnabled != 0);
   // Already checked when read from storage (settings.h); a duty out of range
   // here would be a programming error, and falls to the default.
@@ -911,8 +1037,17 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
            static_cast<unsigned>(s_stored.ctl_pwm), static_cast<unsigned>(s_stored.supply_pwm),
            pwm ? "ready" : "FAILED",
            s_cold_start ? "cold start: fan and heater tests follow" : "resumed: no start-up tests");
+  if (!s_nvs_says_tach) {
+    ESP_LOGW(TAG, "stored as a unit WITHOUT fan tachometer: not obeyed, the tachometer is "
+                  "mandatory. No speed will be a fan failure");
+  }
   ESP_LOGI(TAG, "heater: PWM %s, current limit %.1f A", heater_pwm ? "ready" : "FAILED",
            static_cast<double>(s_heater_max_amps));
+  if (s_lock.active()) {
+    ESP_LOGE(TAG, "HEATER LOCK 0x%02x KEPT FROM BEFORE: %s", static_cast<unsigned>(s_lock.bits()),
+             s_cold_start ? "no heat until the start-up test of the heater passes"
+                          : "no heat until the unit is switched off and on and its test passes");
+  }
   ESP_LOGI(TAG, "lamp: PWM %s, off, first duty %u (%s)", lamp_pwm ? "ready" : "FAILED",
            static_cast<unsigned>(settings.phototherapyIntensity != 0 ? settings.phototherapyIntensity
                                                                      : kPhotoInitialPwm),
@@ -959,9 +1094,12 @@ size_t actuatorsJson(char *buf, size_t len)
   const SensorsSnapshot sensors = sensorsSnapshot();
 
   Writer out = {buf, len, 0};
-  out.add("{\"running\":%s,\"enable\":%s,\"interlock\":%s,\"readback\":%s,\"heater_pin\":%d,"
+  out.add("{\"running\":%s,\"enable\":%s,\"interlock\":%s,\"heater_stuck\":%s,"
+          "\"heater_stuck_a\":%.2f,\"heater_lock\":%u,\"readback\":%s,\"heater_pin\":%d,"
           "\"lamp_pin\":%d,\"unit\":%s,\"bench\":%s,\"bench_left_s\":%u",
-          yesNo(st.running), yesNo(st.enable), yesNo(st.interlock), yesNo(s_readback),
+          yesNo(st.running), yesNo(st.enable), yesNo(st.interlock), yesNo(st.heater_stuck),
+          static_cast<double>(st.heater_stuck_a), static_cast<unsigned>(st.heater_lock),
+          yesNo(s_readback),
           heaterPwmPinLevel(), lampPwmPinLevel(), yesNo(st.unit_orders_fan),
           yesNo(st.bench), static_cast<unsigned>((st.bench_left_ms + 999u) / 1000u));
   out.add(",\"fan\":{\"pwm\":\"%s\",\"commanded\":%s,\"energised\":%s,\"rpm\":%.0f,\"ctl\":%u,"
@@ -1030,10 +1168,12 @@ size_t actuatorsJson(char *buf, size_t len)
           static_cast<unsigned>(st.humidifier_switch_ons));
   const PhototherapyOutputs &l = st.lamp;
   out.add(",\"lamp\":{\"pwm\":\"%s\",\"duty\":%u,\"ordered\":%s,\"lit\":%s,\"settling\":%s,"
-          "\"cut\":%s,\"fault\":%s,\"intensity\":%u,\"bench\":%u,\"bench_left_s\":%u,"
+          "\"cut\":%s,\"fault\":%s,\"overcurrent\":%s,\"intensity\":%u,\"bench\":%u,"
+          "\"bench_left_s\":%u,"
           "\"seeds_stored\":%u",
           st.lamp_pwm_ready ? "ok" : "FAILED", static_cast<unsigned>(st.lamp_written),
           yesNo(st.lamp_ordered), yesNo(l.lit), yesNo(l.settling), yesNo(l.cut), yesNo(st.lamp_fault),
+          yesNo(l.overcurrent),
           static_cast<unsigned>(l.intensity), static_cast<unsigned>(st.bench_lamp),
           static_cast<unsigned>((st.bench_lamp_left_ms + 999u) / 1000u),
           static_cast<unsigned>(st.lamp_seeds_stored));

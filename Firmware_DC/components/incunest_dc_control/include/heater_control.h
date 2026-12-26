@@ -25,7 +25,7 @@
  *      valid limits, 0..3 (it refuses 0..0, as PID_v1 does).
  *   4. Supply cap: the duty is clipped to what the present supply allows
  *      (heater_supply_limit.h): 100 % on the adapter, 50 % on a car socket,
- *      40 % on the battery. The caller gives the cap.
+ *      80 % on the battery. The caller gives the cap.
  *   5. Alarm gate: while an alarm cuts the heater the duty written is 0. The
  *      loops keep computing. When the cut ends the ramp starts again from 1,
  *      so the heater comes back gradually.

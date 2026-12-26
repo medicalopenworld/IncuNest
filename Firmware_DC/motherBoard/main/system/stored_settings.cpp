@@ -45,6 +45,18 @@ void logReport(const DeviceSettings &s, const SettingsLoadReport &r, int writes)
              static_cast<double>(s.airTemperatureSetMax),
              static_cast<double>(settings_defaults::kAirSetpointMax));
   }
+  if (r.skinCutoutRaised) {
+    ESP_LOGW(TAG, "skin thermal cutout raised once from %.1f C to %.1f C (it was the highest skin "
+                  "setpoint itself)",
+             static_cast<double>(settings_defaults::kSkinCutoutLegacy),
+             static_cast<double>(settings_defaults::kSkinCutout));
+  }
+  if (r.skinCutoutNotAboveSetpointMax) {
+    ESP_LOGW(TAG, "skin thermal cutout %.1f C is not above the maximum skin setpoint (%.1f C): a "
+                  "setpoint near it would trip the cutout. Kept as stored.",
+             static_cast<double>(s.skinTemperatureSetMax),
+             static_cast<double>(settings_defaults::kSkinSetpointMax));
+  }
   if (s.calibrationError) {
     ESP_LOGW(TAG, "skin probe not calibrated (cal_ref_rng = 0)");
   }
@@ -131,7 +143,8 @@ size_t storedSettingsJson(char *buf, size_t len)
       "\"state\":{\"actuation\":%u,\"photo\":%s,\"photo_seed\":%u,\"photo_min\":%" PRId32
       ",\"restore_temp\":%s,\"restore_hum\":%s},"
       "\"report\":{\"first_boot\":%s,\"migrated\":%s,\"restore\":%s,\"corrected\":%" PRIu32
-      ",\"air_cutout_low\":%s,\"nvs_writes\":%d}}",
+      ",\"air_cutout_low\":%s,\"skin_cutout_raised\":%s,\"skin_cutout_low\":%s"
+      ",\"nvs_writes\":%d}}",
       s.serialNumber, static_cast<unsigned>(s.language), static_cast<unsigned>(s.controlMode),
       static_cast<double>(s.desiredControlTemperature), static_cast<unsigned>(s.desiredControlHumidity),
       static_cast<double>(s.airTemperatureSetMax), static_cast<double>(s.skinTemperatureSetMax),
@@ -149,6 +162,7 @@ size_t storedSettingsJson(char *buf, size_t len)
       s.temperatureControl ? "true" : "false", s.humidityControl ? "true" : "false",
       r.firstBoot ? "true" : "false", r.migrated ? "true" : "false",
       r.restoreState ? "true" : "false", r.corrected,
-      r.airCutoutBelowSetpointMax ? "true" : "false", s_writes);
+      r.airCutoutBelowSetpointMax ? "true" : "false", r.skinCutoutRaised ? "true" : "false",
+      r.skinCutoutNotAboveSetpointMax ? "true" : "false", s_writes);
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }

@@ -112,6 +112,116 @@ void test_skin_cutout_with_hysteresis(void)
   TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_SKIN_THERMAL_CUTOUT));
 }
 
+// ---- (S) finding H-87: a reading that fails is not a cold reading -------------
+
+namespace {
+// The sensors as their task keeps them: the last good reading and when it was.
+struct FakeSensor {
+  float last_c   = 0.0f;
+  uint32_t ok_ms = 0;
+  void good(float c, uint32_t t)
+  {
+    last_c = c;
+    ok_ms  = t;
+  }
+};
+
+// The detectors looked at every 100 ms from `from` to `to`, both included,
+// with the sensors as they are: `air` and `skin` only change when the caller
+// gives them a good reading.
+void heldRun(AlarmInputs &in, const FakeSensor &air, const FakeSensor &skin, uint32_t from, uint32_t to)
+{
+  for (uint32_t t = from; t <= to; t += 100) {
+    in.air_c            = alarmHeldTemperature(air.last_c, air.ok_ms);
+    in.air_ok_ms        = air.ok_ms;
+    in.skin_c           = alarmHeldTemperature(skin.last_c, skin.ok_ms);
+    in.skin_ok_ms       = skin.ok_ms;
+    in.hmi_last_line_ms = t;
+    det.update(in, t);
+  }
+}
+} // namespace
+
+void test_a_sensor_that_never_read_gives_nothing_to_judge(void)
+{
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, alarmHeldTemperature(41.0f, 0));
+  TEST_ASSERT_EQUAL_FLOAT(41.0f, alarmHeldTemperature(41.0f, 1));
+  // The humidity is held while fresh and reads 0 after that.
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, alarmHeldHumidity(55.0f, 0, 9000));
+  TEST_ASSERT_EQUAL_FLOAT(55.0f, alarmHeldHumidity(55.0f, 9000, 9000));
+  TEST_ASSERT_EQUAL_FLOAT(55.0f, alarmHeldHumidity(55.0f, 9000, 9000 + kAirSensorStaleMs));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, alarmHeldHumidity(55.0f, 9000, 9001 + kAirSensorStaleMs));
+}
+
+void test_a_skin_reading_that_fails_does_not_withdraw_the_cutout(void)
+{
+  AlarmInputs in           = alarmInputsAllWell(2000);
+  in.temperature_control   = true; // air mode, at the temperature the air has
+  in.desired_temperature_c = 30.0f;
+  FakeSensor air, skin;
+  air.good(30.0f, 2000);
+  skin.good(37.9f, 2000); // above the 37.5 of these inputs
+  heldRun(in, air, skin, 2000, 2000);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+
+  // The probe stops reading: one reading, a few, for ever. The cut stays, and
+  // after 5 s the alarm of the probe comes on top of it.
+  for (uint32_t t = 2100; t <= 60000; t += 100) {
+    air.good(30.0f, t);
+    heldRun(in, air, skin, t, t);
+    TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+    TEST_ASSERT_TRUE(present(ALARM_SKIN_THERMAL_CUTOUT));
+    TEST_ASSERT_FALSE(alarm_machine_is_latched(ALARM_SKIN_THERMAL_CUTOUT)); // still there
+  }
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_SENSOR_FAULT_AIR_MODE));
+
+  // Only a good reading under the limit withdraws it.
+  skin.good(37.0f, 60100);
+  air.good(30.0f, 60100);
+  heldRun(in, air, skin, 60100, 60100);
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+  TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_SKIN_THERMAL_CUTOUT));
+}
+
+void test_an_air_reading_that_fails_does_not_withdraw_the_cutout(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_redundant_c = 0.0f; // no second sensor to keep it up
+  FakeSensor air, skin;
+  air.good(40.3f, 2000);
+  heldRun(in, air, skin, 2000, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
+  heldRun(in, air, skin, 2100, 30000);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_FALSE(alarm_machine_is_latched(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+}
+
+void test_a_reading_that_fails_does_not_withdraw_the_high_deviation(void)
+{
+  det.startStabilization(1000, 0);
+  AlarmInputs in         = alarmInputsAllWell(2000);
+  in.temperature_control = true;
+  in.skin_mode           = true;
+  in.desired_temperature_c = 36.0f;
+  FakeSensor air, skin;
+  air.good(30.0f, 2000);
+  skin.good(37.2f, 2000); // 1.2 C over the set point, under the cut-out
+  heldRun(in, air, skin, 2000, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_TEMP_DEVIATION_HIGH));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  for (uint32_t t = 2100; t <= 4900; t += 100) {
+    air.good(30.0f, t);
+    heldRun(in, air, skin, t, t);
+    // Before 2026-12-26 the probe read 0 here: the high deviation went, the
+    // heater came back and the LOW deviation came instead.
+    TEST_ASSERT_TRUE(present(ALARM_SKIN_TEMP_DEVIATION_HIGH));
+    TEST_ASSERT_FALSE(present(ALARM_SKIN_TEMP_DEVIATION_LOW));
+    TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  }
+}
+
 void test_cutout_does_not_wait_for_control(void)
 {
   AlarmInputs in = alarmInputsAllWell(2000);
@@ -463,7 +573,84 @@ void test_undervoltage_every_two_seconds(void)
   TEST_ASSERT_TRUE(present(ALARM_SUPPLY_UNDERVOLTAGE));
   in.air_ok_ms = in.hmi_last_line_ms = 4002;
   det.update(in, 4002);
-  TEST_ASSERT_FALSE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+  // Looked at and back, but it has to stay back for a while (H-47).
+  TEST_ASSERT_TRUE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+}
+
+namespace {
+// The supply detector looked at every 10 ms from `from` to `to`, both
+// included, with this voltage. Returns whether the undervoltage is there.
+bool supplyRun(AlarmInputs &in, float volts, uint32_t from, uint32_t to)
+{
+  in.system_voltage = volts;
+  for (uint32_t t = from; t <= to; t += 10) {
+    in.air_ok_ms = in.hmi_last_line_ms = t;
+    det.update(in, t);
+  }
+  return present(ALARM_SUPPLY_UNDERVOLTAGE);
+}
+} // namespace
+
+void test_undervoltage_ends_after_a_minute_back(void)
+{
+  // Finding H-47: the alarm sheds every load and the supply comes back up at
+  // once. It only counts as back after 60 s without a break.
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, 5010, 5010 + kSupplyRecoverHoldMs - 2 * kSupplyCheckPeriodMs));
+  // Within one more minute it is over.
+  TEST_ASSERT_FALSE(supplyRun(in, 12.0f, 70000, 70000 + kSupplyRecoverHoldMs));
+}
+
+void test_undervoltage_does_not_end_under_the_recovery_voltage(void)
+{
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
+  // Above the limit, under the recovery voltage: for ever.
+  TEST_ASSERT_TRUE(supplyRun(in, 9.9f, 5010, 605000));
+  // The recovery voltage itself is enough.
+  TEST_ASSERT_FALSE(supplyRun(in, kSupplyRecoverV, 605010, 605010 + kSupplyRecoverHoldMs + 3 * kSupplyCheckPeriodMs));
+}
+
+void test_a_dip_while_coming_back_starts_the_wait_again(void)
+{
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
+  uint32_t t = 5010;
+  for (int i = 0; i < 5; i++) {
+    // 50 s back, then 4 s between the limit and the recovery voltage.
+    TEST_ASSERT_TRUE(supplyRun(in, 12.0f, t, t + 50000));
+    t += 50010;
+    TEST_ASSERT_TRUE(supplyRun(in, 9.0f, t, t + 4000));
+    t += 4010;
+  }
+  // And a reading lost while coming back does the same.
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, t, t + 50000));
+  t += 50010;
+  in.supply_monitor_present = false;
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, t, t + 4000));
+  t += 4010;
+  in.supply_monitor_present = true;
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, t, t + 50000));
+  t += 50010;
+  TEST_ASSERT_FALSE(supplyRun(in, 12.0f, t, t + 20000));
+}
+
+void test_undervoltage_stays_without_a_reading(void)
+{
+  // Found, and then the monitor gives nothing: no proof that it is back.
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
+  TEST_ASSERT_TRUE(supplyRun(in, 0.0f, 5010, 305000));
+  in.supply_monitor_present = false;
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, 305010, 605000));
+}
+
+void test_a_supply_that_was_never_low_needs_no_wait(void)
+{
+  // Between the limit and the recovery voltage from the start: no alarm.
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_FALSE(supplyRun(in, 9.0f, 1000, 200000));
 }
 
 void test_undervoltage_needs_a_reading(void)
@@ -533,8 +720,7 @@ void test_conditions_of_later_steps_are_left_alone(void)
 {
   // Whoever declares them (the bench today, their detector later) is not
   // overridden by a pass of these checks.
-  const AlarmId later[] = {ALARM_HEATER_FAULT,          ALARM_HEATER_SENSOR_FAULT,
-                           ALARM_NOISE_HIGH,            ALARM_SENSORBOARD_LINK_LOST,
+  const AlarmId later[] = {ALARM_HEATER_FAULT, ALARM_NOISE_HIGH, ALARM_SENSORBOARD_LINK_LOST,
                            ALARM_SENSORBOARD_DOOR_FAULT};
   for (AlarmId id : later) {
     alarm_machine_condition(id, true, 2000);
@@ -543,6 +729,123 @@ void test_conditions_of_later_steps_are_left_alone(void)
   for (AlarmId id : later) {
     TEST_ASSERT_TRUE(present(id));
   }
+}
+
+// --- the current monitor of the heater (finding H-41) ---------------------------
+
+namespace {
+// The check looked at every 10 ms from `from` to `to`, both included. Returns
+// whether the fault of the monitor is there.
+bool monitorRun(AlarmInputs &in, uint32_t from, uint32_t to)
+{
+  for (uint32_t t = from; t <= to; t += 10) {
+    in.air_ok_ms = in.hmi_last_line_ms = t;
+    det.update(in, t);
+  }
+  return present(ALARM_HEATER_SENSOR_FAULT);
+}
+} // namespace
+
+void test_heater_monitor_that_answers_has_no_fault(void)
+{
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_FALSE(monitorRun(in, 1000, 5000));
+  // A failed reading now and then, short of losing it, is no fault.
+  in.heater_monitor_fails = 7;
+  TEST_ASSERT_FALSE(monitorRun(in, 5010, 9000));
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+}
+
+void test_heater_monitor_lost_is_a_fault_for_as_long_as_it_lasts(void)
+{
+  AlarmInputs in         = alarmInputsAllWell(1000);
+  in.heater_monitor_lost = true;
+  in.heater_monitor_fails = 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 1000, 1000));
+  // An hour without an answer: still there.
+  for (uint32_t t = 1010; t < 3600000; t += 200) {
+    in.heater_monitor_fails++;
+    in.air_ok_ms = in.hmi_last_line_ms = t;
+    det.update(in, t);
+  }
+  TEST_ASSERT_TRUE(present(ALARM_HEATER_SENSOR_FAULT));
+}
+
+void test_heater_monitor_fault_ends_after_a_minute_answering(void)
+{
+  // In the current firmware it lasts until the unit is switched off.
+  AlarmInputs in          = alarmInputsAllWell(1000);
+  in.heater_monitor_lost  = true;
+  in.heater_monitor_fails = 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 1000, 3000));
+  in.heater_monitor_lost = false;
+  TEST_ASSERT_TRUE(monitorRun(in, 3010, 3010 + kHeaterMonitorRecoverHoldMs - 20));
+  TEST_ASSERT_FALSE(monitorRun(in, 3010 + kHeaterMonitorRecoverHoldMs - 10,
+                               3010 + kHeaterMonitorRecoverHoldMs + 10));
+  // And it can come again.
+  in.heater_monitor_lost = true;
+  in.heater_monitor_fails += 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 70000, 70000));
+}
+
+void test_one_failed_reading_starts_the_minute_again(void)
+{
+  AlarmInputs in          = alarmInputsAllWell(1000);
+  in.heater_monitor_lost  = true;
+  in.heater_monitor_fails = 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 1000, 3000));
+  in.heater_monitor_lost = false;
+  // It answers, with one failed reading every 50 s: never a whole minute.
+  uint32_t t = 3010;
+  for (int i = 0; i < 20; ++i) {
+    TEST_ASSERT_TRUE(monitorRun(in, t, t + 50000));
+    t += 50010;
+    in.heater_monitor_fails++;
+  }
+  // The last failed reading was at `t`: a minute from there.
+  TEST_ASSERT_TRUE(monitorRun(in, t, t + kHeaterMonitorRecoverHoldMs - 20));
+  TEST_ASSERT_FALSE(monitorRun(in, t + kHeaterMonitorRecoverHoldMs - 10,
+                               t + kHeaterMonitorRecoverHoldMs + 20));
+}
+
+void test_heater_monitor_lost_again_during_the_minute_stays(void)
+{
+  AlarmInputs in          = alarmInputsAllWell(1000);
+  in.heater_monitor_lost  = true;
+  in.heater_monitor_fails = 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 1000, 3000));
+  in.heater_monitor_lost = false;
+  TEST_ASSERT_TRUE(monitorRun(in, 3010, 40000));
+  in.heater_monitor_lost = true;
+  in.heater_monitor_fails += 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 40010, 200000));
+  in.heater_monitor_lost = false;
+  // The minute counts from the new return, not from the first one.
+  TEST_ASSERT_TRUE(monitorRun(in, 200010, 200010 + kHeaterMonitorRecoverHoldMs - 20));
+  TEST_ASSERT_FALSE(monitorRun(in, 200010 + kHeaterMonitorRecoverHoldMs - 10,
+                               200010 + kHeaterMonitorRecoverHoldMs + 20));
+}
+
+void test_the_minute_of_the_heater_monitor_survives_the_wrap_of_the_clock(void)
+{
+  const uint32_t start    = 0xFFFFFFFFu - 30000u;
+  AlarmInputs in          = alarmInputsAllWell(start);
+  in.sensors_started_ms   = start - 5000u;
+  in.heater_monitor_lost  = true;
+  in.heater_monitor_fails = 10;
+  det.update(in, start);
+  in.heater_monitor_lost = false;
+  bool there             = true;
+  for (uint32_t ms = 10; ms <= kHeaterMonitorRecoverHoldMs + 20; ms += 10) {
+    const uint32_t t = start + ms;
+    in.air_ok_ms = in.hmi_last_line_ms = (t != 0) ? t : 1;
+    det.update(in, t);
+    there = present(ALARM_HEATER_SENSOR_FAULT);
+    if (ms < kHeaterMonitorRecoverHoldMs) {
+      TEST_ASSERT_TRUE(there);
+    }
+  }
+  TEST_ASSERT_FALSE(there);
 }
 
 // --- mains and battery (block B5) -----------------------------------------------
@@ -912,6 +1215,10 @@ int main(void)
   RUN_TEST(test_air_cutout_with_hysteresis);
   RUN_TEST(test_air_cutout_rearm_below_39_keeps_the_band);
   RUN_TEST(test_air_cutout_on_the_redundant_sensor);
+  RUN_TEST(test_a_sensor_that_never_read_gives_nothing_to_judge);
+  RUN_TEST(test_a_skin_reading_that_fails_does_not_withdraw_the_cutout);
+  RUN_TEST(test_an_air_reading_that_fails_does_not_withdraw_the_cutout);
+  RUN_TEST(test_a_reading_that_fails_does_not_withdraw_the_high_deviation);
   RUN_TEST(test_skin_cutout_with_hysteresis);
   RUN_TEST(test_cutout_does_not_wait_for_control);
   RUN_TEST(test_air_sensor_that_never_reads);
@@ -936,10 +1243,21 @@ int main(void)
   RUN_TEST(test_humidity_deviation);
   RUN_TEST(test_undervoltage_every_two_seconds);
   RUN_TEST(test_undervoltage_needs_a_reading);
+  RUN_TEST(test_undervoltage_ends_after_a_minute_back);
+  RUN_TEST(test_undervoltage_does_not_end_under_the_recovery_voltage);
+  RUN_TEST(test_a_dip_while_coming_back_starts_the_wait_again);
+  RUN_TEST(test_undervoltage_stays_without_a_reading);
+  RUN_TEST(test_a_supply_that_was_never_low_needs_no_wait);
   RUN_TEST(test_display_never_seen);
   RUN_TEST(test_display_goes_silent);
   RUN_TEST(test_display_line_stamped_just_after_now_is_not_a_lost_link);
   RUN_TEST(test_conditions_of_later_steps_are_left_alone);
+  RUN_TEST(test_heater_monitor_that_answers_has_no_fault);
+  RUN_TEST(test_heater_monitor_lost_is_a_fault_for_as_long_as_it_lasts);
+  RUN_TEST(test_heater_monitor_fault_ends_after_a_minute_answering);
+  RUN_TEST(test_one_failed_reading_starts_the_minute_again);
+  RUN_TEST(test_heater_monitor_lost_again_during_the_minute_stays);
+  RUN_TEST(test_the_minute_of_the_heater_monitor_survives_the_wrap_of_the_clock);
   RUN_TEST(test_lamp_fault_follows_the_control_of_the_lamp);
   RUN_TEST(test_mains_never_seen_never_alarms);
   RUN_TEST(test_mains_lost_after_two_readings_and_back_after_ten);

@@ -541,17 +541,69 @@ void test_declared_fan_failure_stays_on_a_unit_without_tachometer(void)
   TEST_ASSERT_TRUE(o.blocks_control_start);
 }
 
-void test_declared_fan_failure_is_withdrawn_at_once_with_tachometer_and_fan_off(void)
+// Finding H-52. In the current firmware the fan check withdraws the condition
+// of a fan that is not energised, so what the start-up test declared on a
+// unit with tachometer lasted one cycle. Here it stays until the fan is seen
+// turning well.
+void test_declared_fan_failure_stays_with_the_fan_off_until_it_is_seen_turning(void)
 {
-  // As in the current firmware: the fan check withdraws the condition of a
-  // fan that is not energised, so what the start-up test declared on a unit
-  // with tachometer lasts one cycle.
   AlarmInputs in      = alarmInputsAllWell(1000);
   in.fan_has_feedback = true;
   engine.cycle(in, 1000, 0, kPeak);
   TEST_ASSERT_TRUE(engine.declare(ALARM_FAN_FAILURE, 1010));
   AlarmOutputs o = {};
-  for (uint32_t t = 1010; t < 20000; t += 10) {
+  uint32_t t     = 1010;
+  for (; t < 120000; t += 10) {
+    in = alarmInputsAllWell(t);
+    in.fan_has_feedback = true;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_FAN_FAILURE));
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.blocks_control_start);
+  // Ordered on and turning too slowly: it stays.
+  for (; t < 150000; t += 10) {
+    in = alarmInputsAllWell(t);
+    in.fan_has_feedback = true;
+    in.fan_commanded = in.fan_energised = true;
+    in.fan_rpm                          = 1500.0f;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_FAN_FAILURE));
+  // Turning well, past its spin-up: withdrawn.
+  for (; t < 180000; t += 10) {
+    in = alarmInputsAllWell(t);
+    in.fan_has_feedback = true;
+    in.fan_commanded = in.fan_energised = true;
+    in.fan_rpm                          = 4000.0f;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_FALSE(o.bitmask & bit(ALARM_FAN_FAILURE));
+  // From then on the fan check is the owner again: off means no failure.
+  for (; t < 190000; t += 10) {
+    in = alarmInputsAllWell(t);
+    in.fan_has_feedback = true;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_FALSE(o.bitmask & bit(ALARM_FAN_FAILURE));
+}
+
+// The failure the fan check itself finds still goes when the fan is switched
+// off, as in the current firmware: an old one must not stay for ever.
+void test_fan_failure_found_running_is_withdrawn_when_the_fan_is_off(void)
+{
+  AlarmInputs in = alarmInputsAllWell(1000);
+  AlarmOutputs o = {};
+  uint32_t t     = 1000;
+  for (; t < 60000; t += 10) {
+    in = alarmInputsAllWell(t);
+    in.fan_has_feedback = true;
+    in.fan_commanded = in.fan_energised = true;
+    in.fan_rpm                          = 0.0f;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_FAN_FAILURE));
+  for (; t < 61000; t += 10) {
     in = alarmInputsAllWell(t);
     in.fan_has_feedback = true;
     o = engine.cycle(in, t, 0, kPeak);
@@ -603,22 +655,80 @@ void test_declared_heater_fault_is_announced_latches_and_blocks_the_start(void)
   TEST_ASSERT_TRUE(o.blocks_control_start);
 }
 
-void test_declared_heater_monitor_fault_is_announced_and_cuts_the_heater(void)
+void test_declared_stuck_heater_is_high_at_once_and_stops_everything(void)
+{
+  // Finding H-86: the actuators have opened their common enable. The fan is
+  // stopped on purpose (no fan-failure alarm on top), and nothing may be
+  // ordered on again.
+  AlarmInputs in      = alarmInputsAllWell(1000);
+  in.fan_has_feedback = true; // unlike the heater fault, the tachometer changes nothing
+  engine.cycle(in, 1000, 0, kPeak);
+  TEST_ASSERT_TRUE(engine.declare(ALARM_HEATER_STUCK_ON, 1010));
+  in.air_ok_ms = in.hmi_last_line_ms = 1010;
+  AlarmOutputs o = engine.cycle(in, 1010, 0, kPeak);
+  // Announced in the same cycle: no delay.
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_STUCK_ON), o.bitmask);
+  TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_HIGH, o.audible_priority);
+  TEST_ASSERT_TRUE(o.fan_must_cut);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.humidifier_must_cut);
+  TEST_ASSERT_TRUE(o.lamp_must_cut);
+  TEST_ASSERT_TRUE(o.blocks_control_start);
+  // It stays, and no reset takes it away: its condition never goes, so
+  // there is nothing latched to reset.
+  for (uint32_t t = 1020; t < 120000; t += 10) {
+    in.air_ok_ms = in.hmi_last_line_ms = t;
+    o = engine.cycle(in, t, 0, kPeak);
+  }
+  int refused = 0;
+  TEST_ASSERT_EQUAL_INT(0, engine.resetLatched(ALARM_HEATER_STUCK_ON, 120000, &refused));
+  in.air_ok_ms = in.hmi_last_line_ms = 120000;
+  o = engine.cycle(in, 120000, 0, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_STUCK_ON), o.bitmask);
+  TEST_ASSERT_TRUE(o.fan_must_cut);
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_TRUE(o.blocks_control_start);
+}
+
+// Finding H-41: the heater is cut while its current monitor does not answer,
+// and comes back by itself a minute after the monitor does.
+void test_lost_heater_monitor_cuts_the_heater_and_gives_it_back(void)
 {
   run(1000);
-  TEST_ASSERT_TRUE(engine.declare(ALARM_HEATER_SENSOR_FAULT, 1010));
-  AlarmOutputs o = run(1010);
-  for (uint32_t t = 1020; t < 120000; t += 10) {
-    o = run(t);
+  AlarmOutputs o = {};
+  for (uint32_t t = 1010; t < 120000; t += 10) {
+    AlarmInputs in          = alarmInputsAllWell(t);
+    in.heater_monitor_lost  = true;
+    in.heater_monitor_fails = 10;
+    o                       = engine.cycle(in, t, 0, kPeak);
   }
   TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_HEATER_SENSOR_FAULT));
   TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_FALSE(o.fan_must_cut);
+  for (uint32_t t = 120000; t < 120000 + kHeaterMonitorRecoverHoldMs - 100; t += 10) {
+    AlarmInputs in          = alarmInputsAllWell(t);
+    in.heater_monitor_fails = 10;
+    o                       = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_HEATER_SENSOR_FAULT));
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  for (uint32_t t = 120000 + kHeaterMonitorRecoverHoldMs - 100;
+       t < 120000 + kHeaterMonitorRecoverHoldMs + 100; t += 10) {
+    AlarmInputs in          = alarmInputsAllWell(t);
+    in.heater_monitor_fails = 10;
+    o                       = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_FALSE(o.bitmask & bit(ALARM_HEATER_SENSOR_FAULT));
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_EQUAL_HEX32(0, o.latched);
 }
 
 void test_only_what_a_start_up_test_can_find_is_declared(void)
 {
   run(1000);
   TEST_ASSERT_FALSE(engine.declare(ALARM_AIR_THERMAL_CUTOUT, 1010));
+  // Its own check declares and withdraws it (finding H-41).
+  TEST_ASSERT_FALSE(engine.declare(ALARM_HEATER_SENSOR_FAULT, 1010));
   TEST_ASSERT_FALSE(engine.declare(ALARM_NONE, 1010));
   const AlarmOutputs o = run(1010);
   TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
@@ -628,10 +738,12 @@ int main(void)
 {
   UNITY_BEGIN();
   RUN_TEST(test_declared_fan_failure_stays_on_a_unit_without_tachometer);
-  RUN_TEST(test_declared_fan_failure_is_withdrawn_at_once_with_tachometer_and_fan_off);
+  RUN_TEST(test_declared_fan_failure_stays_with_the_fan_off_until_it_is_seen_turning);
+  RUN_TEST(test_fan_failure_found_running_is_withdrawn_when_the_fan_is_off);
   RUN_TEST(test_declared_blocked_outlet_stays_until_the_loop_measures);
   RUN_TEST(test_declared_heater_fault_is_announced_latches_and_blocks_the_start);
-  RUN_TEST(test_declared_heater_monitor_fault_is_announced_and_cuts_the_heater);
+  RUN_TEST(test_declared_stuck_heater_is_high_at_once_and_stops_everything);
+  RUN_TEST(test_lost_heater_monitor_cuts_the_heater_and_gives_it_back);
   RUN_TEST(test_only_what_a_start_up_test_can_find_is_declared);
   RUN_TEST(test_quiet_when_all_is_well);
   RUN_TEST(test_raise_and_clear_make_events_and_history);

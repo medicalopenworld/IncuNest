@@ -67,10 +67,16 @@ void AlarmEngine::init()
 bool AlarmEngine::declare(AlarmId id, uint32_t now_ms)
 {
   // The fan test finds the first two; the heater test, a heater that takes
-  // no current (or too much) and a current monitor that stopped answering.
+  // no current (or too much). The control task of the actuators finds a
+  // heater that takes current while it is ordered off (finding H-86).
+  // The current monitor that stopped answering is not declared any more: it
+  // has its own check, which also withdraws it (finding H-41).
   if (id != ALARM_FAN_FAILURE && id != ALARM_AIR_OUTLET_BLOCKED && id != ALARM_HEATER_FAULT &&
-      id != ALARM_HEATER_SENSOR_FAULT) {
+      id != ALARM_HEATER_STUCK_ON) {
     return false;
+  }
+  if (id == ALARM_FAN_FAILURE) {
+    detectors_.testFoundFanFailure();
   }
   alarm_machine_condition(id, true, now_ms);
   return true;
@@ -216,7 +222,10 @@ AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t
   out.any_silenceable = alarm_machine_any_silenceable();
   out.silence_left_ms = alarm_machine_silence_remaining_ms(now_ms);
 
+  // A heater on by itself has made the actuators open their common enable
+  // (finding H-86): the fan is stopped on purpose, with everything else.
   out.fan_must_cut    = signalling(ALARM_SUPPLY_UNDERVOLTAGE) ||
+                        signalling(ALARM_HEATER_STUCK_ON) ||
                         (signalling(ALARM_HEATER_FAULT) && !in.fan_has_feedback);
   // Whatever takes the fan down takes the heater down too: no heat without
   // air moving (IEC 60601-2-19, 201.12.3.101). The current firmware cuts the
@@ -228,7 +237,8 @@ AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t
                             presentNow(ALARM_SKIN_THERMAL_CUTOUT);
   out.lamp_must_cut        = out.humidifier_must_cut;
   out.blocks_control_start = signalling(ALARM_HEATER_FAULT) || signalling(ALARM_FAN_FAILURE) ||
-                             signalling(ALARM_SUPPLY_UNDERVOLTAGE);
+                             signalling(ALARM_SUPPLY_UNDERVOLTAGE) ||
+                             signalling(ALARM_HEATER_STUCK_ON);
 
   // Sound. A real alarm cancels the test at once: any_signalling() and not
   // audio_required(), because a silenced or pending condition is still a real

@@ -79,7 +79,11 @@ void test_bench_v19_is_read_as_the_current_firmware_left_it(void)
   TEST_ASSERT_EQUAL_FLOAT(34.8f, s.desiredControlTemperature);
   TEST_ASSERT_EQUAL_UINT8(50, s.desiredControlHumidity);
   TEST_ASSERT_EQUAL_FLOAT(9.5f, s.heaterMaxPowerAmps);
-  TEST_ASSERT_EQUAL_FLOAT(37.5f, s.skinTemperatureSetMax);
+  // The one value that is not read as it was left: the skin cut-out the
+  // current firmware stored, 37.5, is raised to 38 (finding H-12).
+  TEST_ASSERT_TRUE(r.skinCutoutRaised);
+  TEST_ASSERT_FALSE(r.skinCutoutNotAboveSetpointMax);
+  TEST_ASSERT_EQUAL_FLOAT(38.0f, s.skinTemperatureSetMax);
   TEST_ASSERT_EQUAL_FLOAT(40.0f, s.airTemperatureSetMax);
   TEST_ASSERT_EQUAL_INT32(130, s.fanCtlPwm);
   TEST_ASSERT_EQUAL_INT32(255, s.fanPwrSupplyPwm);
@@ -95,8 +99,12 @@ void test_a_normal_boot_writes_nothing(void)
 {
   FakeKvStore kv;
   seedBenchV19(kv);
+  // The first boot with this firmware raises the skin cut-out and notes it.
   settingsLoad(kv, true, &s);
-  TEST_ASSERT_EQUAL_INT(0, kv.writes);
+  TEST_ASSERT_EQUAL_INT(2, kv.writes);
+  settingsLoad(kv, true, &s);
+  settingsLoad(kv, false, &s);
+  TEST_ASSERT_EQUAL_INT(2, kv.writes);
 }
 
 // The periods live in mb_cfg on that unit but are read from mb_gprs (H-34):
@@ -153,6 +161,9 @@ void test_first_boot_writes_the_types_of_the_current_firmware(void)
     if (e.first.first == NS_WIFI) {
       continue;
     }
+    if (e.first.first == NS_CFG && e.first.second == KEY_SKIN_T_MAX_REV) {
+      continue; // the one key the current firmware does not have (finding H-12)
+    }
     auto it = reference.entries.find(e.first);
     if (it == reference.entries.end()) {
       TEST_FAIL_MESSAGE((e.first.first + ":" + e.first.second + " is not on the bench V19").c_str());
@@ -174,7 +185,8 @@ void test_first_boot_defaults(void)
   TEST_ASSERT_EQUAL_FLOAT(32.0f, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
   TEST_ASSERT_EQUAL_UINT8(60, kv.valueOf<uint8_t>(NS_CFG, KEY_CTRL_HUM));
   TEST_ASSERT_EQUAL_FLOAT(40.0f, kv.floatOf(NS_CFG, KEY_AIR_T_MAX));
-  TEST_ASSERT_EQUAL_FLOAT(37.5f, kv.floatOf(NS_CFG, KEY_SKIN_T_MAX));
+  TEST_ASSERT_EQUAL_FLOAT(38.0f, kv.floatOf(NS_CFG, KEY_SKIN_T_MAX));
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_CFG, KEY_SKIN_T_MAX_REV));
   TEST_ASSERT_EQUAL_FLOAT(9.5f, kv.floatOf(NS_CFG, KEY_HEAT_MAX_A));
   TEST_ASSERT_TRUE(kv.has(NS_WIFI, KEY_SSID, T::Str));
   TEST_ASSERT_FALSE(kv.has(NS_CFG, KEY_SERIAL, T::I32));
@@ -246,7 +258,10 @@ void test_cutouts_above_the_ceiling_are_clamped_to_40(void)
   TEST_ASSERT_EQUAL_FLOAT(40.0f, s.airTemperatureSetMax);
   TEST_ASSERT_EQUAL_FLOAT(40.0f, s.skinTemperatureSetMax);
   TEST_ASSERT_EQUAL_UINT32(FIELD_AIR_CUTOUT | FIELD_SKIN_CUTOUT, r.corrected);
-  TEST_ASSERT_EQUAL_INT(0, kv.writes); // corrected in memory, NVS untouched
+  // Corrected in memory, the values in NVS untouched: the one write is the
+  // note that the skin cut-out was looked at (KEY_SKIN_T_MAX_REV).
+  TEST_ASSERT_EQUAL_INT(1, kv.writes);
+  TEST_ASSERT_EQUAL_FLOAT(45.0f, kv.floatOf(NS_CFG, KEY_SKIN_T_MAX));
 }
 
 void test_cutouts_nan_or_not_positive_take_the_defaults(void)
@@ -257,13 +272,13 @@ void test_cutouts_nan_or_not_positive_take_the_defaults(void)
   kv.putFloat(NS_CFG, KEY_SKIN_T_MAX, 0.0f);
   settingsLoad(kv, false, &s);
   TEST_ASSERT_EQUAL_FLOAT(40.0f, s.airTemperatureSetMax);
-  TEST_ASSERT_EQUAL_FLOAT(37.5f, s.skinTemperatureSetMax);
+  TEST_ASSERT_EQUAL_FLOAT(38.0f, s.skinTemperatureSetMax);
 
   kv.putFloat(NS_CFG, KEY_AIR_T_MAX, -3.0f);
   kv.putFloat(NS_CFG, KEY_SKIN_T_MAX, NAN);
   settingsLoad(kv, false, &s);
   TEST_ASSERT_EQUAL_FLOAT(40.0f, s.airTemperatureSetMax);
-  TEST_ASSERT_EQUAL_FLOAT(37.5f, s.skinTemperatureSetMax);
+  TEST_ASSERT_EQUAL_FLOAT(38.0f, s.skinTemperatureSetMax);
 }
 
 // ---- (S) A2-06: a stored 38 °C air cutout stays, and is reported --------------
@@ -273,6 +288,7 @@ void test_air_cutout_38_is_kept_and_reported(void)
   FakeKvStore kv;
   seedBenchV19(kv);
   kv.putFloat(NS_CFG, KEY_AIR_T_MAX, 38.0f);
+  kv.putU8(NS_CFG, KEY_SKIN_T_MAX_REV, 1); // not the first boot with this firmware
   const SettingsLoadReport r = settingsLoad(kv, false, &s);
   TEST_ASSERT_EQUAL_FLOAT(38.0f, s.airTemperatureSetMax);
   TEST_ASSERT_TRUE(r.airCutoutBelowSetpointMax);
@@ -298,6 +314,120 @@ void test_corrupt_setpoint_falls_back_to_32(void)
   kv.putFloat(NS_CFG, KEY_CTRL_TEMP, 39.0f); // the edge is valid
   settingsLoad(kv, false, &s);
   TEST_ASSERT_EQUAL_FLOAT(39.0f, s.desiredControlTemperature);
+}
+
+// Findings H-03 and H-57: a unit left in skin mode is checked against the skin
+// window, 35 to 37.5, and falls back to the skin set point.
+void test_setpoint_is_checked_against_the_window_of_the_stored_mode(void)
+{
+  const float bad[] = {NAN, 32.0f, 34.9f, 37.6f, 38.0f, 39.0f};
+  for (float v : bad) {
+    FakeKvStore kv;
+    seedBenchV19(kv);
+    kv.putU8(NS_CFG, KEY_CTRL_MODE, 0);
+    kv.putFloat(NS_CFG, KEY_CTRL_TEMP, v);
+    const SettingsLoadReport r = settingsLoad(kv, false, &s);
+    TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+    TEST_ASSERT_EQUAL_UINT32(FIELD_CTRL_TEMP, r.corrected);
+  }
+  const float good[] = {35.0f, 36.5f, 37.5f};
+  for (float v : good) {
+    FakeKvStore kv;
+    seedBenchV19(kv);
+    kv.putU8(NS_CFG, KEY_CTRL_MODE, 0);
+    kv.putFloat(NS_CFG, KEY_CTRL_TEMP, v);
+    const SettingsLoadReport r = settingsLoad(kv, false, &s);
+    TEST_ASSERT_EQUAL_FLOAT(v, s.desiredControlTemperature);
+    TEST_ASSERT_EQUAL_UINT32(0, r.corrected);
+  }
+  // No stored set point at all, in skin mode.
+  FakeKvStore kv;
+  seedBenchV19(kv);
+  kv.putU8(NS_CFG, KEY_CTRL_MODE, 0);
+  kv.putI32(NS_CFG, KEY_CTRL_TEMP, 36); // another type: not read
+  settingsLoad(kv, false, &s);
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
+
+  TEST_ASSERT_TRUE(settingsSetpointInRange(1, 30.0));
+  TEST_ASSERT_TRUE(settingsSetpointInRange(1, 39.0));
+  TEST_ASSERT_FALSE(settingsSetpointInRange(1, 39.01));
+  TEST_ASSERT_FALSE(settingsSetpointInRange(1, static_cast<double>(NAN)));
+  TEST_ASSERT_FALSE(settingsSetpointInRange(0, static_cast<double>(NAN)));
+  TEST_ASSERT_EQUAL_FLOAT(32.0f, settingsDefaultSetpoint(1));
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, settingsDefaultSetpoint(0));
+}
+
+// ---- (S) finding H-12: the skin cut-out is above the highest skin set point ----
+
+void test_the_default_cutouts_are_above_the_highest_set_points(void)
+{
+  namespace d = settings_defaults;
+  TEST_ASSERT_TRUE(d::kSkinCutout > d::kSkinSetpointMax);
+  TEST_ASSERT_TRUE(d::kAirCutout > d::kAirSetpointMax);
+  // With the 0.2 C the skin cut-out needs to go back, the unit can still
+  // leave it without going under the highest set point.
+  TEST_ASSERT_TRUE(d::kSkinCutout - 0.2f > d::kSkinSetpointMax);
+  TEST_ASSERT_TRUE(d::kSkinCutout <= 40.0f); // IEC 60601-2-19 201.15.4.2.1 bb
+  // A unit that has just written its defaults reads them back as they are.
+  FakeKvStore kv;
+  const SettingsLoadReport r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_TRUE(r.firstBoot);
+  TEST_ASSERT_FALSE(r.skinCutoutRaised);
+  TEST_ASSERT_FALSE(r.skinCutoutNotAboveSetpointMax);
+  TEST_ASSERT_EQUAL_FLOAT(d::kSkinCutout, s.skinTemperatureSetMax);
+}
+
+void test_the_old_skin_cutout_is_raised_once(void)
+{
+  FakeKvStore kv;
+  seedBenchV19(kv); // 37.5, as every unit until 2026-12-26
+  SettingsLoadReport r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_TRUE(r.skinCutoutRaised);
+  TEST_ASSERT_EQUAL_UINT32(0, r.corrected);
+  TEST_ASSERT_EQUAL_FLOAT(38.0f, kv.floatOf(NS_CFG, KEY_SKIN_T_MAX));
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_CFG, KEY_SKIN_T_MAX_REV));
+
+  r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_FALSE(r.skinCutoutRaised);
+  TEST_ASSERT_EQUAL_FLOAT(38.0f, s.skinTemperatureSetMax);
+
+  // 37.5 written on purpose afterwards stays, and is reported.
+  kv.putFloat(NS_CFG, KEY_SKIN_T_MAX, 37.5f);
+  r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_FALSE(r.skinCutoutRaised);
+  TEST_ASSERT_TRUE(r.skinCutoutNotAboveSetpointMax);
+  TEST_ASSERT_EQUAL_FLOAT(37.5f, s.skinTemperatureSetMax);
+  TEST_ASSERT_EQUAL_FLOAT(37.5f, kv.floatOf(NS_CFG, KEY_SKIN_T_MAX));
+}
+
+void test_a_skin_cutout_somebody_chose_is_not_raised(void)
+{
+  const float chosen[] = {36.0f, 37.4f, 37.6f, 39.0f};
+  for (float v : chosen) {
+    FakeKvStore kv;
+    seedBenchV19(kv);
+    kv.putFloat(NS_CFG, KEY_SKIN_T_MAX, v);
+    const SettingsLoadReport r = settingsLoad(kv, false, &s);
+    TEST_ASSERT_FALSE(r.skinCutoutRaised);
+    TEST_ASSERT_EQUAL_FLOAT(v, s.skinTemperatureSetMax);
+    TEST_ASSERT_EQUAL_FLOAT(v, kv.floatOf(NS_CFG, KEY_SKIN_T_MAX));
+    TEST_ASSERT_EQUAL(v <= 37.5f, r.skinCutoutNotAboveSetpointMax);
+    TEST_ASSERT_EQUAL_INT(1, kv.writes); // only the note that it was looked at
+  }
+}
+
+void test_the_skin_cutout_of_a_legacy_blob_is_raised_too(void)
+{
+  uint8_t blob[512] = {};
+  blob[10]          = 0xAB;
+  const float skin  = 37.5f;
+  std::memcpy(blob + 262, &skin, 4);
+  FakeKvStore kv;
+  kv.putBlob(NS_EEPROM, KEY_EEPROM_DATA, blob, sizeof(blob));
+  const SettingsLoadReport r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_TRUE(r.migrated);
+  TEST_ASSERT_TRUE(r.skinCutoutRaised);
+  TEST_ASSERT_EQUAL_FLOAT(38.0f, s.skinTemperatureSetMax);
 }
 
 // A value stored with another type is not read (NVS types are strict).
@@ -410,6 +540,7 @@ void test_a_skin_calibration_that_is_not_a_number_is_no_calibration(void)
   kv.putFloat(NS_CAL, KEY_CAL_SK_RNG, NAN);
   kv.putFloat(NS_CAL, KEY_CAL_REF_RNG, 10.0f);
   kv.putFloat(NS_CAL, KEY_CAL_REF_LOW, 30.0f);
+  kv.putU8(NS_CFG, KEY_SKIN_T_MAX_REV, 1); // not the first boot with this firmware
   const SettingsLoadReport r = settingsLoad(kv, false, &s);
   TEST_ASSERT_TRUE(r.corrected & FIELD_SKIN_CAL);
   TEST_ASSERT_TRUE(s.calibrationError);
@@ -437,6 +568,11 @@ int main(void)
   RUN_TEST(test_cutouts_nan_or_not_positive_take_the_defaults);
   RUN_TEST(test_air_cutout_38_is_kept_and_reported);
   RUN_TEST(test_corrupt_setpoint_falls_back_to_32);
+  RUN_TEST(test_setpoint_is_checked_against_the_window_of_the_stored_mode);
+  RUN_TEST(test_the_default_cutouts_are_above_the_highest_set_points);
+  RUN_TEST(test_the_old_skin_cutout_is_raised_once);
+  RUN_TEST(test_a_skin_cutout_somebody_chose_is_not_raised);
+  RUN_TEST(test_the_skin_cutout_of_a_legacy_blob_is_raised_too);
   RUN_TEST(test_a_value_with_another_type_is_ignored);
   RUN_TEST(test_a_stored_language_that_is_not_one_gives_the_default);
   RUN_TEST(test_other_ranges);

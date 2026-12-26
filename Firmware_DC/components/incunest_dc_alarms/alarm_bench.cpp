@@ -24,6 +24,7 @@ const ChannelName kChannels[] = {
     {"hum", SimChannel::Humidity, false, 0.0f, 100.0f},
     {"volt", SimChannel::Voltage, false, 0.0f, 30.0f},
     {"mains", SimChannel::Mains, true, 0.0f, 1.0f},
+    {"hmon", SimChannel::HeaterMonitor, true, 1.0f, 1.0f},
 };
 
 // The whole of `s` as a number. No "nan", "inf", hexadecimal or trailing text.
@@ -205,8 +206,12 @@ void AlarmSim::set(SimChannel channel, SimMode mode, float value, uint32_t now_m
   }
   // A failure that is asked for again keeps counting from where it began.
   const bool same_failure = (mode == SimMode::Fail && s.mode == SimMode::Fail);
+  // A sensor that fails keeps its last good reading (finding H-87): after a
+  // made-up value that is the made-up value, otherwise the real one.
+  const bool held = (mode == SimMode::Fail) && (s.mode == SimMode::Value || (same_failure && s.held));
   s.mode    = mode;
-  s.value   = (mode == SimMode::Value) ? value : 0.0f;
+  s.value   = (mode == SimMode::Value) ? value : (held ? s.value : 0.0f);
+  s.held    = held;
   s.last_ms = last_ms;
   if (!same_failure) {
     s.since_ms = now_ms;
@@ -252,9 +257,13 @@ bool AlarmSim::apply(AlarmInputs *in, uint32_t now_ms)
           in->air_c     = s.value;
           in->air_ok_ms = now;
         } else {
-          // As a real failure of every source of air temperature: temperature
-          // and humidity read 0, and the last good reading is the one before.
-          in->air_c        = 0.0f;
+          // As a real failure of every source of air temperature: the
+          // temperature keeps its last good reading, and that reading is the
+          // one from before (finding H-87). The humidity reads 0, as a real
+          // one does once it is stale.
+          if (s.held) {
+            in->air_c = s.value;
+          }
           in->humidity_pct = 0.0f;
           in->air_ok_ms    = since;
         }
@@ -264,7 +273,9 @@ bool AlarmSim::apply(AlarmInputs *in, uint32_t now_ms)
           in->skin_c     = s.value;
           in->skin_ok_ms = now;
         } else {
-          in->skin_c     = 0.0f;
+          if (s.held) {
+            in->skin_c = s.value;
+          }
           in->skin_ok_ms = since; // a probe that read and stopped
         }
         break;
@@ -280,6 +291,11 @@ bool AlarmSim::apply(AlarmInputs *in, uint32_t now_ms)
         // readings to declare, ten to withdraw and to have seen the mains.
         in->mains_valid   = (s.mode == SimMode::Value);
         in->mains_present = (s.mode == SimMode::Value) && s.value >= 0.5f;
+        break;
+      case SimChannel::HeaterMonitor:
+        // What its check is given, not its result: the alarm still waits
+        // its minute after `hmon=1` or the end of `hmon=fail`.
+        in->heater_monitor_lost = (s.mode == SimMode::Fail);
         break;
     }
   }

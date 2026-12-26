@@ -33,7 +33,36 @@ bool PhototherapyControl::takeNewSample(const PhototherapyInputs &in)
 
 PhototherapyOutputs PhototherapyControl::update(const PhototherapyInputs &in, uint32_t now_ms)
 {
-  const bool lit = in.ordered_on && !in.must_cut && in.may_run;
+  // --- too much current (finding H-71) ----------------------------------------
+  // Judged on the lamp as it was lit in the cycle before, with each new
+  // reading once. Ordering the phototherapy off is what allows a new try.
+  if (!in.ordered_on) {
+    overcurrent_ = false;
+    over_count_  = 0;
+    over_amps_   = 0.0f;
+  } else if (!was_lit_) {
+    over_count_ = 0;
+  } else if (!overcurrent_ && in.monitor_answering &&
+             (!over_seq_valid_ || in.sample_seq != over_seq_seen_)) {
+    if (std::isfinite(in.current_a) && in.current_a > kPhotoOvercurrentA) {
+      if (++over_count_ >= kPhotoOvercurrentReadings) {
+        overcurrent_ = true;
+        over_amps_   = in.current_a;
+        // The next try starts no higher than a first session does. Not from
+        // the lowest PWM: a good lamp takes less than 0.05 A there, and the
+        // loop does not move below that.
+        if (intensity_ > kPhotoInitialPwm) {
+          intensity_ = kPhotoInitialPwm;
+        }
+      }
+    } else {
+      over_count_ = 0;
+    }
+  }
+  over_seq_valid_ = true;
+  over_seq_seen_  = in.sample_seq;
+
+  const bool lit = in.ordered_on && !in.must_cut && in.may_run && !overcurrent_;
 
   if (lit && !was_lit_) {
     // The settling starts at the switch-on only, never on every line of the
@@ -102,7 +131,9 @@ PhototherapyOutputs PhototherapyControl::update(const PhototherapyInputs &in, ui
   out.lit                 = lit;
   out.settling            = settling;
   out.cut                 = in.ordered_on && in.must_cut;
-  out.fault               = photo_fault_present(&fault_);
+  // Off for too much current is a lamp fault for as long as it lasts.
+  out.fault               = photo_fault_present(&fault_) || overcurrent_;
+  out.overcurrent         = overcurrent_;
   out.save_seed           = save_seed;
   out.intensity           = intensity_;
   return out;

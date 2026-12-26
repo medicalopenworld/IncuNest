@@ -23,9 +23,16 @@
  *      and not more often than once a minute, the caller is told to store the
  *      PWM as the seed of the next sessions.
  *
+ *   5. Too much current (finding H-71): a lit lamp that takes more than 2.0 A
+ *      in 3 readings in a row is switched off, and stays off, with
+ *      ALARM_PHOTO_LAMP_FAULT present, until the phototherapy is ordered off.
+ *      The next switch-on starts no higher than the 40 % of a first session,
+ *      whatever PWM the loop had reached. The lamp stands 4 A and ours takes
+ *      about 1.2 A at its peak (Pablo, 2026-12-22): the limit sits between
+ *      the two.
+ *
  * Reproduced as it is today, on purpose:
- *   - The loop has no upper limit other than the full PWM, and nothing looks
- *     for a lamp that takes too much current while it runs.
+ *   - The loop has no upper limit other than the full PWM.
  *   - The loop does not move with a current of exactly 0 (an unplugged lamp).
  *
  * Differences with the current firmware, on purpose:
@@ -42,6 +49,8 @@
  *     up to the full PWM while the lamp fault is being declared, and the lamp
  *     comes back at full power when the contact does.
  *   - A current that is not a number counts as no reading.
+ *   - There nothing looks for a lamp that takes too much current while it
+ *     runs: only the loop, 20 counts a second downwards. Here step 5 above.
  *   - The first seed is stored as soon as the current is inside the band.
  *     There, never in the first minute after start-up.
  *   - There the lamp is lit at 10 % in every cold start (actuatorsTest()) and
@@ -67,6 +76,12 @@ inline constexpr int kPhotoMinPwm               = 10;    // PHOTO_MIN_PWM
 inline constexpr int kPhotoMaxPwm               = 255;   // PWM_MAX_VALUE
 // PWM_MAX_VALUE * PHOTOTHERAPY_INITIAL_PWM_PCT / 100, with 40 %.
 inline constexpr uint8_t kPhotoInitialPwm       = 102;
+// Too much current (finding H-71): above kPhotoOvercurrentA in
+// kPhotoOvercurrentReadings new readings in a row (0.6 s with a reading every
+// 200 ms), with the lamp lit. Well above the 1.2 A the lamp takes at its
+// peak and at half the 4 A it stands.
+inline constexpr float kPhotoOvercurrentA      = 2.0f;
+inline constexpr int kPhotoOvercurrentReadings = 3;
 // A new seed is stored once a minute at most (sensors_module.cpp).
 inline constexpr uint32_t kPhotoSeedSavePeriodMs = 60000;
 
@@ -85,6 +100,7 @@ struct PhototherapyOutputs {
   bool settling;     // lit, and inside the 3 s after the switch-on
   bool cut;          // ordered on, and an alarm holds the lamp off
   bool fault;        // the condition of ALARM_PHOTO_LAMP_FAULT is present
+  bool overcurrent;  // switched off for too much current, until ordered off
   bool save_seed;    // store `intensity` as the seed, now
   uint8_t intensity; // the working PWM of the loop
 };
@@ -99,6 +115,9 @@ class PhototherapyControl {
 
   // Call at a steady rate, well above once a second.
   PhototherapyOutputs update(const PhototherapyInputs &in, uint32_t now_ms);
+
+  // The reading that switched the lamp off for too much current, 0 if none.
+  float overcurrentAmps() const { return over_amps_; }
 
  private:
   bool takeNewSample(const PhototherapyInputs &in);
@@ -121,4 +140,9 @@ class PhototherapyControl {
   uint32_t loop_seq_seen_  = 0;
   bool fault_seq_valid_    = false;
   uint32_t fault_seq_seen_ = 0;
+  bool overcurrent_        = false; // too much current: off until ordered off
+  int over_count_          = 0;     // readings above the limit, in a row
+  float over_amps_         = 0.0f;
+  bool over_seq_valid_     = false;
+  uint32_t over_seq_seen_  = 0;
 };

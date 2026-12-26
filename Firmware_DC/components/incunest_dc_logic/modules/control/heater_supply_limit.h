@@ -10,10 +10,18 @@
 //   adaptador de 24 V (CHRG_OK=1, VBUS>18V)  100 %
 //   coche (CHRG_OK=1, VBUS<16V)              ~50 %  (12 V x 8 A ~ 96 W; por
 //                                                    encima completa la bateria)
-//   solo bateria (CHRG_OK=0)                 ~40 %  (eficaz de bateria <~8 A)
+//   solo bateria (CHRG_OK=0)                 ~80 %  (unos 7 A de V_SYS)
 //
 // Con CHRG_OK=1 y VBUS desconocido o en la franja 16-18 V se aplica el tope de
 // coche: ante la duda, el lado que no sobrecarga J9.
+//
+// Bateria al 80 % desde 2026-12-21 (el firmware actual lleva el 40 %): con el
+// 40 % el calefactor da 33 W y la incubadora no llega a 36 C; al 60 % se
+// queda en 33,4 C con la sala a 19 C. El 80 % da 79 W con 6,7 a 7,0 A de
+// V_SYS, por debajo de los 10 A de J9, medido en la INC 00375 el 2026-12-20
+// (50 min seguidos, sin cortes). Del 90 % al 100 % sigue fuera: la corriente
+// se embala al calentarse el calefactor. La rampa de corriente (limite
+// guardado, 9,5 A) sigue actuando por encima de este tope.
 //
 // Logica pura (sin Arduino) para poder probarla en host: test_heater_supply_limit.
 
@@ -27,7 +35,7 @@ typedef enum {
 
 #define HEATER_SUPPLY_ADAPTER_MIN_MV 18000u
 #define HEATER_SUPPLY_CAR_PCT 50u
-#define HEATER_SUPPLY_BATTERY_PCT 40u
+#define HEATER_SUPPLY_BATTERY_PCT 80u
 // Lectura de VBUS mas vieja que esto no cuenta (el BQ se lee cada 1 s).
 #define HEATER_SUPPLY_VBUS_MAX_AGE_MS 15000u
 

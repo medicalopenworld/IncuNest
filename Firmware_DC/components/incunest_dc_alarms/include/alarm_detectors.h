@@ -28,9 +28,10 @@
 #include "modules/control/fan_guard.h"
 #include "modules/control/mains_detector.h"
 
-// What the checks look at. The temperatures and the humidity are "as the
-// alarm checks of the current firmware see them": a sensor whose last reading
-// failed reads 0, it does not keep its last value.
+// What the checks look at. The temperatures are the last good reading of each
+// sensor, however old, and 0 only while it has never read
+// (alarmHeldTemperature(), finding H-87). In the current firmware, and here
+// until 2026-12-26, a sensor whose last reading failed read 0.
 struct AlarmInputs {
   float air_c;
   // The second air sensor (the SHTC3, a different chip from the STS35 that
@@ -78,6 +79,12 @@ struct AlarmInputs {
   bool mains_present;
   // The battery gauge says: discharging and at 10 % or less.
   bool battery_low;
+
+  // The current monitor of the heater (second INA3221), from the sensors
+  // task: lost after 10 failed readings in a row (2 s) and back with the
+  // first good one; `heater_monitor_fails` counts every failed reading.
+  bool heater_monitor_lost;
+  uint32_t heater_monitor_fails;
 };
 
 // --- Thresholds and times of the current firmware (security.cpp, board.h) ----
@@ -113,6 +120,22 @@ inline constexpr uint32_t kAlarmStabilizationMin    = 30;
 inline constexpr float kSupplyUndervoltageMinV      = 0.0f;
 inline constexpr float kSupplyUndervoltageMaxV      = 8.0f;
 inline constexpr uint32_t kSupplyCheckPeriodMs      = 2000;
+// Once found, the undervoltage stays until the rail has been at or above
+// kSupplyRecoverV for kSupplyRecoverHoldMs without a break (finding H-47).
+// The alarm sheds every load, and a supply that sagged under the load comes
+// back up as soon as the load is gone: without this the unit would connect
+// and shed again and again. 10 V is 2 V above the limit and well under the
+// 11.9 V the rail keeps with the heater at 80 % (measured 2026-12-20). Without
+// a reading there is no proof that the supply is back: it stays.
+inline constexpr float kSupplyRecoverV              = 10.0f;
+inline constexpr uint32_t kSupplyRecoverHoldMs      = 60000;
+// The fault of the current monitor of the heater cuts the heater for as long
+// as the monitor does not answer, and ends by itself once it has answered for
+// kHeaterMonitorRecoverHoldMs without one failed reading (finding H-41;
+// in the current firmware it lasts until the unit is switched off). The same
+// minute as the undervoltage: an alarm that cuts the heater does not come and
+// go with a loose connection.
+inline constexpr uint32_t kHeaterMonitorRecoverHoldMs = 60000;
 // Link with the display: silence that is too long, and how long a display
 // that has never spoken is waited for after start-up.
 inline constexpr uint32_t kHmiLinkTimeoutMs         = 5000;
@@ -142,11 +165,36 @@ inline constexpr uint32_t kAlarmStampAheadMaxMs     = 10000;
 // up to kAlarmStampAheadMaxMs after now_ms.
 uint32_t alarmStampAgeMs(uint32_t stamp_ms, uint32_t now_ms);
 
+// What the alarm checks judge from a temperature sensor (finding H-87): its
+// last good reading, however old; 0 only while it has never read. A reading
+// that fails is not a cold reading: passed as 0 it withdrew a thermal cut-out
+// and the high deviation for as long as it lasted, and the heater came back.
+// With no reading there is no proof that it is cooler: what was found stays
+// as it was until a new good reading says otherwise. That the sensor stopped
+// reading is told by its own alarm, kAirSensorStaleMs later.
+inline float alarmHeldTemperature(float last_good_c, uint32_t ok_ms)
+{
+  return ok_ms != 0 ? last_good_c : 0.0f;
+}
+
+// The humidity is held only while it is fresh, and reads 0 after that, as
+// before: no alarm says that the humidity alone stopped reading, and its
+// deviation from the set point is the one that then speaks.
+inline float alarmHeldHumidity(float last_good_pct, uint32_t ok_ms, uint32_t now_ms)
+{
+  return (ok_ms != 0 && alarmStampAgeMs(ok_ms, now_ms) <= kAirSensorStaleMs) ? last_good_pct : 0.0f;
+}
+
 class AlarmDetectors {
  public:
   // Start of a session: nothing present, the stabilisation window counting
   // from time 0 as after a cold start of the current firmware.
   void reset();
+
+  // A start-up test found the fan failure (AlarmEngine::declare). The check
+  // of the fan speed then leaves it alone while the fan is off, and
+  // withdraws it only once it has seen the fan turn well (finding H-52).
+  void testFoundFanFailure() { fan_test_failure_ = true; }
 
   // The therapy starts: the low side of the temperature deviation and the
   // humidity deviation are not evaluated, and the high side is not announced,
@@ -179,6 +227,7 @@ class AlarmDetectors {
   void checkLamp(const AlarmInputs &in, uint32_t now_ms);
   void checkMains(const AlarmInputs &in, uint32_t now_ms);
   void checkBattery(const AlarmInputs &in, uint32_t now_ms);
+  void checkHeaterMonitor(const AlarmInputs &in, uint32_t now_ms);
   struct StaleWatch {
     uint32_t last_ok_ms     = 0;
     uint32_t first_check_ms = 0;
@@ -201,8 +250,16 @@ class AlarmDetectors {
   StaleWatch air_watch_;
   StaleWatch skin_watch_;
   uint32_t last_supply_check_ms_ = 0;
+  bool supply_low_               = false; // undervoltage found and not yet over
+  bool supply_recovering_        = false; // the rail is back, the hold is running
+  uint32_t supply_back_ms_       = 0;     // since when
+  bool monitor_fault_            = false; // heater current monitor lost and not yet over
+  bool monitor_recovering_       = false; // it answers again, the hold is running
+  uint32_t monitor_back_ms_      = 0;     // since when, or since its last failed reading
+  uint32_t monitor_fails_seen_   = 0;
 
   FanGuard fan_guard_           = {};
+  bool fan_test_failure_        = false; // found by a start-up test, not yet disproved
   bool fan_was_commanded_       = false;
   uint32_t fan_commanded_ms_    = 0;
   bool duty_high_               = false; // the duty is above the threshold...

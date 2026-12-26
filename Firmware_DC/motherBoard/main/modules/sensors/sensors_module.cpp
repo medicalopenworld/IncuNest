@@ -201,29 +201,39 @@ void readLampRail(void)
 }
 
 // Every cycle (200 ms): voltage and current of the heater. A monitor that
-// was there at start-up and stops answering is told to the alarm system.
+// was there at start-up and stops answering is told to the alarm system,
+// which also sees every failed reading: its alarm goes only after a while
+// without any (finding H-41).
 void readHeaterRail(void)
 {
   static uint32_t fails = 0;
   float volts = 0.0f, amps = 0.0f;
   const bool ok = boardReadRail(Rail::Heater, &volts, &amps);
   bool lost_now = false;
+  bool back_now = false;
   xSemaphoreTake(s_lock, portMAX_DELAY);
   if (ok) {
-    fails                     = 0;
-    s_snapshot.heater_v       = volts;
-    s_snapshot.heater_a       = amps;
-    s_snapshot.heater_ok_ms   = stamp();
+    fails                          = 0;
+    back_now                       = s_snapshot.heater_monitor_lost;
+    s_snapshot.heater_monitor_lost = false;
+    s_snapshot.heater_v            = volts;
+    s_snapshot.heater_a            = amps;
+    s_snapshot.heater_ok_ms        = stamp();
     s_snapshot.heater_samples++;
-  } else if (s_snapshot.heater_monitor_present && !s_snapshot.heater_monitor_lost &&
-             ++fails >= kHeaterMonitorFailsToLost) {
-    s_snapshot.heater_monitor_lost = true;
-    lost_now                       = true;
+  } else if (s_snapshot.heater_monitor_present) {
+    s_snapshot.heater_monitor_fails++;
+    if (!s_snapshot.heater_monitor_lost && ++fails >= kHeaterMonitorFailsToLost) {
+      s_snapshot.heater_monitor_lost = true;
+      lost_now                       = true;
+    }
   }
   xSemaphoreGive(s_lock);
   if (lost_now) {
     ESP_LOGE(TAG, "HEATER CURRENT MONITOR LOST (%u readings failed in a row)",
              static_cast<unsigned>(kHeaterMonitorFailsToLost));
+  }
+  if (back_now) {
+    ESP_LOGW(TAG, "heater current monitor answers again");
   }
 }
 

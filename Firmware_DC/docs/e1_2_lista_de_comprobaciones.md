@@ -96,7 +96,7 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
 | E12-A5-01 | (S) id 1 `AIR_THERMAL_CUTOUT` | Calentar el sensor de aire por encima de `air_t_max` | ALTA, anuncio inmediato; se retira solo al bajar de umbral − 0,5 °C; corta calefactor | `security.cpp:268, 385-412`, `alarm_policy.cpp:99` | Secador | 🟡 2026-12-12 |
-| E12-A5-02 | (S) id 2 `SKIN_THERMAL_CUTOUT` | Calentar la sonda de piel por encima de `skin_t_max` (37,5 °C) | ALTA inmediata; retira bajo umbral − 0,2 °C; corta calefactor | `security.cpp:269, 385-412`, `main.h:375` | Agua caliente | 🟡 2026-12-12 |
+| E12-A5-02 | (S) id 2 `SKIN_THERMAL_CUTOUT` | Calentar la sonda de piel por encima de `skin_t_max` (38,0 °C desde el 2026-12-26, H-12; antes 37,5 °C) | ALTA inmediata; retira bajo umbral − 0,2 °C; corta calefactor | `security.cpp:269, 385-412`, `main.h:375` | Agua caliente | 🟡 2026-12-12 |
 | E12-A5-03 | (S) id 3 `AIR_SENSOR_FAULT` | Desconectar el sensor de aire en marcha; arrancar sin él | ALTA a los 5 s; no salta en un arranque normal con el sensor bien | `security.cpp:285, 414-466` | — | 🟡 2026-12-12 |
 | E12-A5-04 | (S) id 4 `SKIN_SENSOR_FAULT_SKIN_MODE` | Modo piel con control, quitar o puentear la sonda | ALTA a los 5 s; corta calefactor | `security.cpp:286, 478-483` | Sonda de piel | ⬜ |
 | E12-A5-05 | (S) id 5 `FAN_FAILURE` | Ver B1-03 y B1-04 | ALTA; corta calefactor; no corta el ventilador | `security.cpp:881-918`, `board.h:293-306` | Ventilador | 🟡 2026-12-13: declarada por la prueba de arranque sin ventilador (B1-04) y, en marcha, por velocidad (B1-03), ALTA; la habilitación del ventilador no se corta. Falta el corte real del calefactor (B2) |
@@ -111,7 +111,7 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | E12-A5-14 | id 14 `HMI_LINK_LOST` | Ver A5-30 a A5-33 | MEDIA a los 5 s sin tramas | `security.cpp:1152-1186` | — | ✅ 2026-12-12: 5,08 s sin líneas |
 | E12-A5-15 | id 15 `SKIN_SENSOR_FAULT_AIR_MODE` | Modo aire: arrancar sin sonda; luego con sonda que lee bien y quitarla | Sin sonda nunca: ninguna alarma; sonda que leyó y falla: BAJA a los 5 s | banco §4, `security.cpp:484-492` | Sonda de piel | ⬜ |
 | E12-A5-16 | id 16 `HUMIDITY_DEVIATION` | Ver B3-03 | BAJA; ±10 %RH, retira con 5 %RH de histéresis | `security.cpp:210-214, 864-874` | Humidificador | ⬜ |
-| E12-A5-17 | (S) id 17 `HEATER_SENSOR_FAULT` | Desconectar el INA del calefactor (SECUNDARY) en marcha | MEDIA tras 10 fallos de sondeo; corta calefactor; título distinto de `HEATER_FAULT` | `sensors_module.cpp:169-185`, `main.h:132` | Acceso al bus I2C | ⬜ |
+| E12-A5-17 | (S) id 17 `HEATER_SENSOR_FAULT` | Desconectar el INA del calefactor (SECUNDARY) en marcha | MEDIA tras 10 fallos de sondeo; corta calefactor; título distinto de `HEATER_FAULT`. En DC, al volver a conectar: la alarma y el corte terminan solos tras 60 s de lecturas sin fallo (DIF-194) | `sensors_module.cpp:169-185`, `main.h:132` | Acceso al bus I2C | ⬜ |
 | E12-A5-18 | id 18 `SENSORBOARD_LINK_LOST` | — | ➖ SensorBoard v2 sin decidir | `docs/alarms.md` §1 | SensorBoard | ➖ |
 | E12-A5-19 | id 19 `SENSORBOARD_DOOR_FAULT` | — | ➖ SensorBoard v2 sin decidir | `docs/alarms.md` §1 | SensorBoard | ➖ |
 | E12-A5-20 | id 20 `PHOTO_LAMP_FAULT` | Ver B4-05 | MEDIA (provisional); no corta nada | `docs/alarms.md` §1, `photo_fault.h:36-47` | Lámpara | ✅ 2026-12-13: ver B4-05 (lámpara desconectada); MEDIA, no corta nada |
@@ -184,6 +184,9 @@ B1-01 con solo fototerapia, con B4.
    unidad como «sin tacómetro», sin lazo y sin alarmas de ventilador (H-51); y
    con tacómetro, el fallo que declara la prueba de arranque lo retira el
    primer ciclo de alarmas (H-52). No se han provocado en el banco.
+   **Corregidos en DC el 2026-12-26** (DIF-195 y DIF-196): sin lectura de
+   velocidad la prueba declara el fallo de ventilador, y ese fallo no se
+   retira con el ventilador parado.
 5. Con el ventilador de cuatro hilos en J5:
    - Prueba de arranque en frío: encuentra el tacómetro (0,073 A, 3505 rpm con
      duty 130) y lo guarda; calcula duty 146 para 4000 rpm; sin alarmas.
@@ -216,7 +219,7 @@ Primero límites, enclavamientos y cortes; la regulación, después.
 | E12-B2-03 | (S) Límite de corriente del calefactor | Calefactor a tope con el control activo | La rampa sube 3 cuentas cada 3 muestras hasta que la corriente de sistema pasa de 9,5 A, y entonces baja | `PID.cpp:132-170`, `main.h:114-126`, `board.h:449-452` | Pinza amperimétrica | 🟡 2026-12-13 y -14: la subida, vista (3 cuentas cada 3 muestras de 200 ms: 51 s de 1 a 255, frente a 28 s en el FW actual, nota 4). La bajada por encima de 9,5 A, solo en las pruebas del PC: con esta fuente el tope es duty 102 (2,6-3,9 A) y no se llega. Sin pinza: corrientes del INA3221 |
 | E12-B2-04 | (S) Tope por fuente (V19) | Calefactor a tope con 24 V, con fuente < 16 V y solo con batería | Duty máximo 255, 127 y 102 | `src/modules/control/heater_supply_limit.h:28-30`, `docs/hw19.md` banco 2026-11-19 | 24 V, fuente, batería | 🟡 2026-12-13: solo el caso «batería» (12 V por J9, que es también como se alimenta la incubadora completa, H-53): duty máximo 102, visto regulando. Sin hacer: 24 V por J11 y fuente < 16 V |
 | E12-B2-05 | (S) Corte térmico de aire corta el calefactor | Secador sobre el sensor de aire con el control activo | Calefactor a 0 en el mismo ciclo; vuelve en rampa al bajar de 39,5 °C | `security.cpp:385-412`, `PID.cpp:203-242, 267` | Calefactor, secador | 🟡 2026-12-13 y -14: con la alarma forzada y una orden de banco, id 1 corta y al soltar vuelve el duty. Con estímulo real (aire a 42,5 °C tras la prueba a plena potencia) la id 1 saltó y se retiró sola, pero sin el control regulando. La vuelta en rampa, vista con las alarmas 5 y 8 |
-| E12-B2-06 | (S) Corte térmico de piel corta el calefactor | Sonda a más de 37,5 °C en modo piel | Corte inmediato; vuelve al bajar de 37,3 °C | `security.cpp:269`, `PID.cpp:278` | Agua caliente | 🟡 2026-12-14: como B2-05: forzada corta; la id 2 real saltó y se retiró sola en la misma ocasión, sin el control regulando en modo piel |
+| E12-B2-06 | (S) Corte térmico de piel corta el calefactor | Sonda a más de 38,0 °C en modo piel (37,5 °C hasta el 2026-12-26, H-12) | Corte inmediato; vuelve al bajar de 37,8 °C (antes 37,3 °C) | `security.cpp:269`, `PID.cpp:278` | Agua caliente | 🟡 2026-12-14: como B2-05: forzada corta; la id 2 real saltó y se retiró sola en la misma ocasión, sin el control regulando en modo piel |
 | E12-B2-07 | (S) Fallos de sensor cortan el calefactor | Quitar el sensor de aire; en modo piel quitar la sonda; desconectar el INA del calefactor | Cada uno corta a los 5 s (aire, piel) o a los 10 sondeos (INA) | `alarm_policy.cpp:108-128` | Calefactor | 🟡 2026-12-14: sonda de piel desenchufada regulando en modo piel, ✅: id 4 a los 4,8 s y corte (y 80 ms después la pantalla pasa sola a modo aire: H-60). Sensor de aire e INA del calefactor: solo con la alarma forzada (ids 3 y 17 cortan). Además, sin lectura válida del sensor del modo en curso el duty es 0 sin esperar a la alarma (nota 3) |
 | E12-B2-08 | (S) Silenciar no restaura el calefactor | Con un corte activo, silenciar la alarma | El calefactor sigue cortado; el corte sigue a la condición física | `docs/alarms.md` §3 | Calefactor | 🟡 2026-12-14: con la id 12 real silenciada desde la pantalla (10 min), sigue cortando y bloqueando el arranque. Sin hacer con un corte por temperatura en plena regulación |
 | E12-B2-09 | (S) No se reactiva el control con fallo de cableado | Con id 12, 5 o 13 señalizando, activar el control | `temperatureControl` no se enciende | `security.cpp:590-595`, `src/main.cpp:1268-1281` | — | 🟡 2026-12-14: con la id 12 real, ✅: la orden de encender deja `temperatureControl` a 0 (el ventilador sí arranca, como en el FW actual). La pantalla además retira el botón de temperatura. Con las ids 5 y 13, sin hacer |
@@ -547,8 +550,8 @@ Dos diferencias con lo que dicen las filas, a propósito:
 2. **Sin medir:** la corriente real de la lámpara con una pinza o un
    osciloscopio, para saber cuánto del salto de ±0,05 A es ruido (H-76).
 3. **Sin escribir:** minutos de fototerapia por bebé (E12-B4-06), la
-   indicación de las horas de lámpara (el contador ya existe, E12-A2-12), límite de corriente con la lámpara
-   encendida (H-71).
+   indicación de las horas de lámpara (el contador ya existe, E12-A2-12). El límite de corriente con la lámpara
+   encendida (H-71) se escribió el 2026-12-26: corte a 2,0 A (DIF-197), sin probar en el banco.
 4. **Por decidir con Pablo:** promediar la corriente antes del lazo (H-76),
    la orden de cancelar el temporizador (H-77), las tres cláusulas de la
    IEC 60601-2-50 (H-75) y qué hace la lámpara si se pierde la pantalla en

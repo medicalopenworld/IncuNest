@@ -14,6 +14,9 @@ AlarmPriority alarm_priority(AlarmId id) {
     // ya no habra aviso del enfriamiento. Es la unica ALTA que NO corta el
     // calefactor (alarm_cuts_heater): cortarlo adelantaria ese enfriamiento.
     case ALARM_BATTERY_LOW:
+    // A heater at full power that no duty can stop (finding H-86): the harm
+    // is serious and it starts at once.
+    case ALARM_HEATER_STUCK_ON:
       return ALARM_PRIORITY_HIGH;
 
     // Decision del responsable del producto (2026-10-26), a revisar en el
@@ -78,9 +81,14 @@ AlarmPriority alarm_priority(AlarmId id) {
 // and the next start-up measures again. Its condition never goes away while
 // the unit stays on, so the manual reset refuses it by itself: no button can
 // make it disappear, which is what is wanted.
+//
+// **ALARM_HEATER_STUCK_ON latches** for the same reason (finding H-86): a
+// heater switch that failed short is a repair, and the unit has opened the
+// common enable of its actuators, so the current that gave it away is gone.
+// Nothing measured from then on says that the heater is safe again.
 bool alarm_is_latching(AlarmId id) {
   return id == ALARM_HEATER_FAULT || id == ALARM_AIR_THERMAL_CUTOUT ||
-         id == ALARM_SKIN_THERMAL_CUTOUT;
+         id == ALARM_SKIN_THERMAL_CUTOUT || id == ALARM_HEATER_STUCK_ON;
 }
 
 // ANUNCIO INMEDIATO: sin retardo, pase lo que pase.
@@ -96,8 +104,12 @@ bool alarm_is_latching(AlarmId id) {
 // Un corte termico es la ultima barrera antes del dano: cuando salta, la
 // temperatura YA se ha ido de rango con el calefactor cortado. No hay nada que
 // confirmar esperando, asi que no espera.
+//
+// A heater on by itself does not wait either: its detector has already seen
+// the current for a second (heater_stuck.h), and the fan has just stopped.
 bool alarm_announces_immediately(AlarmId id) {
-  return id == ALARM_AIR_THERMAL_CUTOUT || id == ALARM_SKIN_THERMAL_CUTOUT;
+  return id == ALARM_AIR_THERMAL_CUTOUT || id == ALARM_SKIN_THERMAL_CUTOUT ||
+         id == ALARM_HEATER_STUCK_ON;
 }
 
 bool alarm_is_silenceable(AlarmId id) {
@@ -121,6 +133,9 @@ bool alarm_cuts_heater(AlarmId id) {
     // calentando sin vigilancia seria relajar la seguridad: la separacion
     // sirve para decirle al operador QUE revisar, no para actuar distinto.
     case ALARM_HEATER_SENSOR_FAULT:
+    // The duty is what the stuck heater does not obey, but nothing may order
+    // heat either while it is on.
+    case ALARM_HEATER_STUCK_ON:
       return true;
     default:
       return false;

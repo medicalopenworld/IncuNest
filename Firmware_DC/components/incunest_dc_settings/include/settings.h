@@ -25,7 +25,19 @@ constexpr float   kAirSetpointMin      = 30.0f; // AIR_TEMPERATURE_SET_MIN, main
 constexpr float   kAirSetpointMax      = 39.0f; // AIR_TEMPERATURE_SET_MAX = ALARM_AIR_SETPOINT_MAX_C
 constexpr int32_t kFanPwrSupplyPwm     = 255;   // FAN_PWR_SUPPLY_PWM, board.h:291 (8-bit PWM)
 constexpr float   kHeaterMaxAmps       = 9.5f;  // HEATER_MAX_POWER_AMPS, main.h:117 (HW >= 17)
-constexpr float   kSkinCutout          = 37.5f; // SKIN_TEMPERATURE_SET_MAX, main.h:375
+// Skin mode has its own window (finding H-03/H-57): the current firmware
+// defines it and never checks it. 36.5 is what the display orders in skin
+// mode (DIF-09); the current firmware presets 36.
+constexpr float   kSkinSetpoint        = 36.5f;
+constexpr float   kSkinSetpointMin     = 35.0f; // SKIN_TEMPERATURE_SET_MIN, main.h:373
+constexpr float   kSkinSetpointMax     = 37.5f; // SKIN_TEMPERATURE_SET_MAX, main.h:375
+// The skin cut-out is 38 since 2026-12-26 (finding H-12). In the current
+// firmware it is SKIN_TEMPERATURE_SET_MAX, the highest set point itself, so
+// any overshoot at that set point trips it. IEC 60601-2-19 201.15.4.2.1 bb
+// allows up to 40.
+constexpr float   kSkinCutout          = 38.0f;
+constexpr float   kSkinCutoutLegacy    = 37.5f; // what every unit stored until then
+constexpr uint8_t kSkinCutoutRev       = 1;     // KEY_SKIN_T_MAX_REV once looked at
 constexpr float   kAirCutout           = 40.0f; // AIR_THERMAL_CUTOUT_DEFAULT_C, main.h:398
 constexpr int32_t kFanCtlPwm           = 130;   // FAN_CTL_PWM_DEFAULT, board.h:292
 constexpr uint8_t kFanPidEnabled       = 1;     // FAN_PID_ENABLED_DEFAULT, board.h:335
@@ -33,6 +45,13 @@ constexpr int32_t kActuatingPeriodS    = 60;    // TX_GPRS_PERIOD_ACTUATING_S
 constexpr int32_t kPhototherapyPeriodS = 180;   // TX_GPRS_PERIOD_PHOTOTHERAPY_S
 constexpr int32_t kStandbyPeriodS      = 3600;  // TX_GPRS_PERIOD_STANDBY_S
 constexpr uint16_t kPhotoTargetMa      = 450;   // PHOTO_TARGET_CURRENT 0.45 A, task_config.h:81
+
+// A cut-out at or under the highest set point cannot be told from a normal
+// overshoot: the unit could not reach what it is asked without a HIGH alarm.
+static_assert(kSkinCutout > kSkinSetpointMax, "skin cut-out must be above the highest skin set point");
+static_assert(kAirCutout > kAirSetpointMax, "air cut-out must be above the highest air set point");
+static_assert(kSkinSetpoint >= kSkinSetpointMin && kSkinSetpoint <= kSkinSetpointMax, "");
+static_assert(kAirSetpoint >= kAirSetpointMin && kAirSetpoint <= kAirSetpointMax, "");
 } // namespace settings_defaults
 
 struct DeviceSettings {
@@ -90,6 +109,8 @@ struct SettingsLoadReport {
   bool serialRestored;   // first boot kept the serial number written by the flasher
   bool restoreState;     // the reset is one after which the therapy is restored
   bool airCutoutBelowSetpointMax; // stored air cutout < max setpoint (38 °C trap)
+  bool skinCutoutRaised;          // stored skin cutout was the old default: now 38 (H-12)
+  bool skinCutoutNotAboveSetpointMax; // skin cutout in use <= max skin setpoint
   bool photoSeedDiscarded;        // stored PWM seed was for another current target
   bool photoDroppedOnColdBoot;    // phototherapy was on, not resumed after a cold boot
   uint32_t corrected;    // bit per field replaced or clamped on read (SettingsField)
@@ -110,6 +131,14 @@ enum SettingsField : uint32_t {
   FIELD_STBY_PERIOD     = 1u << 10,
   FIELD_SKIN_CAL        = 1u << 11, // a coefficient not a number: no calibration
 };
+
+// The window of the temperature set point in each control mode (1 = air,
+// 0 = skin, as controlMode): 30 to 39 in air, 35 to 37.5 in skin. A value that
+// is not a number is outside both.
+bool settingsSetpointInRange(uint8_t control_mode, double celsius);
+// The set point a mode takes when it has none of its own: 32 in air, 36.5 in
+// skin.
+float settingsDefaultSetpoint(uint8_t control_mode);
 
 // True if the therapy that was running is restored after this reset: every
 // reset except power-on and brownout (initHardware.cpp:989). The caller maps

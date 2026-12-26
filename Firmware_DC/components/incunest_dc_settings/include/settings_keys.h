@@ -27,6 +27,9 @@ constexpr char KEY_CTRL_HUM[]           = "ctrl_hum";        // u8
 constexpr char KEY_FAN_PWR_SUPPLY_PWM[] = "fan_pwr_sup_pwm"; // i32
 constexpr char KEY_HEAT_MAX_A[]         = "heat_max_A";      // float
 constexpr char KEY_SKIN_T_MAX[]         = "skin_t_max";      // float
+// Not in the current firmware: which default skin_t_max was checked against
+// (settings_defaults::kSkinCutoutRev), so that the old one is raised once.
+constexpr char KEY_SKIN_T_MAX_REV[]     = "skin_t_max_rev";  // u8
 constexpr char KEY_AIR_T_MAX[]          = "air_t_max";       // float
 constexpr char KEY_FAN_CTL_PWM[]        = "fan_ctl_pwm";     // i32
 constexpr char KEY_FAN_RPM_FEEDBACK[]   = "fan_rpm_fb";      // u8
@@ -72,6 +75,9 @@ constexpr char KEY_PHOTO_ACTIVE[]  = "photo_active";  // u8
 constexpr char KEY_ACTUATION[]     = "actuation";     // u8
 constexpr char KEY_PHOTO_PWM[]     = "photo_pwm";     // u8
 constexpr char KEY_PHOTO_PWM_TGT[] = "photo_pwm_tgt"; // u16, mA
+// Faults of the heater that outlive a restart (heater_lock.h, findings H-42
+// and H-88). A key the current firmware does not have.
+constexpr char KEY_HEATER_LOCK[]   = "heater_lock";   // u8, bits
 
 // photo: phototherapy timer
 constexpr char KEY_PHOTO_TIMER_ACTIVE[] = "active"; // u8 (putBool)

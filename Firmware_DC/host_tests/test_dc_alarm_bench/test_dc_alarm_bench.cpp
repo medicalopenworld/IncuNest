@@ -74,7 +74,7 @@ void test_parse_rejects_what_it_does_not_understand(void)
   const char *bad[] = {
       "",          " ",          "air",        "air=",        "=3",         "air=41,5",
       "air=nan",   "air=inf",    "air=1e3",    "air=0x20",    "air=415",    "skin=-30",
-      "hum=101",   "hum=fail",   "volt=fail",  "volt=31",     "force=0",    "force=23",
+      "hum=101",   "hum=fail",   "volt=fail",  "volt=31",     "force=0",    "force=24",
       "force=x",   "release=",   "window=31",  "window=-1",   "for=0",      "for=3601",
       "for=60",    "heater=3",   "air=40 bogus", "AIR=40",    "air=4 0",    "force=1234567",
       "air=40.0000000000000000000000001",
@@ -150,7 +150,7 @@ void test_made_up_air_failure(void)
   for (uint32_t t = 10000; t <= 15000; t += 100) {
     AlarmInputs in = alarmInputsAllWell(t);
     TEST_ASSERT_TRUE(sim.apply(&in, t));
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, in.air_c);
+    TEST_ASSERT_EQUAL_FLOAT(25.0f, in.air_c); // the last good reading stays (H-87)
     TEST_ASSERT_EQUAL_FLOAT(0.0f, in.humidity_pct);
     engine.cycle(in, t, 0, 127);
     TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
@@ -167,6 +167,48 @@ void test_made_up_air_failure(void)
   TEST_ASSERT_FALSE(sim.apply(&in, 16000));
   engine.cycle(in, 16000, 0, 127);
   TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
+// Finding H-87 on the bench: `air=41.5`, then `air=fail`. The sensor that
+// fails keeps the made-up 41.5, so the cut-out must stay.
+void test_a_made_up_failure_keeps_the_made_up_value(void)
+{
+  AlarmEngine engine;
+  engine.init();
+  AlarmSim sim;
+  sim.set(SimChannel::Air, SimMode::Value, 41.5f, 10000, 60000);
+  AlarmInputs in = alarmInputsAllWell(10000);
+  sim.apply(&in, 10000);
+  engine.cycle(in, 10000, 0, 127);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+
+  sim.set(SimChannel::Air, SimMode::Fail, 0.0f, 11000, 60000);
+  for (uint32_t t = 11000; t <= 20000; t += 100) {
+    in = alarmInputsAllWell(t);
+    TEST_ASSERT_TRUE(sim.apply(&in, t));
+    TEST_ASSERT_EQUAL_FLOAT(41.5f, in.air_c);
+    // Asked for again in the middle: still the made-up value.
+    if (t == 13000) {
+      sim.set(SimChannel::Air, SimMode::Fail, 0.0f, t, 60000);
+    }
+    const AlarmOutputs out = engine.cycle(in, t, 0, 127);
+    TEST_ASSERT_TRUE(out.heater_must_cut);
+  }
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+
+  // The same with the skin probe.
+  sim.set(SimChannel::Skin, SimMode::Value, 38.6f, 20000, 60000);
+  sim.set(SimChannel::Skin, SimMode::Fail, 0.0f, 20100, 60000);
+  in = alarmInputsAllWell(20200);
+  sim.apply(&in, 20200);
+  TEST_ASSERT_EQUAL_FLOAT(38.6f, in.skin_c);
+  // And a failure that follows the real reading leaves the real reading.
+  sim.set(SimChannel::Skin, SimMode::Real, 0.0f, 20300, 0);
+  sim.set(SimChannel::Skin, SimMode::Fail, 0.0f, 20400, 60000);
+  in        = alarmInputsAllWell(20500);
+  in.skin_c = 36.4f;
+  sim.apply(&in, 20500);
+  TEST_ASSERT_EQUAL_FLOAT(36.4f, in.skin_c);
 }
 
 void test_made_up_skin_probe_that_stops_in_air_mode(void)
@@ -251,6 +293,40 @@ void test_made_up_voltage_and_clear(void)
   TEST_ASSERT_EQUAL_FLOAT(12.0f, in.system_voltage);
 }
 
+// The bench cannot unplug the current monitor of the heater: `hmon=fail` is
+// the way to walk its check (finding H-41).
+void test_made_up_heater_monitor(void)
+{
+  TEST_ASSERT_TRUE(parse("hmon=fail for=30"));
+  TEST_ASSERT_EQUAL_INT(1, count);
+  TEST_ASSERT_TRUE(cmds[0].channel == SimChannel::HeaterMonitor);
+  TEST_ASSERT_TRUE(cmds[0].mode == SimMode::Fail);
+  TEST_ASSERT_TRUE(parse("hmon=1"));
+  TEST_ASSERT_TRUE(cmds[0].mode == SimMode::Value);
+  TEST_ASSERT_TRUE(parse("hmon=real"));
+  TEST_ASSERT_TRUE(cmds[0].mode == SimMode::Real);
+  TEST_ASSERT_FALSE(parse("hmon=0"));
+  TEST_ASSERT_FALSE(parse("hmon=2"));
+  TEST_ASSERT_FALSE(parse("hmon=on"));
+
+  AlarmSim sim;
+  AlarmInputs in = alarmInputsAllWell(10000);
+  sim.set(SimChannel::HeaterMonitor, SimMode::Fail, 0.0f, 10000, 30000);
+  TEST_ASSERT_TRUE(sim.apply(&in, 10000));
+  TEST_ASSERT_TRUE(in.heater_monitor_lost);
+  // Read as answering, over a real loss.
+  in                     = alarmInputsAllWell(20000);
+  in.heater_monitor_lost = true;
+  sim.set(SimChannel::HeaterMonitor, SimMode::Value, 1.0f, 20000, 30000);
+  TEST_ASSERT_TRUE(sim.apply(&in, 20000));
+  TEST_ASSERT_FALSE(in.heater_monitor_lost);
+  // Its time over: the real one again.
+  in                     = alarmInputsAllWell(60000);
+  in.heater_monitor_lost = true;
+  TEST_ASSERT_FALSE(sim.apply(&in, 60000));
+  TEST_ASSERT_TRUE(in.heater_monitor_lost);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -262,8 +338,10 @@ int main(void)
   RUN_TEST(test_the_time_is_capped);
   RUN_TEST(test_made_up_cutout_through_the_engine);
   RUN_TEST(test_made_up_air_failure);
+  RUN_TEST(test_a_made_up_failure_keeps_the_made_up_value);
   RUN_TEST(test_made_up_skin_probe_that_stops_in_air_mode);
   RUN_TEST(test_made_up_voltage_and_clear);
   RUN_TEST(test_made_up_mains);
+  RUN_TEST(test_made_up_heater_monitor);
   return UNITY_END();
 }

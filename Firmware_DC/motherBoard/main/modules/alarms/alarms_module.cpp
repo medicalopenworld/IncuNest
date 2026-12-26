@@ -127,17 +127,17 @@ void say(esp_log_level_t level, const char *fmt, ...)
 // --- inputs -------------------------------------------------------------------
 
 // What the checks look at, taken from the last result of the other tasks. A
-// sensor whose last reading failed reads 0, as the alarm checks of the
-// current firmware see it (alarm_detectors.h).
+// temperature sensor whose last reading failed keeps its last good value
+// (finding H-87, alarm_detectors.h): the snapshot only takes good readings.
 AlarmInputs readInputs(uint32_t now)
 {
   const SensorsSnapshot s = sensorsSnapshot();
   const HmiLinkStatus hmi = CommunicationHost_Status();
 
   AlarmInputs in        = {};
-  in.air_c              = s.air_valid ? s.air_c : 0.0f;
-  in.humidity_pct       = s.air_valid ? s.humidity_pct : 0.0f;
-  in.skin_c             = s.skin_valid ? s.skin_c : 0.0f;
+  in.air_c              = alarmHeldTemperature(s.air_c, s.air_ok_ms);
+  in.humidity_pct       = alarmHeldHumidity(s.humidity_pct, s.humidity_ok_ms, now);
+  in.skin_c             = alarmHeldTemperature(s.skin_c, s.skin_ok_ms);
   in.air_redundant_c    = (s.air_redundant_ok_ms != 0 &&
                         alarmStampAgeMs(s.air_redundant_ok_ms, now) <= kAirSensorStaleMs)
                               ? s.air_redundant_c
@@ -179,6 +179,9 @@ AlarmInputs readInputs(uint32_t now)
   in.mains_valid   = s.mains_valid;
   in.mains_present = s.mains_present;
   in.battery_low   = s.battery_low;
+
+  in.heater_monitor_lost  = s.heater_monitor_present && s.heater_monitor_lost;
+  in.heater_monitor_fails = s.heater_monitor_fails;
   return in;
 }
 
@@ -500,7 +503,7 @@ struct Writer {
   }
 };
 
-const char *const kSimNames[kSimChannels] = {"air", "skin", "hum", "volt", "mains"};
+const char *const kSimNames[kSimChannels] = {"air", "skin", "hum", "volt", "mains", "hmon"};
 
 } // namespace
 

@@ -164,8 +164,8 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
     otro lazo se para y el nuevo entra como al encender.
   - Límites, por este orden: rampa de corriente (entra en 1 y sube 3 cuentas
     cada 3 muestras mientras la corriente del sistema esté 1 A por debajo del
-    límite guardado, 9,5 A), tope por fuente (100 %, 50 % o 40 %; con 12 V por
-    J9 la V19 se clasifica como «batería»: 40 %, H-53) y corte por alarma.
+    límite guardado, 9,5 A), tope por fuente (100 %, 50 % u 80 %; con 12 V por
+    J9 la V19 se clasifica como «batería»: 80 %, H-53) y corte por alarma.
   - Los cortes los decide el sistema de alarmas (corte térmico de aire y de
     piel, fallo de sensor, fallo de ventilador, salida obstruida, desviación
     caliente, fallo de calefactor y de su sensor). Al acabar un corte la rampa
@@ -704,6 +704,26 @@ pruebas en el PC; **sin probar en la pantalla del banco**.
 - Carpetas, ficheros e identificadores con guion bajo: `incunest_dc_`,
   `INCUNEST_DC`.
 
+## Versiones
+
+Cada placa lleva su propio número, `mayor.menor.parche`, en `PROJECT_VER` de su
+`CMakeLists.txt` (`motherBoard` y `Display_HMI`). La placa base lo anuncia como
+`DC-<versión>`: es lo que enseña la pantalla, lo que recibe ThingsBoard y lo que
+compara la actualización remota. La pantalla enseña además el suyo.
+
+- **mayor:** 0 hasta la primera versión liberada, que será la 1.0.0.
+- **menor:** sube con cada PR hacia `incunest-dc` que cambia lo que hace la
+  imagen de esa placa. Cuenta también un cambio en el código compartido
+  (`components/`) que entra en ella, como una alarma nueva.
+- **parche:** sube con un arreglo que no cambia lo especificado.
+
+El número se cambia en el mismo PR que el código. Una placa cuya imagen no
+cambia conserva el suyo: los dos números no tienen por qué coincidir.
+
+| Placa base | Pantalla | Qué trae |
+|---|---|---|
+| 0.1.0 | 0.1.0 | E1.1 a E1.5: todo lo anterior al 2026-12-26 |
+| 0.2.0 | 0.2.0 | Bloque 1 de seguridad (PR #89). La pantalla cambia por la alarma 23, que comparte con la placa base |
 ## Estructura
 
 | Carpeta | Contenido |

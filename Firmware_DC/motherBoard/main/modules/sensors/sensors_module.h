@@ -73,10 +73,13 @@ struct SensorsSnapshot {
   // follows its current. `heater_samples` counts the readings.
   // heater_monitor_present: it answered when the readings started.
   // heater_monitor_lost: it was present and then failed
-  // kHeaterMonitorFailsToLost readings in a row. Never taken back, as in the
-  // current firmware (finding H-41).
+  // kHeaterMonitorFailsToLost readings in a row. Taken back with the first
+  // good reading: how long it must answer before its alarm goes is for the
+  // alarm checks to say (alarm_detectors.h, finding H-41).
+  // heater_monitor_fails: readings failed since start-up, with it present.
   bool heater_monitor_present;
   bool heater_monitor_lost;
+  uint32_t heater_monitor_fails;
   float heater_v;
   float heater_a;
   uint32_t heater_ok_ms;

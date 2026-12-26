@@ -67,6 +67,7 @@ void writeDefaults(KvStore &kv)
   kv.setI32(NS_CFG, KEY_FAN_PWR_SUPPLY_PWM, d::kFanPwrSupplyPwm);
   setFloat(kv, NS_CFG, KEY_HEAT_MAX_A, d::kHeaterMaxAmps);
   setFloat(kv, NS_CFG, KEY_SKIN_T_MAX, d::kSkinCutout);
+  kv.setU8(NS_CFG, KEY_SKIN_T_MAX_REV, d::kSkinCutoutRev);
   setFloat(kv, NS_CFG, KEY_AIR_T_MAX, d::kAirCutout);
   // The current firmware writes the telemetry periods to mb_cfg but reads
   // them from mb_gprs (finding H-34): kept, so that the NVS of a unit
@@ -217,13 +218,14 @@ void readConfig(KvStore &kv, DeviceSettings *s, SettingsLoadReport *r)
   s->serialNumber = getI32Or(kv, NS_CFG, KEY_SERIAL, 0);
   s->controlMode  = getU8Or(kv, NS_CFG, KEY_CTRL_MODE, d::kControlMode);
 
-  // The setpoint is checked against the air range whatever the mode: the skin
-  // range (35..37.5) lies inside it. As in EEPROM.cpp:318-322.
-  s->desiredControlTemperature = getFloatOr(kv, NS_CFG, KEY_CTRL_TEMP, d::kAirSetpoint);
-  if (std::isnan(s->desiredControlTemperature) ||
-      s->desiredControlTemperature < d::kAirSetpointMin ||
-      s->desiredControlTemperature > d::kAirSetpointMax) {
-    s->desiredControlTemperature = d::kAirSetpoint;
+  // The setpoint is checked against the range of the stored mode (finding
+  // H-03/H-57). The current firmware checks the air range whatever the mode
+  // and falls back to 32 (EEPROM.cpp:318-322), so a unit left in skin mode
+  // with an air setpoint would resume skin control at it.
+  const float fallback         = settingsDefaultSetpoint(s->controlMode);
+  s->desiredControlTemperature = getFloatOr(kv, NS_CFG, KEY_CTRL_TEMP, fallback);
+  if (!settingsSetpointInRange(s->controlMode, static_cast<double>(s->desiredControlTemperature))) {
+    s->desiredControlTemperature = fallback;
     r->corrected |= FIELD_CTRL_TEMP;
   }
   s->desiredControlHumidity = getU8Or(kv, NS_CFG, KEY_CTRL_HUM, d::kHumiditySetpoint);
@@ -248,6 +250,8 @@ void readConfig(KvStore &kv, DeviceSettings *s, SettingsLoadReport *r)
   if (s->skinTemperatureSetMax != skin) {
     r->corrected |= FIELD_SKIN_CUTOUT;
   }
+  // A value somebody chose stays, as with the air; reported.
+  r->skinCutoutNotAboveSetpointMax = s->skinTemperatureSetMax <= d::kSkinSetpointMax;
 
   const float air = getFloatOr(kv, NS_CFG, KEY_AIR_T_MAX, d::kAirCutout);
   s->airTemperatureSetMax = (std::isnan(air) || air <= 0.0f) ? d::kAirCutout : air;
@@ -385,7 +389,36 @@ void readState(KvStore &kv, bool restore_state, DeviceSettings *s, SettingsLoadR
   }
 }
 
+// Finding H-12. Every unit initialised before 2026-12-26, by either firmware,
+// stored a skin cut-out of 37.5, the highest skin set point itself. It is
+// raised to the new default once; KEY_SKIN_T_MAX_REV says it was looked at, so
+// that a 37.5 written on purpose afterwards stays. Any other stored value was
+// chosen by somebody and is not touched.
+void raiseLegacySkinCutout(KvStore &kv, SettingsLoadReport *r)
+{
+  if (getU8Or(kv, NS_CFG, KEY_SKIN_T_MAX_REV, 0) >= d::kSkinCutoutRev) {
+    return;
+  }
+  if (getFloatOr(kv, NS_CFG, KEY_SKIN_T_MAX, d::kSkinCutout) == d::kSkinCutoutLegacy) {
+    setFloat(kv, NS_CFG, KEY_SKIN_T_MAX, d::kSkinCutout);
+    r->skinCutoutRaised = true;
+  }
+  kv.setU8(NS_CFG, KEY_SKIN_T_MAX_REV, d::kSkinCutoutRev);
+}
+
 } // namespace
+
+bool settingsSetpointInRange(uint8_t control_mode, double celsius)
+{
+  const double lo = control_mode ? d::kAirSetpointMin : d::kSkinSetpointMin;
+  const double hi = control_mode ? d::kAirSetpointMax : d::kSkinSetpointMax;
+  return celsius >= lo && celsius <= hi; // false for a NaN
+}
+
+float settingsDefaultSetpoint(uint8_t control_mode)
+{
+  return control_mode ? d::kAirSetpoint : d::kSkinSetpoint;
+}
 
 bool settingsRestoreAfterReset(bool power_on, bool brownout)
 {
@@ -416,6 +449,7 @@ SettingsLoadReport settingsLoad(KvStore &kv, bool restore_state, DeviceSettings 
     }
   }
 
+  raiseLegacySkinCutout(kv, &report);
   readConfig(kv, out, &report);
   readCalibration(kv, out, &report);
   readCounters(kv, out);

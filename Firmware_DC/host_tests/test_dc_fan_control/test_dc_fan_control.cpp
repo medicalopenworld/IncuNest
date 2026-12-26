@@ -452,6 +452,16 @@ void test_bench_heat_parse(void)
   TEST_ASSERT_TRUE(actuatorBenchParse("heattest", &o));
   TEST_ASSERT_TRUE(o.heattest);
   TEST_ASSERT_FALSE(o.has_heat);
+  TEST_ASSERT_FALSE(o.stucktest);
+  TEST_ASSERT_TRUE(actuatorBenchParse("stucktest", &o));
+  TEST_ASSERT_TRUE(o.stucktest);
+  TEST_ASSERT_FALSE(o.heattest);
+  TEST_ASSERT_FALSE(actuatorBenchParse("stucktest=1", &o));
+  TEST_ASSERT_FALSE(o.lockclear);
+  TEST_ASSERT_TRUE(actuatorBenchParse("lockclear", &o));
+  TEST_ASSERT_TRUE(o.lockclear);
+  TEST_ASSERT_FALSE(o.stucktest);
+  TEST_ASSERT_FALSE(actuatorBenchParse("lockclear=1", &o));
 
   TEST_ASSERT_FALSE(actuatorBenchParse("heat=256", &o));
   TEST_ASSERT_FALSE(actuatorBenchParse("heat=on", &o));
@@ -573,6 +583,22 @@ void test_bench_heattest_is_one_shot_and_keeps_the_orders_in_force(void)
   bench.apply(o, 15000);
   TEST_ASSERT_EQUAL_UINT32(5000, bench.leftMs(15000));
   TEST_ASSERT_EQUAL_UINT32(0, bench.heatDuty());
+}
+
+void test_bench_stucktest_is_one_shot_and_keeps_the_orders_in_force(void)
+{
+  ActuatorBench bench;
+  ActuatorBenchOrder o;
+  TEST_ASSERT_TRUE(actuatorBenchParse("fan=on for=20", &o));
+  bench.apply(o, 0);
+  TEST_ASSERT_TRUE(actuatorBenchParse("stucktest", &o));
+  bench.apply(o, 15000);
+  TEST_ASSERT_EQUAL_UINT32(5000, bench.leftMs(15000));
+  TEST_ASSERT_TRUE(bench.fanOn());
+  TEST_ASSERT_TRUE(actuatorBenchParse("lockclear", &o));
+  bench.apply(o, 16000);
+  TEST_ASSERT_EQUAL_UINT32(4000, bench.leftMs(16000));
+  TEST_ASSERT_TRUE(bench.fanOn());
 }
 
 void test_bench_heat_clock_wrap(void)
@@ -811,6 +837,7 @@ int main(void)
   RUN_TEST(test_bench_heat_off_and_clear);
   RUN_TEST(test_bench_heat_stopped_leaves_the_fan_order_in_force);
   RUN_TEST(test_bench_heattest_is_one_shot_and_keeps_the_orders_in_force);
+  RUN_TEST(test_bench_stucktest_is_one_shot_and_keeps_the_orders_in_force);
   RUN_TEST(test_bench_heat_clock_wrap);
   RUN_TEST(test_bench_hum_parse);
   RUN_TEST(test_bench_hum_lasts_five_seconds_and_brings_the_fan);

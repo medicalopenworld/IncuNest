@@ -71,6 +71,7 @@ void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
   checkHmiLink(in, now_ms);
   checkMains(in, now_ms);
   checkBattery(in, now_ms);
+  checkHeaterMonitor(in, now_ms);
 }
 
 // The decision lives in mains_detector (incunest_dc_logic), with its own
@@ -266,10 +267,47 @@ void AlarmDetectors::checkSupply(const AlarmInputs &in, uint32_t now_ms)
     return;
   }
   last_supply_check_ms_ = now_ms;
-  const bool undervoltage = in.supply_monitor_present &&
-                            in.system_voltage > kSupplyUndervoltageMinV &&
-                            in.system_voltage < kSupplyUndervoltageMaxV;
-  declare(ALARM_SUPPLY_UNDERVOLTAGE, undervoltage, now_ms);
+  const bool readable = in.supply_monitor_present &&
+                        in.system_voltage > kSupplyUndervoltageMinV;
+  if (readable && in.system_voltage < kSupplyUndervoltageMaxV) {
+    supply_low_        = true;
+    supply_recovering_ = false;
+  } else if (supply_low_) {
+    // Found before: it ends only after the rail has been back for a while
+    // without a break (finding H-47).
+    if (!readable || in.system_voltage < kSupplyRecoverV) {
+      supply_recovering_ = false;
+    } else if (!supply_recovering_) {
+      supply_recovering_ = true;
+      supply_back_ms_    = now_ms;
+    } else if ((now_ms - supply_back_ms_) >= kSupplyRecoverHoldMs) {
+      supply_low_        = false;
+      supply_recovering_ = false;
+    }
+  }
+  declare(ALARM_SUPPLY_UNDERVOLTAGE, supply_low_, now_ms);
+}
+
+// The current monitor of the heater (finding H-41). Present while it is lost.
+// Once it answers again the alarm waits for kHeaterMonitorRecoverHoldMs of
+// readings with none failed: each failed one starts the wait again.
+void AlarmDetectors::checkHeaterMonitor(const AlarmInputs &in, uint32_t now_ms)
+{
+  const bool failed_again = in.heater_monitor_fails != monitor_fails_seen_;
+  monitor_fails_seen_     = in.heater_monitor_fails;
+  if (in.heater_monitor_lost) {
+    monitor_fault_      = true;
+    monitor_recovering_ = false;
+  } else if (monitor_fault_) {
+    if (failed_again || !monitor_recovering_) {
+      monitor_recovering_ = true;
+      monitor_back_ms_    = now_ms;
+    } else if ((now_ms - monitor_back_ms_) >= kHeaterMonitorRecoverHoldMs) {
+      monitor_fault_      = false;
+      monitor_recovering_ = false;
+    }
+  }
+  declare(ALARM_HEATER_SENSOR_FAULT, monitor_fault_, now_ms);
 }
 
 void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)
@@ -299,6 +337,18 @@ void AlarmDetectors::checkFanSpeed(const AlarmInputs &in, uint32_t now_ms)
       declare(ALARM_FAN_FAILURE, true, now_ms);
       break;
     case FAN_GUARD_ABSENT:
+      // The guard withdraws the failure of a fan that is off, so that an old
+      // one of its own does not stay for ever. What a start-up test found is
+      // another matter (finding H-52): the fan is off as soon as that test
+      // ends, and withdrawing here threw its result away in one cycle. That
+      // one goes only when the fan, energised and past its spin-up, turns
+      // well.
+      if (fan_test_failure_ &&
+          (!in.fan_energised ||
+           static_cast<double>(in.fan_rpm) < kFanMinRpm + kFanMinRpmHysteresis)) {
+        break;
+      }
+      fan_test_failure_ = false;
       declare(ALARM_FAN_FAILURE, false, now_ms);
       break;
     case FAN_GUARD_SILENT:

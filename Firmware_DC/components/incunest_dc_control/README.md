@@ -4,7 +4,8 @@ Control of the actuators of the motherBoard (block B of E1.2), as pure logic:
 no hardware and no RTOS, so it builds and is tested on a PC
 (`Firmware_DC/host_tests`: `test_dc_pid_v1`, `test_dc_fan_control`,
 `test_dc_fan_selftest`, `test_dc_heater_control`, `test_dc_heater_selftest`,
-`test_dc_humidifier_control`, `test_dc_phototherapy_control`,
+`test_dc_heater_stuck`, `test_dc_heater_lock`, `test_dc_humidifier_control`,
+`test_dc_phototherapy_control`,
 `test_dc_phototherapy_timer`, `test_dc_hw_test`).
 
 | File | What it is |
@@ -14,11 +15,13 @@ no hardware and no RTOS, so it builds and is tested on a PC
 | `fan_selftest.h` | The start-up test of the fan, run once after a cold start: current between 0.03 and 0.8 A, whether there is a tachometer (stored when it changes), and, with one, the speed and the duty the loop settles at. Port of the fan part of `actuatorsTest()`. What it finds is declared to the alarms (fan failure, blocked air outlet). |
 | `heater_control.h` | The heater (step B2): the air loop and the skin loop, the current ramp, the supply cap and the alarm gate. Port of `startPID()`, `PIDHandler()` and `heaterPowerConsumptionCheck()`. Its header lists, one by one, what is reproduced and what is different. |
 | `heater_selftest.h` | The start-up test of the heater, run after that of the fan on a cold start: full duty for 1.5 to 8 s, current between 1.5 and 13 A. A failure is declared to the alarms (heater fault: medium priority, latching, blocks the start of the control). |
+| `heater_stuck.h` | A heater that takes current while duty 0 is written to it (finding H-86), found in the total current of the board. New in IncuNest-DC. See its section below. |
+| `heater_lock.h` | The heater fault and the stuck heater kept in NVS, so that a restart by software does not bring the heat back (findings H-42 and H-88). New in IncuNest-DC. See its section below. |
 | `humidifier_control.h` | The humidifier (step B3, on the bench since 2026-12-13): the humidity loop (on-time from 0 to 95 % of a window of 5 s) and the overload of its connector. Port of `startPID(humidityPID)`, the humidity block of `PIDHandler()` and `checkUsbFault()`. The differences with the current firmware are at the top of the file. |
-| `phototherapy_control.h` | The phototherapy lamp (step B4; in the motherBoard since 2026-12-13, tried on the bench V19 that day): the switch-on, the 3 s of settling, the current loop at 0.45 A (one count of PWM up a second at most, up to 20 down), the seed for the next sessions and the lamp fault. Port of `applyPhotoState()` and of the lamp part of `currentMonitor()`; the step of the loop and the decision of the fault are `photo_slew` and `photo_fault` of `incunest_dc_logic`, unchanged. The differences with the current firmware are at the top of the file. |
+| `phototherapy_control.h` | The phototherapy lamp (step B4; in the motherBoard since 2026-12-13, tried on the bench V19 that day): the switch-on, the 3 s of settling, the current loop at 0.45 A (one count of PWM up a second at most, up to 20 down), the seed for the next sessions, the lamp fault and the switch-off for too much current (above 2.0 A in 3 readings in a row, finding H-71; new in IncuNest-DC). Port of `applyPhotoState()` and of the lamp part of `currentMonitor()`; the step of the loop and the decision of the fault are `photo_slew` and `photo_fault` of `incunest_dc_logic`, unchanged. The differences with the current firmware are at the top of the file. |
 | `phototherapy_timer.h` | The timer of the phototherapy (step B4; used by the communication task of the motherBoard since 2026-12-13, tried on the bench V19 that day): the three cases of a line of the display, the expiry, what to store and when, and the latch against a late line (`photo_expiry_latch` of `incunest_dc_logic`). Port of the timer of `CommTask.cpp`. It writes nothing: it says what to store. |
 | `hw_test_judge.h` | What decides each step of the HARDWARE TEST (E1.5): limits (standby below 1.0 A; heater at duty 102 for 4 s between 0.6 and 6.5 A; lamp at duty 26 for 3 s, reversed or off below 0.05 A; humidifier rise between 0.020 and 0.800 A), the average of the end of each switch-on and the verdict with its detail. Each run is judged by its own measurements only (H-107). The task that runs the steps is `system/hw_test.cpp` of the motherBoard. Test: `test_dc_hw_test`. |
-| `actuator_bench.h` | Bench orders (`POST /debug/act`, one line: `fan=on for=60`, `fan=auto`, `loop=open\|closed\|stored`, `tach=yes\|no\|stored`, `ctl=<1..255>\|stored`, `selftest`, `heat=<1..255> for=<s>` (10 s by default, 120 at most; it brings the fan, obeys the alarm cut and stops above the stored current limit; no ramp and no supply cap), `heat=off`, `heattest`, `hum=on\|off`, `lamp=<1..255> for=<s>` (5 s by default, 60 at most; it brings the fan, obeys the alarm cut and stops above 0.60 A; open loop), `lamp=off`, `clear`). Each one ends by itself. Development aid, not part of the product. |
+| `actuator_bench.h` | Bench orders (`POST /debug/act`, one line: `fan=on for=60`, `fan=auto`, `loop=open\|closed\|stored`, `tach=yes\|no\|stored`, `ctl=<1..255>\|stored`, `selftest`, `heat=<1..255> for=<s>` (10 s by default, 120 at most; it brings the fan, obeys the alarm cut and stops above the stored current limit; no ramp and no supply cap), `heat=off`, `heattest`, `stucktest`, `lockclear`, `hum=on\|off`, `lamp=<1..255> for=<s>` (5 s by default, 60 at most; it brings the fan, obeys the alarm cut and stops above 0.60 A; open loop), `lamp=off`, `clear`). Each one ends by itself. Development aid, not part of the product. |
 
 What moves the pins is in the motherBoard: `main/drivers/fan_pwm.*`,
 `main/drivers/heater_pwm.*`, `main/drivers/lamp_pwm.*` and `main/modules/actuators/actuators_module.*`
@@ -31,10 +34,12 @@ failure and blocked air outlet) are detectors of `incunest_dc_alarms`.
 - The open-loop part of the fan ran once per line of the display (about once a
   second); here everything runs in every cycle of the control task, so an
   order to stop takes effect at once.
-- What an alarm cut (`must_cut`: undervoltage, or heater fault without
-  tachometer) does to the fan is kept as it is today, which on the V19 does not
-  stop a fan wired to J5 (it does stop a two-wire fan on J3): finding H-47, to
-  be decided before B2.
+- An alarm cut of the fan (`must_cut`: undervoltage, heater fault without
+  tachometer, or a heater that takes current while ordered off) takes the
+  common enable of the actuators down as well, since 2026-12-26 (finding
+  H-47). In the current firmware, and here until then, the cut only took the
+  supply output of the fan to 0, which on the V19 does not stop a fan wired to
+  J5 (it does stop a two-wire fan on J3) and sheds no load.
 - The start-up test drives the fan only. Today it also switches on the heater
   and the lamp to measure them; those parts come with B2 and B4. The fan is not
   switched off between the phases of the test, its current is sampled at 5 Hz,
@@ -45,11 +50,18 @@ failure and blocked air outlet) are detectors of `incunest_dc_alarms`.
   (`CONFIG_ARDUINO_ISR_IRAM` is off): an edge that arrives during a flash write
   is served late. The price here is that nothing the interrupt reaches may
   live in flash, which `tools/check_isr_iram.py` checks.
-- Kept as it is today, and registered as findings: the test decides again on
-  every cold start whether the unit has a tachometer, so a tachometer that
-  fails turns the unit into one without tachometer, with no speed loop and no
-  fan alarms, and nobody is told (H-51); with a tachometer, the failure the
-  test declares is withdrawn by the first cycle of the alarms (H-52).
+- **The tachometer is mandatory** (finding H-51). In the current firmware the
+  test decides again on every cold start whether the unit has a tachometer,
+  so a tachometer that fails turns the unit into one without, with no speed
+  loop and no fan alarms, and nobody is told. Here a test without a speed
+  reading declares the fan failure, and the unit is never taken as "without":
+  what is stored about it is not obeyed (only a tachometer seen is written,
+  for the current firmware to read). Only the bench word `tach=no` makes a
+  unit work without one.
+- **The fan failure of the start-up test stays** (finding H-52). In the current
+  firmware the first cycle of the alarms withdraws it, because the fan is off
+  once the test ends. Here it goes only when the fan, energised and past its
+  spin-up, turns well (`alarm_detectors.cpp`).
 
 ## Bench of 2026-12-13
 
@@ -109,8 +121,42 @@ loop is never removed once it is on (H-56); an alarm of heater fault, fan
 failure or undervoltage stops the control on the next line of the display and
 the control starts again by itself when the alarm goes (H-55); on the V19 fed
 with 12 V through J9 the supply is classified as "battery" and the heater is
-capped at 40 % (H-53); a warm restart does not repeat the start-up test and
-forgets an earlier heater fault.
+capped at 80 % (H-53; 40 % until 2026-12-21, as the current firmware until
+its 18.72.0); a warm restart does not repeat the start-up test. It no longer
+forgets an earlier heater fault: see "The faults of the heater that outlive a
+restart" below.
+
+## The heater that takes current while ordered off (finding H-86)
+
+`heater_stuck.h`. New in IncuNest-DC. If the switch of the heater (Q2 of the
+V19 board) fails short, the heater is at full power for as long as the common
+enable of the actuators is up, whatever duty is written. The detector looks at
+the total current of the board while duty 0 is written to the heater: above
+3.0 A in 5 readings in a row, after 1.5 s for the readings to settle, it trips
+and stays tripped. The control task then keeps the common enable down until
+the unit is switched off and on, and declares `ALARM_HEATER_STUCK_ON` (HIGH).
+The bench word `stucktest` trips it by hand, with no heat, to see what follows.
+
+## The faults of the heater that outlive a restart (findings H-42 and H-88)
+
+`heater_lock.h`. New in IncuNest-DC. A heater fault asks to switch the unit
+off, check the wiring and switch it on. In the current firmware a restart that
+resumes the therapy (a panic, the watchdog, an update) starts with no alarm
+and skips the start-up test, so the heat comes back. Here one byte in NVS
+(`mb_state:heater_lock`) keeps `ALARM_HEATER_FAULT` and
+`ALARM_HEATER_STUCK_ON`:
+
+- it is written when either alarm is declared;
+- after a restart that resumes, the alarms are declared again at once, the
+  control orders no heat and, for the stuck heater, the common enable stays
+  down;
+- only the start-up test of the heater, passed on a cold start, lifts it. A
+  cold start whose test fails, cannot be done or is not reached declares the
+  alarms again.
+
+The fault of the current sensor (`ALARM_HEATER_SENSOR_FAULT`) is not kept:
+it ends by itself (finding H-41, `alarm_detectors.h`). The bench word
+`lockclear` lifts the lock without a cold start: the bench build only.
 
 ## Bench of 2026-12-13 and 2026-12-14 (heater)
 

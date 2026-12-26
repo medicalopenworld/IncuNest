@@ -52,6 +52,14 @@ bool parseWord(const char *word, ActuatorBenchOrder *order)
     order->heattest = true;
     return true;
   }
+  if (strcmp(word, "stucktest") == 0) {
+    order->stucktest = true;
+    return true;
+  }
+  if (strcmp(word, "lockclear") == 0) {
+    order->lockclear = true;
+    return true;
+  }
   const char *eq = strchr(word, '=');
   if (eq == nullptr) {
     return false;
@@ -213,8 +221,8 @@ void ActuatorBench::apply(const ActuatorBenchOrder &order, uint32_t now_ms)
   }
   const bool general = order.clear || order.has_fan || order.has_loop || order.has_tach ||
                        order.has_ctl;
-  if (!general && (order.selftest || order.heattest || order.has_heat || order.has_hum ||
-                   order.has_lamp)) {
+  if (!general && (order.selftest || order.heattest || order.stucktest || order.lockclear ||
+                   order.has_heat || order.has_hum || order.has_lamp)) {
     return; // a test, the heater, the humidifier or the lamp alone: the rest keeps its time
   }
   since_ms_ = now_ms;

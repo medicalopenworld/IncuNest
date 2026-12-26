@@ -130,10 +130,11 @@ struct HmiApplyResult {
   bool setpointChanged;   // temperature set point changed, and stored
   bool humidityChanged;   // humidity set point changed, and stored
   bool languageChanged;
-  // A set point outside its range was ignored (the previous one stays): the
-  // temperature outside kAirSetpointMin..kAirSetpointMax, the window the board
-  // also enforces when it loads the stored value at boot, or the humidity
-  // outside 0..100 %. The line has no checksum, so one wrong digit (36.5 ->
+  // A set point outside its range was ignored (the previous one stays, or the
+  // default of the mode if the previous one belonged to the other mode): the
+  // temperature outside the window of the mode in use (settingsSetpointInRange:
+  // 30 to 39 in air, 35 to 37.5 in skin), the one the board also enforces when
+  // it loads the stored value at boot, or the humidity outside 0..100 %. The line has no checksum, so one wrong digit (36.5 ->
   // 96.5) must not reach the heater loop, the deviation alarms or the NVS.
   bool setpointRejected;
   bool humidityRejected;
