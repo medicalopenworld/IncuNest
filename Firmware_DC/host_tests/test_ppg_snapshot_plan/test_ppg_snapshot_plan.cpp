@@ -66,11 +66,12 @@ void test_timestamps_are_contiguous_across_a_chunk_boundary(void) {
 void test_worst_case_chunk_fits_the_mqtt_budget(void) {
   // Si un trozo no cabe en el buffer del cliente MQTT, la librería lo manda en
   // streaming de 64 B en 64 B (ThingsBoard.h, Serialize_Json) y vuelve el
-  // atasco que motivó trocear. Peor caso: ts de 13 cifras y floats con
-  // exponente y signo, que es como sale ppg_disp (~1e-5).
+  // atasco que motivó trocear. Peor caso: ts de 13 cifras y el float de
+  // texto más largo, 16 caracteres: signo, nueve decimales y exponente de
+  // dos cifras ("-1.175494351e-38"). ppg_disp sale más corto (~1e-5).
   float samples[PPG_SNAPSHOT_CHUNK_SAMPLES];
   for (int i = 0; i < PPG_SNAPSHOT_CHUNK_SAMPLES; i++)
-    samples[i] = -1.2345679e-05f;
+    samples[i] = -1.1754944e-38f;
   char json[PPG_SNAPSHOT_CHUNK_JSON_BUDGET + 1];
   uint16_t end = 0;
   size_t const len = ppg_chunk_to_json(json, sizeof(json), samples, 0, 400,
@@ -79,9 +80,10 @@ void test_worst_case_chunk_fits_the_mqtt_budget(void) {
   TEST_ASSERT_TRUE(len > 0);
   TEST_ASSERT_LESS_OR_EQUAL(PPG_SNAPSHOT_CHUNK_JSON_BUDGET, len);
   TEST_ASSERT_EQUAL_UINT(strlen(json), len);
-  // 62 characters a point, a comma between two and the two brackets: the
+  // 66 characters a point, a comma between two and the two brackets: the
   // very length the chunk had when the ArduinoJson library wrote it.
-  TEST_ASSERT_EQUAL_UINT(2 + PPG_SNAPSHOT_CHUNK_SAMPLES * 63 - 1, len);
+  TEST_ASSERT_EQUAL_UINT(2 + PPG_SNAPSHOT_CHUNK_SAMPLES * 67 - 1, len);
+  TEST_ASSERT_NOT_NULL(strstr(json, ":-1.175494351e-38}"));
 }
 
 void test_chunk_json_has_ts_and_value_per_sample(void) {

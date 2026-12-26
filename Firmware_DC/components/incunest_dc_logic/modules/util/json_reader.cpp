@@ -205,6 +205,11 @@ const char *skipWord(const char *p, const char *word)
 // One value at p, which is not white space. `depth`: how many more arrays or
 // objects may open from here. Returns the character after the value, or
 // nullptr if there is no valid value at p.
+//
+// It calls itself for what an array or an object holds. That is a deviation
+// from the rule against recursion of MISRA C++:2023, taken with its bound:
+// `depth` goes down by one in each call and stops at 0, so there are never
+// more than kJsonMaxDepth + 1 calls open, whatever the text says.
 const char *skipValue(const char *p, int depth, JsonKind *kind)
 {
   switch (*p) {

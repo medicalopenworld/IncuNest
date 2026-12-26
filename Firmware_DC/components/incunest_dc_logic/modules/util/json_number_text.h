@@ -19,7 +19,7 @@
 #include <stdint.h>
 
 // Text of `value`, with its end. Returns its length, or 0 if it does not fit
-// in `len` (the longest text takes 24 characters and the end).
+// in `len` (the longest text takes 17 characters and the end).
 size_t jsonDoubleText(double value, char *out, size_t len);
 
 // Text of an unsigned integer, with its end. Returns its length, or 0 if it

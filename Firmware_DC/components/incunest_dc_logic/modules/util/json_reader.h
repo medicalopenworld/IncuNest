@@ -18,6 +18,11 @@
  * text is not valid, jsonParse() returns false and the caller ignores the
  * message as a whole.
  *
+ * Stricter than RFC 8259 itself in one point: half a surrogate pair written
+ * as an escape (a "u" escape of d83d with no low half after it) is in the grammar of the
+ * RFC, but it is no character, so the text is refused here. The library took
+ * it.
+ *
  * A view is valid while the text it points into is.
  */
 #include <stddef.h>
@@ -43,8 +48,9 @@ inline constexpr int kJsonMaxDepth = 10;
 bool jsonParse(const char *text, JsonValue *root);
 
 // The member of an object with that key; "None" if `object` is not an object
-// or has no such member. With a repeated key, the last one (what the library
-// this replaces did). The key of the text may come with escapes.
+// or has no such member. With a repeated key, the last one, a null too (the
+// library this replaces kept the one before a null). The key of the text may
+// come with escapes.
 JsonValue jsonMember(const JsonValue &object, const char *key);
 
 // Walk over the elements of an array: jsonFirst(), then jsonNext() with the
