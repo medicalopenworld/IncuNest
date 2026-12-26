@@ -58,7 +58,8 @@ inline constexpr uint32_t kFanSpinupGraceMs  = 6000;   // FAN_SPINUP_GRACE_MS
 
 // What the unit has stored (settings.h), or what the bench puts in its place.
 struct FanSetup {
-  bool has_feedback;   // the start-up test saw the tachometer
+  bool has_feedback;   // the unit has a tachometer: always, in the product (finding
+                       // H-51); only the bench says otherwise (`tach=no`)
   bool pid_enabled;
   uint32_t ctl_pwm;    // open-loop duty of FAN_CTL, 1..255
   uint32_t supply_pwm; // duty of FAN, 1..255

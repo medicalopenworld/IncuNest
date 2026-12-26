@@ -75,6 +75,9 @@ bool AlarmEngine::declare(AlarmId id, uint32_t now_ms)
       id != ALARM_HEATER_STUCK_ON) {
     return false;
   }
+  if (id == ALARM_FAN_FAILURE) {
+    detectors_.testFoundFanFailure();
+  }
   alarm_machine_condition(id, true, now_ms);
   return true;
 }

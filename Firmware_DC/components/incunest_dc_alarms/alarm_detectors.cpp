@@ -337,6 +337,18 @@ void AlarmDetectors::checkFanSpeed(const AlarmInputs &in, uint32_t now_ms)
       declare(ALARM_FAN_FAILURE, true, now_ms);
       break;
     case FAN_GUARD_ABSENT:
+      // The guard withdraws the failure of a fan that is off, so that an old
+      // one of its own does not stay for ever. What a start-up test found is
+      // another matter (finding H-52): the fan is off as soon as that test
+      // ends, and withdrawing here threw its result away in one cycle. That
+      // one goes only when the fan, energised and past its spin-up, turns
+      // well.
+      if (fan_test_failure_ &&
+          (!in.fan_energised ||
+           static_cast<double>(in.fan_rpm) < kFanMinRpm + kFanMinRpmHysteresis)) {
+        break;
+      }
+      fan_test_failure_ = false;
       declare(ALARM_FAN_FAILURE, false, now_ms);
       break;
     case FAN_GUARD_SILENT:

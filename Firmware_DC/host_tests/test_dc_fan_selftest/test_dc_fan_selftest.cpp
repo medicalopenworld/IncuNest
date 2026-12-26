@@ -113,16 +113,18 @@ void test_fan_with_tachometer_passes_and_checks_the_loop(void)
   TEST_ASSERT_UINT32_WITHIN(600, 6800, r.took_ms);
 }
 
-void test_two_wire_fan_passes_and_is_stored_as_without_tachometer(void)
+// Finding H-51: the current firmware takes this unit as "without tachometer"
+// and never watches its fan again. Here the tachometer is mandatory.
+void test_no_speed_reading_is_a_fan_failure(void)
 {
   Bench bench;
-  bench.has_tach = false;
+  bench.has_tach = false; // a two-wire fan, or a tachometer wire that broke
   const Run r = runTest(bench, storedSetup());
   TEST_ASSERT_TRUE(r.report.done);
-  TEST_ASSERT_FALSE(r.report.fanFailure());
+  TEST_ASSERT_TRUE(r.report.fanFailure());
   TEST_ASSERT_TRUE(r.report.feedback_decided);
   TEST_ASSERT_FALSE(r.report.has_feedback);
-  TEST_ASSERT_FALSE(r.report.rpm_low);
+  TEST_ASSERT_TRUE(r.report.rpm_low);
   TEST_ASSERT_FALSE(r.report.loop_checked);
   TEST_ASSERT_FALSE(r.report.outlet_blocked);
   TEST_ASSERT_EQUAL_UINT32(130, r.max_ctl); // the loop was never closed
@@ -147,12 +149,10 @@ void test_no_fan_declares_the_failure_and_decides_nothing_about_the_tachometer(v
 void test_current_just_inside_the_limits_passes(void)
 {
   Bench low;
-  low.fan_a   = 0.031f;
-  low.has_tach = false;
+  low.fan_a = 0.031f;
   TEST_ASSERT_FALSE(runTest(low, storedSetup()).report.fanFailure());
   Bench high;
-  high.fan_a   = 0.79f;
-  high.has_tach = false;
+  high.fan_a = 0.79f;
   TEST_ASSERT_FALSE(runTest(high, storedSetup()).report.fanFailure());
 }
 
@@ -309,7 +309,7 @@ int main(void)
   UNITY_BEGIN();
   RUN_TEST(test_idle_until_started);
   RUN_TEST(test_fan_with_tachometer_passes_and_checks_the_loop);
-  RUN_TEST(test_two_wire_fan_passes_and_is_stored_as_without_tachometer);
+  RUN_TEST(test_no_speed_reading_is_a_fan_failure);
   RUN_TEST(test_no_fan_declares_the_failure_and_decides_nothing_about_the_tachometer);
   RUN_TEST(test_a_current_that_is_not_a_number_is_a_failure);
   RUN_TEST(test_current_just_inside_the_limits_passes);

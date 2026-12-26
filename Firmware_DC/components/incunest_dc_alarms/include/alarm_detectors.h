@@ -191,6 +191,11 @@ class AlarmDetectors {
   // from time 0 as after a cold start of the current firmware.
   void reset();
 
+  // A start-up test found the fan failure (AlarmEngine::declare). The check
+  // of the fan speed then leaves it alone while the fan is off, and
+  // withdraws it only once it has seen the fan turn well (finding H-52).
+  void testFoundFanFailure() { fan_test_failure_ = true; }
+
   // The therapy starts: the low side of the temperature deviation and the
   // humidity deviation are not evaluated, and the high side is not announced,
   // until `remaining_min` have gone by. The current firmware gives the whole
@@ -254,6 +259,7 @@ class AlarmDetectors {
   uint32_t monitor_fails_seen_   = 0;
 
   FanGuard fan_guard_           = {};
+  bool fan_test_failure_        = false; // found by a start-up test, not yet disproved
   bool fan_was_commanded_       = false;
   uint32_t fan_commanded_ms_    = 0;
   bool duty_high_               = false; // the duty is above the threshold...

@@ -74,7 +74,8 @@ constexpr UBaseType_t kStoreQueueLen = 4;
 constexpr uint32_t kLampReadingMaxAgeMs = 1000;
 
 QueueHandle_t s_store        = nullptr; // StoreRequest waiting to be stored
-FanSetup s_stored            = {};      // read at start-up; the start-up test updates has_feedback
+FanSetup s_stored            = {};      // read at start-up; has_feedback is always true (H-51)
+bool s_nvs_says_tach         = false;   // what is stored, for the current firmware to read
 bool s_cold_start            = false;
 bool s_readback              = false;   // set once at start-up
 volatile bool s_shutting_down = false;  // the unit is restarting: every output off
@@ -212,7 +213,10 @@ void reportTest(const FanTestReport &r)
         static_cast<double>(r.amps), static_cast<double>(r.offset_a),
         r.has_feedback ? "tachometer" : "NO tachometer", r.rpm);
   }
-  if (r.rpm_low) {
+  if (r.feedback_decided && !r.has_feedback) {
+    say(ESP_LOG_ERROR, "fan test: FAIL, NO SPEED READING. The tachometer is mandatory: check the "
+                       "fan and its tachometer wire");
+  } else if (r.rpm_low) {
     say(ESP_LOG_ERROR, "fan test: FAIL, %.0f rpm below %.0f", r.rpm, kFanTestMinRpm);
   }
   if (r.loop_checked) {
@@ -368,11 +372,14 @@ void controlTask(void *)
     if (was_testing && !testing) {
       const FanTestReport &r = s_test.report();
       reportTest(r);
-      if (r.feedback_decided && r.has_feedback != s_stored.has_feedback) {
-        s_stored.has_feedback = r.has_feedback;
-        const StoreRequest value = {StoreRequest::Kind::Tachometer,
-                                    static_cast<uint8_t>(r.has_feedback ? 1 : 0)};
-        if (xQueueSend(s_store, &value, 0) != pdTRUE) {
+      // The unit is never taken as "without tachometer" (finding H-51): no
+      // speed is a fan failure, declared below. Only a tachometer seen is
+      // stored, where the current firmware keeps its own answer.
+      if (r.feedback_decided && r.has_feedback && !s_nvs_says_tach) {
+        const StoreRequest value = {StoreRequest::Kind::Tachometer, 1};
+        if (xQueueSend(s_store, &value, 0) == pdTRUE) {
+          s_nvs_says_tach = true;
+        } else {
           say(ESP_LOG_ERROR, "fan test: the tachometer result could NOT be queued for storage");
         }
       }
@@ -969,7 +976,10 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
     }
   }
   s_lock.begin(kept_lock, s_cold_start);
-  s_stored.has_feedback = (settings.fanHasSpeedFeedback != 0);
+  // The tachometer is mandatory (finding H-51): what the current firmware
+  // stored about it no longer decides anything here.
+  s_nvs_says_tach       = (settings.fanHasSpeedFeedback != 0);
+  s_stored.has_feedback = true;
   s_stored.pid_enabled  = (settings.fanPidEnabled != 0);
   // Already checked when read from storage (settings.h); a duty out of range
   // here would be a programming error, and falls to the default.
@@ -1013,6 +1023,10 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
            static_cast<unsigned>(s_stored.ctl_pwm), static_cast<unsigned>(s_stored.supply_pwm),
            pwm ? "ready" : "FAILED",
            s_cold_start ? "cold start: fan and heater tests follow" : "resumed: no start-up tests");
+  if (!s_nvs_says_tach) {
+    ESP_LOGW(TAG, "stored as a unit WITHOUT fan tachometer: not obeyed, the tachometer is "
+                  "mandatory. No speed will be a fan failure");
+  }
   ESP_LOGI(TAG, "heater: PWM %s, current limit %.1f A", heater_pwm ? "ready" : "FAILED",
            static_cast<double>(s_heater_max_amps));
   if (s_lock.active()) {

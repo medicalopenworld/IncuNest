@@ -10,10 +10,9 @@
  *               must settle between 0.03 and 0.8 A. Below: no fan, or its
  *               wiring is open. Above: short circuit or a stalled motor.
  *               Either way the fan failure is declared and the test ends.
- *   3. Tach     fan on for 2 s more: a speed above zero means the unit has a
- *               tachometer. This is stored and decides, from then on, whether
- *               the speed loop and the two fan alarms exist on this unit. A
- *               speed below the minimum declares the fan failure.
+ *   3. Tach     fan on for 2 s more. A speed below the minimum declares the
+ *               fan failure, and so does no speed at all: the tachometer is
+ *               mandatory (finding H-51, see below).
  *   4. Loop     only with tachometer, the loop enabled and enough speed: the
  *               speed loop is closed for 2 s and the duty it needs is noted.
  *               Too much duty declares the blocked air outlet.
@@ -26,6 +25,12 @@
  *     fan stays on through 2, 3 and 4.
  *   - The current is sampled by the sensors task (5 a second) instead of
  *     every 110 ms, so the 10-sample window takes 2 s instead of 1.1 s.
+ *   - There, no speed at all means "a unit without tachometer": it is stored
+ *     and, from then on, that unit has no speed loop and neither of the two
+ *     fan alarms. A tachometer that breaks, or its wire, switches the
+ *     watch of the fan off without a word (finding H-51). Every V19 board
+ *     has a fan with tachometer, so here no speed is a fan failure and the
+ *     unit is never taken as "without" (Pablo, 2026-12-22).
  *   - No current sample at all (the monitor does not answer) ends the test
  *     with the fan failure declared: the fan cannot be vouched for. The
  *     current firmware reads 0 A in that case and declares the same.
@@ -72,9 +77,9 @@ struct FanTestReport {
   bool no_monitor;       // no current sample arrived
   bool current_low;
   bool current_high;
-  bool feedback_decided; // step 3 was reached: has_feedback is to be stored
-  bool has_feedback;
-  bool rpm_low;
+  bool feedback_decided; // step 3 was reached: the speed was looked at
+  bool has_feedback;     // the tachometer gave a speed above zero
+  bool rpm_low;          // below the minimum, or no speed at all (finding H-51)
   bool loop_checked;
   bool outlet_blocked;
   float offset_a;

@@ -184,6 +184,9 @@ B1-01 con solo fototerapia, con B4.
    unidad como «sin tacómetro», sin lazo y sin alarmas de ventilador (H-51); y
    con tacómetro, el fallo que declara la prueba de arranque lo retira el
    primer ciclo de alarmas (H-52). No se han provocado en el banco.
+   **Corregidos en DC el 2026-12-26** (DIF-195 y DIF-196): sin lectura de
+   velocidad la prueba declara el fallo de ventilador, y ese fallo no se
+   retira con el ventilador parado.
 5. Con el ventilador de cuatro hilos en J5:
    - Prueba de arranque en frío: encuentra el tacómetro (0,073 A, 3505 rpm con
      duty 130) y lo guarda; calcula duty 146 para 4000 rpm; sin alarmas.

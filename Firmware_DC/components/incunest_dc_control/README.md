@@ -50,11 +50,18 @@ failure and blocked air outlet) are detectors of `incunest_dc_alarms`.
   (`CONFIG_ARDUINO_ISR_IRAM` is off): an edge that arrives during a flash write
   is served late. The price here is that nothing the interrupt reaches may
   live in flash, which `tools/check_isr_iram.py` checks.
-- Kept as it is today, and registered as findings: the test decides again on
-  every cold start whether the unit has a tachometer, so a tachometer that
-  fails turns the unit into one without tachometer, with no speed loop and no
-  fan alarms, and nobody is told (H-51); with a tachometer, the failure the
-  test declares is withdrawn by the first cycle of the alarms (H-52).
+- **The tachometer is mandatory** (finding H-51). In the current firmware the
+  test decides again on every cold start whether the unit has a tachometer,
+  so a tachometer that fails turns the unit into one without, with no speed
+  loop and no fan alarms, and nobody is told. Here a test without a speed
+  reading declares the fan failure, and the unit is never taken as "without":
+  what is stored about it is not obeyed (only a tachometer seen is written,
+  for the current firmware to read). Only the bench word `tach=no` makes a
+  unit work without one.
+- **The fan failure of the start-up test stays** (finding H-52). In the current
+  firmware the first cycle of the alarms withdraws it, because the fan is off
+  once the test ends. Here it goes only when the fan, energised and past its
+  spin-up, turns well (`alarm_detectors.cpp`).
 
 ## Bench of 2026-12-13
 
