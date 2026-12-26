@@ -114,22 +114,36 @@ void test_an_output_of_zero_does_not_switch_it_on_at_the_start(void)
   TEST_ASSERT_FALSE(rig.step().on);
 }
 
-void test_the_integral_gain_is_never_taken_off_again(void)
+void test_the_integral_gain_works_only_near_the_set_point(void)
 {
-  // Reproduced as it is today. Below the set point the integral term fills
-  // up; above the band it is still worked down, 2.4 ms every 200 ms at 6 %RH
-  // over: the gain is still there.
+  // Finding H-68, as the air loop of the heater. 20 %RH below the set point,
+  // outside the band: the output is the proportional term alone, 200 ms per
+  // %RH, and nothing builds up in two minutes. In the current firmware the
+  // integral term fills up there.
   Rig rig;
   rig.in.humidity_pct = 40.0;
   rig.in.control_on   = true;
-  rig.run(120000);
+  HumidifierOutputs out = rig.run(120000);
+  TEST_ASSERT_DOUBLE_WITHIN(1.0, 4000.0, out.pid_output_ms);
+
+  // 2 %RH below, inside the band: 400 ms, and the integral term grows 0.8 ms
+  // every 200 ms.
+  rig.in.humidity_pct = 58.0;
+  const double start = rig.run(1000).pid_output_ms;
+  const double later = rig.run(10000).pid_output_ms;
+  TEST_ASSERT_DOUBLE_WITHIN(2.0, 40.0, later - start);
+  const double built = later - 400.0;
+  TEST_ASSERT_TRUE(built > 40.0);
+
+  // 6 %RH over, outside the band, for a minute: off, the gain is taken away
+  // and what had built up stays (with the gain on it would be worked down,
+  // 2.4 ms every 200 ms, to nothing).
   rig.in.humidity_pct = 66.0;
-  const double after_10s = rig.run(10000).pid_output_ms;
-  const double after_60s = rig.run(50000).pid_output_ms;
-  TEST_ASSERT_DOUBLE_WITHIN(30.0, 600.0, after_10s - after_60s);
-  // 6 %RH over the set point and still on most of the time: the integral
-  // term was at its top when the set point was reached.
-  TEST_ASSERT_TRUE(after_60s > 2500.0);
+  out                 = rig.run(60000);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 0.0, out.pid_output_ms);
+  rig.in.humidity_pct = 60.0;
+  out                 = rig.run(2000);
+  TEST_ASSERT_DOUBLE_WITHIN(1.0, built, out.pid_output_ms);
 }
 
 void test_the_output_seeds_the_next_start(void)
@@ -290,7 +304,7 @@ int main(void)
   RUN_TEST(test_one_percent_below_gives_a_short_pulse_at_the_start_of_the_window);
   RUN_TEST(test_above_the_band_it_never_goes_on);
   RUN_TEST(test_an_output_of_zero_does_not_switch_it_on_at_the_start);
-  RUN_TEST(test_the_integral_gain_is_never_taken_off_again);
+  RUN_TEST(test_the_integral_gain_works_only_near_the_set_point);
   RUN_TEST(test_the_output_seeds_the_next_start);
   RUN_TEST(test_without_a_reading_it_does_not_start_and_it_is_off);
   RUN_TEST(test_a_reading_lost_while_regulating_switches_it_off_until_it_comes_back);

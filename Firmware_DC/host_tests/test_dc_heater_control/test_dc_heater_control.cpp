@@ -269,7 +269,7 @@ void test_air_loop_duty_is_truncated_and_its_integral_works_only_near_the_set_po
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 15.0, out.pid_output);
 }
 
-void test_skin_loop_keeps_its_integral_gain_outside_the_band(void)
+void test_skin_loop_integral_works_only_near_the_set_point(void)
 {
   Rig rig;
   rig.in.air_mode = false;
@@ -280,13 +280,23 @@ void test_skin_loop_keeps_its_integral_gain_outside_the_band(void)
   HeaterOutputs out = rig.run(10 * 4000);
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 60.0, out.pid_output);
 
-  // 3 degC above for 5 computations: the gain is still there (H-56), so the
-  // integral is worked down, 6 per computation, to zero.
+  // 3 degC above, outside the band, for 5 computations: as the air loop
+  // (finding H-56), the gain is taken away and what had built up stays. With
+  // the gain left on, as in the current firmware, it would be worked down, 6
+  // per computation, to zero.
   rig.in.skin_c = rig.in.setpoint_c + 3.0;
-  rig.run(5 * 4000);
+  out           = rig.run(5 * 4000);
+  TEST_ASSERT_EQUAL_UINT32(0, out.duty);
   rig.in.skin_c = rig.in.setpoint_c;
   out           = rig.run(2 * 4000);
-  TEST_ASSERT_DOUBLE_WITHIN(0.001, 0.0, out.pid_output);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 10.0, out.pid_output);
+
+  // Far below, outside the band: nothing builds up while the skin is cold.
+  rig.in.skin_c = rig.in.setpoint_c - 3.0;
+  rig.run(10 * 4000);
+  rig.in.skin_c = rig.in.setpoint_c;
+  out           = rig.run(2 * 4000);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 10.0, out.pid_output);
 }
 
 void test_change_of_mode_leaves_one_loop_and_starts_it_softly(void)
@@ -505,7 +515,7 @@ int main(void)
   RUN_TEST(test_control_off_stops_at_once_and_a_new_start_ramps_again);
   RUN_TEST(test_starting_under_a_cut_writes_nothing);
   RUN_TEST(test_air_loop_duty_is_truncated_and_its_integral_works_only_near_the_set_point);
-  RUN_TEST(test_skin_loop_keeps_its_integral_gain_outside_the_band);
+  RUN_TEST(test_skin_loop_integral_works_only_near_the_set_point);
   RUN_TEST(test_change_of_mode_leaves_one_loop_and_starts_it_softly);
   RUN_TEST(test_after_a_change_of_mode_the_other_temperature_does_not_pull_the_heater);
   RUN_TEST(test_without_a_temperature_the_duty_is_zero_and_the_loop_is_not_poisoned);

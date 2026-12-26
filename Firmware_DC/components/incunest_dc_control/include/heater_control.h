@@ -13,9 +13,11 @@
  *   1. Two loops, air and skin, each a PidV1 with its own gains and a 4 s
  *      sample time. Both write the same output variable, as in the current
  *      firmware (`HeaterPIDOutput`).
- *   2. The integral term only works near the set point (a 2 degC band). The
- *      air loop takes it away again when the temperature leaves the band; the
- *      skin loop, once it has it, keeps it (finding H-56, reproduced).
+ *   2. The integral term only works near the set point (a 2 degC band): each
+ *      loop takes its integral gain away again when its temperature leaves
+ *      the band, and what had built up stays. In the current firmware only
+ *      the air loop does; the skin loop, once it has the gain, keeps it
+ *      (finding H-56, corrected here).
  *   3. Current ramp: the top of the loop output (`ramp_max`) starts at 1 when
  *      the control starts and moves 3 counts for every 3 new samples of the
  *      reference current: up while the current is more than 1 A under the
@@ -34,7 +36,6 @@
  * With the control off both loops are stopped and the duty is 0.
  *
  * Reproduced on purpose, each with its finding:
- *   - H-56: the integral term of the skin loop (see 2).
  *   - H-58: the loop output keeps its last value when the control stops. It is
  *     not written anywhere while stopped; it only seeds the next start, which
  *     the ramp clips to 1.
@@ -123,6 +124,7 @@ class HeaterControl {
   PidV1 air_;
   PidV1 skin_;
   bool air_ki_on_     = false;
+  bool skin_ki_on_    = false;
   double output_      = 0.0;           // HeaterPIDOutput: one variable for both loops
   int ramp_max_       = kHeaterPwmMax; // heaterSafeMAXPWM
   int ramp_samples_   = 0;
