@@ -179,6 +179,9 @@ AlarmInputs readInputs(uint32_t now)
   in.mains_valid   = s.mains_valid;
   in.mains_present = s.mains_present;
   in.battery_low   = s.battery_low;
+
+  in.heater_monitor_lost  = s.heater_monitor_present && s.heater_monitor_lost;
+  in.heater_monitor_fails = s.heater_monitor_fails;
   return in;
 }
 
@@ -500,7 +503,7 @@ struct Writer {
   }
 };
 
-const char *const kSimNames[kSimChannels] = {"air", "skin", "hum", "volt", "mains"};
+const char *const kSimNames[kSimChannels] = {"air", "skin", "hum", "volt", "mains", "hmon"};
 
 } // namespace
 

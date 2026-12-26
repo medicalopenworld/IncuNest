@@ -720,8 +720,7 @@ void test_conditions_of_later_steps_are_left_alone(void)
 {
   // Whoever declares them (the bench today, their detector later) is not
   // overridden by a pass of these checks.
-  const AlarmId later[] = {ALARM_HEATER_FAULT,          ALARM_HEATER_SENSOR_FAULT,
-                           ALARM_NOISE_HIGH,            ALARM_SENSORBOARD_LINK_LOST,
+  const AlarmId later[] = {ALARM_HEATER_FAULT, ALARM_NOISE_HIGH, ALARM_SENSORBOARD_LINK_LOST,
                            ALARM_SENSORBOARD_DOOR_FAULT};
   for (AlarmId id : later) {
     alarm_machine_condition(id, true, 2000);
@@ -730,6 +729,123 @@ void test_conditions_of_later_steps_are_left_alone(void)
   for (AlarmId id : later) {
     TEST_ASSERT_TRUE(present(id));
   }
+}
+
+// --- the current monitor of the heater (finding H-41) ---------------------------
+
+namespace {
+// The check looked at every 10 ms from `from` to `to`, both included. Returns
+// whether the fault of the monitor is there.
+bool monitorRun(AlarmInputs &in, uint32_t from, uint32_t to)
+{
+  for (uint32_t t = from; t <= to; t += 10) {
+    in.air_ok_ms = in.hmi_last_line_ms = t;
+    det.update(in, t);
+  }
+  return present(ALARM_HEATER_SENSOR_FAULT);
+}
+} // namespace
+
+void test_heater_monitor_that_answers_has_no_fault(void)
+{
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_FALSE(monitorRun(in, 1000, 5000));
+  // A failed reading now and then, short of losing it, is no fault.
+  in.heater_monitor_fails = 7;
+  TEST_ASSERT_FALSE(monitorRun(in, 5010, 9000));
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+}
+
+void test_heater_monitor_lost_is_a_fault_for_as_long_as_it_lasts(void)
+{
+  AlarmInputs in         = alarmInputsAllWell(1000);
+  in.heater_monitor_lost = true;
+  in.heater_monitor_fails = 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 1000, 1000));
+  // An hour without an answer: still there.
+  for (uint32_t t = 1010; t < 3600000; t += 200) {
+    in.heater_monitor_fails++;
+    in.air_ok_ms = in.hmi_last_line_ms = t;
+    det.update(in, t);
+  }
+  TEST_ASSERT_TRUE(present(ALARM_HEATER_SENSOR_FAULT));
+}
+
+void test_heater_monitor_fault_ends_after_a_minute_answering(void)
+{
+  // In the current firmware it lasts until the unit is switched off.
+  AlarmInputs in          = alarmInputsAllWell(1000);
+  in.heater_monitor_lost  = true;
+  in.heater_monitor_fails = 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 1000, 3000));
+  in.heater_monitor_lost = false;
+  TEST_ASSERT_TRUE(monitorRun(in, 3010, 3010 + kHeaterMonitorRecoverHoldMs - 20));
+  TEST_ASSERT_FALSE(monitorRun(in, 3010 + kHeaterMonitorRecoverHoldMs - 10,
+                               3010 + kHeaterMonitorRecoverHoldMs + 10));
+  // And it can come again.
+  in.heater_monitor_lost = true;
+  in.heater_monitor_fails += 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 70000, 70000));
+}
+
+void test_one_failed_reading_starts_the_minute_again(void)
+{
+  AlarmInputs in          = alarmInputsAllWell(1000);
+  in.heater_monitor_lost  = true;
+  in.heater_monitor_fails = 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 1000, 3000));
+  in.heater_monitor_lost = false;
+  // It answers, with one failed reading every 50 s: never a whole minute.
+  uint32_t t = 3010;
+  for (int i = 0; i < 20; ++i) {
+    TEST_ASSERT_TRUE(monitorRun(in, t, t + 50000));
+    t += 50010;
+    in.heater_monitor_fails++;
+  }
+  // The last failed reading was at `t`: a minute from there.
+  TEST_ASSERT_TRUE(monitorRun(in, t, t + kHeaterMonitorRecoverHoldMs - 20));
+  TEST_ASSERT_FALSE(monitorRun(in, t + kHeaterMonitorRecoverHoldMs - 10,
+                               t + kHeaterMonitorRecoverHoldMs + 20));
+}
+
+void test_heater_monitor_lost_again_during_the_minute_stays(void)
+{
+  AlarmInputs in          = alarmInputsAllWell(1000);
+  in.heater_monitor_lost  = true;
+  in.heater_monitor_fails = 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 1000, 3000));
+  in.heater_monitor_lost = false;
+  TEST_ASSERT_TRUE(monitorRun(in, 3010, 40000));
+  in.heater_monitor_lost = true;
+  in.heater_monitor_fails += 10;
+  TEST_ASSERT_TRUE(monitorRun(in, 40010, 200000));
+  in.heater_monitor_lost = false;
+  // The minute counts from the new return, not from the first one.
+  TEST_ASSERT_TRUE(monitorRun(in, 200010, 200010 + kHeaterMonitorRecoverHoldMs - 20));
+  TEST_ASSERT_FALSE(monitorRun(in, 200010 + kHeaterMonitorRecoverHoldMs - 10,
+                               200010 + kHeaterMonitorRecoverHoldMs + 20));
+}
+
+void test_the_minute_of_the_heater_monitor_survives_the_wrap_of_the_clock(void)
+{
+  const uint32_t start    = 0xFFFFFFFFu - 30000u;
+  AlarmInputs in          = alarmInputsAllWell(start);
+  in.sensors_started_ms   = start - 5000u;
+  in.heater_monitor_lost  = true;
+  in.heater_monitor_fails = 10;
+  det.update(in, start);
+  in.heater_monitor_lost = false;
+  bool there             = true;
+  for (uint32_t ms = 10; ms <= kHeaterMonitorRecoverHoldMs + 20; ms += 10) {
+    const uint32_t t = start + ms;
+    in.air_ok_ms = in.hmi_last_line_ms = (t != 0) ? t : 1;
+    det.update(in, t);
+    there = present(ALARM_HEATER_SENSOR_FAULT);
+    if (ms < kHeaterMonitorRecoverHoldMs) {
+      TEST_ASSERT_TRUE(there);
+    }
+  }
+  TEST_ASSERT_FALSE(there);
 }
 
 // --- mains and battery (block B5) -----------------------------------------------
@@ -1136,6 +1252,12 @@ int main(void)
   RUN_TEST(test_display_goes_silent);
   RUN_TEST(test_display_line_stamped_just_after_now_is_not_a_lost_link);
   RUN_TEST(test_conditions_of_later_steps_are_left_alone);
+  RUN_TEST(test_heater_monitor_that_answers_has_no_fault);
+  RUN_TEST(test_heater_monitor_lost_is_a_fault_for_as_long_as_it_lasts);
+  RUN_TEST(test_heater_monitor_fault_ends_after_a_minute_answering);
+  RUN_TEST(test_one_failed_reading_starts_the_minute_again);
+  RUN_TEST(test_heater_monitor_lost_again_during_the_minute_stays);
+  RUN_TEST(test_the_minute_of_the_heater_monitor_survives_the_wrap_of_the_clock);
   RUN_TEST(test_lamp_fault_follows_the_control_of_the_lamp);
   RUN_TEST(test_mains_never_seen_never_alarms);
   RUN_TEST(test_mains_lost_after_two_readings_and_back_after_ten);

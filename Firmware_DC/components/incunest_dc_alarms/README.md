@@ -46,10 +46,11 @@ firmware:
 | 14 | Link with the display lost | 5 s without a line; 15 s after start-up if never seen |
 | 20 | Phototherapy lamp fault | the control of the lamp says so (`phototherapy_control.h`): lit, past its 3 s of settling, and below 0.05 A or without a new reading for 5 checks a second apart; withdrawn at 0.08 A. Medium priority, not latching, cuts nothing |
 | 7 | Mains interruption | the mains detector of the current firmware (`mains_detector.h`), one sample for every reading of the mains (200 ms apart): two in a row without mains declare it, ten in a row with mains withdraw it, and never before the mains have been seen twice since start-up. A reading that is not valid changes nothing. Medium priority, not latching, cuts nothing |
+| 17 | Heater current monitor fault | the sensors task says the monitor of the heater current is lost (10 failed readings in a row, 2 s). It ends by itself once the monitor has answered for 60 s without one failed reading (finding H-41). Medium priority, not latching, cuts the heater |
 | 21 | Low battery | the battery gauge says discharging and at 10 % or less. Switched off with `PROTO_BATT_ENABLED 0`, as in the current firmware |
 
-Not declared here: fan failure at start-up, heater fault and heater sensor
-fault (the start-up tests and the control declare them, B1 and B2),
+Not declared here: fan failure at start-up, heater fault and stuck heater
+(the start-up tests and the control declare them, B1 and B2),
 SensorBoard and noise (outside E1.2). The bench can force any condition
 (`AlarmEngine::force`).
 
@@ -69,6 +70,11 @@ SensorBoard and noise (outside E1.2). The bench can force any condition
   under its limit. The current firmware, and this one until 2026-12-26, passed
   0 °C while the reading failed: the cut-out went and the heater came back.
   The humidity is held 5 s and reads 0 after that.
+- **The fault of the current monitor of the heater ends by itself** (finding
+  H-41). The heater stays cut while the monitor does not answer, and the
+  alarm goes once it has answered for 60 s without one failed reading. In the
+  current firmware, and here until 2026-12-26, it was declared once and
+  lasted until the unit was switched off.
 - **One owner** of the alarm state (see above).
 
 - **Whatever cuts the fan cuts the heater** (undervoltage, or a heater fault
@@ -88,6 +94,7 @@ spaces (`alarm_bench.h`). A line with one wrong word is not applied at all.
 | `air=41.5` `skin=38` `hum=20` `volt=7.5` | The alarm checks see that value instead of the measurement |
 | `air=fail` `skin=fail` | The alarm checks see a sensor that read once and stopped reading. It keeps its last good reading (finding H-87): the made-up value if one was in force (`air=41.5`, then `air=fail`), otherwise the real one |
 | `mains=1` `mains=0` `mains=fail` | What the detector of the mains samples: mains present, absent, or no valid reading. Its counts still apply (two readings to declare, ten to withdraw, mains seen first) |
+| `hmon=fail` `hmon=1` | What the check of the current monitor of the heater is given: lost, or answering. Its minute still applies after `hmon=1` or the end of `hmon=fail` (finding H-41) |
 | `air=real` `mains=real` … | That measurement is the real one again |
 | `for=<seconds>` | How long the made-up values of this line last (default 600, at most 3600) |
 | `clear` | Every measurement is the real one again |

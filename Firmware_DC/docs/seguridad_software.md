@@ -66,6 +66,7 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 | RS-04 | La placa sólo adopta una consigna de temperatura dentro del rango del modo en uso: aire de 30 a 39 °C, piel de 35 a 37,5 °C. Fuera de él la orden se ignora y sigue la consigna anterior; si la anterior era del otro modo, se toma la consigna por defecto del modo (36,5 °C en piel, 32 °C en aire). La consigna guardada pasa la misma comprobación al arrancar | P-01 | H-03, H-57 | `hmi_link.cpp` (`hmiApplyCommand`); `settings.cpp` (`settingsSetpointInRange`, `readConfig`) | En el PC: `test_dc_hmi_link` (2 casos nuevos) y `test_dc_settings` (1 caso nuevo). En el banco: pendiente (exige arrancar el control de temperatura, con Alex delante) |
 | RS-05 | Una lectura fallida del sensor de aire o de la sonda de piel no llega a las alarmas como 0 °C: las alarmas juzgan la última lectura buena. Un corte térmico o una desviación alta declarados sólo se retiran con una lectura buena por debajo de su límite. Si el sensor sigue sin leer 5 s, se declara además su alarma de fallo de sensor | P-02, P-01 | H-87 | `alarm_detectors.h` (`alarmHeldTemperature`, `alarmHeldHumidity`); `alarms_module.cpp` (`readInputs`) | En el PC: `test_dc_alarm_detectors` (4 casos nuevos) y `test_dc_alarm_bench` (1 caso nuevo). En el banco: pendiente |
 | RS-06 | Un fallo del calefactor (la alarma de fallo del calefactor o la del calefactor que no se apaga) se guarda en la memoria no volátil y sobrevive a cualquier reinicio. Tras un reinicio que reanuda la terapia, la alarma se declara otra vez sin esperar y el control no da orden de calentar; con el calefactor que no se apaga, además, la habilitación común sigue abierta. El bloqueo sólo se levanta cuando la prueba de arranque del calefactor sale bien en un arranque en frío (encendido o caída de tensión). Si en ese arranque la prueba falla, no se puede hacer o no se llega a ella, la alarma se declara otra vez | P-01, P-04 | H-42, H-88 | `heater_lock.h` (regla); `actuators_module.cpp` (lectura al arrancar, escritura y habilitación); `settings_keys.h` (clave `mb_state:heater_lock`) | En el PC: `test_dc_heater_lock` (11 casos) y `test_dc_fan_control` (orden de banco `lockclear`). En el banco: pendiente |
+| RS-07 | Mientras el medidor de corriente del calefactor (el segundo INA3221) no contesta (10 lecturas fallidas seguidas, 2 s), el calefactor queda cortado y se señala una alarma de prioridad media. La alarma y el corte terminan solos cuando el medidor lleva 60 s contestando sin una sola lectura fallida; cada lectura fallida reinicia la espera | P-04, P-01 | H-41 | `alarm_detectors.h` y `alarm_detectors.cpp` (`checkHeaterMonitor`); `sensors_module.cpp` (`readHeaterRail`); `alarm_policy.cpp` (la alarma 17 corta el calefactor) | En el PC: `test_dc_alarm_detectors` (6 casos nuevos), `test_dc_alarm_engine` (1 caso) y `test_dc_alarm_bench` (orden `hmon=fail`). En el banco: pendiente |
 
 ### Límites conocidos de cada requisito
 
@@ -108,7 +109,7 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 
 **RS-06.**
 
-- Sólo se guardan el fallo del calefactor y el calefactor que no se apaga. El fallo del sensor de corriente del calefactor no se guarda: es el hallazgo H-41, que va aparte.
+- Sólo se guardan el fallo del calefactor y el calefactor que no se apaga. El fallo del sensor de corriente del calefactor no se guarda: se recupera solo (requisito RS-07).
 - Un arranque en frío cuya prueba del calefactor sale bien levanta el bloqueo aunque la avería fuese intermitente. Es lo que se quiere con esta alarma: apagar, revisar el cableado y encender.
 - Con el bloqueo del calefactor que no se apaga guardado, un arranque en frío cierra la habilitación para hacer sus pruebas. Si el transistor sigue en corto, el calefactor recibe potencia hasta que el detector de RS-01 lo corta (unos 2,5 s), como en cualquier arranque en frío con esa avería.
 - El bloqueo lo escribe una tarea auxiliar, hasta 20 ms después de declararse la alarma. Un reinicio dentro de ese hueco lo pierde.
@@ -117,3 +118,11 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 - El operador no recibe un aviso distinto por tratarse de una alarma heredada de antes del reinicio, y no hay límite de reinicios seguidos. Las dos cosas son recomendaciones de Pablo en H-88 y quedan abiertas.
 - La imagen de banco tiene la orden `lockclear`, que levanta el bloqueo sin arranque en frío. No existe en la imagen de producto.
 - La conexión con el módulo de la placa no tiene prueba de PC propia: las pruebas cubren la regla. Falta la prueba de banco.
+
+**RS-07.**
+
+- Sólo mira si el medidor contesta, no si lo que dice es creíble. Ese medidor ha dado lecturas imposibles con el calefactor en marcha (H-61); por eso el límite de corriente y el requisito RS-01 usan la corriente total de la placa y no la de este medidor.
+- Un medidor que no contestó al arrancar no se vigila. En un arranque en frío lo ve la prueba de arranque del calefactor, que declara el fallo del calefactor; tras un reinicio por software no hay prueba y nadie lo ve.
+- El minuto de espera lo ha elegido esta sesión; la decisión de Pablo dice «un tiempo». Es el mismo minuto de la subtensión (RS-02). Pendiente de que Pablo lo confirme.
+- Al terminar la alarma el control vuelve a calentar solo, como con cualquier alarma no enclavada que corta el calefactor (H-55).
+- No está probado con un medidor real que deje de contestar. La orden de banco `hmon=fail` finge la pérdida para ver lo que sigue.

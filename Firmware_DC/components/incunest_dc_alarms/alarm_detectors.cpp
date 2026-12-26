@@ -71,6 +71,7 @@ void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
   checkHmiLink(in, now_ms);
   checkMains(in, now_ms);
   checkBattery(in, now_ms);
+  checkHeaterMonitor(in, now_ms);
 }
 
 // The decision lives in mains_detector (incunest_dc_logic), with its own
@@ -285,6 +286,28 @@ void AlarmDetectors::checkSupply(const AlarmInputs &in, uint32_t now_ms)
     }
   }
   declare(ALARM_SUPPLY_UNDERVOLTAGE, supply_low_, now_ms);
+}
+
+// The current monitor of the heater (finding H-41). Present while it is lost.
+// Once it answers again the alarm waits for kHeaterMonitorRecoverHoldMs of
+// readings with none failed: each failed one starts the wait again.
+void AlarmDetectors::checkHeaterMonitor(const AlarmInputs &in, uint32_t now_ms)
+{
+  const bool failed_again = in.heater_monitor_fails != monitor_fails_seen_;
+  monitor_fails_seen_     = in.heater_monitor_fails;
+  if (in.heater_monitor_lost) {
+    monitor_fault_      = true;
+    monitor_recovering_ = false;
+  } else if (monitor_fault_) {
+    if (failed_again || !monitor_recovering_) {
+      monitor_recovering_ = true;
+      monitor_back_ms_    = now_ms;
+    } else if ((now_ms - monitor_back_ms_) >= kHeaterMonitorRecoverHoldMs) {
+      monitor_fault_      = false;
+      monitor_recovering_ = false;
+    }
+  }
+  declare(ALARM_HEATER_SENSOR_FAULT, monitor_fault_, now_ms);
 }
 
 void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)

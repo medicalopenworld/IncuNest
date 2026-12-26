@@ -24,6 +24,7 @@ const ChannelName kChannels[] = {
     {"hum", SimChannel::Humidity, false, 0.0f, 100.0f},
     {"volt", SimChannel::Voltage, false, 0.0f, 30.0f},
     {"mains", SimChannel::Mains, true, 0.0f, 1.0f},
+    {"hmon", SimChannel::HeaterMonitor, true, 1.0f, 1.0f},
 };
 
 // The whole of `s` as a number. No "nan", "inf", hexadecimal or trailing text.
@@ -290,6 +291,11 @@ bool AlarmSim::apply(AlarmInputs *in, uint32_t now_ms)
         // readings to declare, ten to withdraw and to have seen the mains.
         in->mains_valid   = (s.mode == SimMode::Value);
         in->mains_present = (s.mode == SimMode::Value) && s.value >= 0.5f;
+        break;
+      case SimChannel::HeaterMonitor:
+        // What its check is given, not its result: the alarm still waits
+        // its minute after `hmon=1` or the end of `hmon=fail`.
+        in->heater_monitor_lost = (s.mode == SimMode::Fail);
         break;
     }
   }

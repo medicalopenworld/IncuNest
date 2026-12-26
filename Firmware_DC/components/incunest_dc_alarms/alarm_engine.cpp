@@ -67,11 +67,12 @@ void AlarmEngine::init()
 bool AlarmEngine::declare(AlarmId id, uint32_t now_ms)
 {
   // The fan test finds the first two; the heater test, a heater that takes
-  // no current (or too much) and a current monitor that stopped answering.
-  // The control task of the actuators finds a heater that takes current
-  // while it is ordered off (finding H-86).
+  // no current (or too much). The control task of the actuators finds a
+  // heater that takes current while it is ordered off (finding H-86).
+  // The current monitor that stopped answering is not declared any more: it
+  // has its own check, which also withdraws it (finding H-41).
   if (id != ALARM_FAN_FAILURE && id != ALARM_AIR_OUTLET_BLOCKED && id != ALARM_HEATER_FAULT &&
-      id != ALARM_HEATER_SENSOR_FAULT && id != ALARM_HEATER_STUCK_ON) {
+      id != ALARM_HEATER_STUCK_ON) {
     return false;
   }
   alarm_machine_condition(id, true, now_ms);

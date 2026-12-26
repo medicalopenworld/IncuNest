@@ -293,6 +293,40 @@ void test_made_up_voltage_and_clear(void)
   TEST_ASSERT_EQUAL_FLOAT(12.0f, in.system_voltage);
 }
 
+// The bench cannot unplug the current monitor of the heater: `hmon=fail` is
+// the way to walk its check (finding H-41).
+void test_made_up_heater_monitor(void)
+{
+  TEST_ASSERT_TRUE(parse("hmon=fail for=30"));
+  TEST_ASSERT_EQUAL_INT(1, count);
+  TEST_ASSERT_TRUE(cmds[0].channel == SimChannel::HeaterMonitor);
+  TEST_ASSERT_TRUE(cmds[0].mode == SimMode::Fail);
+  TEST_ASSERT_TRUE(parse("hmon=1"));
+  TEST_ASSERT_TRUE(cmds[0].mode == SimMode::Value);
+  TEST_ASSERT_TRUE(parse("hmon=real"));
+  TEST_ASSERT_TRUE(cmds[0].mode == SimMode::Real);
+  TEST_ASSERT_FALSE(parse("hmon=0"));
+  TEST_ASSERT_FALSE(parse("hmon=2"));
+  TEST_ASSERT_FALSE(parse("hmon=on"));
+
+  AlarmSim sim;
+  AlarmInputs in = alarmInputsAllWell(10000);
+  sim.set(SimChannel::HeaterMonitor, SimMode::Fail, 0.0f, 10000, 30000);
+  TEST_ASSERT_TRUE(sim.apply(&in, 10000));
+  TEST_ASSERT_TRUE(in.heater_monitor_lost);
+  // Read as answering, over a real loss.
+  in                     = alarmInputsAllWell(20000);
+  in.heater_monitor_lost = true;
+  sim.set(SimChannel::HeaterMonitor, SimMode::Value, 1.0f, 20000, 30000);
+  TEST_ASSERT_TRUE(sim.apply(&in, 20000));
+  TEST_ASSERT_FALSE(in.heater_monitor_lost);
+  // Its time over: the real one again.
+  in                     = alarmInputsAllWell(60000);
+  in.heater_monitor_lost = true;
+  TEST_ASSERT_FALSE(sim.apply(&in, 60000));
+  TEST_ASSERT_TRUE(in.heater_monitor_lost);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -308,5 +342,6 @@ int main(void)
   RUN_TEST(test_made_up_skin_probe_that_stops_in_air_mode);
   RUN_TEST(test_made_up_voltage_and_clear);
   RUN_TEST(test_made_up_mains);
+  RUN_TEST(test_made_up_heater_monitor);
   return UNITY_END();
 }

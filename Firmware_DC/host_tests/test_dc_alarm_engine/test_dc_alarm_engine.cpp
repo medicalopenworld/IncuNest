@@ -638,22 +638,45 @@ void test_declared_stuck_heater_is_high_at_once_and_stops_everything(void)
   TEST_ASSERT_TRUE(o.blocks_control_start);
 }
 
-void test_declared_heater_monitor_fault_is_announced_and_cuts_the_heater(void)
+// Finding H-41: the heater is cut while its current monitor does not answer,
+// and comes back by itself a minute after the monitor does.
+void test_lost_heater_monitor_cuts_the_heater_and_gives_it_back(void)
 {
   run(1000);
-  TEST_ASSERT_TRUE(engine.declare(ALARM_HEATER_SENSOR_FAULT, 1010));
-  AlarmOutputs o = run(1010);
-  for (uint32_t t = 1020; t < 120000; t += 10) {
-    o = run(t);
+  AlarmOutputs o = {};
+  for (uint32_t t = 1010; t < 120000; t += 10) {
+    AlarmInputs in          = alarmInputsAllWell(t);
+    in.heater_monitor_lost  = true;
+    in.heater_monitor_fails = 10;
+    o                       = engine.cycle(in, t, 0, kPeak);
   }
   TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_HEATER_SENSOR_FAULT));
   TEST_ASSERT_TRUE(o.heater_must_cut);
+  TEST_ASSERT_FALSE(o.fan_must_cut);
+  for (uint32_t t = 120000; t < 120000 + kHeaterMonitorRecoverHoldMs - 100; t += 10) {
+    AlarmInputs in          = alarmInputsAllWell(t);
+    in.heater_monitor_fails = 10;
+    o                       = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_TRUE(o.bitmask & bit(ALARM_HEATER_SENSOR_FAULT));
+  TEST_ASSERT_TRUE(o.heater_must_cut);
+  for (uint32_t t = 120000 + kHeaterMonitorRecoverHoldMs - 100;
+       t < 120000 + kHeaterMonitorRecoverHoldMs + 100; t += 10) {
+    AlarmInputs in          = alarmInputsAllWell(t);
+    in.heater_monitor_fails = 10;
+    o                       = engine.cycle(in, t, 0, kPeak);
+  }
+  TEST_ASSERT_FALSE(o.bitmask & bit(ALARM_HEATER_SENSOR_FAULT));
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_EQUAL_HEX32(0, o.latched);
 }
 
 void test_only_what_a_start_up_test_can_find_is_declared(void)
 {
   run(1000);
   TEST_ASSERT_FALSE(engine.declare(ALARM_AIR_THERMAL_CUTOUT, 1010));
+  // Its own check declares and withdraws it (finding H-41).
+  TEST_ASSERT_FALSE(engine.declare(ALARM_HEATER_SENSOR_FAULT, 1010));
   TEST_ASSERT_FALSE(engine.declare(ALARM_NONE, 1010));
   const AlarmOutputs o = run(1010);
   TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
@@ -667,7 +690,7 @@ int main(void)
   RUN_TEST(test_declared_blocked_outlet_stays_until_the_loop_measures);
   RUN_TEST(test_declared_heater_fault_is_announced_latches_and_blocks_the_start);
   RUN_TEST(test_declared_stuck_heater_is_high_at_once_and_stops_everything);
-  RUN_TEST(test_declared_heater_monitor_fault_is_announced_and_cuts_the_heater);
+  RUN_TEST(test_lost_heater_monitor_cuts_the_heater_and_gives_it_back);
   RUN_TEST(test_only_what_a_start_up_test_can_find_is_declared);
   RUN_TEST(test_quiet_when_all_is_well);
   RUN_TEST(test_raise_and_clear_make_events_and_history);

@@ -15,7 +15,10 @@
  *   air=fail   skin=fail                     the sensor stops giving readings
  *   mains=1    mains=0                       the mains read as present / absent
  *   mains=fail                               no valid reading of the mains
- *   air=real   skin=real  hum=real volt=real mains=real   back to the real one
+ *   hmon=fail  hmon=1                        the current monitor of the heater
+ *                                            read as lost / as answering
+ *   air=real   skin=real  hum=real volt=real mains=real hmon=real   back to the
+ *                                            real one
  *   for=120                                  seconds the made-up ones last
  *   clear                                    every measurement back to real
  *   force=12   release=12   release=all      condition declared present
@@ -29,8 +32,8 @@
 #include "alarm_detectors.h"
 #include "alarm_ids.h"
 
-enum class SimChannel : uint8_t { Air, Skin, Humidity, Voltage, Mains };
-inline constexpr int kSimChannels = 5;
+enum class SimChannel : uint8_t { Air, Skin, Humidity, Voltage, Mains, HeaterMonitor };
+inline constexpr int kSimChannels = 6;
 
 enum class SimMode : uint8_t { Real, Value, Fail };
 

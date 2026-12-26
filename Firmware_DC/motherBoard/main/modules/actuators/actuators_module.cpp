@@ -269,7 +269,6 @@ void controlTask(void *)
   bool was_skin_loop       = false;
   bool was_no_reading      = false;
   bool was_heating         = false;
-  bool monitor_lost_told   = false;
   bool was_heater_stuck    = false;
   uint32_t was_bench_heat  = 0;
   int was_supply           = -1;
@@ -507,10 +506,6 @@ void controlTask(void *)
       }
     }
     was_heater_testing = heater_testing;
-    if (sensors.heater_monitor_lost && !monitor_lost_told) {
-      monitor_lost_told = true;
-      declare_mask |= 1u << ALARM_HEATER_SENSOR_FAULT;
-    }
     // A heater that takes current with duty 0 written to it (finding H-86):
     // its switch failed short, and only the common enable can stop it. Looked
     // at in the total current of the board, in every cycle and whatever the

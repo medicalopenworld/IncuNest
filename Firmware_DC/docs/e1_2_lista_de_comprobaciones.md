@@ -111,7 +111,7 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | E12-A5-14 | id 14 `HMI_LINK_LOST` | Ver A5-30 a A5-33 | MEDIA a los 5 s sin tramas | `security.cpp:1152-1186` | — | ✅ 2026-12-12: 5,08 s sin líneas |
 | E12-A5-15 | id 15 `SKIN_SENSOR_FAULT_AIR_MODE` | Modo aire: arrancar sin sonda; luego con sonda que lee bien y quitarla | Sin sonda nunca: ninguna alarma; sonda que leyó y falla: BAJA a los 5 s | banco §4, `security.cpp:484-492` | Sonda de piel | ⬜ |
 | E12-A5-16 | id 16 `HUMIDITY_DEVIATION` | Ver B3-03 | BAJA; ±10 %RH, retira con 5 %RH de histéresis | `security.cpp:210-214, 864-874` | Humidificador | ⬜ |
-| E12-A5-17 | (S) id 17 `HEATER_SENSOR_FAULT` | Desconectar el INA del calefactor (SECUNDARY) en marcha | MEDIA tras 10 fallos de sondeo; corta calefactor; título distinto de `HEATER_FAULT` | `sensors_module.cpp:169-185`, `main.h:132` | Acceso al bus I2C | ⬜ |
+| E12-A5-17 | (S) id 17 `HEATER_SENSOR_FAULT` | Desconectar el INA del calefactor (SECUNDARY) en marcha | MEDIA tras 10 fallos de sondeo; corta calefactor; título distinto de `HEATER_FAULT`. En DC, al volver a conectar: la alarma y el corte terminan solos tras 60 s de lecturas sin fallo (DIF-194) | `sensors_module.cpp:169-185`, `main.h:132` | Acceso al bus I2C | ⬜ |
 | E12-A5-18 | id 18 `SENSORBOARD_LINK_LOST` | — | ➖ SensorBoard v2 sin decidir | `docs/alarms.md` §1 | SensorBoard | ➖ |
 | E12-A5-19 | id 19 `SENSORBOARD_DOOR_FAULT` | — | ➖ SensorBoard v2 sin decidir | `docs/alarms.md` §1 | SensorBoard | ➖ |
 | E12-A5-20 | id 20 `PHOTO_LAMP_FAULT` | Ver B4-05 | MEDIA (provisional); no corta nada | `docs/alarms.md` §1, `photo_fault.h:36-47` | Lámpara | ✅ 2026-12-13: ver B4-05 (lámpara desconectada); MEDIA, no corta nada |

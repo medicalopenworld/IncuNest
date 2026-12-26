@@ -147,9 +147,9 @@ and skips the start-up test, so the heat comes back. Here one byte in NVS
   cold start whose test fails, cannot be done or is not reached declares the
   alarms again.
 
-The fault of the current sensor (`ALARM_HEATER_SENSOR_FAULT`) is not kept
-(finding H-41). The bench word `lockclear` lifts the lock without a cold
-start: the bench build only.
+The fault of the current sensor (`ALARM_HEATER_SENSOR_FAULT`) is not kept:
+it ends by itself (finding H-41, `alarm_detectors.h`). The bench word
+`lockclear` lifts the lock without a cold start: the bench build only.
 
 ## Bench of 2026-12-13 and 2026-12-14 (heater)
 

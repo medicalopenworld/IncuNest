@@ -79,6 +79,12 @@ struct AlarmInputs {
   bool mains_present;
   // The battery gauge says: discharging and at 10 % or less.
   bool battery_low;
+
+  // The current monitor of the heater (second INA3221), from the sensors
+  // task: lost after 10 failed readings in a row (2 s) and back with the
+  // first good one; `heater_monitor_fails` counts every failed reading.
+  bool heater_monitor_lost;
+  uint32_t heater_monitor_fails;
 };
 
 // --- Thresholds and times of the current firmware (security.cpp, board.h) ----
@@ -123,6 +129,13 @@ inline constexpr uint32_t kSupplyCheckPeriodMs      = 2000;
 // a reading there is no proof that the supply is back: it stays.
 inline constexpr float kSupplyRecoverV              = 10.0f;
 inline constexpr uint32_t kSupplyRecoverHoldMs      = 60000;
+// The fault of the current monitor of the heater cuts the heater for as long
+// as the monitor does not answer, and ends by itself once it has answered for
+// kHeaterMonitorRecoverHoldMs without one failed reading (finding H-41;
+// in the current firmware it lasts until the unit is switched off). The same
+// minute as the undervoltage: an alarm that cuts the heater does not come and
+// go with a loose connection.
+inline constexpr uint32_t kHeaterMonitorRecoverHoldMs = 60000;
 // Link with the display: silence that is too long, and how long a display
 // that has never spoken is waited for after start-up.
 inline constexpr uint32_t kHmiLinkTimeoutMs         = 5000;
@@ -209,6 +222,7 @@ class AlarmDetectors {
   void checkLamp(const AlarmInputs &in, uint32_t now_ms);
   void checkMains(const AlarmInputs &in, uint32_t now_ms);
   void checkBattery(const AlarmInputs &in, uint32_t now_ms);
+  void checkHeaterMonitor(const AlarmInputs &in, uint32_t now_ms);
   struct StaleWatch {
     uint32_t last_ok_ms     = 0;
     uint32_t first_check_ms = 0;
@@ -234,6 +248,10 @@ class AlarmDetectors {
   bool supply_low_               = false; // undervoltage found and not yet over
   bool supply_recovering_        = false; // the rail is back, the hold is running
   uint32_t supply_back_ms_       = 0;     // since when
+  bool monitor_fault_            = false; // heater current monitor lost and not yet over
+  bool monitor_recovering_       = false; // it answers again, the hold is running
+  uint32_t monitor_back_ms_      = 0;     // since when, or since its last failed reading
+  uint32_t monitor_fails_seen_   = 0;
 
   FanGuard fan_guard_           = {};
   bool fan_was_commanded_       = false;
