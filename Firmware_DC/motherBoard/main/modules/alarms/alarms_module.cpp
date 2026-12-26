@@ -317,7 +317,13 @@ void restoreHistory(void)
     }
   }
   s_diag.history_restored = restored;
-  ESP_LOGI(TAG, "alarm history: %u entries restored", static_cast<unsigned>(alarm_history_count()));
+  // An alarm that was active when the board restarted (finding H-46): nothing
+  // would close its entry. Closed here, with no time of end. Not written now:
+  // the same is done at every start, and the next change of the history
+  // stores it.
+  const size_t closed = alarm_history_close_open();
+  ESP_LOGI(TAG, "alarm history: %u entries restored, %u left open by the restart closed",
+           static_cast<unsigned>(alarm_history_count()), static_cast<unsigned>(closed));
   publishHistory();
 }
 

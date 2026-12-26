@@ -159,6 +159,38 @@ void test_serialize_round_trip(void) {
   TEST_ASSERT_EQUAL_INT16(20, alarm_history_get(1)->valueCenti);
 }
 
+// Finding H-46: what a restart left open is closed at start-up, without
+// inventing when it ended; a condition still there gets a new entry.
+void test_entries_left_open_by_a_restart_are_closed(void) {
+  alarm_history_record_raise(ALARM_FAN_FAILURE, ALARM_PRIORITY_HIGH, 1000, 0, 0);
+  alarm_history_record_clear(ALARM_FAN_FAILURE, 1500);
+  alarm_history_record_raise(ALARM_HUMIDITY_DEVIATION, ALARM_PRIORITY_LOW, 2000, 0, 0);
+  alarm_history_record_raise(ALARM_FAN_FAILURE, ALARM_PRIORITY_HIGH, 2500, 0, 0);
+  uint8_t blob[512];
+  const size_t n = alarm_history_serialize(blob, sizeof(blob));
+
+  // The board restarts with two alarms active.
+  TEST_ASSERT_TRUE(alarm_history_deserialize(blob, n));
+  TEST_ASSERT_EQUAL_UINT8(0, alarm_history_get(0)->resolved);
+  TEST_ASSERT_EQUAL_UINT32(2u, (uint32_t)alarm_history_close_open());
+  TEST_ASSERT_EQUAL_UINT32(3u, (uint32_t)alarm_history_count());
+  for (size_t i = 0; i < 3; ++i) {
+    TEST_ASSERT_EQUAL_UINT8(1, alarm_history_get(i)->resolved);
+  }
+  TEST_ASSERT_EQUAL_UINT32(0u, alarm_history_get(0)->clearedEpoch);  // not known
+  TEST_ASSERT_EQUAL_UINT32(2500u, alarm_history_get(0)->raisedEpoch);
+  TEST_ASSERT_EQUAL_UINT32(0u, alarm_history_get(1)->clearedEpoch);
+  TEST_ASSERT_EQUAL_UINT32(1500u, alarm_history_get(2)->clearedEpoch);  // the one already closed keeps its time
+  TEST_ASSERT_EQUAL_UINT32(0u, (uint32_t)alarm_history_close_open());   // nothing left to close
+
+  // The fan still fails: a new entry, and its clearing closes that one.
+  alarm_history_record_raise(ALARM_FAN_FAILURE, ALARM_PRIORITY_HIGH, 3000, 0, 0);
+  TEST_ASSERT_EQUAL_UINT32(4u, (uint32_t)alarm_history_count());
+  TEST_ASSERT_TRUE(alarm_history_record_clear(ALARM_FAN_FAILURE, 3600));
+  TEST_ASSERT_EQUAL_UINT32(3600u, alarm_history_get(0)->clearedEpoch);
+  TEST_ASSERT_EQUAL_UINT32(0u, alarm_history_get(1)->clearedEpoch);
+}
+
 void test_serialize_refuses_a_small_buffer(void) {
   uint8_t tiny[4];
   TEST_ASSERT_EQUAL_UINT32(0u,
@@ -200,6 +232,7 @@ int main(void) {
   RUN_TEST(test_limit_and_value_survive);
   RUN_TEST(test_out_of_range_id_is_ignored);
   RUN_TEST(test_serialize_round_trip);
+  RUN_TEST(test_entries_left_open_by_a_restart_are_closed);
   RUN_TEST(test_serialize_refuses_a_small_buffer);
   RUN_TEST(test_corrupt_blob_is_discarded);
   return UNITY_END();

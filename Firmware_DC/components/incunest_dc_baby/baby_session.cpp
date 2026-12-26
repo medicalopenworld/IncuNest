@@ -244,6 +244,14 @@ BabyLineResult BabySession::handleLine(const char *line)
     if (res.ok && m.seq == watchSeq_) {
       endWatch();
     }
+    if (res.ok && m.seq == wizardSeq_) {
+      // The baby of the assistant is gone (finding H-82): a choice of it that
+      // was waiting must not put a discharged baby in charge of the next
+      // therapy. The current firmware keeps it.
+      wizardSeq_     = 0;
+      wizardGrams_   = 0;
+      choicePending_ = false;
+    }
     sendAck(res.ok ? m.seq : 0);
     res.answered = true;
     break;

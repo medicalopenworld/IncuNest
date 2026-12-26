@@ -532,6 +532,36 @@ void test_after_a_wipe_the_session_forgets_its_babies(void)
   TEST_ASSERT_EQUAL_UINT32(0, r.st().activeSeq());
 }
 
+// Finding H-82: the baby of the assistant, discharged before any therapy
+// started, does not take charge of the next one.
+void test_a_discharged_baby_of_the_assistant_never_takes_charge(void)
+{
+  Rig r;
+  r.line("HMI,PROFILE_NEW,Uno,30");
+  r.line("HMI,PROFILE_WEIGHT,1,1500"); // the assistant goes on: the choice waits
+  TEST_ASSERT_EQUAL_UINT32(1, r.se().wizardSeq());
+  TEST_ASSERT_TRUE(r.line("HMI,PROFILE_DISCHARGE,1,2,3").discharged);
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().wizardSeq());
+  TEST_ASSERT_EQUAL_UINT16(0, r.se().wizardGrams());
+  r.se().onCommand(true);
+  TEST_ASSERT_EQUAL_UINT32(0, r.st().activeSeq());
+  uint32_t t = 5000;
+  r.se().account(false, true, false, t);
+  t += 5 * kMin;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().minutesLost()); // nobody to credit, nothing lost
+  r.se().onCommand(false);
+
+  // The discharge of another baby leaves the assistant alone.
+  r.line("HMI,PROFILE_NEW,Dos,30");
+  r.line("HMI,PROFILE_NEW,Tres,30");
+  TEST_ASSERT_EQUAL_UINT32(3, r.se().wizardSeq());
+  TEST_ASSERT_TRUE(r.line("HMI,PROFILE_DISCHARGE,2,2,3").discharged);
+  TEST_ASSERT_EQUAL_UINT32(3, r.se().wizardSeq());
+  r.se().onCommand(true);
+  TEST_ASSERT_EQUAL_UINT32(3, r.st().activeSeq());
+}
+
 // --- the temperature control off with a registered baby ---------------------------
 
 // A baby with the temperature control on, at t.
@@ -765,6 +795,7 @@ int main(void)
   RUN_TEST(test_the_minutes_survive_the_wrap_of_the_clock);
   RUN_TEST(test_the_minutes_go_on_after_a_restart_with_the_therapy_running);
   RUN_TEST(test_after_a_wipe_the_session_forgets_its_babies);
+  RUN_TEST(test_a_discharged_baby_of_the_assistant_never_takes_charge);
   RUN_TEST(test_control_off_with_a_baby_is_told_after_fifteen_minutes);
   RUN_TEST(test_control_off_for_nobody_is_not_told);
   RUN_TEST(test_a_baby_that_never_had_the_control_on_is_not_told);

@@ -989,8 +989,9 @@ plaza). La pantalla avisa de que puede pasar; lo que no coincide es el bebé.
    el botón oculto (E12-C3-05 y 06); sus funciones están en otras vistas.
 4. **Fuera de E1.2:** WiFi (E1.3), test de hardware y de fábrica (E1.5,
    E12-C3-17 y 18) y el splash sin capturar (E12-C3-01).
-5. **Por decidir con Pablo:** el minuto de práctica de la formación apuntado
-   a otro bebé (H-82).
+5. **Decidido por Pablo (2026-12-22):** en formación no se apuntan minutos a
+   ningún bebé real (H-82). Requisito para cuando las lecciones (D9) entren en
+   DC; la placa ya olvida al bebé del asistente al darle el alta (DIF-217).
 
 ---
 
