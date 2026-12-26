@@ -86,13 +86,25 @@ El último dato importa para RS-01: la alarma del calefactor que no se apaga pid
 - Sin medir: los tiempos de los pulsos del zumbador (la lectura por WiFi es demasiado lenta para verlos).
 - Por mirar: con dos alarmas de prioridad media activas, la banda enseña el texto de la primera y sólo el contador delata la segunda.
 
+**Arranque en frío con el ventilador desenchufado** (J5 quitado con la placa sin alimentación):
+
+| Qué | Medido |
+| --- | --- |
+| Prueba de arranque del ventilador | Falla a los 10,0 s del encendido: 0,000 A, por debajo del mínimo de 0,03 A |
+| Alarma | Fallo de ventilador (5), prioridad alta, a los 10,1 s; llega a la pantalla y suena |
+| Calefactor | No se enciende: 0,00 A todo el tiempo, y su prueba de arranque no empieza |
+| Después | La alarma corta el calefactor y bloquea el arranque de una terapia; la prueba del calefactor queda debida |
+
+Con el ventilador repuesto y otro arranque en frío, las dos pruebas pasan (ventilador 0,058 A y 3723 rpm; calefactor 6,84 A, 2,77 s al 100 %), no queda ninguna alarma y la prueba del calefactor deja de estar debida.
+
+Sin probar: reponer el ventilador con la placa encendida. Según el código, la alarma se retiraría sola al recuperar la velocidad y la prueba del calefactor se haría al encender la primera terapia.
+
 ## 4. Verificación que falta
 
 Nada de lo siguiente está hecho. Casi todo pide a una persona delante del equipo, porque enciende el calefactor, hace sonar el zumbador o corta la alimentación.
 
 **En el banco:**
 
-- Arranque en frío con el ventilador fallando.
 - Reinicio por caída de tensión con el bloqueo del calefactor guardado (arreglo del PR #92).
 - Detección de un calefactor que no se apaga con una avería real (sólo está probado lo que pasa después de detectar).
 - Lazo de temperatura de piel y lazo de humedad con carga real.
