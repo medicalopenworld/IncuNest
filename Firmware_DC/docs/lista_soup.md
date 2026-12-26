@@ -87,7 +87,7 @@ La IEC 62304 pide más que la identificación para un software de clase C. Nada 
 | Identificar cada elemento: título, fabricante e identificador único | 8.1.2 | Hecho en los apartados 2 y 3, salvo la revisión del ESP32-S3 y el firmware del SIM800C |
 | Decir qué se le exige a cada elemento (funciones y prestaciones) | 5.3.3 | Borrador en el apartado 6: las funciones están; las prestaciones, sin cuantificar |
 | Decir qué hardware y software necesita cada elemento | 5.3.4 | Borrador en el apartado 6 |
-| Revisar las listas de fallos publicadas de cada elemento y valorar si alguno afecta a la seguridad | 7.1.3 | Sin hacer |
+| Revisar las listas de fallos publicadas de cada elemento y valorar si alguno afecta a la seguridad | 7.1.3 | Primera pasada en el apartado 7: falta la valoración de riesgo y repetirla en cada versión |
 | Procedimiento para valorar y aplicar una versión nueva de un elemento | 6.1 f) | Sin hacer. Hoy sólo existe la regla de que cada subida de versión va en su propio PR |
 
 Otros cabos:
@@ -117,3 +117,71 @@ Qué falta en este apartado:
 - Cuantificar las prestaciones de las que depende la seguridad. Las que afectan a un requisito de seguridad (por ejemplo, cuánto tarda el vigilante de tareas en reiniciar, o el periodo real del tic) deben salir de los requisitos de [seguridad_software.md](seguridad_software.md) y verificarse.
 - Decir, para cada elemento, qué funciones suyas **no** se usan y quedan enlazadas.
 - Revisión por alguien que no lo haya escrito.
+
+## 7. Fallos publicados de cada elemento (primera pasada)
+
+Primera pasada del 2026-12-27, sin revisar. Qué se ha hecho: buscar en las fuentes públicas de cada elemento (lista de versiones, registro de cambios, incidencias abiertas, avisos de seguridad y erratas del ESP32-S3) y contrastar cada fallo con lo que DC usa de verdad, leyendo el código y la configuración. Qué **no** es: ni una lista completa ni una valoración de riesgo. Los límites están al final del apartado.
+
+Los fallos que son de seguridad de la información (avisos con CVE y correcciones de memoria en código que recibe datos de fuera) no se detallan aquí porque el repositorio es público: están en el hallazgo H-141 del registro de hallazgos.
+
+### 7.1 Versiones: qué hay más nuevo
+
+| Elemento | La que usa DC | La más nueva publicada el 2026-12-27 | Qué significa |
+| --- | --- | --- | --- |
+| ESP-IDF | 6.0.1 (2026-04-27) | 6.0.3 (2026-09-02) en la misma línea; 6.1.1 en la siguiente | Hay dos versiones de corrección por delante, con arreglos en partes que DC usa (apartado 7.2) y arreglos de seguridad (H-141). Es el punto más importante de este apartado |
+| `espressif/mqtt` | 1.1.0 (2026-07-30) | 1.2.0 (2026-12-15) | Una versión por delante, con arreglos |
+| `espressif/esp_modem` | 2.1.0 (2026-07-31) | 2.1.0 | Al día. Hay arreglos en la rama principal sin publicar |
+| `joltwallet/littlefs` | 1.23.4 (2026-12-01), con littlefs 2.11.3 | 1.23.4 y 2.11.3 | Al día. Los fallos abiertos no tienen versión que los arregle |
+| `lvgl/lvgl` | 8.4.0 (2024-03-19) | 8.4.0 es la última de la serie 8; la serie 9 va por la 9.6.1 | La serie 8 no ha tenido más versiones: hay arreglos en su rama (`release/v8.4`) que nunca se publicaron. Pasar a la serie 9 es reescribir parte de la interfaz |
+
+### 7.2 Fallos de funcionamiento que tocan a algo que DC usa
+
+«Comprobado» quiere decir que se ha leído en el código de DC que la condición se da; no que el fallo se haya reproducido.
+
+| Elemento | Fallo publicado | Arreglado en | Qué usa DC que le toca | Estado |
+| --- | --- | --- | --- | --- |
+| LVGL 8.4.0 | La gráfica de dispersión no libera la tabla de las X al destruirse (arreglo `acc3006` de la rama `release/v8.4`) | Sin publicar | La gráfica de peso del bebé es la única de dispersión (`baby_screen.cpp`). Comprobado en la copia local de LVGL: el destructor libera las Y y no las X. Se pierden 2 bytes por punto (100 bytes como mucho) de la PSRAM cada vez que se dibuja | Hallazgo H-140. Se arregla desde el código propio, sin tocar LVGL |
+| LVGL 8.4.0 | La última línea de una etiqueta con puntos suspensivos (`LV_LABEL_LONG_DOT`) sale rota en algún caso (arreglo `8382874`) | Sin publicar | 29 etiquetas de la pantalla usan ese modo | Por valorar: ver si alguna es un texto de alarma o un valor, y si el caso se da |
+| LVGL 8.4.0 | Error al buscar el número de un carácter en un tipo de letra (arreglo `5de4903`) | Sin publicar | Todos los textos | Por valorar: el título no dice en qué caso falla |
+| LVGL 8.4.0 | Sin memoria, la disposición flexible fallaba sin control (arreglo `6e65b96`) | Sin publicar | 7 usos. En DC la memoria de LVGL sale de la PSRAM y una reserva fallida aborta y reinicia la pantalla (`LV_ASSERT_HANDLER`) | Sin efecto esperado: el reinicio ya es la respuesta elegida |
+| littlefs 2.11.3 | Tras un corte de alimentación a mitad de mover un fichero entre dos carpetas, otro fichero puede darse por inexistente hasta la primera escritura (incidencia 1227 de littlefs) | Abierto | Al dar el alta, la placa mueve el fichero de pesos de `/weight_active` a `/weight_archive` (`baby_store.cpp`). Comprobado | Por valorar: qué pasa con el historial de pesos si falta la alimentación justo entonces |
+| littlefs 2.11.3 | Tras un error de lectura de la memoria flash: datos perdidos o cambiados sin aviso (incidencias 1205, 1228 y 1229) | Abierto | Todo el uso del sistema de ficheros | Por valorar. Necesita un fallo de lectura de la flash, que no es un fallo de software. Los datos guardados (pesos, historial, tendencia) no entran en el control térmico |
+| littlefs 2.11.3 | Un fichero que se deja abierto y se sincroniza a menudo compacta en cada sincronización y gasta la flash (incidencia 1247) | Abierto | La pantalla abre, escribe y cierra cada vez (`disp_fs.cpp`): no le toca. La placa, sin comprobar | Por comprobar en `baby_files.cpp` |
+| `esp_littlefs` | «Sin espacio» con espacio libre, y vigilante, con el sistema casi lleno (incidencia 240) | Abierto | Registros circulares en particiones mucho mayores que los datos | Por valorar: confirmar que nunca se acerca al lleno |
+| `espressif/mqtt` 1.1.0 | La parada del cliente puede quedarse esperando si coincide con una reconexión | 1.2.0 | DC para y destruye el cliente cada vez que rehace la conexión (`stopClient` en `tb_client.cpp`) | Por valorar. La tarea que lo hace no está bajo el vigilante de tareas: un bloqueo dejaría el equipo sin telemetría, sin reinicio |
+| `espressif/mqtt` 1.1.0 | Un mensaje que se queda a medias de leer corta la conexión o se da por bueno (incidencias 350 y 356) | Sin arreglo confirmado | DC pide los trozos de la actualización de 512 bytes con un búfer de 1024 bytes, y descarta todo mensaje que no llegue entero | Por valorar en la prueba por 2G, que es donde los mensajes llegan a trozos |
+| `espressif/mqtt` 1.1.0 | Destruir el cliente justo después de arrancarlo usa memoria ya liberada (incidencia 354) | Abierto | Ver la fila de la parada | Por valorar con la misma lectura |
+| `espressif/esp_modem` 2.1.0 | Doble liberación al cambiar de modo con ruido en la UART (incidencia 1116, vista con ESP-IDF 6.0.1 en un ESP32-S3) | Se cree arreglado en 2.1.0; sin confirmar para el modo multiplexado | DC usa el modo multiplexado (CMUX) y cambia de modo en cada conexión (`modem_manager.cpp`). Comprobado | Por valorar en la prueba por 2G |
+| `espressif/esp_modem` 2.1.0 | Puntero nulo al recuperar el enlace en modo multiplexado (arreglo `69194e4`) | Sin publicar | Modo multiplexado | Por valorar: ver si DC llega a esa función |
+| `espressif/esp_modem` 2.1.0 | Tras perder la conexión no vuelve a conectar sin reiniciar el módem (incidencias 723 y 910) | Abierto | DC lleva su propia máquina de estados del módem y lo reinicia | Por valorar en la prueba por 2G |
+| ESP-IDF 6.0.1 | El almacén de certificados pierde memoria en cada conexión TLS y rechaza algunas cadenas válidas (informe de un tercero) | 6.0.3 | DC usa el almacén de certificados en todas sus conexiones cifradas: ThingsBoard, la zona horaria y la activación de la SIM. Comprobado. La memoria interna libre es de unos 47 kB | **Por valorar con prioridad**: la conexión cifrada con ThingsBoard aún no se ha podido probar (H-109) |
+| ESP-IDF 6.0.1 | Fallos de envío por WiFi con los búferes en la PSRAM | 6.0.3 | Las dos placas ponen esos búferes en la PSRAM (`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`). Comprobado | Por valorar |
+| ESP-IDF 6.0.1 | Panel RGB: un cambio de enlace del DMA que no hacía efecto y una comprobación de límites | 6.0.3 | La pantalla. Tiene relación con el desplazamiento de la imagen que ya obligó a reiniciar el panel desde el código propio | Por valorar |
+| ESP-IDF 6.0.1 | Panel RGB: recuperación del búfer intermedio y resincronización al reiniciar el DMA | Sin publicar (rama `release/v6.0`) | La pantalla, por lo mismo | Por valorar |
+| ESP-IDF 6.0.1 | I2C: cerrojo que se queda tomado, cesión que falta en la interrupción, secuencia de reinicio del bus | 6.0.3 | Todos los sensores de la placa y el panel táctil, el reloj y el STC8 de la pantalla | Por valorar |
+| ESP-IDF 6.0.1 | I2C: cálculo del tiempo de espera, interrupciones viejas, carrera en la lectura | Sin publicar | Lo mismo | Por valorar |
+| ESP-IDF 6.0.1 | UART: `uart_write_bytes` se queda bloqueada con el búfer de salida lleno | Sin publicar | El enlace entre placa y pantalla (3 usos) | Por valorar: la tarea del enlace está bajo el vigilante en los dos lados |
+| ESP-IDF 6.0.1 | NVS: limpieza de un dato binario cuando no queda sitio | 6.0.3 | DC guarda como dato binario los valores con decimales de la configuración (consignas, calibración), el historial de alarmas y datos de los perfiles de bebé (`setBlob` en `nvs_kv_store.cpp`). Comprobado | Por valorar con prioridad: toca a la configuración guardada |
+| ESP-IDF 6.0.1 | NVS: versión de un dato binario tras una actualización interrumpida | Sin publicar | Lo mismo | Por valorar |
+| ESP-IDF 6.0.1 | La comprobación de una firma RSA puede fallar por un tamaño mal guardado | 6.0.3 | La firma de las imágenes de actualización | Por valorar. El efecto sería rechazar una imagen buena, no aceptar una mala |
+| ESP-IDF 6.0.1 | PSRAM: posible bloqueo en el arranque; vigilante de interrupciones con PSRAM | 6.0.3 | Las dos placas llevan PSRAM. DC fija el vigilante de interrupciones en 300 ms | Por valorar |
+| ESP32-S3 (errata LCD-239) | La salida de vídeo falla con ciertos divisores del reloj de píxel | Se evita desde el software | La pantalla | Por comprobar qué divisor resulta de la frecuencia configurada |
+| ESP32-S3 (errata CACHE-126) | Dato erróneo al volcar la caché | ESP-IDF lo evita solo | Las dos placas | Sin acción |
+
+Fallos publicados que **no** le tocan, con el motivo comprobado en la configuración: todo lo de MQTT 5 (DC usa 3.1.1), lo de la cola de salida del cliente MQTT (DC publica directamente), lo de TLS 1.3 (apagado), el fallo de `esp_littlefs` con la flash cifrada (no se cifra), la actualización por el enlace del módem (DC sólo actualiza por WiFi), los decodificadores de imagen y la carga de tipos de letra de LVGL (apagados o sin usar), y Bluetooth, Thread, ESP-NOW, TEE y WPS (sin usar).
+
+### 7.3 Qué se desprende
+
+1. **ESP-IDF 6.0.3.** DC está dos versiones de corrección por detrás, y varias correcciones caen en lo que DC usa: actualización, TLS, NVS, I2C, WiFi con PSRAM y el panel RGB. Pasar a la 6.0.3 cambia las dos imágenes enteras y obliga a repetir las pruebas del banco. Es una decisión, no una corrección: queda apuntada como H-141.
+2. **`espressif/mqtt` 1.2.0.** Mismo caso, de menor tamaño.
+3. **LVGL 8.4.0.** La serie no recibe versiones. Los arreglos pendientes hay que valorarlos uno a uno y, si alguno importa, evitarlo desde el código propio, como H-140.
+4. **Lo que se prueba poco coincide con lo que más fallos abiertos tiene**: el envío por 2G y la conexión cifrada. Las dos pruebas están pendientes.
+
+### 7.4 Límites de esta pasada
+
+- Las páginas se leyeron a través de un resumen automático y varias listas largas salieron cortadas. Antes de apoyarse en una fila hay que abrir su fuente.
+- Las notas oficiales de las versiones 6.0.1, 6.0.2 y 6.0.3 de ESP-IDF no se pudieron leer: las filas de ESP-IDF salen de los títulos de los cambios por componente, no del registro oficial.
+- En casi ningún fallo abierto se ha comprobado que la versión exacta de DC lo tenga: se da lo que dice quien lo comunicó. La excepción es H-140.
+- No se han mirado las bases de datos NVD y OSV elemento por elemento, ni FreeRTOS, picolibc y las bibliotecas del compilador.
+- No se ha mirado `incunest_afe4490`: sus fallos conocidos están en su propio repositorio.
+- Falta lo que pide el apartado 7.1.3 de verdad: decidir, fallo a fallo, si puede contribuir a una situación peligrosa, y dejarlo en el expediente de riesgos, que no existe todavía.
