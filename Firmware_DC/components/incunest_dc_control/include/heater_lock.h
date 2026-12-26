@@ -21,6 +21,14 @@
  * stops the heater. Not while a cold start is running its tests, which need
  * the enable: the detector of the stuck heater watches those.
  *
+ * A restart by brownout is a cold start too, but nobody switched the unit off
+ * and on, and a heater stuck on is itself a reason for the supply to fall:
+ * with the stuck heater kept, such a start runs no test and holds the enable
+ * open, as a restart that resumes (heaterLockColdStart(), review of
+ * 2026-12-26). Else every brownout closed the enable over a heater that
+ * cannot be switched off, for the 2.5 s its detector needs, and a supply that
+ * fell again within them repeated it without end and without its alarm.
+ *
  * Pure logic: the caller reads and writes the stored byte.
  */
 #pragma once
@@ -46,6 +54,14 @@ inline uint8_t heaterLockBitOf(AlarmId id)
     default:
       return 0;
   }
+}
+
+// Whether a start that would be a cold one (power-on or brownout) runs the
+// start-up tests, given the stored lock. Only a power-on does with the stuck
+// heater kept: see above.
+inline bool heaterLockColdStart(uint8_t stored, bool cold_start, bool brownout)
+{
+  return cold_start && !(brownout && (stored & kHeaterLockStuck) != 0);
 }
 
 class HeaterLock {

@@ -1051,6 +1051,12 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
       ESP_LOGE(TAG, "THE STORED LOCK OF THE HEATER COULD NOT BE READ: taken as none");
     }
   }
+  if (s_cold_start && !heaterLockColdStart(kept_lock, true, esp_reset_reason() == ESP_RST_BROWNOUT)) {
+    // Nothing is resumed (the settings came with every therapy off): only the
+    // start-up tests are left out, and the enable stays open.
+    s_cold_start = false;
+    ESP_LOGE(TAG, "RESTART BY BROWNOUT WITH THE STUCK HEATER KEPT: no start-up tests, the enable stays open");
+  }
   s_lock.begin(kept_lock, s_cold_start);
   s_cold_heater_test.begin(s_cold_start);
   {

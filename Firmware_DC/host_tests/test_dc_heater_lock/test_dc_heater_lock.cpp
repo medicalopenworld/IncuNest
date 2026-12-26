@@ -120,6 +120,35 @@ void test_a_cold_start_whose_test_does_not_pass_keeps_it_and_says_so(void)
   TEST_ASSERT_FALSE(lock.active());
 }
 
+// Review of 2026-12-26: a brownout is a cold start nobody asked for, and a
+// heater stuck on is a reason for one.
+void test_a_brownout_with_the_stuck_heater_kept_runs_no_test(void)
+{
+  // Power-on: the tests run whatever is kept.
+  TEST_ASSERT_TRUE(heaterLockColdStart(0, true, false));
+  TEST_ASSERT_TRUE(heaterLockColdStart(kHeaterLockStuck, true, false));
+  TEST_ASSERT_TRUE(heaterLockColdStart(kHeaterLockAll, true, false));
+  // Brownout: not with the stuck heater kept.
+  TEST_ASSERT_TRUE(heaterLockColdStart(0, true, true));
+  TEST_ASSERT_TRUE(heaterLockColdStart(kHeaterLockFault, true, true));
+  TEST_ASSERT_FALSE(heaterLockColdStart(kHeaterLockStuck, true, true));
+  TEST_ASSERT_FALSE(heaterLockColdStart(kHeaterLockAll, true, true));
+  // A restart that resumes was never a cold start.
+  TEST_ASSERT_FALSE(heaterLockColdStart(0, false, false));
+  TEST_ASSERT_FALSE(heaterLockColdStart(kHeaterLockStuck, false, false));
+
+  // What the lock then does: the enable held open and the alarm at once.
+  HeaterLock lock;
+  lock.begin(kHeaterLockStuck, heaterLockColdStart(kHeaterLockStuck, true, true));
+  TEST_ASSERT_TRUE(lock.active());
+  TEST_ASSERT_TRUE(lock.holdsEnable());
+  TEST_ASSERT_EQUAL_UINT32(kStuck, lock.takeAlarmsToDeclare());
+  // After a power-on the enable is free for the tests, as before.
+  lock.begin(kHeaterLockStuck, heaterLockColdStart(kHeaterLockStuck, true, false));
+  TEST_ASSERT_FALSE(lock.holdsEnable());
+  TEST_ASSERT_EQUAL_UINT32(0, lock.takeAlarmsToDeclare());
+}
+
 void test_a_test_that_fails_with_no_lock_declares_nothing_by_itself(void)
 {
   // The test declares its own fault; the lock adds nothing to it.
@@ -317,6 +346,7 @@ int main(void)
   RUN_TEST(test_a_restart_that_resumes_declares_the_alarms_again);
   RUN_TEST(test_a_cold_start_whose_test_passes_lifts_the_lock);
   RUN_TEST(test_a_cold_start_whose_test_does_not_pass_keeps_it_and_says_so);
+  RUN_TEST(test_a_brownout_with_the_stuck_heater_kept_runs_no_test);
   RUN_TEST(test_a_test_that_fails_with_no_lock_declares_nothing_by_itself);
   RUN_TEST(test_stored_bits_that_mean_nothing_are_dropped);
   RUN_TEST(test_the_stuck_heater_holds_the_enable_but_not_during_the_cold_tests);
