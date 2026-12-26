@@ -266,10 +266,25 @@ void AlarmDetectors::checkSupply(const AlarmInputs &in, uint32_t now_ms)
     return;
   }
   last_supply_check_ms_ = now_ms;
-  const bool undervoltage = in.supply_monitor_present &&
-                            in.system_voltage > kSupplyUndervoltageMinV &&
-                            in.system_voltage < kSupplyUndervoltageMaxV;
-  declare(ALARM_SUPPLY_UNDERVOLTAGE, undervoltage, now_ms);
+  const bool readable = in.supply_monitor_present &&
+                        in.system_voltage > kSupplyUndervoltageMinV;
+  if (readable && in.system_voltage < kSupplyUndervoltageMaxV) {
+    supply_low_        = true;
+    supply_recovering_ = false;
+  } else if (supply_low_) {
+    // Found before: it ends only after the rail has been back for a while
+    // without a break (finding H-47).
+    if (!readable || in.system_voltage < kSupplyRecoverV) {
+      supply_recovering_ = false;
+    } else if (!supply_recovering_) {
+      supply_recovering_ = true;
+      supply_back_ms_    = now_ms;
+    } else if ((now_ms - supply_back_ms_) >= kSupplyRecoverHoldMs) {
+      supply_low_        = false;
+      supply_recovering_ = false;
+    }
+  }
+  declare(ALARM_SUPPLY_UNDERVOLTAGE, supply_low_, now_ms);
 }
 
 void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)

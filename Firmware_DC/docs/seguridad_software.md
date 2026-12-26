@@ -61,6 +61,7 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 | Id | Requisito | Peligro | Hallazgo | Código | Prueba |
 | --- | --- | --- | --- | --- | --- |
 | RS-01 | Con el calefactor mandado a cero, si la corriente total de la placa supera 3,0 A en 5 lecturas seguidas (1 s), contadas tras 1,5 s de espera, el software abre la habilitación común de los actuadores (`ACTUATORS_EN`) y la mantiene abierta hasta que el equipo se apague y se encienda. A la vez señala una alarma de prioridad alta, sin retardo y sin reinicio manual | P-01, P-04 | H-86 | `heater_stuck.h` y `heater_stuck.cpp` (detector); `actuators_module.cpp` (habilitación); `alarm_engine.cpp` y `alarm_policy.cpp` (alarma 23) | En el PC: `test_dc_heater_stuck` (13 casos), `test_dc_alarm_engine` (caso del calefactor que no se apaga) y `test_alarm_policy`. En el banco, 2026-12-26, placa V19 del banco con su pantalla: con el ventilador en marcha (3970 rpm), la orden `stucktest` (da la avería por encontrada, sin encender el calefactor) bajó la habilitación en menos de 0,3 s, el ventilador se paró en 1 s, la pantalla mostró la alarma 23 con prioridad alta y no apareció ninguna otra alarma en 35 s; una orden nueva de ventilador no volvió a habilitar los actuadores |
+| RS-02 | Mientras una alarma corte el ventilador (subtensión, fallo de calefactor sin tacómetro o calefactor que no se apaga), el software mantiene abierta la habilitación común de los actuadores, salvo durante la prueba de arranque del ventilador. La subtensión (tensión de alimentación por debajo de 8 V) se da por terminada sólo cuando la tensión lleva 60 s seguidos en 10 V o más; sin lectura de tensión no termina | P-05, P-03 | H-47 | `alarm_detectors.cpp` (`checkSupply`); `actuators_module.cpp` (habilitación) | En el PC: `test_dc_alarm_detectors` (5 casos nuevos de la espera y los 2 de antes). En el banco, 2026-12-26, placa V19 del banco: con el ventilador en marcha (3970 rpm) y una tensión fingida de 7,5 V, la alarma 13 apareció y la habilitación bajó en menos de 1,6 s, con el ventilador parado; al quitar la tensión fingida (12,06 V reales) la alarma y el corte siguieron y se retiraron entre 59 s y 61 s después, y el ventilador volvió a 3970 rpm. Hecho dos veces |
 
 ### Límites conocidos de cada requisito
 
@@ -72,3 +73,11 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 - El límite de 3,0 A sale de medidas en una sola incubadora con alimentación de 12 V (0,32 A a 0,34 A sin calefactor; 6,7 A a 7,0 A con el calefactor al 80 %). Falta comprobarlo con la lámpara y el humidificador encendidos.
 - La detección en una placa real no está probada. Poner en corto el transistor no es una prueba razonable; la orden de banco `stucktest` prueba lo que pasa después de detectar, no la detección.
 - En la prueba de banco, un reinicio por software dejó la placa sin la alarma y sin el bloqueo, como se esperaba del segundo límite.
+
+**RS-02.**
+
+- Los 10 V y los 60 s son provisionales. Con una batería agotada el equipo puede volver a conectar y volver a cortar una vez por minuto, indefinidamente; la alarma avisa cada vez.
+- Con la habilitación abierta el bebé se queda sin calor y sin ventilación mientras dure la subtensión. Es lo que pide el hallazgo, pero el riesgo de enfriamiento hay que valorarlo en el expediente de riesgos.
+- Si el medidor de tensión deja de contestar después de una subtensión, el corte no termina hasta reiniciar el equipo.
+- La apertura de la habilitación está en el módulo de actuadores, que no tiene pruebas de PC: se comprueba en el banco.
+- La prueba de banco finge la tensión sólo para las alarmas. Una caída real de la alimentación, con calefactor y batería, está sin probar.

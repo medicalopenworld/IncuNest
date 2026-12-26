@@ -463,7 +463,84 @@ void test_undervoltage_every_two_seconds(void)
   TEST_ASSERT_TRUE(present(ALARM_SUPPLY_UNDERVOLTAGE));
   in.air_ok_ms = in.hmi_last_line_ms = 4002;
   det.update(in, 4002);
-  TEST_ASSERT_FALSE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+  // Looked at and back, but it has to stay back for a while (H-47).
+  TEST_ASSERT_TRUE(present(ALARM_SUPPLY_UNDERVOLTAGE));
+}
+
+namespace {
+// The supply detector looked at every 10 ms from `from` to `to`, both
+// included, with this voltage. Returns whether the undervoltage is there.
+bool supplyRun(AlarmInputs &in, float volts, uint32_t from, uint32_t to)
+{
+  in.system_voltage = volts;
+  for (uint32_t t = from; t <= to; t += 10) {
+    in.air_ok_ms = in.hmi_last_line_ms = t;
+    det.update(in, t);
+  }
+  return present(ALARM_SUPPLY_UNDERVOLTAGE);
+}
+} // namespace
+
+void test_undervoltage_ends_after_a_minute_back(void)
+{
+  // Finding H-47: the alarm sheds every load and the supply comes back up at
+  // once. It only counts as back after 60 s without a break.
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, 5010, 5010 + kSupplyRecoverHoldMs - 2 * kSupplyCheckPeriodMs));
+  // Within one more minute it is over.
+  TEST_ASSERT_FALSE(supplyRun(in, 12.0f, 70000, 70000 + kSupplyRecoverHoldMs));
+}
+
+void test_undervoltage_does_not_end_under_the_recovery_voltage(void)
+{
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
+  // Above the limit, under the recovery voltage: for ever.
+  TEST_ASSERT_TRUE(supplyRun(in, 9.9f, 5010, 605000));
+  // The recovery voltage itself is enough.
+  TEST_ASSERT_FALSE(supplyRun(in, kSupplyRecoverV, 605010, 605010 + kSupplyRecoverHoldMs + 3 * kSupplyCheckPeriodMs));
+}
+
+void test_a_dip_while_coming_back_starts_the_wait_again(void)
+{
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
+  uint32_t t = 5010;
+  for (int i = 0; i < 5; i++) {
+    // 50 s back, then 4 s between the limit and the recovery voltage.
+    TEST_ASSERT_TRUE(supplyRun(in, 12.0f, t, t + 50000));
+    t += 50010;
+    TEST_ASSERT_TRUE(supplyRun(in, 9.0f, t, t + 4000));
+    t += 4010;
+  }
+  // And a reading lost while coming back does the same.
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, t, t + 50000));
+  t += 50010;
+  in.supply_monitor_present = false;
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, t, t + 4000));
+  t += 4010;
+  in.supply_monitor_present = true;
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, t, t + 50000));
+  t += 50010;
+  TEST_ASSERT_FALSE(supplyRun(in, 12.0f, t, t + 20000));
+}
+
+void test_undervoltage_stays_without_a_reading(void)
+{
+  // Found, and then the monitor gives nothing: no proof that it is back.
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
+  TEST_ASSERT_TRUE(supplyRun(in, 0.0f, 5010, 305000));
+  in.supply_monitor_present = false;
+  TEST_ASSERT_TRUE(supplyRun(in, 12.0f, 305010, 605000));
+}
+
+void test_a_supply_that_was_never_low_needs_no_wait(void)
+{
+  // Between the limit and the recovery voltage from the start: no alarm.
+  AlarmInputs in = alarmInputsAllWell(1000);
+  TEST_ASSERT_FALSE(supplyRun(in, 9.0f, 1000, 200000));
 }
 
 void test_undervoltage_needs_a_reading(void)
@@ -936,6 +1013,11 @@ int main(void)
   RUN_TEST(test_humidity_deviation);
   RUN_TEST(test_undervoltage_every_two_seconds);
   RUN_TEST(test_undervoltage_needs_a_reading);
+  RUN_TEST(test_undervoltage_ends_after_a_minute_back);
+  RUN_TEST(test_undervoltage_does_not_end_under_the_recovery_voltage);
+  RUN_TEST(test_a_dip_while_coming_back_starts_the_wait_again);
+  RUN_TEST(test_undervoltage_stays_without_a_reading);
+  RUN_TEST(test_a_supply_that_was_never_low_needs_no_wait);
   RUN_TEST(test_display_never_seen);
   RUN_TEST(test_display_goes_silent);
   RUN_TEST(test_display_line_stamped_just_after_now_is_not_a_lost_link);

@@ -113,6 +113,15 @@ inline constexpr uint32_t kAlarmStabilizationMin    = 30;
 inline constexpr float kSupplyUndervoltageMinV      = 0.0f;
 inline constexpr float kSupplyUndervoltageMaxV      = 8.0f;
 inline constexpr uint32_t kSupplyCheckPeriodMs      = 2000;
+// Once found, the undervoltage stays until the rail has been at or above
+// kSupplyRecoverV for kSupplyRecoverHoldMs without a break (finding H-47).
+// The alarm sheds every load, and a supply that sagged under the load comes
+// back up as soon as the load is gone: without this the unit would connect
+// and shed again and again. 10 V is 2 V above the limit and well under the
+// 11.9 V the rail keeps with the heater at 80 % (measured 2026-12-20). Without
+// a reading there is no proof that the supply is back: it stays.
+inline constexpr float kSupplyRecoverV              = 10.0f;
+inline constexpr uint32_t kSupplyRecoverHoldMs      = 60000;
 // Link with the display: silence that is too long, and how long a display
 // that has never spoken is waited for after start-up.
 inline constexpr uint32_t kHmiLinkTimeoutMs         = 5000;
@@ -201,6 +210,9 @@ class AlarmDetectors {
   StaleWatch air_watch_;
   StaleWatch skin_watch_;
   uint32_t last_supply_check_ms_ = 0;
+  bool supply_low_               = false; // undervoltage found and not yet over
+  bool supply_recovering_        = false; // the rail is back, the hold is running
+  uint32_t supply_back_ms_       = 0;     // since when
 
   FanGuard fan_guard_           = {};
   bool fan_was_commanded_       = false;

@@ -531,8 +531,14 @@ void controlTask(void *)
     const bool lamp_pin_stuck   = lamp_zero_cycles >= 2 && lampPwmPinLevel() != 0;
     const bool wanted    = fan.commanded || testing;
     const bool interlock = wanted && (lamp_pin_stuck || heater_pin_stuck);
-    const bool enable    = wanted && !interlock && !heater_stuck && fanPwmReady() && s_readback &&
-                           !s_shutting_down;
+    // When the alarms cut the fan (undervoltage above all) the enable goes
+    // down with it (finding H-47): a four-wire fan on J5 keeps turning with
+    // its speed input at 0, so only this stops it, and it sheds every other
+    // load at the same stroke. The start-up test of the fan keeps the fan to
+    // itself, as it always did.
+    const bool shed      = in.must_cut && !testing;
+    const bool enable    = wanted && !interlock && !heater_stuck && !shed && fanPwmReady() &&
+                           s_readback && !s_shutting_down;
     const uint32_t supply_written = !enable ? 0 : testing ? drive.supply_duty : fan.supply_duty;
     const uint32_t ctl_written    = !enable ? 0 : testing ? drive.ctl_duty : fan.ctl_duty;
 

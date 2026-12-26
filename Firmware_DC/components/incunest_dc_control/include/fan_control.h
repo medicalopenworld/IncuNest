@@ -26,11 +26,12 @@
  *     at full speed, and the unit is set up as "no speed feedback".
  * Both outputs are always written; which one matters depends on the wiring.
  *
- * `must_cut` (undervoltage, or heater fault on a unit without tachometer) is
- * handled exactly as today: the supply output goes to 0 and the loop stops
- * computing, but `ctl_duty` keeps its last value and the common enable is not
- * this object's to drop. That stops a fan wired to J3 and does NOT stop one
- * wired to J5. Finding H-47; what the cut must do is decided with it.
+ * `must_cut` (undervoltage, heater fault on a unit without tachometer, or a
+ * heater that takes current while ordered off): the supply output goes to 0
+ * and the loop stops computing, but `ctl_duty` keeps its last value. That
+ * stops a fan wired to J3 and does NOT stop one wired to J5, so the caller
+ * drops the common enable of the actuators as well while `must_cut` is up
+ * (finding H-47, decided on 2026-12-22): that stops both.
  *
  * One difference with the current firmware: there, the open-loop part runs
  * once per line of the display (about once a second) and the loop every

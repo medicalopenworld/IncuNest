@@ -42,7 +42,7 @@ firmware:
 | 8, 10 | Temperature above the set point | control on, more than 1 °C above; announced after the stabilisation window |
 | 9, 11 | Temperature below the set point | control on, more than 1 °C below, after the stabilisation window (30 min) |
 | 16 | Humidity deviation | humidity control on, more than 10 %RH away, after the window |
-| 13 | Supply undervoltage | system rail between 0 and 8 V, looked at every 2 s |
+| 13 | Supply undervoltage | system rail between 0 and 8 V, looked at every 2 s. Once found it ends only after the rail has been at 10 V or more for 60 s without a break (finding H-47) |
 | 14 | Link with the display lost | 5 s without a line; 15 s after start-up if never seen |
 | 20 | Phototherapy lamp fault | the control of the lamp says so (`phototherapy_control.h`): lit, past its 3 s of settling, and below 0.05 A or without a new reading for 5 checks a second apart; withdrawn at 0.08 A. Medium priority, not latching, cuts nothing |
 | 7 | Mains interruption | the mains detector of the current firmware (`mains_detector.h`), one sample for every reading of the mains (200 ms apart): two in a row without mains declare it, ten in a row with mains withdraw it, and never before the mains have been seen twice since start-up. A reading that is not valid changes nothing. Medium priority, not latching, cuts nothing |

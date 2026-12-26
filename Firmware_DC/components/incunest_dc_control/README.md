@@ -32,10 +32,12 @@ failure and blocked air outlet) are detectors of `incunest_dc_alarms`.
 - The open-loop part of the fan ran once per line of the display (about once a
   second); here everything runs in every cycle of the control task, so an
   order to stop takes effect at once.
-- What an alarm cut (`must_cut`: undervoltage, or heater fault without
-  tachometer) does to the fan is kept as it is today, which on the V19 does not
-  stop a fan wired to J5 (it does stop a two-wire fan on J3): finding H-47, to
-  be decided before B2.
+- An alarm cut of the fan (`must_cut`: undervoltage, heater fault without
+  tachometer, or a heater that takes current while ordered off) takes the
+  common enable of the actuators down as well, since 2026-12-26 (finding
+  H-47). In the current firmware, and here until then, the cut only took the
+  supply output of the fan to 0, which on the V19 does not stop a fan wired to
+  J5 (it does stop a two-wire fan on J3) and sheds no load.
 - The start-up test drives the fan only. Today it also switches on the heater
   and the lamp to measure them; those parts come with B2 and B4. The fan is not
   switched off between the phases of the test, its current is sampled at 5 Hz,
