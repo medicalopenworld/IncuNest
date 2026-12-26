@@ -85,8 +85,8 @@ La IEC 62304 pide más que la identificación para un software de clase C. Nada 
 | Qué pide la norma | Apartado | Estado |
 | --- | --- | --- |
 | Identificar cada elemento: título, fabricante e identificador único | 8.1.2 | Hecho en los apartados 2 y 3, salvo la revisión del ESP32-S3 y el firmware del SIM800C |
-| Decir qué se le exige a cada elemento (funciones y prestaciones) | 5.3.3 | Sin hacer |
-| Decir qué hardware y software necesita cada elemento | 5.3.4 | Sin hacer |
+| Decir qué se le exige a cada elemento (funciones y prestaciones) | 5.3.3 | Borrador en el apartado 6: las funciones están; las prestaciones, sin cuantificar |
+| Decir qué hardware y software necesita cada elemento | 5.3.4 | Borrador en el apartado 6 |
 | Revisar las listas de fallos publicadas de cada elemento y valorar si alguno afecta a la seguridad | 7.1.3 | Sin hacer |
 | Procedimiento para valorar y aplicar una versión nueva de un elemento | 6.1 f) | Sin hacer. Hoy sólo existe la regla de que cada subida de versión va en su propio PR |
 
@@ -97,3 +97,23 @@ Otros cabos:
 - **Bibliotecas de WiFi sin código fuente.** No se pueden revisar; sólo se puede seguir la lista de fallos y de avisos de seguridad de Espressif.
 - **lwIP en rama de desarrollo.** ESP-IDF 6.0.1 trae lwIP 2.2.0 marcado como versión de desarrollo, con cambios de Espressif. La referencia para sus fallos es Espressif, no el proyecto original.
 - **Comparar la compilación local con la de la CI.** No se ha comprobado que las dos den la misma imagen.
+
+## 6. Qué se le exige a cada elemento y qué necesita (borrador)
+
+Borrador del 2026-12-27, sin revisar. «Se le exige» está sacado del uso que hace hoy el código, no de una especificación escrita antes: dice de qué funciones del elemento depende el producto. Las prestaciones (tiempos, tamaños, tasas) no están cuantificadas salvo donde se da un número, y ese número es el que fija el código o la configuración, no una medida. «Necesita» sale de lo que declara cada elemento (`idf_component.yml`, `dependencies.lock`) y de la configuración fijada en `sdkconfig.defaults`.
+
+| Elemento | Qué se le exige | Qué necesita |
+| --- | --- | --- |
+| ESP-IDF 6.0.1 (y sus partes del apartado 3) | Arrancar la imagen correcta de las dos particiones de aplicación y volver a la anterior si la nueva no arranca. Comprobar la firma RSA de una imagen nueva antes de aceptarla (placa base). Planificar las tareas con un tic de 1 ms. Reiniciar el equipo si una tarea vigilada se bloquea (vigilante de tareas con pánico) o si se hunde la alimentación. Guardar la configuración en NVS sin perderla en un corte. Los controladores de los periféricos de cada placa. WiFi como estación, TCP/IP, PPP sobre el módem, TLS hacia el servidor, hora por SNTP. Guardar un volcado en la memoria flash tras un fallo. Dibujar en el panel RGB (pantalla) | ESP32-S3. Placa base: flash de 8 MB y PSRAM de 2 MB en modo cuádruple. Pantalla: flash de 16 MB y PSRAM en modo octal. Tabla de particiones propia de cada placa. Compilador `xtensa-esp-elf` GCC 15.2.0 y las herramientas del apartado 4 |
+| `espressif/mqtt` 1.1.0 | Cliente MQTT 3.1.1 hacia ThingsBoard, por WiFi o por el enlace PPP: conectar con las credenciales del equipo, publicar telemetría y atributos, recibir atributos compartidos, órdenes y trozos de la imagen de actualización, y avisar de la conexión y de su pérdida para volver a conectar. Mensajes de hasta 1024 bytes (el búfer que se le configura) | ESP-IDF 5.3 o posterior (lo declara). De ESP-IDF: `tcp_transport`, `esp-tls` con Mbed TLS, lwIP. Sus búferes van a la PSRAM (`CONFIG_MQTT_BUFFERS_ON_EXTERNAL_MEMORY`) |
+| `espressif/esp_modem` 2.1.0 | Hablar con el módem SIM800C por la UART: órdenes AT (estado, identificadores, cobertura) y paso al modo de datos PPP y vuelta | ESP-IDF 4.1 o posterior (lo declara). Una UART del ESP32-S3 con su rutina de interrupción en memoria interna (`CONFIG_UART_ISR_IN_IRAM`). lwIP con PPP, PAP y CHAP (`CONFIG_LWIP_PPP_SUPPORT`, `CONFIG_LWIP_PPP_PAP_SUPPORT`, `CONFIG_LWIP_PPP_CHAP_SUPPORT`). El módem SIM800C con su propio firmware |
+| `joltwallet/littlefs` 1.23.4 (littlefs 2.11) | Un sistema de ficheros que no se corrompa si se corta la alimentación a media escritura: perfiles de bebé en la placa base y tendencia de 24 h en la pantalla. Formato de disco fijado en la versión 2.1 (`CONFIG_LITTLEFS_DISK_VERSION_2_1`), para que una versión futura de la biblioteca no cambie el formato sin decisión | ESP-IDF 5.0 o posterior (lo declara). La partición `spiffs` de la memoria flash interna: 0x2A0000 bytes en la placa base y 0x5E0000 bytes en la pantalla. De ESP-IDF: `esp_partition`, `spi_flash` y el sistema de ficheros virtual |
+| `lvgl/lvgl` 8.4.0 | Dibujar la interfaz en el panel de 800×480: textos con sus tipos de letra, botones, imágenes y gráficas; y repartir los toques del panel táctil a los elementos de la pantalla. Todo lo que se ve en la pantalla pasa por ella, incluidos los textos de alarma | No declara dependencias. Se le da desde el código propio: un reloj de milisegundos, memoria para dibujar y la función que vuelca lo dibujado al panel por `esp_lcd`. No es segura entre tareas: el código propio la llama siempre con un cerrojo tomado |
+| `incunest_afe4490` 0.124.1 | SpO2, pulso, índice de perfusión y la onda del pulso a 50 Hz a partir del AFE4490; decir cuándo no hay sonda o no hay dedo | El AFE4490 conectado por SPI con su línea de dato listo, y FreeRTOS. Es de la propia organización, pero se desarrolla en otro repositorio y con otro proceso: por eso está en esta lista |
+| `libstdc++` y `libgcc` (GCC 15.2.0) | Soporte de C++ y la aritmética de `double` por software (el ESP32-S3 sólo tiene unidad de coma flotante de precisión simple). De esa aritmética depende, entre otras cosas, el texto de los números que se envían a ThingsBoard | Las trae el compilador; no necesitan nada más |
+
+Qué falta en este apartado:
+
+- Cuantificar las prestaciones de las que depende la seguridad. Las que afectan a un requisito de seguridad (por ejemplo, cuánto tarda el vigilante de tareas en reiniciar, o el periodo real del tic) deben salir de los requisitos de [seguridad_software.md](seguridad_software.md) y verificarse.
+- Decir, para cada elemento, qué funciones suyas **no** se usan y quedan enlazadas.
+- Revisión por alguien que no lo haya escrito.
