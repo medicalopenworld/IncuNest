@@ -1,9 +1,11 @@
 // The heater faults that outlive a restart, as pure logic (heater_lock.h,
 // findings H-42 and H-88).
+#include <cstdio>
 #include <initializer_list>
 
 #include <unity.h>
 
+#include "common_enable.h"
 #include "heater_cold_test.h"
 #include "heater_lock.h"
 
@@ -118,6 +120,120 @@ void test_a_cold_start_whose_test_does_not_pass_keeps_it_and_says_so(void)
   // A later test that passes on the same cold start still lifts it.
   lock.onColdTestEnded(true);
   TEST_ASSERT_FALSE(lock.active());
+}
+
+// The common enable of the actuators (common_enable.h): every combination of
+// its ten inputs against the rules of RS-01, RS-02 and RS-06, each written
+// here on its own and not as the expression of the code.
+void test_the_common_enable_obeys_each_rule_in_every_combination(void)
+{
+  int up = 0;
+  for (unsigned bits = 0; bits < (1u << 10); bits++) {
+    CommonEnableInputs in = {};
+    in.fan_commanded      = (bits & (1u << 0)) != 0;
+    in.fan_testing        = (bits & (1u << 1)) != 0;
+    in.heater_pin_stuck   = (bits & (1u << 2)) != 0;
+    in.lamp_pin_stuck     = (bits & (1u << 3)) != 0;
+    in.heater_stuck       = (bits & (1u << 4)) != 0;
+    in.lock_holds         = (bits & (1u << 5)) != 0;
+    in.fan_must_cut       = (bits & (1u << 6)) != 0;
+    in.fan_pwm_ready      = (bits & (1u << 7)) != 0;
+    in.readback_ok        = (bits & (1u << 8)) != 0;
+    in.shutting_down      = (bits & (1u << 9)) != 0;
+    const CommonEnableDecision d = commonEnableDecide(in);
+    char msg[32];
+    snprintf(msg, sizeof(msg), "inputs 0x%03x", bits);
+
+    // Nobody needs it: down.
+    if (!in.fan_commanded && !in.fan_testing) {
+      TEST_ASSERT_FALSE_MESSAGE(d.enable, msg);
+      TEST_ASSERT_FALSE_MESSAGE(d.interlock, msg);
+    }
+    // RS-01 and RS-06: nothing brings it up, the start-up test of the fan
+    // included.
+    if (in.heater_stuck || in.lock_holds) {
+      TEST_ASSERT_FALSE_MESSAGE(d.enable, msg);
+    }
+    // RS-02: an alarm that cuts the fan brings it down, except for the
+    // start-up test of the fan.
+    if (in.fan_must_cut && !in.fan_testing) {
+      TEST_ASSERT_FALSE_MESSAGE(d.enable, msg);
+      TEST_ASSERT_TRUE_MESSAGE(d.shed, msg);
+    } else {
+      TEST_ASSERT_FALSE_MESSAGE(d.shed, msg);
+    }
+    // A heater or lamp pin that does not go low, an output that is not
+    // usable, a read-back that does not work, a unit shutting down: down.
+    if (in.heater_pin_stuck || in.lamp_pin_stuck || !in.fan_pwm_ready || !in.readback_ok || in.shutting_down) {
+      TEST_ASSERT_FALSE_MESSAGE(d.enable, msg);
+    }
+    const bool needed = in.fan_commanded || in.fan_testing;
+    TEST_ASSERT_EQUAL_MESSAGE(needed && (in.heater_pin_stuck || in.lamp_pin_stuck), d.interlock, msg);
+    // With nothing against it, it goes up whenever it is needed.
+    const bool nothing_against = !in.heater_stuck && !in.lock_holds && !in.heater_pin_stuck &&
+                                 !in.lamp_pin_stuck && in.fan_pwm_ready && in.readback_ok &&
+                                 !in.shutting_down && !(in.fan_must_cut && !in.fan_testing);
+    TEST_ASSERT_EQUAL_MESSAGE(needed && nothing_against, d.enable, msg);
+    up += d.enable ? 1 : 0;
+  }
+  // fan ordered or tested (3 ways), must_cut free while testing (2 of them)
+  // and held to 0 with the fan only ordered: 2 * 2 + 1 = 5.
+  TEST_ASSERT_EQUAL_INT(5, up);
+}
+
+// The lock and the enable together, as the control task joins them.
+void test_the_stored_lock_of_the_stuck_heater_holds_the_enable_down(void)
+{
+  CommonEnableInputs in = {};
+  in.fan_commanded      = true;
+  in.fan_pwm_ready      = true;
+  in.readback_ok        = true;
+  HeaterLock lock;
+  // A restart that resumes: held down, whatever orders the fan.
+  lock.begin(kHeaterLockStuck, false);
+  in.lock_holds = lock.holdsEnable();
+  TEST_ASSERT_FALSE(commonEnableDecide(in).enable);
+  in.fan_testing = true;
+  TEST_ASSERT_FALSE(commonEnableDecide(in).enable);
+  // A power-on: free for the start-up tests.
+  lock.begin(kHeaterLockStuck, true);
+  in.lock_holds = lock.holdsEnable();
+  TEST_ASSERT_TRUE(commonEnableDecide(in).enable);
+  // The fault of the heater alone never holds the enable: it only forbids heat.
+  lock.begin(kHeaterLockFault, false);
+  in.lock_holds  = lock.holdsEnable();
+  in.fan_testing = false;
+  TEST_ASSERT_TRUE(lock.active());
+  TEST_ASSERT_TRUE(commonEnableDecide(in).enable);
+}
+
+// Review of 2026-12-26: a brownout is a cold start nobody asked for, and a
+// heater stuck on is a reason for one.
+void test_a_brownout_with_the_stuck_heater_kept_runs_no_test(void)
+{
+  // Power-on: the tests run whatever is kept.
+  TEST_ASSERT_TRUE(heaterLockColdStart(0, true, false));
+  TEST_ASSERT_TRUE(heaterLockColdStart(kHeaterLockStuck, true, false));
+  TEST_ASSERT_TRUE(heaterLockColdStart(kHeaterLockAll, true, false));
+  // Brownout: not with the stuck heater kept.
+  TEST_ASSERT_TRUE(heaterLockColdStart(0, true, true));
+  TEST_ASSERT_TRUE(heaterLockColdStart(kHeaterLockFault, true, true));
+  TEST_ASSERT_FALSE(heaterLockColdStart(kHeaterLockStuck, true, true));
+  TEST_ASSERT_FALSE(heaterLockColdStart(kHeaterLockAll, true, true));
+  // A restart that resumes was never a cold start.
+  TEST_ASSERT_FALSE(heaterLockColdStart(0, false, false));
+  TEST_ASSERT_FALSE(heaterLockColdStart(kHeaterLockStuck, false, false));
+
+  // What the lock then does: the enable held open and the alarm at once.
+  HeaterLock lock;
+  lock.begin(kHeaterLockStuck, heaterLockColdStart(kHeaterLockStuck, true, true));
+  TEST_ASSERT_TRUE(lock.active());
+  TEST_ASSERT_TRUE(lock.holdsEnable());
+  TEST_ASSERT_EQUAL_UINT32(kStuck, lock.takeAlarmsToDeclare());
+  // After a power-on the enable is free for the tests, as before.
+  lock.begin(kHeaterLockStuck, heaterLockColdStart(kHeaterLockStuck, true, false));
+  TEST_ASSERT_FALSE(lock.holdsEnable());
+  TEST_ASSERT_EQUAL_UINT32(0, lock.takeAlarmsToDeclare());
 }
 
 void test_a_test_that_fails_with_no_lock_declares_nothing_by_itself(void)
@@ -317,6 +433,9 @@ int main(void)
   RUN_TEST(test_a_restart_that_resumes_declares_the_alarms_again);
   RUN_TEST(test_a_cold_start_whose_test_passes_lifts_the_lock);
   RUN_TEST(test_a_cold_start_whose_test_does_not_pass_keeps_it_and_says_so);
+  RUN_TEST(test_the_common_enable_obeys_each_rule_in_every_combination);
+  RUN_TEST(test_the_stored_lock_of_the_stuck_heater_holds_the_enable_down);
+  RUN_TEST(test_a_brownout_with_the_stuck_heater_kept_runs_no_test);
   RUN_TEST(test_a_test_that_fails_with_no_lock_declares_nothing_by_itself);
   RUN_TEST(test_stored_bits_that_mean_nothing_are_dropped);
   RUN_TEST(test_the_stuck_heater_holds_the_enable_but_not_during_the_cold_tests);

@@ -22,6 +22,7 @@
 #include "drivers/lamp_pwm.h"
 #include "fan_selftest.h"
 #include "fan_speed.h"
+#include "common_enable.h"
 #include "heater_control.h"
 #include "heater_selftest.h"
 #include "heater_cold_test.h"
@@ -617,16 +618,23 @@ void controlTask(void *)
     // read back from the pad, not from what was last written.
     const bool heater_pin_stuck = heater_zero_cycles >= 2 && heaterPwmPinLevel() != 0;
     const bool lamp_pin_stuck   = lamp_zero_cycles >= 2 && lampPwmPinLevel() != 0;
-    const bool wanted    = fan.commanded || testing;
-    const bool interlock = wanted && (lamp_pin_stuck || heater_pin_stuck);
-    // When the alarms cut the fan (undervoltage above all) the enable goes
-    // down with it (finding H-47): a four-wire fan on J5 keeps turning with
-    // its speed input at 0, so only this stops it, and it sheds every other
-    // load at the same stroke. The start-up test of the fan keeps the fan to
-    // itself, as it always did.
-    const bool shed      = in.must_cut && !testing;
-    const bool enable    = wanted && !interlock && !heater_stuck && !s_lock.holdsEnable() &&
-                           !shed && fanPwmReady() && s_readback && !s_shutting_down;
+    // The decision is in common_enable.h, with its own tests: the stuck
+    // heater (RS-01), the stored lock (RS-06) and the alarms that cut the fan
+    // (RS-02, finding H-47) all end there.
+    CommonEnableInputs en = {};
+    en.fan_commanded      = fan.commanded;
+    en.fan_testing        = testing;
+    en.heater_pin_stuck   = heater_pin_stuck;
+    en.lamp_pin_stuck     = lamp_pin_stuck;
+    en.heater_stuck       = heater_stuck;
+    en.lock_holds         = s_lock.holdsEnable();
+    en.fan_must_cut       = in.must_cut;
+    en.fan_pwm_ready      = fanPwmReady();
+    en.readback_ok        = s_readback;
+    en.shutting_down      = s_shutting_down;
+    const CommonEnableDecision decision = commonEnableDecide(en);
+    const bool interlock                = decision.interlock;
+    const bool enable                   = decision.enable;
     const uint32_t supply_written = !enable ? 0 : testing ? drive.supply_duty : fan.supply_duty;
     const uint32_t ctl_written    = !enable ? 0 : testing ? drive.ctl_duty : fan.ctl_duty;
 
@@ -1050,6 +1058,12 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
     if (got == KvStatus::Error) {
       ESP_LOGE(TAG, "THE STORED LOCK OF THE HEATER COULD NOT BE READ: taken as none");
     }
+  }
+  if (s_cold_start && !heaterLockColdStart(kept_lock, true, esp_reset_reason() == ESP_RST_BROWNOUT)) {
+    // Nothing is resumed (the settings came with every therapy off): only the
+    // start-up tests are left out, and the enable stays open.
+    s_cold_start = false;
+    ESP_LOGE(TAG, "RESTART BY BROWNOUT WITH THE STUCK HEATER KEPT: no start-up tests, the enable stays open");
   }
   s_lock.begin(kept_lock, s_cold_start);
   s_cold_heater_test.begin(s_cold_start);
