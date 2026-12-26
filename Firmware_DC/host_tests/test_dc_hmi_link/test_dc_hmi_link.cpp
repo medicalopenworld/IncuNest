@@ -423,7 +423,7 @@ void test_skin_mode_has_its_own_window(void)
   TEST_ASSERT_EQUAL_FLOAT(38.0f, s.desiredControlTemperature);
 }
 
-void test_a_mode_never_keeps_a_set_point_of_the_other_mode(void)
+void test_a_new_mode_never_keeps_a_set_point_outside_its_window(void)
 {
   FakeKvStore kv;
   DeviceSettings s = benchSettings(); // air, 34.8
@@ -455,6 +455,24 @@ void test_a_mode_never_keeps_a_set_point_of_the_other_mode(void)
   TEST_ASSERT_FALSE(r.setpointChanged);
   TEST_ASSERT_EQUAL_FLOAT(settings_defaults::kSkinSetpoint, s.desiredControlTemperature);
   TEST_ASSERT_EQUAL_INT(writes + 1, kv2.writes); // the mode
+
+  // Skin to air with the control running and an air set point that is
+  // refused: the skin set point of before is inside the window of air, so it
+  // stays as the air set point (RS-04, review of 2026-12-26). Not the default
+  // of air.
+  FakeKvStore kv3;
+  s                           = benchSettings();
+  s.controlMode               = 0;
+  s.temperatureControl        = true;
+  s.desiredControlTemperature = 37.0f;
+  HmiPersisted p3;
+  HmiCommand to_air        = cmdOf("HMI,1,0,1,34.80,36.00,65,0,0,1,0");
+  to_air.desiredAirTemperature = 45.0;
+  r = hmiApplyCommand(to_air, false, &s, &p3, kv3);
+  TEST_ASSERT_TRUE(r.modeChanged);
+  TEST_ASSERT_TRUE(r.setpointRejected);
+  TEST_ASSERT_FALSE(r.setpointChanged);
+  TEST_ASSERT_EQUAL_FLOAT(37.0f, s.desiredControlTemperature);
 }
 
 void test_humidity_is_stored_only_under_humidity_control(void)
@@ -948,7 +966,7 @@ int main(void)
   RUN_TEST(test_the_repeated_command_writes_nothing);
   RUN_TEST(test_skin_mode_takes_the_skin_setpoint_and_stores_the_mode);
   RUN_TEST(test_skin_mode_has_its_own_window);
-  RUN_TEST(test_a_mode_never_keeps_a_set_point_of_the_other_mode);
+  RUN_TEST(test_a_new_mode_never_keeps_a_set_point_outside_its_window);
   RUN_TEST(test_humidity_is_stored_only_under_humidity_control);
   RUN_TEST(test_fraction_of_humidity_is_dropped);
   RUN_TEST(test_a_wiring_alarm_keeps_temperature_control_off);

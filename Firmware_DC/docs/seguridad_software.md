@@ -80,6 +80,7 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 - No cubre el fallo del transistor de la habilitación común (Q1). Si Q1 y el transistor del calefactor (Q2) fallan en corto a la vez, el software sólo puede avisar.
 - Hasta el requisito RS-06 un reinicio por software borraba el bloqueo. Desde RS-06 se guarda: tras el reinicio la alarma vuelve y la habilitación sigue abierta.
 - Depende del medidor de la corriente total. Si ese medidor deja de contestar, no hay lecturas nuevas y la avería no se detecta. Hoy ese fallo no tiene alarma.
+- No está comprobado en el esquema si la corriente total incluye la carga de la batería cuando la placa se alimenta por J11 a través del cargador BQ25730. Si la incluye, una carga de más de 3,0 A con el calefactor apagado daría la alarma en falso. Hoy las incubadoras se alimentan por J9; hay que comprobarlo antes de usar J11.
 - El límite de 3,0 A sale de medidas en una sola incubadora con alimentación de 12 V (0,32 A a 0,34 A sin calefactor; 6,7 A a 7,0 A con el calefactor al 80 %). Falta comprobarlo con la lámpara y el humidificador encendidos.
 - La detección en una placa real no está probada. Poner en corto el transistor no es una prueba razonable; la orden de banco `stucktest` prueba lo que pasa después de detectar, no la detección.
 - En la prueba de banco del 2026-12-26, hecha antes de RS-06, un reinicio por software dejó la placa sin la alarma y sin el bloqueo, como se esperaba entonces del segundo límite.
@@ -139,7 +140,8 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 **RS-08.**
 
 - Un ventilador de dos hilos, sin tacómetro, deja el equipo en fallo de ventilador y sin calentar. Es lo decidido: todas las placas V19 llevan ventilador con tacómetro.
-- El fallo de ventilador de la prueba de arranque impide arrancar el control, y con el control parado el ventilador no gira: en la práctica ese fallo dura hasta apagar y encender el equipo, y entonces la prueba se repite.
+- El fallo de ventilador de la prueba de arranque impide arrancar el control, pero no dura hasta apagar y encender (revisión del PR #89, 2026-12-26): el ventilador se enciende con la orden de la pantalla aunque el control esté retenido, y si entonces, pasado su arranque, gira por encima de 3000 rpm más la histéresis, el fallo se retira. Con un ventilador sin tacómetro o lento de verdad, el fallo se queda.
+- Ese fallo se retira sólo por la velocidad. Si la prueba de arranque falló por la corriente del ventilador (más de 0,8 A, menos de 0,03 A o su medidor sin contestar), nadie vuelve a mirar esa corriente en esa sesión: la prueba del ventilador no se repite. La del calefactor sí (queda debida y se repite con el ventilador girando, H-125).
 - Tras un reinicio por software no hay prueba de arranque. Un tacómetro roto se ve entonces en marcha: el ventilador alimentado sin velocidad durante 5 s, pasado su arranque, declara el fallo y corta el calefactor.
 - Con el tacómetro roto y el lazo de velocidad activo, el lazo sube el ventilador al máximo antes de que salte el fallo. Es el lado seguro (más aire).
 - La imagen de banco conserva la orden `tach=no`, que hace trabajar a la unidad como «sin tacómetro». No existe en la imagen de producto.
@@ -152,6 +154,7 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 - Depende del medidor de la corriente de la lámpara. Sin lecturas no hay corte; a los 5 s sin lecturas salta la alarma de fallo de lámpara, que no apaga la lámpara.
 - Un corto franco lo ve antes el hardware que estas 3 lecturas (0,6 s). El corte por software cubre el exceso sostenido, no el instante.
 - La alarma de fallo de lámpara es de prioridad media y es la misma para «sin corriente» y «demasiada corriente»: la pantalla no las distingue. El registro de la placa sí.
+- El tope del 40 % del PWM en el siguiente encendido vale dentro de la sesión. La intensidad guardada no se recorta: tras un reinicio, el primer encendido sale con la guardada, y si sigue habiendo exceso el corte actúa otra vez a los 0,6 s.
 - El temporizador de la fototerapia sigue contando con la lámpara apagada por este corte.
 - La orden de banco de la lámpara (`lamp=`) tiene su propio límite, más bajo (0,60 A), y no pasa por este control.
 - No probado en el banco: no hay forma razonable de provocar el exceso con una lámpara buena.
