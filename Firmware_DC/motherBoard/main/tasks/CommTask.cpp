@@ -1022,9 +1022,9 @@ void CommunicationHost_Init(const DeviceSettings &settings)
   snprintf(s_fw_version, sizeof(s_fw_version), "DC-%.15s", esp_app_get_description()->version);
   hwTestInit(s_fw_version);
 
-  // What the current firmware echoes before the first command of the display.
-  s_status.last_cmd.controlMode = 1;
-  s_status.last_cmd.language    = 1;
+  // Before the first command of the display: everything off, in the stored
+  // control mode (finding H-89; the current firmware echoes air mode).
+  s_status.last_cmd = hmiColdStartCommand(settings);
   s_status.display_boots        = -1;
   s_status.display_last_reset   = -1;
   // A reset that restores: the temperature control that was running goes on,

@@ -413,6 +413,35 @@ void test_first_command_already_on_after_a_cold_start_opens_the_window(void)
   TEST_ASSERT_FALSE(hmiApplyCommand(on, false, &r, &persisted, kv).actuationTurnedOn);
 }
 
+// Finding H-89: the echo before the first command of the display.
+void test_cold_start_echo_carries_the_stored_mode(void)
+{
+  DeviceSettings s = benchSettings();
+  s.controlMode    = 1;
+  HmiCommand c     = hmiColdStartCommand(s);
+  TEST_ASSERT_EQUAL_INT(0, c.actuation);
+  TEST_ASSERT_EQUAL_INT(1, c.controlMode);
+  TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
+  TEST_ASSERT_EQUAL_INT(1, c.language);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, static_cast<float>(c.desiredAirTemperature));
+
+  s.controlMode = 0;
+  c             = hmiColdStartCommand(s);
+  TEST_ASSERT_EQUAL_INT(0, c.actuation);
+  TEST_ASSERT_EQUAL_INT(0, c.controlMode);
+
+  // A command of the display built from that echo (same mode, all off) does
+  // not touch the stored mode. With the air echo of before it stored air.
+  FakeKvStore kv;
+  HmiPersisted p            = {};
+  const HmiApplyResult same = hmiApplyCommand(c, false, &s, &p, kv);
+  TEST_ASSERT_FALSE(same.modeChanged);
+  TEST_ASSERT_EQUAL_UINT8(0, s.controlMode);
+  HmiCommand air  = c;
+  air.controlMode = 1;
+  TEST_ASSERT_TRUE(hmiApplyCommand(air, false, &s, &p, kv).modeChanged);
+}
+
 void test_resume_command_after_a_reset_that_restores(void)
 {
   HmiCommand c = {};
@@ -627,6 +656,7 @@ int main(void)
   RUN_TEST(test_fraction_of_humidity_is_dropped);
   RUN_TEST(test_a_wiring_alarm_keeps_temperature_control_off);
   RUN_TEST(test_phototherapy_order_and_language);
+  RUN_TEST(test_cold_start_echo_carries_the_stored_mode);
   RUN_TEST(test_resume_command_after_a_reset_that_restores);
   RUN_TEST(test_first_command_already_on_after_a_cold_start_opens_the_window);
   RUN_TEST(test_state_line);

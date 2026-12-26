@@ -180,6 +180,17 @@ size_t hmiLineTag(const char *line, char *out, size_t len)
   return i;
 }
 
+HmiCommand hmiColdStartCommand(const DeviceSettings &s)
+{
+  HmiCommand c = {};
+  // controlMode 1 = air, 0 = skin, as it is stored.
+  c.controlMode = s.controlMode != 0 ? 1 : 0;
+  // The language of CTRL,STATE is the applied one, not this echo: 1 as in
+  // the current firmware.
+  c.language = 1;
+  return c;
+}
+
 bool hmiResumeCommand(const DeviceSettings &s, HmiCommand *out)
 {
   if (!s.temperatureControl) {

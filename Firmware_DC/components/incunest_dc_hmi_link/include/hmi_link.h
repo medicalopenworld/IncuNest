@@ -151,6 +151,14 @@ struct HmiApplyResult {
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv);
 
+// What the board echoes in CTRL,STATE before the first command of the
+// display when nothing is resumed: everything off, in the stored control mode
+// (finding H-89). The current firmware, and this one until block 2, echoed air
+// mode whatever was stored: the display builds each of its commands from the
+// state the board reports, so its first command came back in air mode and the
+// board stored air over a stored skin mode.
+HmiCommand hmiColdStartCommand(const DeviceSettings &s);
+
 // After a reset that restores the therapy (settingsRestoreAfterReset), the
 // command the unit goes on with until the display sends its own: temperature
 // control in the stored mode with the stored set point. The current firmware
