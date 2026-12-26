@@ -26,6 +26,8 @@ void BabySession::forget()
   photo_.creditSeq    = 0;
   thermo_.creditSeq   = 0;
   humidity_.creditSeq = 0;
+  endWatch();
+  outWithMotherSeq_ = 0;
 }
 
 // --- the baby in charge --------------------------------------------------------
@@ -94,9 +96,53 @@ void BabySession::update(Accumulator &a, bool on, uint32_t nowMs)
 
 void BabySession::account(bool photoExposure, bool thermoOn, bool humidityOn, uint32_t nowMs)
 {
+  // Who the temperature control ran for: update() forgets it on the edge to
+  // off, and by then nobody is in charge if it was the last therapy.
+  const bool thermoWasOn    = thermo_.wasOn;
+  const uint32_t thermoBaby = thermo_.wasOn ? thermo_.creditSeq : 0;
   update(photo_, photoExposure, nowMs);
   update(thermo_, thermoOn, nowMs);
   update(humidity_, humidityOn, nowMs);
+  watchControlOff(thermoOn, thermoWasOn, thermoBaby, nowMs);
+}
+
+// --- the temperature control off with a registered baby ---------------------------
+
+void BabySession::endWatch()
+{
+  watchSeq_ = 0;
+  watchDue_ = false;
+}
+
+void BabySession::watchControlOff(bool thermoOn, bool thermoWasOn, uint32_t thermoBaby,
+                                  uint32_t nowMs)
+{
+  if (thermoOn) {
+    // The control runs, for this baby, another or nobody: nothing to tell,
+    // and an outing noted while it runs is not one that explains it off.
+    endWatch();
+    outWithMotherSeq_ = 0;
+    return;
+  }
+  if (thermoWasOn) {
+    if (thermoBaby != 0 && thermoBaby != outWithMotherSeq_) {
+      watchSeq_     = thermoBaby;
+      watchSinceMs_ = nowMs;
+      watchDue_     = false;
+    }
+    outWithMotherSeq_ = 0;
+  }
+  if (watchSeq_ == 0) {
+    return;
+  }
+  if (store_.findBySeq(watchSeq_) == nullptr) {
+    endWatch(); // discharged, or its profile is gone
+    return;
+  }
+  // Once due it stays due: the difference wraps after 49 days.
+  if (!watchDue_ && static_cast<uint32_t>(nowMs - watchSinceMs_) >= kBabyControlOffDelayMs) {
+    watchDue_ = true;
+  }
 }
 
 // --- the messages of the assistant ------------------------------------------------
@@ -195,6 +241,9 @@ BabyLineResult BabySession::handleLine(const char *line)
   case BABY_MSG_DISCHARGE: {
     res.ok         = store_.discharge(m.seq, m.outcome, m.cause);
     res.discharged = res.ok;
+    if (res.ok && m.seq == watchSeq_) {
+      endWatch();
+    }
     sendAck(res.ok ? m.seq : 0);
     res.answered = true;
     break;
@@ -203,6 +252,16 @@ BabyLineResult BabySession::handleLine(const char *line)
     // Out with the mother: counted, never archived, and still the baby in
     // charge, so the profile keeps its protection while it is out.
     res.ok = store_.recordKangaroo(m.seq);
+    if (res.ok) {
+      // Out of the unit: the control off is explained. There is no end of
+      // the outing: the watch starts again the next time the control runs
+      // for this baby and goes off.
+      if (m.seq == watchSeq_) {
+        endWatch();
+      } else if (thermo_.wasOn && thermo_.creditSeq == m.seq) {
+        outWithMotherSeq_ = m.seq;
+      }
+    }
     sendAck(res.ok ? m.seq : 0);
     res.answered = true;
     break;

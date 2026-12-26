@@ -46,6 +46,8 @@ AlarmPriority alarm_priority(AlarmId id) {
     // The baby may be without heat since the unit came back (finding H-78):
     // somebody has to come soon, and nothing gets worse by the second.
     case ALARM_THERAPY_INTERRUPTED:
+    // A baby that may be in the unit without heat (decision of 2026-12-22).
+    case ALARM_BABY_CONTROL_OFF:
       return ALARM_PRIORITY_MEDIUM;
 
     case ALARM_SKIN_SENSOR_FAULT_AIR_MODE:
@@ -99,7 +101,10 @@ bool alarm_is_latching(AlarmId id) {
   // H-78): there is no condition that lasts, only somebody who has to see it.
   return id == ALARM_HEATER_FAULT || id == ALARM_AIR_THERMAL_CUTOUT ||
          id == ALARM_SKIN_THERMAL_CUTOUT || id == ALARM_HEATER_STUCK_ON ||
-         id == ALARM_THERAPY_INTERRUPTED;
+         id == ALARM_THERAPY_INTERRUPTED ||
+         // Told once per switching off: if it were a condition, a control left
+         // off on purpose would sound every ten minutes for ever.
+         id == ALARM_BABY_CONTROL_OFF;
 }
 
 // ANUNCIO INMEDIATO: sin retardo, pase lo que pase.

@@ -101,6 +101,13 @@ typedef enum {
   // nothing. IncuNest-DC only: the current firmware comes back off and says
   // nothing.
   ALARM_THERAPY_INTERRUPTED = 26,
+  // The temperature control has been off for 15 minutes (provisional) for a
+  // baby that had it on, is still registered and has not been noted as out
+  // with the mother or discharged (decision of 2026-12-22). MEDIUM, and it
+  // latches: told once per switching off, until the control goes on again,
+  // the exit of the baby is noted, or somebody resets it on the display. It
+  // cuts nothing. IncuNest-DC only.
+  ALARM_BABY_CONTROL_OFF = 27,
   ALARM_COUNT
 } AlarmId;
 

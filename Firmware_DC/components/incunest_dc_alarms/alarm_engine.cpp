@@ -89,8 +89,9 @@ bool AlarmEngine::declare(AlarmId id, uint32_t now_ms)
   // heater that takes current while it is ordered off (finding H-86).
   // The current monitor that stopped answering is not declared any more: it
   // has its own check, which also withdraws it (finding H-41).
-  if (id == ALARM_THERAPY_INTERRUPTED) {
-    // A past event, not a condition that lasts (finding H-78): declared and
+  if (id == ALARM_THERAPY_INTERRUPTED || id == ALARM_BABY_CONTROL_OFF) {
+    // A notice told once, not a condition that lasts (finding H-78, and the
+    // temperature control off with a registered baby): declared and
     // withdrawn at once, it stays signalled because it latches, and the
     // manual reset of the display takes it away.
     alarm_machine_condition(id, true, now_ms);

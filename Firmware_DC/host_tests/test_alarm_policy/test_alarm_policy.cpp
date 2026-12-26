@@ -116,12 +116,24 @@ void test_charger_and_humidifier_notices_are_appended_low_notify_only(void) {
 // enum, MEDIUM, and it latches because it tells a past event. It cuts nothing.
 void test_therapy_interrupted_is_appended_medium_and_latched(void) {
   TEST_ASSERT_EQUAL_INT(26, ALARM_THERAPY_INTERRUPTED);
-  TEST_ASSERT_EQUAL_INT(ALARM_THERAPY_INTERRUPTED + 1, ALARM_COUNT);
   TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_MEDIUM, alarm_priority(ALARM_THERAPY_INTERRUPTED));
   TEST_ASSERT_TRUE(alarm_is_latching(ALARM_THERAPY_INTERRUPTED));
   TEST_ASSERT_FALSE(alarm_cuts_heater(ALARM_THERAPY_INTERRUPTED));
   TEST_ASSERT_FALSE(alarm_announces_immediately(ALARM_THERAPY_INTERRUPTED));
   TEST_ASSERT_TRUE(alarm_is_silenceable(ALARM_THERAPY_INTERRUPTED));
+}
+
+// The temperature control off with a registered baby (decision of
+// 2026-12-22): at the end of the enum, MEDIUM, told once (it latches). It
+// cuts nothing.
+void test_baby_control_off_is_appended_medium_and_latched(void) {
+  TEST_ASSERT_EQUAL_INT(27, ALARM_BABY_CONTROL_OFF);
+  TEST_ASSERT_EQUAL_INT(ALARM_BABY_CONTROL_OFF + 1, ALARM_COUNT);
+  TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_MEDIUM, alarm_priority(ALARM_BABY_CONTROL_OFF));
+  TEST_ASSERT_TRUE(alarm_is_latching(ALARM_BABY_CONTROL_OFF));
+  TEST_ASSERT_FALSE(alarm_cuts_heater(ALARM_BABY_CONTROL_OFF));
+  TEST_ASSERT_FALSE(alarm_announces_immediately(ALARM_BABY_CONTROL_OFF));
+  TEST_ASSERT_TRUE(alarm_is_silenceable(ALARM_BABY_CONTROL_OFF));
 }
 
 void test_priority_distribution(void) {
@@ -134,7 +146,8 @@ void test_priority_distribution(void) {
   // 2026-12-26: +2 LOW (charger fault and humidifier overload, H-07, H-66).
   TEST_ASSERT_EQUAL_INT(6, counts[ALARM_PRIORITY_LOW]);
   // 2026-12-26: +1 MEDIUM (therapy interrupted, H-78).
-  TEST_ASSERT_EQUAL_INT(12, counts[ALARM_PRIORITY_MEDIUM]);
+  // 2026-12-26: +1 MEDIUM (temperature control off with a registered baby).
+  TEST_ASSERT_EQUAL_INT(13, counts[ALARM_PRIORITY_MEDIUM]);
   TEST_ASSERT_EQUAL_INT(8, counts[ALARM_PRIORITY_HIGH]);
 }
 
@@ -170,7 +183,8 @@ void test_only_the_heater_fault_and_the_cutouts_latch(void) {
                           id == ALARM_AIR_THERMAL_CUTOUT ||
                           id == ALARM_SKIN_THERMAL_CUTOUT ||
                           id == ALARM_HEATER_STUCK_ON ||
-                          id == ALARM_THERAPY_INTERRUPTED;
+                          id == ALARM_THERAPY_INTERRUPTED ||
+                          id == ALARM_BABY_CONTROL_OFF;
     TEST_ASSERT_EQUAL(expected, alarm_is_latching((AlarmId)id));
   }
 }
@@ -301,6 +315,7 @@ int main(void) {
   RUN_TEST(test_heater_stuck_on_is_appended_high_immediate_and_latched);
   RUN_TEST(test_charger_and_humidifier_notices_are_appended_low_notify_only);
   RUN_TEST(test_therapy_interrupted_is_appended_medium_and_latched);
+  RUN_TEST(test_baby_control_off_is_appended_medium_and_latched);
   RUN_TEST(test_priority_distribution);
   RUN_TEST(test_heater_and_its_sensor_are_separate_conditions);
   RUN_TEST(test_out_of_range_defaults_to_high);

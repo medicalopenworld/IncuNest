@@ -191,6 +191,8 @@
 #define ALARM_HUMIDIFIER_OVERLOAD_KEY "humidifier_overload_alarm"
 // IncuNest-DC only (finding H-78): the unit came back off with a therapy stored as running.
 #define ALARM_THERAPY_INTERRUPTED_KEY "therapy_interrupted_alarm"
+// IncuNest-DC only: the temperature control off for a registered baby (decision of 2026-12-22).
+#define ALARM_BABY_CONTROL_OFF_KEY "baby_control_off_alarm"
 
 #define CALIBRATION_RAW_TEMPERATURE_RANGE_SKIN_KEY "Cal_raw_range_skin_temp"
 #define CALIBRATION_RAW_TEMPERATURE_LOW_SKIN_KEY "Cal_raw_low_skin_temp"

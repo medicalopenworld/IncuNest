@@ -435,6 +435,28 @@ void reviewInterruptedTherapy(void)
   }
 }
 
+// The temperature control off for 15 minutes with a registered baby that has
+// not gone out (decision of 2026-12-22): ALARM_BABY_CONTROL_OFF, which
+// latches. Declared once per switching off: reset by hand on the display it
+// does not come back until the control has run again. When the reason is
+// over (control on, baby out with the mother or discharged) it is reset from
+// here; the request goes in the same queue as the declaration, behind it.
+// This task only.
+bool s_control_off_told = false;
+
+void reviewControlOffWithBaby(void)
+{
+  if (babyModuleControlOffDue()) {
+    if (!s_control_off_told && alarmsDeclare(ALARM_BABY_CONTROL_OFF)) {
+      s_control_off_told = true;
+    }
+    return;
+  }
+  if (s_control_off_told && alarmsResetLatched(ALARM_BABY_CONTROL_OFF)) {
+    s_control_off_told = false;
+  }
+}
+
 // The time is over: the lamp goes off whatever the display says or does not
 // say (it may be lost: the board does not need it to end the session).
 void photoTimerTick(uint32_t now)
@@ -975,6 +997,7 @@ void Communication_Task(void *)
     reviewTemperatureBlock();
     storePendingOrders(now);
     reviewInterruptedTherapy();
+    reviewControlOffWithBaby();
     // One whole copy of the reading of the pulse oximeter for this turn: the
     // state of the probe, the waveform and the vitals below belong to the
     // same instant. A turn that lasts more than 20 ms (a baby profile being

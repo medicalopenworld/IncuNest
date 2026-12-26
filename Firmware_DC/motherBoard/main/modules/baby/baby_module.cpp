@@ -40,6 +40,8 @@ struct Status {
   BabyStoreStats stats;
   uint32_t minutes_credited;
   uint32_t minutes_lost;
+  uint32_t ctrl_off_seq; // the baby watched with the temperature control off
+  bool ctrl_off_due;     // and the 15 minutes are over
   uint32_t lines;      // profile lines handled
   uint32_t malformed;  // of those, dropped as malformed
   uint32_t wipes;
@@ -79,6 +81,8 @@ void publish(bool files)
   st.stats            = s_store.stats();
   st.minutes_credited = st.ready ? s_session->minutesCredited() : 0;
   st.minutes_lost     = st.ready ? s_session->minutesLost() : 0;
+  st.ctrl_off_seq     = st.ready ? s_session->controlOffSeq() : 0;
+  st.ctrl_off_due     = st.ready && s_session->controlOffDue();
   st.lines            = s_lines;
   st.malformed        = s_malformed;
   st.wipes            = s_wipes;
@@ -225,7 +229,24 @@ void babyModuleTick(bool photoExposure, bool thermoOn, bool humidityOn, uint32_t
   }
   const uint32_t credited = s_session->minutesCredited();
   const uint32_t lost     = s_session->minutesLost();
+  const uint32_t watched = s_session->controlOffSeq();
+  const bool due         = s_session->controlOffDue();
   s_session->account(photoExposure, thermoOn, humidityOn, nowMs);
+  if (s_session->controlOffSeq() != watched || s_session->controlOffDue() != due) {
+    if (s_session->controlOffDue()) {
+      ESP_LOGW(TAG, "THE TEMPERATURE CONTROL HAS BEEN OFF FOR %lu MIN for baby %lu, registered and "
+                    "not out: the alarm will say so",
+               static_cast<unsigned long>(kBabyControlOffDelayMs / 60000u),
+               static_cast<unsigned long>(s_session->controlOffSeq()));
+    } else if (s_session->controlOffSeq() != 0) {
+      ESP_LOGI(TAG, "temperature control off for baby %lu: watched for %lu min",
+               static_cast<unsigned long>(s_session->controlOffSeq()),
+               static_cast<unsigned long>(kBabyControlOffDelayMs / 60000u));
+    } else {
+      ESP_LOGI(TAG, "temperature control off for baby %lu: the watch is over",
+               static_cast<unsigned long>(watched));
+    }
+  }
   if (s_session->minutesCredited() != credited) {
     ESP_LOGI(TAG, "therapy minutes written: %lu since start-up",
              static_cast<unsigned long>(s_session->minutesCredited()));
@@ -242,6 +263,11 @@ void babyModuleTick(bool photoExposure, bool thermoOn, bool humidityOn, uint32_t
 uint32_t babyModuleActiveSeq(void)
 {
   return s_store.activeSeq();
+}
+
+bool babyModuleControlOffDue(void)
+{
+  return s_session != nullptr && s_session->controlOffDue();
 }
 
 bool babyModuleRequestWipe(int code)
@@ -266,7 +292,7 @@ size_t babyModuleJson(char *buf, size_t len)
       "\"lines\":%lu,\"malformed\":%lu,\"minutes_credited\":%lu,\"minutes_lost\":%lu,"
       "\"errors\":{\"kv\":%lu,\"fs\":%lu,\"slots_reset\":%lu,\"history_resets\":%lu,"
       "\"budget_evictions\":%lu,\"cloud_dropped\":%lu,\"bad_headers\":%lu,\"repaired\":%lu},"
-      "\"archived\":%lu,\"wipes\":%lu,"
+      "\"archived\":%lu,\"wipes\":%lu,\"ctrl_off\":{\"seq\":%lu,\"due\":%s},"
       "\"comm_stack_free\":%lu}",
       st.ready ? "true" : "false", st.files.mounted ? "true" : "false",
       st.files.formatted ? "true" : "false", static_cast<unsigned long>(st.files.total_bytes),
@@ -284,6 +310,7 @@ size_t babyModuleJson(char *buf, size_t len)
       static_cast<unsigned long>(st.stats.cloud_dropped),
       static_cast<unsigned long>(st.stats.bad_headers), static_cast<unsigned long>(st.stats.repaired),
       static_cast<unsigned long>(st.stats.archived),
-      static_cast<unsigned long>(st.wipes), static_cast<unsigned long>(st.stack_free));
+      static_cast<unsigned long>(st.wipes), static_cast<unsigned long>(st.ctrl_off_seq),
+      st.ctrl_off_due ? "true" : "false", static_cast<unsigned long>(st.stack_free));
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }

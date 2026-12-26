@@ -51,6 +51,7 @@ firmware:
 | 24 | Charger fault | the sensors task says the charger (BQ25730) has given no valid reading of the mains for 30 s, or its configuration is failing (finding H-07). Low priority, cuts nothing, ends by itself. The mains alarm stays as it was meanwhile, as in the current firmware |
 | 25 | Humidifier overload | the humidity control has stopped the humidifier for an overload of its connector (finding H-66), until the humidity is switched off at the display. Low priority, cuts nothing: the control has already stopped it |
 | 26 | Therapy interrupted | a cold start (power-on or brown-out) found a control or the phototherapy stored as running (finding H-78). Declared once by the link task; it latches. Medium priority, cuts nothing. It ends with the manual reset of the display, or by itself when a therapy is ordered on. |
+| 27 | Control off with a baby | the temperature control has been off for 15 minutes (provisional) for a baby that had it on, is still registered and has not been noted as out with the mother or discharged (decision of 2026-12-22). The session of the baby (`BabySession::controlOffDue()`) says when; the link task declares it once per switching off; it latches. Medium priority, cuts nothing. It ends when the control goes on again, when the exit of the baby is noted, or with the manual reset of the display. |
 
 Not declared here: fan failure at start-up, heater fault and stuck heater
 (the start-up tests and the control declare them, B1 and B2),

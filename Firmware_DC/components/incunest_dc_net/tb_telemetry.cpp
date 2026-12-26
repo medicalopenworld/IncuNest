@@ -35,6 +35,7 @@ const char *tbAlarmKey(unsigned alarm_id)
     case ALARM_CHARGER_FAULT:               return ALARM_CHARGER_FAULT_KEY;
     case ALARM_HUMIDIFIER_OVERLOAD:         return ALARM_HUMIDIFIER_OVERLOAD_KEY;
     case ALARM_THERAPY_INTERRUPTED:         return ALARM_THERAPY_INTERRUPTED_KEY;
+    case ALARM_BABY_CONTROL_OFF:            return ALARM_BABY_CONTROL_OFF_KEY;
     default:                                return nullptr;
   }
 }

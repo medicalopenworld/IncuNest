@@ -532,6 +532,211 @@ void test_after_a_wipe_the_session_forgets_its_babies(void)
   TEST_ASSERT_EQUAL_UINT32(0, r.st().activeSeq());
 }
 
+// --- the temperature control off with a registered baby ---------------------------
+
+// A baby with the temperature control on, at t.
+uint32_t controlOnForANewBaby(Rig &r, const char *name)
+{
+  char line[64];
+  snprintf(line, sizeof(line), "HMI,PROFILE_NEW,%s,30", name);
+  r.line(line);
+  r.se().onCommand(true);
+  uint32_t t = 5000;
+  r.se().account(false, true, false, t);
+  t += 20 * kMin;
+  r.se().account(false, true, false, t);
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().controlOffSeq()); // on: nothing to watch
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+  return t;
+}
+
+void test_control_off_with_a_baby_is_told_after_fifteen_minutes(void)
+{
+  Rig r;
+  uint32_t t = controlOnForANewBaby(r, "Ctl");
+  r.se().onCommand(false); // everything off: nobody is in charge any more
+  t += 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(1, r.se().controlOffSeq());
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+
+  t += kBabyControlOffDelayMs - 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+  t += 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_TRUE(r.se().controlOffDue());
+  // It stays, an hour later too.
+  t += 60 * kMin;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_TRUE(r.se().controlOffDue());
+  TEST_ASSERT_EQUAL_UINT32(1, r.se().controlOffSeq());
+
+  // The control goes on again, for nobody this time: over.
+  r.se().onCommand(true);
+  r.se().account(false, true, false, t + 1000);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().controlOffSeq());
+  // And off again: it ran for nobody, nothing to watch.
+  r.se().onCommand(false);
+  r.se().account(false, false, false, t + 2000);
+  r.se().account(false, false, false, t + 2000 + 2 * kBabyControlOffDelayMs);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+}
+
+void test_control_off_for_nobody_is_not_told(void)
+{
+  Rig r;
+  r.line("HMI,PROFILE_NEW,Otro,30");
+  r.line("HMI,PROFILE_SELECT,0"); // the assistant chose nobody
+  r.se().onCommand(true);
+  uint32_t t = 5000;
+  r.se().account(false, true, false, t);
+  r.se().onCommand(false);
+  t += 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().controlOffSeq());
+  t += 2 * kBabyControlOffDelayMs;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+}
+
+// A baby that only had the phototherapy never had the control on.
+void test_a_baby_that_never_had_the_control_on_is_not_told(void)
+{
+  Rig r;
+  r.line("HMI,PROFILE_NEW,Foto,30");
+  r.se().onCommand(true);
+  uint32_t t = 5000;
+  r.se().account(true, false, false, t);
+  t += 30 * kMin;
+  r.se().account(true, false, false, t);
+  r.se().onCommand(false);
+  r.se().account(false, false, false, t + 1000);
+  r.se().account(false, false, false, t + 1000 + 2 * kBabyControlOffDelayMs);
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().controlOffSeq());
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+}
+
+void test_a_baby_out_with_the_mother_is_not_told(void)
+{
+  Rig r;
+  uint32_t t = controlOnForANewBaby(r, "Mama");
+  r.se().onCommand(false);
+  t += 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(1, r.se().controlOffSeq());
+  TEST_ASSERT_TRUE(r.line("HMI,PROFILE_KANGAROO,1").ok);
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().controlOffSeq());
+  t += 2 * kBabyControlOffDelayMs;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+
+  // Back in, the control on and off again: there is no end of the outing, so
+  // the watch starts anew.
+  r.line("HMI,PROFILE_SELECT,1");
+  r.se().onCommand(true);
+  t += 1000;
+  r.se().account(false, true, false, t);
+  r.se().onCommand(false);
+  t += 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(1, r.se().controlOffSeq());
+  // Told already: noting the outing takes it away.
+  t += kBabyControlOffDelayMs;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_TRUE(r.se().controlOffDue());
+  TEST_ASSERT_TRUE(r.line("HMI,PROFILE_KANGAROO,1").ok);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+}
+
+// The outing noted before the account() that sees the control off.
+void test_an_outing_noted_at_once_starts_no_watch(void)
+{
+  Rig r;
+  uint32_t t = controlOnForANewBaby(r, "Ya");
+  r.se().onCommand(false);
+  TEST_ASSERT_TRUE(r.line("HMI,PROFILE_KANGAROO,1").ok);
+  t += 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().controlOffSeq());
+  t += 2 * kBabyControlOffDelayMs;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+}
+
+// An outing noted while the control keeps running explains nothing later.
+void test_an_outing_noted_while_the_control_runs_does_not_count(void)
+{
+  Rig r;
+  uint32_t t = controlOnForANewBaby(r, "Antes");
+  TEST_ASSERT_TRUE(r.line("HMI,PROFILE_KANGAROO,1").ok);
+  t += 5 * kMin;
+  r.se().account(false, true, false, t); // still on
+  r.se().onCommand(false);
+  t += 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(1, r.se().controlOffSeq());
+  t += kBabyControlOffDelayMs;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_TRUE(r.se().controlOffDue());
+}
+
+void test_a_discharged_baby_is_not_told(void)
+{
+  Rig r;
+  uint32_t t = controlOnForANewBaby(r, "Alta");
+  r.se().onCommand(false);
+  t += 1000;
+  r.se().account(false, false, false, t);
+  t += kBabyControlOffDelayMs;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_TRUE(r.se().controlOffDue());
+  TEST_ASSERT_TRUE(r.line("HMI,PROFILE_DISCHARGE,1,2,3").discharged);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().controlOffSeq());
+  r.se().account(false, false, false, t + kBabyControlOffDelayMs);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+}
+
+// The baby stays under the lamp with the heat off: it is in the unit.
+void test_the_phototherapy_running_does_not_hide_the_control_off(void)
+{
+  Rig r;
+  uint32_t t = controlOnForANewBaby(r, "Luz");
+  r.se().onCommand(true); // the temperature goes off, the phototherapy stays
+  t += 1000;
+  r.se().account(true, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(1, r.st().activeSeq()); // still in charge
+  TEST_ASSERT_EQUAL_UINT32(1, r.se().controlOffSeq());
+  t += kBabyControlOffDelayMs;
+  r.se().account(true, false, false, t);
+  TEST_ASSERT_TRUE(r.se().controlOffDue());
+}
+
+void test_the_watch_survives_the_wrap_of_the_clock_and_a_wipe_ends_it(void)
+{
+  Rig r;
+  r.line("HMI,PROFILE_NEW,Vuelta,30");
+  r.se().onCommand(true);
+  uint32_t t = 0xFFFFFFFFu - 5 * kMin;
+  r.se().account(false, true, false, t - 1000);
+  r.se().onCommand(false);
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_EQUAL_UINT32(1, r.se().controlOffSeq());
+  t += kBabyControlOffDelayMs - 1000; // past the wrap
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+  t += 1000;
+  r.se().account(false, false, false, t);
+  TEST_ASSERT_TRUE(r.se().controlOffDue());
+
+  r.st().wipeAll();
+  r.se().forget();
+  TEST_ASSERT_FALSE(r.se().controlOffDue());
+  TEST_ASSERT_EQUAL_UINT32(0, r.se().controlOffSeq());
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -560,5 +765,14 @@ int main(void)
   RUN_TEST(test_the_minutes_survive_the_wrap_of_the_clock);
   RUN_TEST(test_the_minutes_go_on_after_a_restart_with_the_therapy_running);
   RUN_TEST(test_after_a_wipe_the_session_forgets_its_babies);
+  RUN_TEST(test_control_off_with_a_baby_is_told_after_fifteen_minutes);
+  RUN_TEST(test_control_off_for_nobody_is_not_told);
+  RUN_TEST(test_a_baby_that_never_had_the_control_on_is_not_told);
+  RUN_TEST(test_a_baby_out_with_the_mother_is_not_told);
+  RUN_TEST(test_an_outing_noted_at_once_starts_no_watch);
+  RUN_TEST(test_an_outing_noted_while_the_control_runs_does_not_count);
+  RUN_TEST(test_a_discharged_baby_is_not_told);
+  RUN_TEST(test_the_phototherapy_running_does_not_hide_the_control_off);
+  RUN_TEST(test_the_watch_survives_the_wrap_of_the_clock_and_a_wipe_ends_it);
   return UNITY_END();
 }
