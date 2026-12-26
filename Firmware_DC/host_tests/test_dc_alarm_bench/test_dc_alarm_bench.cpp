@@ -74,7 +74,7 @@ void test_parse_rejects_what_it_does_not_understand(void)
   const char *bad[] = {
       "",          " ",          "air",        "air=",        "=3",         "air=41,5",
       "air=nan",   "air=inf",    "air=1e3",    "air=0x20",    "air=415",    "skin=-30",
-      "hum=101",   "hum=fail",   "volt=fail",  "volt=31",     "force=0",    "force=26",
+      "hum=101",   "hum=fail",   "volt=fail",  "volt=31",     "force=0",    "force=27",
       "force=x",   "release=",   "window=31",  "window=-1",   "for=0",      "for=3601",
       "for=60",    "heater=3",   "air=40 bogus", "AIR=40",    "air=4 0",    "force=1234567",
       "air=40.0000000000000000000000001",

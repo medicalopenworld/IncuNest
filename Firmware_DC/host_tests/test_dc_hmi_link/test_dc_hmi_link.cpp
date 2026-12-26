@@ -530,6 +530,59 @@ void test_the_review_of_the_block_only_brings_back_what_was_ordered(void)
   TEST_ASSERT_EQUAL_FLOAT(34.8f, s.desiredControlTemperature);
 }
 
+// Finding H-78: a cold start with a therapy stored as running.
+void test_a_cold_start_with_a_therapy_stored_is_an_interrupted_therapy(void)
+{
+  DeviceSettings s = benchSettings();
+  s.actuation      = 0;
+  TEST_ASSERT_FALSE(hmiTherapyInterrupted(s, false, false)); // nothing was running
+  TEST_ASSERT_TRUE(hmiTherapyInterrupted(s, false, true));   // the phototherapy was
+  for (uint8_t act : {1, 2, 3}) {
+    s.actuation = act;
+    TEST_ASSERT_TRUE(hmiTherapyInterrupted(s, false, false));
+    // A reset that restores resumes it: nothing was interrupted.
+    TEST_ASSERT_FALSE(hmiTherapyInterrupted(s, true, false));
+  }
+  s.actuation = 200; // not an order
+  TEST_ASSERT_FALSE(hmiTherapyInterrupted(s, false, false));
+}
+
+// The notice over with no order in this session: the store forgets the order
+// of before, so that the next cold start does not tell it again.
+void test_the_stored_order_is_dropped_when_the_notice_is_over(void)
+{
+  FakeKvStore kv;
+  kv.putU8(NS_STATE, KEY_ACTUATION, 3);
+  kv.putU8(NS_STATE, KEY_PHOTO_ACTIVE, 1);
+  DeviceSettings s = benchSettings();
+  s.actuation      = 3;     // as read from the store
+  s.phototherapy   = false; // not resumed after a cold start
+  HmiPersisted p;
+  hmiStoreSessionOrder(hmiColdStartCommand(s), &s, &p, kv);
+  TEST_ASSERT_EQUAL_UINT8(0, s.actuation);
+  TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_ACTUATION));
+  TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_PHOTO_ACTIVE));
+}
+
+// The notice over because a therapy was ordered on: the order of this session
+// is already what is stored, and nothing is written again.
+void test_the_order_of_this_session_stays_when_the_notice_is_over(void)
+{
+  FakeKvStore kv;
+  kv.putU8(NS_STATE, KEY_ACTUATION, 3);
+  DeviceSettings s = benchSettings();
+  s.actuation      = 3;
+  HmiPersisted p;
+  const HmiCommand order = cmdOf("HMI,1,0,1,36,35,70,0,0,1,0");
+  hmiApplyCommand(order, false, &s, &p, kv);
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_STATE, KEY_ACTUATION));
+  const int writes = kv.writes;
+  hmiStoreSessionOrder(order, &s, &p, kv);
+  TEST_ASSERT_EQUAL_INT(writes, kv.writes);
+  TEST_ASSERT_EQUAL_UINT8(1, s.actuation);
+  TEST_ASSERT_TRUE(s.temperatureControl);
+}
+
 // Finding H-128: an order to switch off whose write fails is not taken as
 // stored, and is written as soon as the store works again.
 void test_an_order_whose_write_failed_is_stored_later(void)
@@ -863,6 +916,9 @@ int main(void)
   RUN_TEST(test_the_review_of_the_block_only_brings_back_what_was_ordered);
   RUN_TEST(test_the_review_of_the_block_switches_nothing_on_after_a_cold_start);
   RUN_TEST(test_an_order_whose_write_failed_is_stored_later);
+  RUN_TEST(test_a_cold_start_with_a_therapy_stored_is_an_interrupted_therapy);
+  RUN_TEST(test_the_stored_order_is_dropped_when_the_notice_is_over);
+  RUN_TEST(test_the_order_of_this_session_stays_when_the_notice_is_over);
   RUN_TEST(test_phototherapy_order_and_language);
   RUN_TEST(test_cold_start_echo_carries_the_stored_mode);
   RUN_TEST(test_resume_command_after_a_reset_that_restores);

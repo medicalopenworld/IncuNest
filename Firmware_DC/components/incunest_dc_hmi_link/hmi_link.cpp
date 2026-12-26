@@ -357,6 +357,26 @@ bool hmiStorePending(const DeviceSettings &s, HmiPersisted *persisted, KvStore &
   return !persisted->retry;
 }
 
+bool hmiTherapyInterrupted(const DeviceSettings &s, bool restore_state, bool photo_dropped)
+{
+  if (restore_state) {
+    return false;
+  }
+  const bool control = s.actuation == actuation::kTemperature ||
+                       s.actuation == actuation::kHumidity ||
+                       s.actuation == actuation::kTempAndHumidity;
+  return control || photo_dropped;
+}
+
+void hmiStoreSessionOrder(const HmiCommand &last, DeviceSettings *s, HmiPersisted *persisted,
+                          KvStore &kv)
+{
+  const bool known = last.actuation >= actuation::kOff && last.actuation <= actuation::kTempAndHumidity;
+  s->actuation     = static_cast<uint8_t>(known ? last.actuation : actuation::kOff);
+  storeOrder(kv, KEY_ACTUATION, s->actuation, &persisted->actuation, persisted);
+  storeOrder(kv, KEY_PHOTO_ACTIVE, s->phototherapy ? 1 : 0, &persisted->phototherapy, persisted);
+}
+
 // The temperature set point of an order, on the applied state. Taken only
 // while the temperature control runs, as in the current firmware.
 static void adoptTemperatureSetpoint(const HmiCommand &cmd, DeviceSettings *s, KvStore &kv,

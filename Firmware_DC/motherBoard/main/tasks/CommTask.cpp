@@ -29,6 +29,7 @@
 #include "settings_keys.h"
 #include "nvs_kv_store.h"
 #include "system/hw_test.h"
+#include "system/stored_settings.h"
 #include "system/family_state.h"
 #include "system/system_clock.h"
 #include "modem_link.h"
@@ -390,6 +391,50 @@ void reviewTemperatureBlock(void)
   }
 }
 
+// The notice of a therapy that a cold start left interrupted (finding H-78):
+// ALARM_THERAPY_INTERRUPTED, declared once, which latches. This task only.
+enum class InterruptedNotice : uint8_t {
+  None,      // nothing to tell, or already over
+  ToDeclare, // found at start-up, not yet taken by the alarms
+  Declared,  // taken, not yet seen as signalled
+  Signalled, // being told: it ends with a manual reset or a therapy ordered on
+};
+InterruptedNotice s_interrupted = InterruptedNotice::None;
+
+void reviewInterruptedTherapy(void)
+{
+  if (s_interrupted == InterruptedNotice::None) {
+    return;
+  }
+  const bool signalled = (alarmsStatus().bitmask & (1u << ALARM_THERAPY_INTERRUPTED)) != 0;
+  switch (s_interrupted) {
+  case InterruptedNotice::ToDeclare:
+    if (alarmsDeclare(ALARM_THERAPY_INTERRUPTED)) {
+      s_interrupted = InterruptedNotice::Declared;
+    }
+    break;
+  case InterruptedNotice::Declared:
+    if (signalled) {
+      s_interrupted = InterruptedNotice::Signalled;
+    }
+    break;
+  case InterruptedNotice::Signalled:
+    if (!signalled) {
+      portENTER_CRITICAL(&s_mux);
+      const HmiCommand last = s_status.last_cmd;
+      portEXIT_CRITICAL(&s_mux);
+      hmiStoreSessionOrder(last, &s_applied, &s_persisted, s_kv);
+      s_interrupted = InterruptedNotice::None;
+      ESP_LOGW(TAG, "the notice of the interrupted therapy is over: the stored order is now the "
+                    "one of this session (actuation %u, phototherapy %d)",
+               static_cast<unsigned>(s_applied.actuation), s_applied.phototherapy ? 1 : 0);
+    }
+    break;
+  case InterruptedNotice::None:
+    break;
+  }
+}
+
 // The time is over: the lamp goes off whatever the display says or does not
 // say (it may be lost: the board does not need it to end the session).
 void photoTimerTick(uint32_t now)
@@ -440,6 +485,13 @@ void handleCommand(const char *line)
       hmiApplyCommand(applied, alarmsStatus().blocks_control_start, &s_applied, &s_persisted, s_kv);
   if (r.actuationTurnedOn) {
     alarmsStartStabilization();
+  }
+  // A therapy ordered on answers the notice of the interrupted one (finding
+  // H-78). If the request cannot be queued the notice stays, and the
+  // operator resets it on the display.
+  if (s_interrupted != InterruptedNotice::None &&
+      (applied.actuation != actuation::kOff || applied.phototherapyMode != 0)) {
+    alarmsResetLatched(ALARM_THERAPY_INTERRUPTED);
   }
   if (s_applied.phototherapy != photo_was) {
     ESP_LOGI(TAG, "phototherapy ordered %s by the display%s", s_applied.phototherapy ? "ON" : "off",
@@ -920,6 +972,7 @@ void Communication_Task(void *)
     photoTimerTick(now);
     reviewTemperatureBlock();
     storePendingOrders(now);
+    reviewInterruptedTherapy();
     // One whole copy of the reading of the pulse oximeter for this turn: the
     // state of the probe, the waveform and the vitals below belong to the
     // same instant. A turn that lasts more than 20 ms (a baby profile being
@@ -1076,6 +1129,16 @@ void CommunicationHost_Init(const DeviceSettings &settings)
     ESP_LOGW(TAG, "resume after the reset: temperature control ON, %s, set point %.2f C",
              settings.controlMode ? "air" : "skin",
              static_cast<double>(settings.desiredControlTemperature));
+  }
+  // A cold start resumes nothing. If a therapy was stored as running, the
+  // unit says so until somebody answers (finding H-78).
+  if (hmiTherapyInterrupted(settings, storedSettingsReport().restoreState,
+                            storedSettingsReport().photoDroppedOnColdBoot)) {
+    s_interrupted = InterruptedNotice::ToDeclare;
+    ESP_LOGE(TAG, "THE UNIT WENT OFF WITH A THERAPY RUNNING (stored actuation %u, phototherapy %d): "
+                  "nothing is resumed after a cold start, the alarm will say so",
+             static_cast<unsigned>(settings.actuation),
+             storedSettingsReport().photoDroppedOnColdBoot ? 1 : 0);
   }
   // The phototherapy goes on too, with what was left of its timer. Not after
   // a cold start: the settings come with it off then (EEPROM.cpp:503-506 of

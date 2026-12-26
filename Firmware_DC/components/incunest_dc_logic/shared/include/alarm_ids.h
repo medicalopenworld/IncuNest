@@ -94,6 +94,13 @@ typedef enum {
   // operator sees the humidity ordered on and it is not working. It stays
   // until the humidity control is switched off. IncuNest-DC only.
   ALARM_HUMIDIFIER_OVERLOAD = 25,
+  // The unit was switched off, or lost its supply, with a therapy running,
+  // and it has come back with everything off (a cold start resumes nothing;
+  // finding H-78). MEDIUM, and it latches: it is a past event, told until
+  // somebody resets it on the display or orders a therapy on. It cuts
+  // nothing. IncuNest-DC only: the current firmware comes back off and says
+  // nothing.
+  ALARM_THERAPY_INTERRUPTED = 26,
   ALARM_COUNT
 } AlarmId;
 

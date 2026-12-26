@@ -43,6 +43,9 @@ AlarmPriority alarm_priority(AlarmId id) {
     // aqui no vale: la fototerapia es terapia, no telemetria. No corta nada:
     // una lampara sin corriente no hace dano por si misma.
     case ALARM_PHOTO_LAMP_FAULT:
+    // The baby may be without heat since the unit came back (finding H-78):
+    // somebody has to come soon, and nothing gets worse by the second.
+    case ALARM_THERAPY_INTERRUPTED:
       return ALARM_PRIORITY_MEDIUM;
 
     case ALARM_SKIN_SENSOR_FAULT_AIR_MODE:
@@ -92,8 +95,11 @@ AlarmPriority alarm_priority(AlarmId id) {
 // common enable of its actuators, so the current that gave it away is gone.
 // Nothing measured from then on says that the heater is safe again.
 bool alarm_is_latching(AlarmId id) {
+  // ALARM_THERAPY_INTERRUPTED latches because it tells a past event (finding
+  // H-78): there is no condition that lasts, only somebody who has to see it.
   return id == ALARM_HEATER_FAULT || id == ALARM_AIR_THERMAL_CUTOUT ||
-         id == ALARM_SKIN_THERMAL_CUTOUT || id == ALARM_HEATER_STUCK_ON;
+         id == ALARM_SKIN_THERMAL_CUTOUT || id == ALARM_HEATER_STUCK_ON ||
+         id == ALARM_THERAPY_INTERRUPTED;
 }
 
 // ANUNCIO INMEDIATO: sin retardo, pase lo que pase.

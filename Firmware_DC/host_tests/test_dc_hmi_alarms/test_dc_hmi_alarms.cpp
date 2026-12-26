@@ -27,7 +27,7 @@ void test_silence_line(void)
 
   const char *bad[] = {
       "HMI,ALM_SILENCE",       "HMI,ALM_SILENCE,",     "HMI,ALM_SILENCE,3",   "HMI,ALM_SILENCE,3,",
-      "HMI,ALM_SILENCE,0,1",   "HMI,ALM_SILENCE,26,1", "HMI,ALM_SILENCE,3,2", "HMI,ALM_SILENCE,3,1,0",
+      "HMI,ALM_SILENCE,0,1",   "HMI,ALM_SILENCE,27,1", "HMI,ALM_SILENCE,3,2", "HMI,ALM_SILENCE,3,1,0",
       "HMI,ALM_SILENCE,3,1 ",  "HMI,ALM_SILENCE,-3,1", "HMI,ALM_SILENCE,x,1", "HMI,ALM_SILENCE,3,on",
       "HMI,ALM_SILENCE,0003,1", "HMI,ALM_SILENCE, 3,1", "HMI,ALM_SILENCEX,3,1",
   };
@@ -52,7 +52,7 @@ void test_reset_line(void)
   TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,12", &id));
   TEST_ASSERT_EQUAL(ALARM_HEATER_FAULT, id);
 
-  const char *bad[] = {"HMI,ALM_RESET,",  "HMI,ALM_RESET,26", "HMI,ALM_RESET,x", "HMI,ALM_RESET,1,2",
+  const char *bad[] = {"HMI,ALM_RESET,",  "HMI,ALM_RESET,27", "HMI,ALM_RESET,x", "HMI,ALM_RESET,1,2",
                        "HMI,ALM_RESETS", "HMI,ALM_RESET 1",  "HMI,ALM_RESET,-1"};
   for (const char *line : bad) {
     if (hmiParseAlmReset(line, &id)) {
@@ -68,7 +68,7 @@ void test_description_request_line(void)
   TEST_ASSERT_EQUAL(ALARM_HMI_LINK_LOST, id);
   TEST_ASSERT_TRUE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,0", &id));
   TEST_ASSERT_EQUAL(ALARM_NONE, id);
-  TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,26", &id));
+  TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,27", &id));
   TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,", &id));
   TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,3,1", &id));
   TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ", &id));

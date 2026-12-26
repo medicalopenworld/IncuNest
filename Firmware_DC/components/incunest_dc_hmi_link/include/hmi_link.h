@@ -184,6 +184,21 @@ HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, 
 // true when nothing is left to store. Called once a second by the link task.
 bool hmiStorePending(const DeviceSettings &s, HmiPersisted *persisted, KvStore &kv);
 
+// Whether this start left a therapy interrupted (finding H-78): a cold start
+// (power-on or brown-out), which resumes nothing, with a control or the
+// phototherapy stored as ordered. The unit then tells it with
+// ALARM_THERAPY_INTERRUPTED. photo_dropped: SettingsLoadReport's
+// photoDroppedOnColdBoot.
+bool hmiTherapyInterrupted(const DeviceSettings &s, bool restore_state, bool photo_dropped);
+
+// The notice of an interrupted therapy is over (reset by hand, or a therapy
+// ordered on): what is stored becomes what this session has ordered, nothing
+// if there was no order, so that the next cold start does not tell it again.
+// Until then the store keeps the order of before: a second cut of the supply
+// before anybody saw the notice gives the notice again.
+void hmiStoreSessionOrder(const HmiCommand &last, DeviceSettings *s, HmiPersisted *persisted,
+                          KvStore &kv);
+
 // The block of the temperature control, looked at again without a new order.
 // hmiApplyCommand() decides it when an order comes. The display of the current
 // firmware repeats its order every second, so there the control comes back
