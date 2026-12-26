@@ -223,6 +223,10 @@ bool hmiReviewTemperatureBlock(const HmiCommand &last, bool temperature_blocked,
 // mode whatever was stored: the display builds each of its commands from the
 // state the board reports, so its first command came back in air mode and the
 // board stored air over a stored skin mode.
+// It also carries the stored set points (finding H-139): the display of
+// IncuNest-DC keeps none, and proposes what the board reports. Without them
+// it proposed its minimum after every power-up, where the current firmware
+// proposes the set point last used.
 HmiCommand hmiColdStartCommand(const DeviceSettings &s);
 
 // After a reset that restores the therapy (settingsRestoreAfterReset), the
