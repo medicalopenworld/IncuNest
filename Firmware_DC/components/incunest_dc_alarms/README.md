@@ -41,7 +41,7 @@ firmware:
 | 15 | Skin probe fault, air mode | control on, air mode, a probe that read and stopped for 5 s |
 | 8, 10 | Temperature above the set point | control on, more than 1 °C above; announced after the stabilisation window |
 | 9, 11 | Temperature below the set point | control on, more than 1 °C below, after the stabilisation window (30 min) |
-| 16 | Humidity deviation | humidity control on, more than 10 %RH away, after the window |
+| 16 | Humidity deviation | humidity control on, more than 10 %RH away, after its own window: 30 min from every switch-on of the humidity control (finding H-81) |
 | 13 | Supply undervoltage | system rail between 0 and 8 V, looked at every 2 s. Once found it ends only after the rail has been at 10 V or more for 60 s without a break (finding H-47) |
 | 14 | Link with the display lost | 5 s without a line; 15 s after start-up if never seen |
 | 20 | Phototherapy lamp fault | the control of the lamp says so (`phototherapy_control.h`): lit, past its 3 s of settling, and below 0.05 A or without a new reading for 5 checks a second apart; withdrawn at 0.08 A. Also while the control has switched the lamp off for too much current (above 2.0 A in 3 readings in a row, finding H-71), until the phototherapy is ordered off. Medium priority, not latching, cuts nothing |
@@ -99,7 +99,7 @@ spaces (`alarm_bench.h`). A line with one wrong word is not applied at all.
 | `for=<seconds>` | How long the made-up values of this line last (default 600, at most 3600) |
 | `clear` | Every measurement is the real one again |
 | `force=<id>` `release=<id>` `release=all` | Declares a condition as its detector would, and stops declaring it |
-| `window=<minutes>` | Restarts the stabilisation window with that much left (0 closes it) |
+| `window=<minutes>` | Restarts the stabilisation window, and the one of the humidity, with that much left (0 closes them). Switching the humidity control on afterwards opens its window again |
 
 Only the alarm checks see a made-up value: the display, the telemetry and (in
 block B) the control loops keep the real measurement. A made-up value can hide

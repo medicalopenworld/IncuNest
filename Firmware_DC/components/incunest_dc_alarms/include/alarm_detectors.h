@@ -201,8 +201,20 @@ class AlarmDetectors {
   // until `remaining_min` have gone by. The current firmware gives the whole
   // window (30 min) when actuation is switched on and 0 when it resumes a
   // therapy after a restart.
+  //
+  // The humidity has a window of its own (finding H-81): it also starts,
+  // whole, every time the humidity control is switched on, whatever else was
+  // running. In the current firmware the only window starts when the unit
+  // goes from all off to something on, so switching the humidity on with the
+  // temperature control already running raises the humidity alarm at once.
+  // This call sets both, so that the bench can close them (`window=0`).
+  //
+  // A window that is over stays over (finding H-117): the 32-bit clock wraps
+  // every 49.7 days, and a window told only by its start would open again
+  // for 30 min then.
   void startStabilization(uint32_t now_ms, uint32_t remaining_min = kAlarmStabilizationMin);
   uint32_t stabilizationRemainingMs(uint32_t now_ms) const;
+  uint32_t humidityStabilizationRemainingMs(uint32_t now_ms) const;
 
   // One pass of every check, in the order of securityCheck().
   void update(const AlarmInputs &in, uint32_t now_ms);
@@ -238,7 +250,17 @@ class AlarmDetectors {
   bool stale(StaleWatch *w, uint32_t ok_ms, uint32_t started_ms, uint32_t limit_ms,
              uint32_t now_ms) const;
 
-  uint32_t window_start_ms_   = 0;
+  struct Window {
+    uint32_t start_ms = 0;
+    bool open         = true; // false once it is over, for good
+  };
+  static void openWindow(Window *w, uint32_t now_ms, uint32_t remaining_min);
+  static uint32_t windowRemainingMs(const Window &w, uint32_t now_ms);
+  static void closeWindowWhenOver(Window *w, uint32_t now_ms);
+
+  Window window_;                         // of the therapy
+  Window humidity_window_;                // of the humidity control
+  bool humidity_control_was_  = false;
   bool air_cutout_            = false;
   bool skin_cutout_           = false;
   bool air_high_              = false;

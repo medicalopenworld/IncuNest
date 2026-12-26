@@ -541,7 +541,11 @@ void test_humidity_deviation(void)
   in.humidity_pct     = 45.0f; // set point 60
   det.update(in, 2000);
   TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION)); // inside the window
-  const uint32_t t = 1000 + 30 * kMin;
+  // The humidity control went on at 2000: its window runs from there.
+  in.air_ok_ms = in.hmi_last_line_ms = 1000 + 30 * kMin;
+  det.update(in, 1000 + 30 * kMin);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  const uint32_t t = 2000 + 30 * kMin;
   in.air_ok_ms = in.hmi_last_line_ms = t;
   det.update(in, t);
   TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_HUMIDITY_DEVIATION));
@@ -557,6 +561,85 @@ void test_humidity_deviation(void)
   in.humidity_control = false;
   det.update(in, t);
   TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+}
+
+// Finding H-81: the humidity control switched on with the temperature
+// control already running, its window long over.
+void test_humidity_switched_on_later_has_its_own_window(void)
+{
+  det.startStabilization(1000);
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.temperature_control = true;
+  in.air_c               = 36.0f; // on the set point of alarmInputsAllWell
+  in.desired_temperature_c = 36.0f;
+  det.update(in, 2000);
+  const uint32_t hour = 60 * kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = hour;
+  det.update(in, hour);
+  TEST_ASSERT_EQUAL_UINT32(0, det.stabilizationRemainingMs(hour));
+
+  // Humidity on, 15 %RH below its set point as it always is at first.
+  in.humidity_control = true;
+  in.humidity_pct     = 45.0f;
+  det.update(in, hour);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  TEST_ASSERT_EQUAL_UINT32(30 * kMin, det.humidityStabilizationRemainingMs(hour));
+  // The window of the temperature is not touched: a low temperature is told.
+  TEST_ASSERT_EQUAL_UINT32(0, det.stabilizationRemainingMs(hour));
+  in.air_c = 33.0f;
+  det.update(in, hour);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_TEMP_DEVIATION_LOW));
+  in.air_c = 36.0f;
+  det.update(in, hour);
+
+  uint32_t t = hour + 30 * kMin - 1000;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  det.update(in, t);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  t = hour + 30 * kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  det.update(in, t);
+  TEST_ASSERT_TRUE(present(ALARM_HUMIDITY_DEVIATION));
+
+  // Off and on again: a new wait, whole.
+  in.humidity_control = false;
+  det.update(in, t);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  in.humidity_control = true;
+  det.update(in, t + 100);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  TEST_ASSERT_EQUAL_UINT32(30 * kMin, det.humidityStabilizationRemainingMs(t + 100));
+}
+
+// Finding H-117: 49.7 days after the therapy started the 32-bit clock is back
+// where the window began. A window that is over does not open again.
+void test_a_window_that_is_over_stays_over_when_the_clock_wraps(void)
+{
+  const uint32_t start = 5000;
+  det.startStabilization(start);
+  AlarmInputs in = alarmInputsAllWell(start);
+  in.temperature_control   = true;
+  in.desired_temperature_c = 36.0f;
+  in.air_c                 = 36.0f;
+  in.humidity_control      = true;
+  in.humidity_pct          = 60.0f;
+  det.update(in, start);
+  uint32_t t = start + 30 * kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  det.update(in, t);
+  TEST_ASSERT_EQUAL_UINT32(0, det.stabilizationRemainingMs(t));
+  TEST_ASSERT_EQUAL_UINT32(0, det.humidityStabilizationRemainingMs(t));
+
+  // The clock has gone all the way round: one minute after the same stamp.
+  t = start + kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  in.air_c        = 33.0f;
+  in.humidity_pct = 40.0f;
+  det.update(in, t);
+  TEST_ASSERT_EQUAL_UINT32(0, det.stabilizationRemainingMs(t));
+  TEST_ASSERT_EQUAL_UINT32(0, det.humidityStabilizationRemainingMs(t));
+  TEST_ASSERT_TRUE(present(ALARM_AIR_TEMP_DEVIATION_LOW));
+  TEST_ASSERT_TRUE(present(ALARM_HUMIDITY_DEVIATION));
 }
 
 void test_undervoltage_every_two_seconds(void)
@@ -1241,6 +1324,8 @@ int main(void)
   RUN_TEST(test_deviation_follows_the_mode);
   RUN_TEST(test_window_counts_from_start_up_if_never_started);
   RUN_TEST(test_humidity_deviation);
+  RUN_TEST(test_humidity_switched_on_later_has_its_own_window);
+  RUN_TEST(test_a_window_that_is_over_stays_over_when_the_clock_wraps);
   RUN_TEST(test_undervoltage_every_two_seconds);
   RUN_TEST(test_undervoltage_needs_a_reading);
   RUN_TEST(test_undervoltage_ends_after_a_minute_back);

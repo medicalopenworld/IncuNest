@@ -23,7 +23,8 @@
  *   clear                                    every measurement back to real
  *   force=12   release=12   release=all      condition declared present
  *   window=0                                 minutes left of the stabilisation
- *                                            window (0: closed, 30: just begun)
+ *                                            window (0: closed, 30: just begun),
+ *                                            and of the one of the humidity
  */
 #pragma once
 
