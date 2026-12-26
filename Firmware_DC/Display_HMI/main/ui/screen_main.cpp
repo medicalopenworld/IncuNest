@@ -52,6 +52,7 @@ int s_photo_minutes    = kDispPhotoMinMinutes;
 // --- Widgets ----------------------------------------------------------------
 
 lv_obj_t *s_screen;
+lv_obj_t *s_mark; // "DC" and the two versions, top left
 
 lv_obj_t *s_clock_time;
 lv_obj_t *s_clock_date;
@@ -779,7 +780,7 @@ lv_obj_t *ScreenMain_Create(void)
 {
   s_screen = lv_obj_create(nullptr);
   lv_obj_clear_flag(s_screen, LV_OBJ_FLAG_SCROLLABLE);
-  theme::firmwareMark(s_screen, lv_color_hex(0x909090));
+  s_mark = theme::firmwareMark(s_screen, lv_color_hex(0x909090));
   create_heading();
   create_temperature();
   create_phototherapy();
@@ -794,6 +795,7 @@ void ScreenMain_Refresh(const UiFrame &frame)
   const bool sl                = frame.state_live;
   s_snap                       = frame.snap;
   s_state_live                 = sl;
+  theme::firmwareMarkRefresh(s_mark, snap.state_known ? snap.state.fwVersion : nullptr);
 
   const bool t_on     = sl && temp_on(st);
   const bool h_on     = sl && hum_on(st);

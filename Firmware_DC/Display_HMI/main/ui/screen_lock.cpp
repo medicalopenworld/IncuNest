@@ -54,6 +54,7 @@ constexpr int kPromptH   = 300;
 constexpr int kBarThick  = 10;
 
 lv_obj_t *s_screen;
+lv_obj_t *s_mark; // "DC" and the two versions, top left
 lv_obj_t *s_time, *s_date;
 lv_obj_t *s_air_title, *s_air_value;
 lv_obj_t *s_skin_title, *s_skin_value;
@@ -424,7 +425,7 @@ lv_obj_t *ScreenLock_Create(void)
   lv_obj_set_style_bg_color(s_screen, bg(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_screen, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_add_event_cb(s_screen, screen_pressed_cb, LV_EVENT_PRESSED, nullptr);
-  theme::firmwareMark(s_screen, lv_color_hex(0x808080));
+  s_mark = theme::firmwareMark(s_screen, lv_color_hex(0x808080));
   create_heading();
   create_readings();
   create_status();
@@ -439,6 +440,7 @@ void ScreenLock_Refresh(const UiFrame &frame)
   const DispState &st          = snap.state;
   const bool sl                = frame.state_live;
   char text[32];
+  theme::firmwareMarkRefresh(s_mark, snap.state_known ? snap.state.fwVersion : nullptr);
 
   char date[40];
   if (uiClockText(snap.clock, text, sizeof(text), date, sizeof(date))) {

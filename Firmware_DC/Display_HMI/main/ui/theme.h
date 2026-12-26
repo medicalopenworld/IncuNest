@@ -17,8 +17,10 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
+#include "esp_app_desc.h"
 #include "lvgl.h"
 
 namespace theme {
@@ -101,18 +103,27 @@ constexpr int kHeadingBadgeD = 24;
 // Text shown instead of a value that is not valid or not current.
 constexpr const char *kNoData = "--";
 
-// Small "DC" in the top left corner of the main and lock screens, so that
-// it is plain which display firmware runs (asked by Alex, 2026-12-15): the
-// current one (ARD) looks much the same. The corner is free in both screens
-// (the clock starts at x = 97); the label takes no touch.
-inline void firmwareMark(lv_obj_t *screen, lv_color_t color)
+// The two firmwares in the top left corner of the main and lock screens, one
+// line each: "HMI DC-<version>" for this display and "MB <version>" for the
+// board, as the board reports it (asked by Alex, 2026-12-15 and 2026-12-19).
+// The current firmware (ARD) looks much the same, and a mixed pair (a DC
+// board with an ARD display, or the other way round) shows at a glance;
+// firmwareMarkRefresh() fills the lines. The corner is free in both screens (the
+// clock starts at x = 97; the first reading at y = 85); the label takes no
+// touch, and a long version is clipped, never drawn over the clock.
+constexpr int kMarkW = 88;
+
+inline lv_obj_t *firmwareMark(lv_obj_t *screen, lv_color_t color)
 {
   lv_obj_t *mark = lv_label_create(screen);
-  lv_label_set_text(mark, "DC");
+  lv_label_set_text(mark, "HMI DC");
   lv_obj_set_style_text_font(mark, &lv_font_montserrat_14, LV_PART_MAIN);
   lv_obj_set_style_text_color(mark, color, LV_PART_MAIN);
+  lv_obj_set_width(mark, kMarkW);
+  lv_label_set_long_mode(mark, LV_LABEL_LONG_CLIP);
   lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_align(mark, LV_ALIGN_TOP_LEFT, 6, 4);
+  return mark;
 }
 
 } // namespace theme
@@ -177,3 +188,17 @@ inline void uiSetClickable(lv_obj_t *obj, bool clickable)
     }
   }
 }
+
+namespace theme {
+
+// The two lines of the firmware mark: this display and the board. board_version is null while the board has not said it
+// (before its first state): the line then reads "--".
+inline void firmwareMarkRefresh(lv_obj_t *mark, const char *board_version)
+{
+  char text[72]; // both versions at their longest (32 and 24 bytes) fit
+  snprintf(text, sizeof(text), "HMI DC-%s\nMB %s", esp_app_get_description()->version,
+           board_version != nullptr && board_version[0] != '\0' ? board_version : kNoData);
+  uiSetText(mark, text);
+}
+
+} // namespace theme
