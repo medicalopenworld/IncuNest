@@ -106,7 +106,17 @@ Con el ventilador repuesto y otro arranque en frío, las dos pruebas pasan (vent
 | Prueba debida del calefactor | Se pide sola 3,0 s después de retirarse la alarma; pasa: 6,90 A, 2,80 s al 100 % |
 | Después | Calefactor apagado, sin alarmas, prueba ya no debida |
 
-Sin probar: lo mismo ordenando el ventilador desde la pantalla, al encender una terapia.
+**Lo mismo desde la pantalla**, que es el camino de uso real (otro arranque en frío sin ventilador, ventilador enchufado con la placa encendida y TEMPERATURE TURN ON pulsado por el operador con la alarma activa):
+
+| Momento desde TURN ON | Qué hace la placa |
+| --- | --- |
+| Al instante | Enciende el ventilador, con el control de temperatura retenido por la alarma |
+| 6,0 s | Con 3730 rpm retira la alarma de ventilador y el control de temperatura vuelve a encenderse solo (aire, consigna 30,0 °C) |
+| 9,0 s | Pide sola la prueba debida del calefactor; pasa: 6,84 A, 2,78 s al 100 % |
+| 12,5 s | El control empieza a calentar desde casi cero y sube con su rampa |
+| 34 s | La rampa llega a 106 de 255 (42 %, 2,3 A) |
+
+La prueba se cortó ahí a propósito, con una alarma forzada desde el banco, para no calentar más; el operador apagó la terapia después y todo quedó apagado y sin alarmas. La rampa sube unos 5 puntos de 255 por segundo.
 
 ## 4. Verificación que falta
 
