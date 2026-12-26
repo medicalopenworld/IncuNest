@@ -704,6 +704,26 @@ pruebas en el PC; **sin probar en la pantalla del banco**.
 - Carpetas, ficheros e identificadores con guion bajo: `incunest_dc_`,
   `INCUNEST_DC`.
 
+## Versiones
+
+Cada placa lleva su propio número, `mayor.menor.parche`, en `PROJECT_VER` de su
+`CMakeLists.txt` (`motherBoard` y `Display_HMI`). La placa base lo anuncia como
+`DC-<versión>`: es lo que enseña la pantalla, lo que recibe ThingsBoard y lo que
+compara la actualización remota. La pantalla enseña además el suyo.
+
+- **mayor:** 0 hasta la primera versión liberada, que será la 1.0.0.
+- **menor:** sube con cada PR hacia `incunest-dc` que cambia lo que hace la
+  imagen de esa placa. Cuenta también un cambio en el código compartido
+  (`components/`) que entra en ella, como una alarma nueva.
+- **parche:** sube con un arreglo que no cambia lo especificado.
+
+El número se cambia en el mismo PR que el código. Una placa cuya imagen no
+cambia conserva el suyo: los dos números no tienen por qué coincidir.
+
+| Placa base | Pantalla | Qué trae |
+|---|---|---|
+| 0.1.0 | 0.1.0 | E1.1 a E1.5: todo lo anterior al 2026-12-26 |
+| 0.2.0 | 0.2.0 | Bloque 1 de seguridad (PR #89). La pantalla cambia por la alarma 23, que comparte con la placa base |
 ## Estructura
 
 | Carpeta | Contenido |
