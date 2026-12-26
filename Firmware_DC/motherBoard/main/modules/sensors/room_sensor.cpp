@@ -33,6 +33,31 @@ bool inRange(float celsius)
   return celsius > DIG_TEMP_TO_DISCARD_MIN && celsius < DIG_TEMP_TO_DISCARD_MAX;
 }
 
+// A sensor that did not answer at start-up is looked for again, every
+// kLookAgainEvery readings (finding H-127). The current firmware looks again
+// after every failed reading; here, until 2026-12-26, a sensor missed at
+// start-up (a slow power-up, a bad contact) was never read in that run: an
+// STS35 not seen left the air cut-out without its second sensor, and nobody
+// was told. Only on a board that found at least one sensor on I2C: with none,
+// J14 was given back to the USB port (see initRoomSensor()). One of the two
+// STS35 addresses is normally empty: asking it costs one address byte.
+constexpr int kLookAgainEvery = 10;
+int s_readings_since_look     = 0;
+
+void lookAgainForMissing(void)
+{
+  for (int i = 0; i < kStsCount; i++) {
+    if (!s_sts_present[i] && i2cBusProbe(I2cBus::AirSensor, kStsAddresses[i])) {
+      s_sts_present[i] = true;
+      ESP_LOGW(TAG, "STS35 0x%02X answers now: it was not seen at start-up", kStsAddresses[i]);
+    }
+  }
+  if (!s_shtc3_present && shtc3Detect(I2cBus::AirSensor)) {
+    s_shtc3_present = true;
+    ESP_LOGW(TAG, "SHTC3 answers now: it was not seen at start-up");
+  }
+}
+
 } // namespace
 
 bool initRoomSensor(void)
@@ -68,6 +93,11 @@ bool initRoomSensor(void)
 bool updateRoomSensor(RoomSensorReading *out)
 {
   *out = {};
+
+  if (++s_readings_since_look >= kLookAgainEvery) {
+    s_readings_since_look = 0;
+    lookAgainForMissing();
+  }
 
   float sts_sum = 0.0f;
   int sts_valid = 0;

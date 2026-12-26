@@ -580,8 +580,10 @@ void sensorsStart(const DeviceSettings &settings)
     ESP_LOGE(TAG, "heater current monitor not answering: the heater cannot be tested");
   }
   s_lock = xSemaphoreCreateMutex();
-  // Looked for only here. Looking again later would take the pads of J14 away
-  // from the USB port every time, on a board that has no air sensor on I2C.
+  // The bus is looked for only here. Looking again later would take the pads
+  // of J14 away from the USB port every time, on a board that has no air
+  // sensor on I2C. With the bus found, a sensor that did not answer now is
+  // looked for again while reading (room_sensor.cpp, finding H-127).
   s_room_present = initRoomSensor();
 
   if (s_lock == nullptr ||

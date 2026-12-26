@@ -21,5 +21,6 @@ struct RoomSensorReading {
 // the USB port and false is returned.
 bool initRoomSensor(void);
 
-// Measures. false if there is no valid air temperature.
+// Measures. false if there is no valid air temperature. Every few readings it
+// also looks again for the sensors that did not answer to initRoomSensor().
 bool updateRoomSensor(RoomSensorReading *out);
