@@ -10,16 +10,16 @@ La IEC 62304 (apartado 5.8) pide, antes de liberar un software: que la verificac
 | --- | --- |
 | Producto | IncuNest, firmware IncuNest-DC |
 | Repositorio y rama | `medicalopenworld/IncuNest`, rama de integración `incunest-dc`, carpeta `Firmware_DC/` |
-| Commit | `5f5ba6e8` (2026-12-26), con los PR #89 a #92 fusionados |
+| Commit | `07a5b457` (2026-12-27), con los PR #89 a #92 y #94 fusionados |
 | Imágenes | `incunest_dc_motherboard.bin` (placa base) e `incunest_dc_display_hmi.bin` (pantalla) |
-| Versión de la placa base | 0.3.0; se anuncia como `DC-0.3.0` |
+| Versión de la placa base | 0.4.0; se anuncia como `DC-0.4.0` |
 | Versión de la pantalla | 0.3.0 |
 | Hardware | Placa base V19 (ESP32-S3-WROOM-1-N8R2) y pantalla CrowPanel 7.0 (ESP32-S3) |
 | Tamaño de la imagen de la placa base | 0x170000 bytes (1,44 MB), el 55 % de su partición de 0x2a0000 bytes |
 
 La primera versión liberada será la 1.0.0 (regla del apartado «Versiones» del [README](../README.md)).
 
-**Hueco en la numeración.** La regla dice que el número sube en cada PR que cambia lo que hace una imagen. Los PR #91 y #92 cambiaron las imágenes y dejaron el 0.3.0. Hoy «0.3.0» nombra más de un commit, así que el número solo no identifica una imagen: hay que dar también el commit. Se corrige al fijar la versión que se libere.
+**Hueco en la numeración.** La regla dice que el número sube en cada PR que cambia lo que hace una imagen. Los PR #91 y #92 cambiaron las imágenes y dejaron el 0.3.0; el PR #94 ya subió la placa base a 0.4.0. «0.3.0» nombra más de un commit, así que el número solo no identifica una imagen: hay que dar también el commit. Se corrige al fijar la versión que se libere.
 
 ## 2. Cómo se construye
 
@@ -42,7 +42,7 @@ Lo que falta para que una liberación se pueda repetir:
 
 | Qué | Resultado | Dónde queda |
 | --- | --- | --- |
-| Pruebas de PC de la lógica (Unity) | 111 de 111 ejecutables pasan | `host_tests/`; la CI las pasa en cada PR |
+| Pruebas de PC de la lógica (Unity) | 113 de 113 ejecutables pasan | `host_tests/`; la CI las pasa en cada PR |
 | Compilación de las dos imágenes | Sin avisos | CI, en cada PR |
 | Comprobaciones automáticas de la CI | Sin Arduino ni PlatformIO; `sdkconfig.defaults` en vigor; rutinas de interrupción en memoria segura; `dependencies.lock` sin cambios; tamaño de las imágenes | `.github/workflows/ci_incunest_dc.yml` |
 | Pruebas de banco por bloque (placa V19 del banco) | Anotadas una a una, con fecha | `docs/e1_2_lista_de_comprobaciones.md` y `docs/e1_3_lista_de_comprobaciones.md` |
@@ -50,6 +50,8 @@ Lo que falta para que una liberación se pueda repetir:
 | Diferencias de comportamiento con el firmware actual | 226 anotadas, cada una con su justificación | [diferencias_ard_dc.md](diferencias_ard_dc.md) |
 | Auditoría independiente del código | Hecha; sus hallazgos, corregidos en su mayoría en el PR #90 | Registro interno de hallazgos |
 | Revisión independiente del bloque 1 de seguridad (PR #89) | Ningún hallazgo crítico ni alto; 2 medios y 5 bajos; lo corregible, en el PR #92 | Registro interno de hallazgos |
+| Revisión independiente del lector de JSON propio (PR #94) | Nada que bloquee: unos 102 millones de textos contra páginas de memoria prohibidas, sin un acceso fuera de sitio; el texto de los números, igual al de la biblioteca retirada para todos los `float`. 1 hallazgo de documentación y 8 menores, arreglados en el mismo PR | Descripción del PR #94 |
+| Prueba del PR #94 en la placa del banco contra ThingsBoard (2026-12-26) | Aviso a la familia leído bien en sus cinco casos reales; instantánea de la onda enviada entera y vista en el servidor. Hecha con MQTT sin cifrar, porque el puerto cifrado no contesta (H-109) | Descripción del PR #94 |
 | Prueba de 24 h de la pantalla en el banco | Terminada bien el 2026-12-17 | Registro interno |
 
 ### Pruebas de banco del 2026-12-26
@@ -180,7 +182,7 @@ La norma pide además valorar cada fallo conocido y dejar escrito que no supone 
 3. Prueba larga en una incubadora real.
 4. Clave de firma de liberación y procedimiento de compilación (apartado 2).
 5. Lo que falta de la lista SOUP ([lista_soup.md](lista_soup.md), apartado 5).
-6. Retirar la biblioteca ArduinoJson ([lista_soup.md](lista_soup.md), apartado 5). No es urgente ni de seguridad.
+6. Hecho: biblioteca ArduinoJson retirada (PR #94, 2026-12-26; [lista_soup.md](lista_soup.md), apartado 5).
 7. Documentos que no existen: plan de desarrollo, especificación de requisitos completa, arquitectura y expediente de riesgos (ISO 14971).
 8. Fijar la versión 1.0.0 en las dos placas, etiquetar el commit y archivar las imágenes con sus huellas.
 

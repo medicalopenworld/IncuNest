@@ -1,6 +1,6 @@
 # IncuNest-DC: software de terceros (lista SOUP)
 
-**Estado:** borrador del 2026-12-26, sin aprobar. Inventario hecho a partir del repositorio en el commit `5f5ba6e8` de la rama `incunest-dc` y de una compilación local de las dos placas.
+**Estado:** borrador del 2026-12-26, sin aprobar. Inventario hecho a partir del repositorio en el commit `5f5ba6e8` de la rama `incunest-dc`, puesto al día con el `07a5b457` (ArduinoJson retirada) y de una compilación local de las dos placas.
 
 SOUP (*Software Of Unknown Provenance*) es, en la IEC 62304, todo el software que entra en el producto y que no se ha desarrollado con el proceso del fabricante: bibliotecas, sistema operativo, pilas de red. La norma pide identificarlo con exactitud y, para la clase de seguridad C que propone [seguridad_software.md](seguridad_software.md), especificar qué se le exige y revisar sus fallos conocidos.
 
@@ -30,7 +30,6 @@ La huella es el `component_hash` de `dependencies.lock`, abreviado a sus primero
 | `espressif/mqtt` (ESP-MQTT) | Espressif Systems | 1.1.0 | Huella `fb18bc3b` | Apache-2.0 | Placa base | Conexión con ThingsBoard |
 | `espressif/esp_modem` | Espressif Systems | 2.1.0 | Huella `06abed97` | Apache-2.0 | Placa base | El módem SIM800C como enlace PPP (red 2G) |
 | `joltwallet/littlefs` (esp_littlefs) | Brian Pugh; littlefs es de Arm | 1.23.4, con littlefs 2.11 | Huella `98b5f96b` | MIT; littlefs, BSD-3-Clause | Las dos | Sistema de ficheros: perfiles de bebé (placa base) y tendencia de 24 h (pantalla) |
-| `bblanchon/arduinojson` (ArduinoJson) | Benoît Blanchon | 6.21.5 | Huella `46381293` | MIT | Las dos | Lectura y escritura de JSON. Es una biblioteca de cabeceras, no el entorno Arduino. Entra por `incunest_dc_logic` |
 | `lvgl/lvgl` (LVGL) | LVGL Kft. | 8.4.0 | Huella `d7c1ac03` | MIT | Pantalla | Interfaz gráfica. Incluye sus tipos de letra Montserrat (licencia OFL 1.1) |
 | `incunest_afe4490` | Medical Open World (repositorio propio) | 0.124.1 (etiqueta `v0.124b`) | Commit `88c41562b3e5f586863974d8ce567f03fbbcc21a` | MIT | Placa base | Pulsioximetría con el AFE4490: SpO2, pulso e índice de perfusión |
 | Biblioteca de C++ y de apoyo del compilador (`libstdc++`, `libgcc`) | Proyecto GNU, distribución de Espressif | GCC 15.2.0 | `esp-15.2.0_20251204` | GPL-3.0 con excepción de biblioteca en tiempo de ejecución | Las dos | Se enlazan en la imagen |
@@ -57,7 +56,7 @@ Componentes propios de Espressif que entran y cuentan como ESP-IDF 6.0.1: `nvs_f
 
 ## 4. Lo que no es SOUP pero conviene tener a la vista
 
-**Código propio que reproduce el de otros.** `components/incunest_dc_control/include/pid_v1.h` reescribe paso a paso la aritmética de Arduino-PID-Library 1.2.1 (Brett Beauregard, licencia MIT), porque las ganancias de los lazos se ajustaron con ella. Es código propio, con su prueba (`host_tests/test_dc_pid_v1`): no se enlaza la biblioteca original.
+**Código propio que reproduce el de otros.** `components/incunest_dc_control/include/pid_v1.h` reescribe paso a paso la aritmética de Arduino-PID-Library 1.2.1 (Brett Beauregard, licencia MIT), porque las ganancias de los lazos se ajustaron con ella. Es código propio, con su prueba (`host_tests/test_dc_pid_v1`): no se enlaza la biblioteca original. Lo mismo pasa con `components/incunest_dc_logic/modules/util/json_number_text.cpp`: escribe un número con el mismo texto que ArduinoJson 6.21.5 (Benoît Blanchon, licencia MIT), reescribiendo su aritmética, para que lo que se envía a ThingsBoard no cambiase al retirar esa biblioteca. Su prueba (`host_tests/test_json_number_text`) guarda 157 valores escritos por la biblioteca antes de quitarla.
 
 **Datos de terceros.** Los cuatro tipos de letra de las cifras (`Display_HMI/main/ui/assets/ui_font_vitals_*.c`) son glifos de Roboto Flex (The Roboto Flex Project Authors, licencia OFL 1.1), generados con `Firmware/Display_HMI/tools/gen_vitals_fonts.py`. No son código ejecutable.
 
@@ -94,13 +93,7 @@ La IEC 62304 pide más que la identificación para un software de clase C. Nada 
 Otros cabos:
 
 - **Texto de las licencias.** El repositorio no incluye el texto de la licencia OFL 1.1 de Roboto Flex. Falta decidir cómo se entregan los avisos de licencia de todo lo anterior junto con el producto.
-- **Retirar ArduinoJson antes de la 1.0.0** (pedido el 2026-12-26). Es un elemento entero de terceros para muy poco uso, y su nombre confunde en un proyecto que ha dejado Arduino. Entró el 2026-12-12 (commit `95cfb3c0`) al traer tal cual lógica del firmware anterior. Hoy la usan sólo:
-  - la configuración remota: `components/incunest_dc_logic/modules/config/runtime_config_rules.cpp` y `.h`;
-  - la instantánea de la onda: `components/incunest_dc_logic/modules/util/ppg_snapshot_plan.cpp` y `.h`, y `motherBoard/main/system/ppg_snapshot.cpp`;
-  - `components/incunest_dc_net/tb_family.cpp`;
-  - las pruebas `test_runtime_config` y `test_ppg_snapshot_plan`.
-
-  El resto del firmware ya escribe JSON con `json_out.h`. Propuesta, sin medir el trabajo: escribir ese JSON con `json_out.h` y leer la configuración remota con cJSON (de Espressif) o con un lector propio mínimo. Antes de retirarla, comprobar en el PC que lo que se envía a ThingsBoard no cambia ni en un carácter. Al quitarla hay que actualizar `idf_component.yml` de `incunest_dc_logic`, `dependencies.lock` de las dos placas, `host_tests/CMakeLists.txt` y este documento. Ojo: cJSON sería otro elemento de terceros que apuntar aquí.
+- **ArduinoJson, retirada** (PR #94, 2026-12-26; placa base 0.4.0). Era un elemento entero de terceros para muy poco uso. El JSON se lee ahora con un lector propio (`json_reader`) y los números se escriben con `json_number_text` (apartado 4). No se añadió ningún elemento nuevo de terceros. Las diferencias de comportamiento están en `diferencias_ard_dc.md`, filas DIF-227 a DIF-229.
 - **Bibliotecas de WiFi sin código fuente.** No se pueden revisar; sólo se puede seguir la lista de fallos y de avisos de seguridad de Espressif.
 - **lwIP en rama de desarrollo.** ESP-IDF 6.0.1 trae lwIP 2.2.0 marcado como versión de desarrollo, con cambios de Espressif. La referencia para sus fallos es Espressif, no el proyecto original.
 - **Comparar la compilación local con la de la CI.** No se ha comprobado que las dos den la misma imagen.
