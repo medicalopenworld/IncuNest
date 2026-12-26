@@ -496,7 +496,7 @@ void test_the_retries_over_the_2g_get_slower(void)
 
 void test_a_new_connection_says_again_what_may_have_been_lost(void)
 {
-  TbPeriodicInput in;
+  TbPeriodicInput in = standby();
   TbTelemetryState state;
   TbTelemetryState next;
   char msg[2048];
