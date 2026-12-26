@@ -12,7 +12,10 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
+#include "freertos/task.h"
 #include "sdkconfig.h"
 
 namespace {
@@ -41,8 +44,15 @@ struct KeptReport {
   char task[20];
   char bt[96];
   char tail[kCrashTailMax];
+  char wdt[kCrashWdtMax]; // last: a report kept by an older image has none
 };
 RTC_NOINIT_ATTR KeptReport s_kept;
+
+// What the task watchdog blamed, written in its interrupt just before the
+// panic and read on the next start-up.
+constexpr uint32_t kWdtMagic = 0x57445421u; // "WDT!"
+RTC_NOINIT_ATTR uint32_t s_wdt_magic;
+RTC_NOINIT_ATTR char s_wdt_kept[kCrashWdtMax];
 
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 vprintf_like_t s_next;
@@ -58,6 +68,7 @@ char s_tail[kCrashTailMax];
 char *s_full = nullptr; // kCrashFullMax, in PSRAM when there is
 char s_task[20];
 char s_bt[96];
+char s_wdt[kCrashWdtMax];
 
 // A string of the kept report is whole and clean (what crashTail and the
 // core dump summary leave: printable ASCII, no quote or backslash). RTC
@@ -183,13 +194,38 @@ void readCoreDump()
 #endif
 }
 
+void wdtPiece(void *opaque, const char *msg)
+{
+  crashWdtNotePiece(*static_cast<CrashWdtNote *>(opaque), msg);
+}
+
 } // namespace
+
+// Called by ESP-IDF in the interrupt of the task watchdog, after it printed
+// the blamed tasks and before the panic (finding H-137). The list is read
+// without the lock of the watchdog, which ESP-IDF has just released: the
+// unit restarts right after, whatever is read here.
+extern "C" void esp_task_wdt_isr_user_handler(void)
+{
+  CrashWdtNote note;
+  crashWdtNoteBegin(note);
+  esp_task_wdt_print_triggered_tasks(wdtPiece, &note, nullptr);
+  for (int cpu = 0; cpu < CONFIG_FREERTOS_NUMBER_OF_CORES; cpu++) {
+    crashWdtNoteRunning(note, pcTaskGetName(xTaskGetCurrentTaskHandleForCore(cpu)));
+  }
+  memcpy(s_wdt_kept, note.text, sizeof(s_wdt_kept));
+  s_wdt_magic = kWdtMagic;
+}
 
 void crashReporterInit()
 {
   const esp_reset_reason_t reset = esp_reset_reason();
   const char *reason             = reasonName(reset);
   const bool ring_valid          = s_ring_magic == kRingMagic && s_ring_head < kCrashRingSize;
+  // The note of the watchdog belongs to the run it ended, and to no other.
+  const bool wdt_note = reset == ESP_RST_TASK_WDT && s_wdt_magic == kWdtMagic &&
+                        keptTextValid(s_wdt_kept, sizeof(s_wdt_kept));
+  s_wdt_magic = 0;
 
   if (ring_valid && reason != nullptr) {
     // The ring unrolled, oldest first, in a copy (PSRAM if there is).
@@ -209,6 +245,7 @@ void crashReporterInit()
       free(text);
     }
     snprintf(s_reason, sizeof(s_reason), "%s", reason);
+    snprintf(s_wdt, sizeof(s_wdt), "%s", wdt_note ? s_wdt_kept : "");
     s_last_reboots = s_reboots;
     // An earlier report that still waits for the server, with its core dump
     // in flash: the new report replaces it, but the dump must not be
@@ -234,12 +271,13 @@ void crashReporterInit()
     snprintf(s_kept.task, sizeof(s_kept.task), "%s", s_task);
     snprintf(s_kept.bt, sizeof(s_kept.bt), "%s", s_bt);
     snprintf(s_kept.tail, sizeof(s_kept.tail), "%s", s_tail);
+    snprintf(s_kept.wdt, sizeof(s_kept.wdt), "%s", s_wdt);
     s_kept.reboots  = s_last_reboots;
     s_kept.has_dump = s_has_dump ? 1 : 0;
     s_kept.dump_id  = s_dump_id;
     s_kept.magic    = kKeptMagic;
-    ESP_LOGW(TAG, "the last run ended in %s (restart %lu since power-on); task [%s]; last lines: %s", s_reason,
-             static_cast<unsigned long>(s_last_reboots), s_task, s_tail);
+    ESP_LOGW(TAG, "the last run ended in %s (restart %lu since power-on); task [%s]; watchdog [%s]; last lines: %s",
+             s_reason, static_cast<unsigned long>(s_last_reboots), s_task, s_wdt, s_tail);
   } else if (s_kept.magic == kKeptMagic && reset != ESP_RST_POWERON && !keptValid(s_kept)) {
     ESP_LOGW(TAG, "a kept crash report was damaged and is dropped");
     s_kept.magic = 0;
@@ -249,6 +287,9 @@ void crashReporterInit()
     snprintf(s_task, sizeof(s_task), "%s", s_kept.task);
     snprintf(s_bt, sizeof(s_bt), "%s", s_kept.bt);
     snprintf(s_tail, sizeof(s_tail), "%s", s_kept.tail);
+    // Not part of keptValid: a report kept by an image that had no such
+    // field has whatever was in RTC memory there, and is still a good report.
+    snprintf(s_wdt, sizeof(s_wdt), "%s", keptTextValid(s_kept.wdt, sizeof(s_kept.wdt)) ? s_kept.wdt : "");
     s_last_reboots = s_kept.reboots;
     s_has_dump     = s_kept.has_dump != 0;
     s_dump_id      = s_kept.dump_id;
@@ -281,9 +322,9 @@ size_t crashReportJson(char *buf, size_t len)
   if (!crashReportPending()) {
     return 0;
   }
-  const size_t n = crashTelemetryJson(s_reason, s_last_reboots, s_tail, s_task, s_bt, s_full, buf, len);
+  const size_t n = crashTelemetryJson(s_reason, s_last_reboots, s_tail, s_task, s_bt, s_wdt, s_full, buf, len);
   // Without the whole log if it does not fit.
-  return (n > 0) ? n : crashTelemetryJson(s_reason, s_last_reboots, s_tail, s_task, s_bt, "", buf, len);
+  return (n > 0) ? n : crashTelemetryJson(s_reason, s_last_reboots, s_tail, s_task, s_bt, s_wdt, "", buf, len);
 }
 
 void crashReportSent()
@@ -314,5 +355,6 @@ CrashReportStatus crashReportStatus()
   snprintf(st.reason, sizeof(st.reason), "%s", s_pending ? s_reason : "");
   snprintf(st.task, sizeof(st.task), "%s", s_task);
   st.tail = s_tail;
+  st.wdt  = s_wdt;
   return st;
 }

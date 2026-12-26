@@ -32,5 +32,6 @@ struct CrashReportStatus {
   uint32_t reboots;
   char task[20];
   const char *tail; // the last lines, clean for JSON (valid for the whole run)
+  const char *wdt;  // what the task watchdog blamed, or empty (the same)
 };
 CrashReportStatus crashReportStatus();

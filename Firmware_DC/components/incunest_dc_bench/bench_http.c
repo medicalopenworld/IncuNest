@@ -267,6 +267,30 @@ static size_t receive(httpd_req_t *req, char *buf, size_t want)
   return 0;
 }
 
+/*
+ * Every flash operation stops both cores of the ESP32-S3, and an image that
+ * arrives as fast as the network gives it keeps this task writing for some
+ * 20 s without ever waiting: the link with the display was declared lost and
+ * the task watchdog restarted the board (finding H-137; read in the code,
+ * not yet measured: the idle task of the core of this task never runs).
+ * After each block the task waits as long as the block took to write: the
+ * flash never takes more than half of the time, whatever the pace of the
+ * sender.
+ */
+#define UPDATE_REST_MIN_MS 20
+#define UPDATE_REST_MAX_MS 500
+
+static void rest_after_write(int64_t began_us)
+{
+  int64_t ms = (esp_timer_get_time() - began_us) / 1000;
+  if (ms < UPDATE_REST_MIN_MS) {
+    ms = UPDATE_REST_MIN_MS;
+  } else if (ms > UPDATE_REST_MAX_MS) {
+    ms = UPDATE_REST_MAX_MS;
+  }
+  vTaskDelay(pdMS_TO_TICKS((uint32_t)ms));
+}
+
 /* The project name every Arduino build of the current firmware carries. */
 #define CURRENT_FW_PROJECT "arduino-lib-builder"
 
@@ -361,10 +385,12 @@ static esp_err_t update_post(httpd_req_t *req)
     }
   }
   while (failure == NULL) {
+    const int64_t began_us = esp_timer_get_time();
     if (esp_ota_write(ota, buf, have) != ESP_OK) {
       failure = "flash write failed\n";
       break;
     }
+    rest_after_write(began_us);
     done += have;
     if (done >= total) {
       break;

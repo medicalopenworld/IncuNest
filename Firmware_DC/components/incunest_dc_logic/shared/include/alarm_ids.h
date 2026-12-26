@@ -22,8 +22,8 @@ typedef enum {
   ALARM_AIR_OUTLET_BLOCKED = 6,           // 201.12.3.101
   ALARM_MAINS_INTERRUPTION = 7,           // 201.12.3.103
   // --- Prioridad MEDIA ---
-  ALARM_AIR_TEMP_DEVIATION_HIGH = 8,   // 201.15.4.2.1 dd), +3 C
-  ALARM_AIR_TEMP_DEVIATION_LOW = 9,    // 201.15.4.2.1 dd), -3 C
+  ALARM_AIR_TEMP_DEVIATION_HIGH = 8,   // 201.15.4.2.1 dd), +1 C (stricter than the 3 C allowed)
+  ALARM_AIR_TEMP_DEVIATION_LOW = 9,    // 201.15.4.2.1 dd), -1 C (stricter than the 3 C allowed)
   ALARM_SKIN_TEMP_DEVIATION_HIGH = 10, // 201.15.4.2.1 ee), +1 C
   ALARM_SKIN_TEMP_DEVIATION_LOW = 11,  // 201.15.4.2.1 ee), -1 C
   ALARM_HEATER_FAULT = 12,
