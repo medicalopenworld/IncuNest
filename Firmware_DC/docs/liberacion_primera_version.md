@@ -97,7 +97,7 @@ El último dato importa para RS-01: la alarma del calefactor que no se apaga pid
 
 Con el ventilador repuesto y otro arranque en frío, las dos pruebas pasan (ventilador 0,058 A y 3723 rpm; calefactor 6,84 A, 2,77 s al 100 %), no queda ninguna alarma y la prueba del calefactor deja de estar debida.
 
-Sin probar: reponer el ventilador con la placa encendida. Según el código, la alarma se retiraría sola al recuperar la velocidad y la prueba del calefactor se haría al encender la primera terapia.
+Sin probar: reponer el ventilador con la placa encendida. Según el código, enchufarlo no basta: la alarma se queda hasta que alguien ordena encender el ventilador y éste gira por encima de 3300 rpm; entonces se retira, y 3 s después se hace la prueba del calefactor que quedó debida.
 
 ## 4. Verificación que falta
 
