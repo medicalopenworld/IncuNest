@@ -295,18 +295,19 @@ bool dispParseTime(const char *line, DispTime *out)
 
 bool dispParseState(const char *line, DispState *out)
 {
-  constexpr int kMinFields = 12;
-  constexpr int kMaxFields = 24;
-  Field f[kMaxFields];
-  const int n = splitFields(line, "CTRL,STATE,", f, kMaxFields);
-  if (n < kMinFields) {
+  // Every field, no fewer (finding H-135): the board of this firmware always
+  // writes the 24. A line cut short at a comma used to be taken, with
+  // defaults for what was missing ("no alarm known", "nobody in charge").
+  constexpr int kFields = 24;
+  Field f[kFields];
+  const int n = splitFields(line, "CTRL,STATE,", f, kFields);
+  if (n != kFields) {
     return false;
   }
 
   DispState s = {};
   s.fields    = n;
   long sn     = 0;
-  // Fields 1..12: every board sends them.
   if (!parseInt(f[0], 0, 3, &s.actuation) ||  // actuation::kOff..kTempAndHumidity
       !parseInt(f[1], 0, 1, &s.controlMode) || // 0 skin, 1 air
       !parseDouble(f[2], kSetpointMin, kSetpointMax, &s.airSetpoint) ||
@@ -333,63 +334,22 @@ bool dispParseState(const char *line, DispState *out)
     return false;
   }
 
-  // Fields 13..24 may be missing at the end (older boards). Each default is
-  // the value the current display gives the field when it is missing
-  // (Firmware/Display_HMI/src/tasks/CommTask.cpp, CTRL,STATE). Where the
-  // current display keeps the value it had, the default is the one it starts
-  // with (its zero-initialised ctrl_state_msg), since this parser keeps no
-  // memory of the previous line.
-  s.skinModeEnabled    = 0;                        // 13: kept by the current display, starts at 0
-  s.commStatus         = COMM_STATUS_NONE;         // 14: COMM_STATUS_NONE
-  s.photoTimeRemaining = 0.0;                      // 15: 0 min 0 s
-  s.language           = SPANISH;                  // 16: kept by the current display, starts at 0
-  s.skinProbeState     = SKIN_PROBE_NOT_CONNECTED; // 17: g_skinProbeState starts NOT_CONNECTED
-  s.alarmBitmask       = kBitmaskUnknown;          // 18: (uint32_t)-1, "unknown"
-  s.silencedBitmask    = 0;                        // 19: none silenced
-  s.alarmTest          = ALARM_TEST_IDLE;          // 20: no test running
-  s.silenceLeftS       = 0;                        // 21: no countdown
-  s.linkBars           = -1;                       // 22: unknown, not 0 bars
-  s.latchedBitmask     = 0;                        // 23: nothing latched (no reset offered)
-  s.activeSeq          = 0;                        // 24: fields < 24 means "unknown", not "nobody"
-
-  if (n >= 13 && !parseInt(f[12], 0, 1, &s.skinModeEnabled)) {
+  if (!parseInt(f[12], 0, 1, &s.skinModeEnabled) ||
+      !parseInt(f[13], COMM_STATUS_NONE, kCommStatusMax, &s.commStatus) ||
+      !parseDouble(f[14], 0.0, kPhotoFieldMax, &s.photoTimeRemaining) ||
+      !parseInt(f[15], 0, NUM_LANGUAGES - 1, &s.language) ||
+      !parseInt(f[16], SKIN_PROBE_NOT_CONNECTED, kSkinProbeStateMax, &s.skinProbeState) ||
+      !parseHex32(f[17], &s.alarmBitmask) || !parseHex32(f[18], &s.silencedBitmask)) {
     return false;
   }
-  if (n >= 14 && !parseInt(f[13], COMM_STATUS_NONE, kCommStatusMax, &s.commStatus)) {
+  // ALARM_PRIORITY_LOW..HIGH while the alarm test runs, ALARM_TEST_IDLE when not.
+  if (!parseInt(f[19], 0, ALARM_TEST_IDLE, &s.alarmTest) ||
+      (s.alarmTest > ALARM_PRIORITY_HIGH && s.alarmTest != ALARM_TEST_IDLE)) {
     return false;
   }
-  if (n >= 15 && !parseDouble(f[14], 0.0, kPhotoFieldMax, &s.photoTimeRemaining)) {
-    return false;
-  }
-  if (n >= 16 && !parseInt(f[15], 0, NUM_LANGUAGES - 1, &s.language)) {
-    return false;
-  }
-  if (n >= 17 && !parseInt(f[16], SKIN_PROBE_NOT_CONNECTED, kSkinProbeStateMax, &s.skinProbeState)) {
-    return false;
-  }
-  if (n >= 18 && !parseHex32(f[17], &s.alarmBitmask)) {
-    return false;
-  }
-  if (n >= 19 && !parseHex32(f[18], &s.silencedBitmask)) {
-    return false;
-  }
-  if (n >= 20) {
-    // ALARM_PRIORITY_LOW..HIGH while the alarm test runs, ALARM_TEST_IDLE when not.
-    if (!parseInt(f[19], 0, ALARM_TEST_IDLE, &s.alarmTest) ||
-        (s.alarmTest > ALARM_PRIORITY_HIGH && s.alarmTest != ALARM_TEST_IDLE)) {
-      return false;
-    }
-  }
-  if (n >= 21 && !parseInt(f[20], 0, INT_MAX, &s.silenceLeftS)) {
-    return false;
-  }
-  if (n >= 22 && !parseInt(f[21], kLinkBarsMin, kLinkBarsMax, &s.linkBars)) {
-    return false;
-  }
-  if (n >= 23 && !parseHex32(f[22], &s.latchedBitmask)) {
-    return false;
-  }
-  if (n >= 24 && !parseU32(f[23], &s.activeSeq)) {
+  if (!parseInt(f[20], 0, INT_MAX, &s.silenceLeftS) ||
+      !parseInt(f[21], kLinkBarsMin, kLinkBarsMax, &s.linkBars) ||
+      !parseHex32(f[22], &s.latchedBitmask) || !parseU32(f[23], &s.activeSeq)) {
     return false;
   }
   *out = s;

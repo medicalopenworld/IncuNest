@@ -161,37 +161,19 @@ void test_state_round_trip_at_the_edges(void)
   expectRejected(stateLine(f).c_str());
 }
 
-void test_state_of_older_boards_takes_the_safe_defaults(void)
+void test_state_needs_every_field(void)
 {
+  // Finding H-135: a line cut short at a comma is refused, whatever it has.
   const std::string full = stateLine(benchFields());
-  for (int n = 12; n <= 24; ++n) {
-    const DispState s = parsed(firstFields(full, n));
-    TEST_ASSERT_EQUAL_INT(n, s.fields);
-    // The first twelve are always the board's.
-    TEST_ASSERT_EQUAL_INT(3, s.actuation);
-    TEST_ASSERT_EQUAL_DOUBLE(33.2, s.airSetpoint);
-    TEST_ASSERT_EQUAL_STRING("DC-0.1.0", s.fwVersion);
-    TEST_ASSERT_EQUAL_INT(2, s.alarmCount);
-    // The others: the board's value when present, the default otherwise.
-    TEST_ASSERT_EQUAL_INT(n >= 13 ? 1 : 0, s.skinModeEnabled);
-    TEST_ASSERT_EQUAL_INT(COMM_STATUS_NONE, s.commStatus);
-    TEST_ASSERT_EQUAL_DOUBLE(n >= 15 ? 118.42 : 0.0, s.photoTimeRemaining);
-    TEST_ASSERT_EQUAL_INT(n >= 16 ? ENGLISH : SPANISH, s.language);
-    TEST_ASSERT_EQUAL_INT(n >= 17 ? SKIN_PROBE_VALID : SKIN_PROBE_NOT_CONNECTED, s.skinProbeState);
-    TEST_ASSERT_EQUAL_HEX32(n >= 18 ? benchFields().alarmBitmask : 0xFFFFFFFFu, s.alarmBitmask);
-    TEST_ASSERT_EQUAL_HEX32(n >= 19 ? benchFields().silencedBitmask : 0u, s.silencedBitmask);
-    TEST_ASSERT_EQUAL_INT(ALARM_TEST_IDLE, s.alarmTest);
-    TEST_ASSERT_EQUAL_INT(n >= 21 ? 598 : 0, s.silenceLeftS);
-    TEST_ASSERT_EQUAL_INT(-1, s.linkBars);
-    TEST_ASSERT_EQUAL_HEX32(n >= 23 ? benchFields().latchedBitmask : 0u, s.latchedBitmask);
-    TEST_ASSERT_EQUAL_UINT32(n >= 24 ? 12u : 0u, s.activeSeq);
+  TEST_ASSERT_EQUAL_INT(24, parsed(full).fields);
+  for (int n = 1; n <= 23; ++n) {
+    expectRejected(firstFields(full, n).c_str());
   }
-  // A board that sends commStatus and linkBars gets them.
   HmiStateFields f = benchFields();
   f.commStatus     = COMM_STATUS_GPRS_SERVER;
   f.linkBars       = 2;
   f.alarmTest      = ALARM_PRIORITY_MEDIUM;
-  const DispState s = parsed(firstFields(stateLine(f), 22));
+  const DispState s = parsed(stateLine(f));
   TEST_ASSERT_EQUAL_INT(COMM_STATUS_GPRS_SERVER, s.commStatus);
   TEST_ASSERT_EQUAL_INT(2, s.linkBars);
   TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_MEDIUM, s.alarmTest);
@@ -578,7 +560,7 @@ int main(void)
   UNITY_BEGIN();
   RUN_TEST(test_state_round_trip_with_the_board_writer);
   RUN_TEST(test_state_round_trip_at_the_edges);
-  RUN_TEST(test_state_of_older_boards_takes_the_safe_defaults);
+  RUN_TEST(test_state_needs_every_field);
   RUN_TEST(test_state_malformed_lines_are_rejected);
   RUN_TEST(test_tel_and_its_sentinels);
   RUN_TEST(test_duty);

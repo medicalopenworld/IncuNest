@@ -531,7 +531,8 @@ void test_sender_refuses_another_kind_while_one_is_pending(void)
   // The board has not reported the order yet: refused, the pending one stays.
   TEST_ASSERT_EQUAL(DispBuild::Busy,
                     tx.submit(intentOf(DispIntentKind::HumiditySetpoint, 0, 65), &s, 0, 300));
-  TEST_ASSERT_EQUAL(DispBuild::Busy, tx.submit(intentOf(DispIntentKind::HumidityOff), &s, 0, 300));
+  TEST_ASSERT_EQUAL(DispBuild::Busy,
+                    tx.submit(intentOf(DispIntentKind::PhototherapyOn, 0, 0, 60), &s, 0, 300));
   TEST_ASSERT_EQUAL(DispBuild::Busy,
                     tx.submit(intentOf(DispIntentKind::AirSetpoint, 340), &s, 0, 300));
   TEST_ASSERT_EQUAL(DispIntentKind::TemperatureOff, tx.intent().kind);
@@ -566,6 +567,142 @@ void test_sender_refuses_another_kind_while_one_is_pending(void)
   TEST_ASSERT_EQUAL(DispBuild::Ok, tx2.submit(intentOf(DispIntentKind::HumidityOff), &s, 0,
                                               DispCommandSender::kGiveUpMs + 100));
 }
+
+// Finding H-135: an order to switch off is never refused, and it never undoes
+// the order that is pending.
+void test_sender_always_takes_an_order_to_switch_off(void)
+{
+  DispCommandSender tx;
+  DispState s        = idleState();
+  s.actuation        = 3; // temperature and humidity on
+  s.phototherapy     = 1;
+  s.humiditySetpoint = 60;
+  HmiCommand c       = {};
+  // A macro, so that a failure names the line of the step.
+#define SENT(expr)                                         \
+  do {                                                     \
+    const char *l_ = (expr);                               \
+    TEST_ASSERT_NOT_NULL(l_);                              \
+    std::string t_(l_);                                    \
+    t_.pop_back();                                         \
+    c = {};                                                \
+    TEST_ASSERT_TRUE(hmiParseCommand(t_.c_str(), &c));     \
+  } while (0)
+
+  // TURN OFF of the temperature in flight, the state still shows it on.
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx.submit(intentOf(DispIntentKind::TemperatureOff), &s, 0, 0));
+  SENT(tx.poll(&s, 0, 0));
+  TEST_ASSERT_EQUAL_INT(2, c.actuation);
+  // The lamp is switched off before the board reports: taken, and the line
+  // keeps the temperature off (alone on this state it would switch the
+  // heater back on).
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx.submit(intentOf(DispIntentKind::PhototherapyOff), &s, 0, 300));
+  TEST_ASSERT_EQUAL(DispIntentKind::TemperatureOff, tx.intent().kind);
+  TEST_ASSERT_EQUAL_UINT(kDispAlsoOffPhototherapy, tx.alsoOff());
+  SENT(tx.poll(&s, 0, 300)); // at once, not a second later
+  TEST_ASSERT_EQUAL_INT(2, c.actuation);
+  TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
+  // And the humidity: the three are off in one line.
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx.submit(intentOf(DispIntentKind::HumidityOff), &s, 0, 400));
+  SENT(tx.poll(&s, 0, 400));
+  TEST_ASSERT_EQUAL_INT(0, c.actuation);
+  TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
+  // Not confirmed until the board reports them all.
+  s.actuation = 0;
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Pending, tx.status());
+  SENT(tx.poll(&s, 0, 1500));
+  s.phototherapy = 0;
+  TEST_ASSERT_NULL(tx.poll(&s, 0, 1600));
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Confirmed, tx.status());
+  tx.acknowledge();
+  TEST_ASSERT_EQUAL_UINT(0, tx.alsoOff());
+
+  // An order to switch on that the board does not confirm: the order to
+  // switch that therapy off takes its place.
+  DispCommandSender tx2;
+  s = idleState();
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx2.submit(intentOf(DispIntentKind::TemperatureOn, 340), &s, 0, 0));
+  SENT(tx2.poll(&s, 0, 0));
+  TEST_ASSERT_EQUAL_INT(1, c.actuation);
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx2.submit(intentOf(DispIntentKind::TemperatureOff), &s, 0, 200));
+  TEST_ASSERT_EQUAL(DispIntentKind::TemperatureOff, tx2.intent().kind);
+  TEST_ASSERT_EQUAL_UINT(0, tx2.alsoOff());
+  // The state still says "off" because the board has not reported the order
+  // to switch on: it confirms nothing, the line goes out.
+  SENT(tx2.poll(&s, 0, 200));
+  TEST_ASSERT_EQUAL_INT(0, c.actuation);
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Pending, tx2.status());
+  // Nor does that same old state, 150 ms later (received 250 ms ago).
+  TEST_ASSERT_NULL(tx2.poll(&s, 250, 350));
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Pending, tx2.status());
+  // A state received after the line went out does.
+  TEST_ASSERT_NULL(tx2.poll(&s, 50, 400));
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Confirmed, tx2.status());
+
+  // The same with a set point that replaces one already sent: the old state
+  // shows the new value only because the board has not reported the first.
+  DispCommandSender tx2b;
+  s             = idleState();
+  s.actuation   = 1;
+  s.airSetpoint = 33.0;
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx2b.submit(intentOf(DispIntentKind::AirSetpoint, 340), &s, 0, 0));
+  SENT(tx2b.poll(&s, 0, 0));
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx2b.submit(intentOf(DispIntentKind::AirSetpoint, 330), &s, 0, 100));
+  SENT(tx2b.poll(&s, 100, 100));
+  TEST_ASSERT_EQUAL_DOUBLE(33.0, c.desiredAirTemperature);
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Pending, tx2b.status());
+  // Never sent, the first one leaves nothing in flight: confirmed at once.
+  DispCommandSender tx2c;
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx2c.submit(intentOf(DispIntentKind::AirSetpoint, 340), &s, 0, 0));
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx2c.submit(intentOf(DispIntentKind::AirSetpoint, 330), &s, 0, 10));
+  TEST_ASSERT_NULL(tx2c.poll(&s, 0, 10));
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Confirmed, tx2c.status());
+
+  // An order of another therapy pending: it is kept, and the order to switch
+  // off rides with it.
+  DispCommandSender tx3;
+  s              = idleState();
+  s.phototherapy = 1;
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx3.submit(intentOf(DispIntentKind::HumidityOn, 0, 60), &s, 0, 0));
+  SENT(tx3.poll(&s, 0, 0));
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx3.submit(intentOf(DispIntentKind::PhototherapyOff), &s, 0, 100));
+  TEST_ASSERT_EQUAL(DispIntentKind::HumidityOn, tx3.intent().kind);
+  SENT(tx3.poll(&s, 0, 100));
+  TEST_ASSERT_EQUAL_INT(2, c.actuation);
+  TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
+  // Anything else of another kind is still refused.
+  TEST_ASSERT_EQUAL(DispBuild::Busy, tx3.submit(intentOf(DispIntentKind::TemperatureOn, 340), &s, 0, 150));
+
+  // The pending order stops applying (the board switched the humidity off):
+  // what rides with it is still sent.
+  DispCommandSender tx4;
+  s              = idleState();
+  s.actuation    = 2;
+  s.phototherapy = 1;
+  TEST_ASSERT_EQUAL(DispBuild::Ok,
+                    tx4.submit(intentOf(DispIntentKind::HumiditySetpoint, 0, 65), &s, 0, 0));
+  SENT(tx4.poll(&s, 0, 0));
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx4.submit(intentOf(DispIntentKind::PhototherapyOff), &s, 0, 100));
+  SENT(tx4.poll(&s, 0, 100));
+  s.actuation = 0;
+  SENT(tx4.poll(&s, 0, 1200));
+  TEST_ASSERT_EQUAL(DispIntentKind::PhototherapyOff, tx4.intent().kind);
+  TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
+  TEST_ASSERT_EQUAL(DispCommandSender::Status::Pending, tx4.status());
+  // And submitted when the pending order has already stopped applying.
+  DispCommandSender tx5;
+  s              = idleState();
+  s.actuation    = 2;
+  s.phototherapy = 1;
+  TEST_ASSERT_EQUAL(DispBuild::Ok,
+                    tx5.submit(intentOf(DispIntentKind::HumiditySetpoint, 0, 65), &s, 0, 0));
+  s.actuation = 0;
+  TEST_ASSERT_EQUAL(DispBuild::Ok, tx5.submit(intentOf(DispIntentKind::PhototherapyOff), &s, 0, 100));
+  TEST_ASSERT_EQUAL(DispIntentKind::PhototherapyOff, tx5.intent().kind);
+  SENT(tx5.poll(&s, 0, 100));
+  TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
+}
+#undef SENT
 
 void test_sender_intent_that_no_longer_applies_fails(void)
 {
@@ -663,6 +800,7 @@ int main(void)
   RUN_TEST(test_sender_sends_nothing_while_stale);
   RUN_TEST(test_sender_new_submit_replaces_the_pending_one);
   RUN_TEST(test_sender_refuses_another_kind_while_one_is_pending);
+  RUN_TEST(test_sender_always_takes_an_order_to_switch_off);
   RUN_TEST(test_sender_intent_that_no_longer_applies_fails);
   RUN_TEST(test_sender_across_the_wrap_of_the_counter);
   return UNITY_END();

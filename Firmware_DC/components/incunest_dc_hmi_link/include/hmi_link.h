@@ -55,7 +55,7 @@ enum class HmiLine {
   Wifi,        // HMI,WIFI,ssid,password: carries a secret, never logged
   // Alarms (hmi_alarms.h).
   AlmSilence,    // HMI,ALM_SILENCE,id,on
-  AlmReset,      // HMI,ALM_RESET[,id]
+  AlmReset,      // HMI,ALM_RESET,id
   AlmTest,       // HMI,ALM_TEST
   AlmHistoryReq, // HMI,ALM_HISTORY_REQ
   AlmDescReq,    // HMI,ALM_DESC_REQ,id

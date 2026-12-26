@@ -79,6 +79,67 @@ int32_t since(uint32_t now_ms, uint32_t then_ms)
   return static_cast<int32_t>(now_ms - then_ms);
 }
 
+// The therapy an order to switch off is about, as a kDispAlsoOff* bit; 0 for
+// any other kind.
+unsigned offBit(DispIntentKind k)
+{
+  switch (k) {
+  case DispIntentKind::TemperatureOff:
+    return kDispAlsoOffTemperature;
+  case DispIntentKind::HumidityOff:
+    return kDispAlsoOffHumidity;
+  case DispIntentKind::PhototherapyOff:
+    return kDispAlsoOffPhototherapy;
+  default:
+    return 0;
+  }
+}
+
+// The therapy an intent is about: one that the state can only match with
+// that therapy on, or its order to switch off. 0 for the rest.
+unsigned therapyOf(DispIntentKind k)
+{
+  switch (k) {
+  case DispIntentKind::TemperatureOn:
+  case DispIntentKind::AirSetpoint:
+  case DispIntentKind::TemperatureOnSkin:
+  case DispIntentKind::ModeAir:
+  case DispIntentKind::ModeSkin:
+    return kDispAlsoOffTemperature;
+  case DispIntentKind::HumidityOn:
+  case DispIntentKind::HumiditySetpoint:
+    return kDispAlsoOffHumidity;
+  case DispIntentKind::PhototherapyOn:
+    return kDispAlsoOffPhototherapy;
+  default:
+    return offBit(k);
+  }
+}
+
+bool offsMatch(const DispState &s, unsigned also_off)
+{
+  return ((also_off & kDispAlsoOffTemperature) == 0 || !tempOn(s)) &&
+         ((also_off & kDispAlsoOffHumidity) == 0 || !humOn(s)) &&
+         ((also_off & kDispAlsoOffPhototherapy) == 0 || s.phototherapy == 0);
+}
+
+// The order to switch off the first therapy of a set of kDispAlsoOff* bits.
+DispIntent offIntent(unsigned also_off, unsigned *bit)
+{
+  DispIntent i = {};
+  if ((also_off & kDispAlsoOffTemperature) != 0) {
+    i.kind = DispIntentKind::TemperatureOff;
+    *bit   = kDispAlsoOffTemperature;
+  } else if ((also_off & kDispAlsoOffHumidity) != 0) {
+    i.kind = DispIntentKind::HumidityOff;
+    *bit   = kDispAlsoOffHumidity;
+  } else {
+    i.kind = DispIntentKind::PhototherapyOff;
+    *bit   = kDispAlsoOffPhototherapy;
+  }
+  return i;
+}
+
 } // namespace
 
 bool dispLanguageNeedsSync(const DispState *state, uint32_t state_age_ms, int own_language)
@@ -88,7 +149,7 @@ bool dispLanguageNeedsSync(const DispState *state, uint32_t state_age_ms, int ow
 }
 
 DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const DispIntent &intent,
-                           char *out, size_t len)
+                           char *out, size_t len, unsigned also_off)
 {
   // A4: no command without a fresh state to build it on. Before the first
   // CTRL,STATE the display does not know what runs, and a line built on its
@@ -240,6 +301,18 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
     return DispBuild::OutOfRange;
   }
 
+  // What is switched off on top of the intent (finding H-135).
+  if ((also_off & kDispAlsoOffTemperature) != 0) {
+    act &= ~kActTemperature;
+  }
+  if ((also_off & kDispAlsoOffHumidity) != 0) {
+    act &= ~kActHumidity;
+  }
+  if ((also_off & kDispAlsoOffPhototherapy) != 0) {
+    photo     = 0;
+    photo_min = 0;
+  }
+
   if (out == nullptr || len == 0) {
     return DispBuild::TooLong;
   }
@@ -328,20 +401,48 @@ bool dispStateMatches(const DispState &state, const DispIntent &intent)
 DispBuild DispCommandSender::submit(const DispIntent &intent, const DispState *state,
                                     uint32_t state_age_ms, uint32_t now_ms)
 {
-  // Another kind of order while one is in flight: refused, never built on a
-  // state that does not report the pending order yet (see the class).
-  if (status_ == Status::Pending && intent.kind != intent_.kind) {
-    return DispBuild::Busy;
+  DispIntent next = intent;
+  unsigned also   = 0;
+  bool rides      = false;
+  // An order already on its way to the board: the state at hand may predate it.
+  const bool in_flight = status_ == Status::Pending && (sent_once_ || after_sent_);
+  if (status_ == Status::Pending) {
+    also = also_off_;
+    if (intent.kind != intent_.kind) {
+      // Another kind of order while one is in flight: refused, never built on
+      // a state that does not report the pending order yet (see the class).
+      // Except the order to switch a therapy off, which always goes through.
+      const unsigned off = offBit(intent.kind);
+      if (off == 0) {
+        return DispBuild::Busy;
+      }
+      if (therapyOf(intent_.kind) != off) {
+        // It rides with the pending order, in the same line.
+        next  = intent_;
+        also |= off;
+        rides = true;
+      }
+      // Otherwise the pending order is about that very therapy: the order to
+      // switch it off takes its place.
+    }
   }
   char line[kLineMax];
-  const DispBuild b = dispBuildCommand(state, state_age_ms, intent, line, sizeof(line));
+  DispBuild b = dispBuildCommand(state, state_age_ms, next, line, sizeof(line), also);
+  if (b != DispBuild::Ok && rides && b != DispBuild::NoState && b != DispBuild::StaleState) {
+    // The pending order no longer applies: the order to switch off goes alone.
+    next = intent;
+    also = also_off_;
+    b    = dispBuildCommand(state, state_age_ms, next, line, sizeof(line), also);
+  }
   if (b != DispBuild::Ok) {
     return b;
   }
   // A new intent of the same kind replaces the one pending: the operator's
   // last choice wins.
   status_     = Status::Pending;
-  intent_     = intent;
+  intent_     = next;
+  also_off_   = also;
+  after_sent_ = in_flight;
   started_ms_ = now_ms;
   sent_ms_    = now_ms;
   sent_once_  = false;
@@ -358,7 +459,12 @@ const char *DispCommandSender::poll(const DispState *state, uint32_t state_age_m
   }
   const bool fresh = state != nullptr && state_age_ms <= kDispStateMaxAgeMs;
   // Confirmed only by a fresh state: an old one says nothing of the order.
-  if (fresh && dispStateMatches(*state, intent_)) {
+  // After an order that was already sent, only a state received after the
+  // line of this one went out (see the class).
+  const bool newer = !after_sent_ ||
+                     (sent_once_ && since(now_ms, sent_ms_) > 0 &&
+                      state_age_ms < static_cast<uint32_t>(since(now_ms, sent_ms_)));
+  if (fresh && newer && dispStateMatches(*state, intent_) && offsMatch(*state, also_off_)) {
     status_ = Status::Confirmed;
     return nullptr;
   }
@@ -376,7 +482,15 @@ const char *DispCommandSender::poll(const DispState *state, uint32_t state_age_m
   // Rebuilt on the newest state, so a field the board changed meanwhile (an
   // alarm that ended the phototherapy, another order) is not overwritten
   // with the value it had when the operator acted.
-  const DispBuild b = dispBuildCommand(state, state_age_ms, intent_, line_, sizeof(line_));
+  DispBuild b = dispBuildCommand(state, state_age_ms, intent_, line_, sizeof(line_), also_off_);
+  if (b != DispBuild::Ok && also_off_ != 0) {
+    // The intent no longer applies, but what rides with it still has to be
+    // switched off: the first of those orders takes its place.
+    unsigned bit = 0;
+    intent_      = offIntent(also_off_, &bit);
+    also_off_ &= ~bit;
+    b = dispBuildCommand(state, state_age_ms, intent_, line_, sizeof(line_), also_off_);
+  }
   if (b != DispBuild::Ok) {
     // The intent no longer applies (e.g. a set point for a control the board
     // has switched off meanwhile): it cannot be carried out.
@@ -391,6 +505,8 @@ const char *DispCommandSender::poll(const DispState *state, uint32_t state_age_m
 void DispCommandSender::acknowledge()
 {
   if (status_ == Status::Confirmed || status_ == Status::Failed) {
-    status_ = Status::Idle;
+    status_     = Status::Idle;
+    also_off_   = 0;
+    after_sent_ = false;
   }
 }

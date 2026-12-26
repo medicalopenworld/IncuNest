@@ -44,13 +44,21 @@ void test_silence_line(void)
 void test_reset_line(void)
 {
   AlarmId id = ALARM_HEATER_FAULT;
-  TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET", &id));
-  TEST_ASSERT_EQUAL(ALARM_NONE, id); // every latched alarm
-  id = ALARM_HEATER_FAULT;
-  TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,0", &id));
-  TEST_ASSERT_EQUAL(ALARM_NONE, id);
+  TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,1", &id));
+  TEST_ASSERT_EQUAL(1, id);
+  TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,27", &id));
+  TEST_ASSERT_EQUAL(ALARM_COUNT - 1, id);
   TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,12", &id));
   TEST_ASSERT_EQUAL(ALARM_HEATER_FAULT, id);
+  // Finding H-135: no line resets every latched alarm at once.
+  const char *all[] = {"HMI,ALM_RESET", "HMI,ALM_RESET,0"};
+  for (const char *line : all) {
+    id = ALARM_HEATER_FAULT;
+    if (hmiParseAlmReset(line, &id)) {
+      TEST_FAIL_MESSAGE(line);
+    }
+    TEST_ASSERT_EQUAL(ALARM_HEATER_FAULT, id); // untouched
+  }
 
   const char *bad[] = {"HMI,ALM_RESET,",  "HMI,ALM_RESET,28", "HMI,ALM_RESET,x", "HMI,ALM_RESET,1,2",
                        "HMI,ALM_RESETS", "HMI,ALM_RESET 1",  "HMI,ALM_RESET,-1"};
