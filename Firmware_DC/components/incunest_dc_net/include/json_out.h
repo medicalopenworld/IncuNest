@@ -1,7 +1,7 @@
 // A flat JSON object written into a caller's buffer, for the telemetry and
 // attribute messages of ThingsBoard (E1.3, step 3). No ESP-IDF and no heap.
 //
-// Why not ArduinoJson here: the current firmware lost telemetry keys without
+// Why not a JSON library here: the current firmware lost telemetry keys without
 // notice when its document pool filled (see its comments around
 // THINGSBOARD_FIELDS_AMOUNT). This writer has one limit, the buffer, and says
 // so: once a member does not fit, the object is void and finish() returns 0.

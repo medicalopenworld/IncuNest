@@ -292,12 +292,54 @@ static void test_parse_numero_invalido(void) {
 
 // --- JSON ------------------------------------------------------------------
 
+// The texts the unit writes are read back with its own reader (json_reader.h),
+// which refuses anything that is not strict JSON.
+
+// How many members an object has, by walking its text.
+static unsigned members(const JsonValue &object) {
+  if (!object.is(JsonKind::Object)) {
+    return 0;
+  }
+  unsigned n = 0;
+  int depth = 0;
+  bool in_string = false;
+  bool any = false;
+  for (const char *p = object.begin + 1; p < object.end - 1; p++) {
+    if (in_string) {
+      if (*p == '\\') {
+        p++;
+      } else if (*p == '"') {
+        in_string = false;
+      }
+      continue;
+    }
+    if (*p == '"') {
+      in_string = true;
+      any = true;
+    } else if (*p == '{' || *p == '[') {
+      depth++;
+    } else if (*p == '}' || *p == ']') {
+      depth--;
+    } else if (*p == ',' && depth == 0) {
+      n++;
+    }
+  }
+  return any ? n + 1 : 0;
+}
+
+// The number under a key; a NaN (which fails every comparison) if there is none.
+static double number(const JsonValue &object, const char *key) {
+  double d = NAN;
+  jsonNumber(jsonMember(object, key), &d);
+  return d;
+}
+
 static bool from_json(const char *json, float *out, bool allow_bool = true) {
-  StaticJsonDocument<128> doc;
-  if (deserializeJson(doc, json) != DeserializationError::Ok) {
+  JsonValue doc;
+  if (!jsonParse(json, &doc)) {
     return false;
   }
-  return runtime_config_json_number(doc["v"], allow_bool, out);
+  return runtime_config_json_number(jsonMember(doc, "v"), allow_bool, out);
 }
 
 static void test_json_acepta_numeros_y_booleanos(void) {
@@ -358,12 +400,11 @@ static void test_eco_solo_lleva_las_claves_pendientes(void) {
   TEST_ASSERT_TRUE(n > 0);
   TEST_ASSERT_EQUAL_UINT(strlen(buf), n);
 
-  StaticJsonDocument<512> doc;
-  TEST_ASSERT_EQUAL_INT(DeserializationError::Ok,
-                        deserializeJson(doc, buf).code());
-  TEST_ASSERT_EQUAL_UINT(2, doc.size());
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, 38.0f, doc["air_tmax"].as<float>());
-  TEST_ASSERT_EQUAL_INT(60, doc["gprs_act"].as<int>());
+  JsonValue doc;
+  TEST_ASSERT_TRUE(jsonParse(buf, &doc));
+  TEST_ASSERT_EQUAL_UINT(2, members(doc));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 38.0f, (float)number(doc, "air_tmax"));
+  TEST_ASSERT_EQUAL_INT(60, (int)number(doc, "gprs_act"));
 }
 
 static void test_eco_de_fan_pid_en_es_booleano(void) {
@@ -399,12 +440,11 @@ static void test_eco_completo_a_valores_maximos_cabe(void) {
   TEST_ASSERT_TRUE(n > 0);
   TEST_ASSERT_TRUE(n < sizeof(buf));
 
-  StaticJsonDocument<512> doc;
-  TEST_ASSERT_EQUAL_INT(DeserializationError::Ok,
-                        deserializeJson(doc, buf).code());
-  TEST_ASSERT_EQUAL_UINT(RCFG_COUNT, doc.size());
-  TEST_ASSERT_EQUAL_INT(86400, doc["gprs_stby"].as<int>());
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, 12.0f, doc["heater_amps"].as<float>());
+  JsonValue doc;
+  TEST_ASSERT_TRUE(jsonParse(buf, &doc));
+  TEST_ASSERT_EQUAL_UINT(RCFG_COUNT, members(doc));
+  TEST_ASSERT_EQUAL_INT(86400, (int)number(doc, "gprs_stby"));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 12.0f, (float)number(doc, "heater_amps"));
 }
 
 static void test_eco_con_mascara_vacia_o_buffer_corto_devuelve_cero(void) {
@@ -714,14 +754,13 @@ static void test_eco_lleva_origen_y_epoch_por_clave(void) {
              RCFG_MASK(RCFG_GPRS_ACT),
       src, ep, buf, sizeof(buf));
   TEST_ASSERT_TRUE(n > 0);
-  StaticJsonDocument<512> doc;
-  TEST_ASSERT_EQUAL_INT(DeserializationError::Ok,
-                        deserializeJson(doc, buf).code());
-  TEST_ASSERT_EQUAL_STRING("tb-gprs@1730000000", doc["cfg_src_gprs_stby"]);
-  TEST_ASSERT_EQUAL_STRING("web", doc["cfg_src_air_tmax"]);
+  JsonValue doc;
+  TEST_ASSERT_TRUE(jsonParse(buf, &doc));
+  TEST_ASSERT_TRUE(jsonStringEquals(jsonMember(doc, "cfg_src_gprs_stby"), "tb-gprs@1730000000"));
+  TEST_ASSERT_TRUE(jsonStringEquals(jsonMember(doc, "cfg_src_air_tmax"), "web"));
   // Sin origen conocido no se inventa una clave.
-  TEST_ASSERT_TRUE(doc["cfg_src_gprs_act"].isNull());
-  TEST_ASSERT_EQUAL_INT(3 + 2, (int)doc.size());
+  TEST_ASSERT_FALSE(jsonMember(doc, "cfg_src_gprs_act").exists());
+  TEST_ASSERT_EQUAL_INT(3 + 2, (int)members(doc));
 }
 
 static void test_eco_con_origen_de_las_nueve_cabe_en_el_buffer(void) {
@@ -755,27 +794,26 @@ static void test_auditoria_cfg_change(void) {
                                                sizeof(buf));
   TEST_ASSERT_TRUE(n > 0);
   TEST_ASSERT_EQUAL_UINT(strlen(buf), n);
-  StaticJsonDocument<256> doc;
-  TEST_ASSERT_EQUAL_INT(DeserializationError::Ok,
-                        deserializeJson(doc, buf).code());
-  JsonObject e = doc["cfg_change"];
-  TEST_ASSERT_FALSE(e.isNull());
-  TEST_ASSERT_EQUAL_STRING("air_tmax", e["key"]);
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, 38.0f, e["old"].as<float>());
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, 40.0f, e["new"].as<float>());
-  TEST_ASSERT_EQUAL_STRING("tb-gprs", e["origin"]);
-  TEST_ASSERT_EQUAL_UINT32(1730000000u, e["epoch"].as<uint32_t>());
+  JsonValue doc;
+  TEST_ASSERT_TRUE(jsonParse(buf, &doc));
+  const JsonValue e = jsonMember(doc, "cfg_change");
+  TEST_ASSERT_TRUE(e.is(JsonKind::Object));
+  TEST_ASSERT_TRUE(jsonStringEquals(jsonMember(e, "key"), "air_tmax"));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 38.0f, (float)number(e, "old"));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 40.0f, (float)number(e, "new"));
+  TEST_ASSERT_TRUE(jsonStringEquals(jsonMember(e, "origin"), "tb-gprs"));
+  TEST_ASSERT_EQUAL_UINT32(1730000000u, (uint32_t)number(e, "epoch"));
 }
 
 static void test_auditoria_de_un_entero_y_buffer_corto(void) {
   char buf[RCFG_AUDIT_JSON_MAX];
   TEST_ASSERT_TRUE(runtime_config_format_audit(RCFG_GPRS_STBY, 3600.0f, 1800.0f,
                                                "web", 0, buf, sizeof(buf)) > 0);
-  StaticJsonDocument<256> doc;
-  TEST_ASSERT_EQUAL_INT(DeserializationError::Ok,
-                        deserializeJson(doc, buf).code());
-  TEST_ASSERT_EQUAL_INT(1800, doc["cfg_change"]["new"].as<int>());
-  TEST_ASSERT_EQUAL_UINT32(0, doc["cfg_change"]["epoch"].as<uint32_t>());
+  JsonValue doc;
+  TEST_ASSERT_TRUE(jsonParse(buf, &doc));
+  const JsonValue e = jsonMember(doc, "cfg_change");
+  TEST_ASSERT_EQUAL_INT(1800, (int)number(e, "new"));
+  TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)number(e, "epoch"));
   char corto[20];
   TEST_ASSERT_EQUAL_UINT(
       0, runtime_config_format_audit(RCFG_GPRS_STBY, 1.0f, 2.0f, "web", 0, corto,
@@ -790,10 +828,10 @@ static void test_cfg_rejected(void) {
   const size_t n = runtime_config_format_rejected(
       "air_tmax", "not allowed remotely", buf, sizeof(buf));
   TEST_ASSERT_TRUE(n > 0);
-  StaticJsonDocument<128> doc;
-  TEST_ASSERT_EQUAL_INT(DeserializationError::Ok,
-                        deserializeJson(doc, buf).code());
-  TEST_ASSERT_EQUAL_STRING("air_tmax: not allowed remotely", doc["cfg_rejected"]);
+  JsonValue doc;
+  TEST_ASSERT_TRUE(jsonParse(buf, &doc));
+  TEST_ASSERT_TRUE(jsonStringEquals(jsonMember(doc, "cfg_rejected"),
+                                    "air_tmax: not allowed remotely"));
   char corto[12];
   TEST_ASSERT_EQUAL_UINT(0, runtime_config_format_rejected("air_tmax", "x", corto,
                                                            sizeof(corto)));
@@ -806,9 +844,10 @@ static void test_cfg_rejected_no_rompe_el_json_con_comillas(void) {
   const size_t n =
       runtime_config_format_rejected("a\"b", "c\\d", buf, sizeof(buf));
   TEST_ASSERT_TRUE(n > 0);
-  StaticJsonDocument<128> doc;
-  TEST_ASSERT_EQUAL_INT(DeserializationError::Ok,
-                        deserializeJson(doc, buf).code());
+  JsonValue doc;
+  TEST_ASSERT_TRUE(jsonParse(buf, &doc));
+  // The quote and the bar are replaced, not escaped.
+  TEST_ASSERT_TRUE(jsonStringEquals(jsonMember(doc, "cfg_rejected"), "a?b: c?d"));
 }
 
 // --- linea de la consola USB ---------------------------------------------

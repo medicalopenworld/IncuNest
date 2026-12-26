@@ -345,20 +345,22 @@ bool runtime_config_parse_number(const char *text, float *out) {
   return true;
 }
 
-bool runtime_config_json_number(JsonVariantConst v, bool allow_bool,
+bool runtime_config_json_number(const JsonValue &v, bool allow_bool,
                                 float *out) {
   if (out == nullptr) {
     return false;
   }
-  if (v.is<bool>()) {
+  bool flag = false;
+  if (jsonBool(v, &flag)) {
     if (!allow_bool) {
       return false;
     }
-    *out = v.as<bool>() ? 1.0f : 0.0f;
+    *out = flag ? 1.0f : 0.0f;
     return true;
   }
-  if (v.is<float>()) {  // en ArduinoJson 6 cubre enteros y reales, no cadenas
-    *out = v.as<float>();
+  double number = 0.0;
+  if (jsonNumber(v, &number)) {  // integers and reals; never a string
+    *out = (float)number;
     return true;
   }
   return false;

@@ -1,6 +1,5 @@
 #include "system/ppg_snapshot.h"
 
-#include <ArduinoJson.h>
 #include <cstdio>
 
 #include "config/telemetry_keys.h"
@@ -72,11 +71,10 @@ bool publish(esp_mqtt_client_handle_t c, const char *json, size_t len)
 
 bool sendChunk(esp_mqtt_client_handle_t c)
 {
-  static StaticJsonDocument<PPG_SNAPSHOT_CHUNK_DOC_CAPACITY> doc; // client task only; off its stack
-  JsonArray series   = doc.to<JsonArray>();
-  const uint16_t end = ppg_chunk_to_json(series, s_buf, s_next, kSamples, s_last_ts, 1000u / kFsHz);
-  const size_t n     = serializeJson(series, s_json, sizeof(s_json));
-  if (n == 0 || n >= sizeof(s_json) - 1 || !publish(c, s_json, n)) {
+  uint16_t end   = s_next;
+  const size_t n = ppg_chunk_to_json(s_json, sizeof(s_json), s_buf, s_next, kSamples, s_last_ts,
+                                     1000u / kFsHz, &end);
+  if (n == 0 || !publish(c, s_json, n)) {
     return false;
   }
   s_next = end;

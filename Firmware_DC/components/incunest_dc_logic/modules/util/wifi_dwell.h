@@ -88,7 +88,7 @@ uint16_t wifi_dwell_span_days(const WifiDwell *st, uint32_t nowEpoch);
 // Copia `in` a `out` dejando solo ASCII imprimible (0x20..0x7E) y sustituyendo
 // cualquier otro byte por '?'. Trunca a outSize-1 y termina siempre en NUL.
 //
-// Un SSID son bytes arbitrarios: ArduinoJson escapa bien la comilla y la
+// Un SSID son bytes arbitrarios: quien escribe el JSON escapa la comilla y la
 // barra invertida, pero no arregla un UTF-8 invalido, y eso dentro de un
 // payload MQTT es un problema del broker. Se corta en el origen.
 void wifi_dwell_sanitize_ssid(const char *in, char *out, size_t outSize);

@@ -724,7 +724,8 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 |---|---|---|
 | 0.1.0 | 0.1.0 | E1.1 a E1.5: todo lo anterior al 2026-12-26 |
 | 0.2.0 | 0.2.0 | Bloque 1 de seguridad (PR #89). La pantalla cambia por la alarma 23, que comparte con la placa base |
-| 0.3.0 | 0.3.0 | Bloque 2 (en curso): modo de control guardado, ventana propia de la humedad, alarmas 24 y 25 |
+| 0.3.0 | 0.3.0 | Bloque 2: modo de control guardado, ventana propia de la humedad, alarmas 24 y 25. Los PR #91 y #92 (bloque 3 y correcciones de la revisión) entraron sin subir el número |
+| 0.4.0 | 0.3.0 | Sin la biblioteca ArduinoJson: el JSON se lee y se escribe con código propio (DIF-227 a DIF-229). La pantalla no cambia: no usa nada de eso |
 ## Estructura
 
 | Carpeta | Contenido |
@@ -761,8 +762,7 @@ python Firmware_DC\tools\check_sdkconfig_defaults.py Firmware_DC\motherBoard Fir
 
 Prueban la lógica pura (`components/incunest_dc_logic`) sin placa. Hacen falta
 ESP-IDF (Unity sale de ahí), un compilador de C++ para el PC con CMake y Ninja
-(en Windows, MinGW-w64 en `C:\mingw64\bin`) y red la primera vez (descarga
-ArduinoJson 6.21.5):
+(en Windows, MinGW-w64 en `C:\mingw64\bin`). No descargan nada:
 
 ```powershell
 powershell -File Firmware_DC\host_tests\run_host_tests.ps1
