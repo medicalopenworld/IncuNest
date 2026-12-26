@@ -249,6 +249,17 @@ bool dispParseDuty(const char *line, DispDuty *out)
   return true;
 }
 
+bool dispParseNet(const char *line, uint8_t *modem)
+{
+  Field f[1];
+  int v = 0;
+  if (splitFields(line, "CTRL,NET,", f, 1) != 1 || !parseInt(f[0], NET_MODEM_OFF, NET_MODEM_NO_DATA, &v)) {
+    return false;
+  }
+  *modem = static_cast<uint8_t>(v);
+  return true;
+}
+
 bool dispParseTime(const char *line, DispTime *out)
 {
   // CTRL,TIME,epoch[,tzq,tzsrc,src]: the last three are optional

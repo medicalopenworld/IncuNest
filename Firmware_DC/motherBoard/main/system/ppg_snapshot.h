@@ -23,7 +23,8 @@ PpgCapture ppgSnapshotRequest(uint32_t now_ms);
 
 // From the ThingsBoard client task, every turn while connected: the
 // automatic capture and one message of a ready snapshot at a time.
-void ppgSnapshotStep(esp_mqtt_client_handle_t c, uint32_t now_ms);
+// automatic false (over the 2G, as the current firmware): only on request.
+void ppgSnapshotStep(esp_mqtt_client_handle_t c, uint32_t now_ms, bool automatic);
 
 // The link went down: a send under way is dropped (as the current firmware
 // after its timeout).

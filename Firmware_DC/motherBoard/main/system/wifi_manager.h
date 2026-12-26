@@ -37,6 +37,11 @@ void wifiManagerStart(int32_t serial_number);
 // Returns false if the queue is full or the task is not running.
 bool wifiManagerSetCredentials(const char *ssid, const char *password);
 
+// Bench only (HMI,WIFI_EN of the current firmware): leaves the WiFi for this
+// long, to try the 2G. It comes back by itself, so the board is never lost.
+constexpr uint32_t kWifiBenchPauseMaxS = 900;
+bool wifiManagerBenchPause(uint32_t seconds);
+
 WifiManagerStatus wifiManagerStatus(void);
 
 // The time SNTP brought, as an epoch (UTC) of now, once per synchronisation:

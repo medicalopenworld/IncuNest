@@ -96,6 +96,9 @@ struct Core {
   uint32_t duty_ms;
   DispDuty duty;
 
+  bool net_known;
+  uint8_t net_modem;
+
   DispAlarmTable alarms;
 
   // Pulse oximeter (stage D3). The waveform does not pass through here: it
@@ -329,7 +332,7 @@ void offerRtcTime(uint32_t now)
 }
 
 enum class LineKind : uint8_t {
-  Noise, Malformed, Ignored, State, Tel, Duty, Time, Alarm, History, Desc, Probe, Vit, Ppg,
+  Noise, Malformed, Ignored, State, Tel, Duty, Net, Time, Alarm, History, Desc, Probe, Vit, Ppg,
   ProfileList, ProfileAck, ProfileRange, ProfileHistory, WeightHistory,
   TimeAck, Service, Ftest, FtestDone, FtestReject
 };
@@ -341,6 +344,7 @@ struct Parsed {
     DispState state;
     DispTel tel;
     DispDuty duty;
+    uint8_t net;
     DispTime time;
     DispAlarm alarm;
     DispAlarmHistory history;
@@ -391,6 +395,9 @@ void parseLine(const char *line, Parsed *p)
   } else if (startsWith(line, "CTRL,DUTY,")) {
     p->kind = LineKind::Duty;
     ok      = dispParseDuty(line, &p->u.duty);
+  } else if (startsWith(line, "CTRL,NET,")) {
+    p->kind = LineKind::Net;
+    ok      = dispParseNet(line, &p->u.net);
   } else if (startsWith(line, "CTRL,TIME_ACK,")) {
     p->kind = LineKind::TimeAck;
     ok      = dispParseTimeAck(line, &p->u.time_ack);
@@ -508,6 +515,10 @@ bool handleLine(const char *line, uint32_t now, TaskLog *log)
       s_core.duty       = p.u.duty;
       s_core.duty_known = true;
       s_core.duty_ms    = now;
+      break;
+    case LineKind::Net:
+      s_core.net_modem = p.u.net;
+      s_core.net_known = true;
       break;
     case LineKind::Time:
       s_core.clock.board_time = p.u.time;
@@ -823,6 +834,7 @@ void Communication_Task(void *)
         s_core.state_known      = false;
         s_core.tel_known        = false;
         s_core.duty_known       = false;
+        s_core.net_known        = false;
         s_core.clock.time_known = false;
         s_core.probe_known      = false;
         s_core.vit_known        = false;
@@ -1077,6 +1089,9 @@ void Communication_Snapshot(DispLinkSnapshot *out)
   out->duty_known  = s_core.duty_known;
   out->duty_age_ms = s_core.duty_known ? now - s_core.duty_ms : kAgeUnknown;
   out->duty        = s_core.duty;
+
+  out->net_known = s_core.net_known;
+  out->net_modem = s_core.net_modem;
 
   out->probe_known  = s_core.probe_known;
   out->probe_age_ms = s_core.probe_known ? now - s_core.probe_ms : kAgeUnknown;

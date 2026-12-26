@@ -310,6 +310,12 @@ size_t hmiFormatState(char *buf, size_t len, const HmiStateFields &f)
   return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
 }
 
+size_t hmiFormatNet(char *buf, size_t len, int modem)
+{
+  const int n = snprintf(buf, len, "CTRL,NET,%d\n", modem);
+  return (n > 0 && static_cast<size_t>(n) < len) ? static_cast<size_t>(n) : 0;
+}
+
 bool hmiBattDue(const HmiBattSent &sent, uint32_t report, bool state_requested, uint32_t now_ms)
 {
   if (((report >> 16) & 0xFFu) == PROTO_BATT_STATE_UNKNOWN) {

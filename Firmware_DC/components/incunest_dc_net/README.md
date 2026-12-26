@@ -94,3 +94,19 @@ the crash report and Drive: the next steps of E1.3. mbedTLS does not check
 the dates of certificates (`CONFIG_MBEDTLS_HAVE_TIME_DATE` off, the default):
 a board with no time yet must still reach the servers. To be weighed with the
 TLS of ThingsBoard.
+
+## The 2G link (E1.4)
+
+`modem_link.h` is the pure part of the 2G link (`host_tests/test_dc_modem_link`):
+what to do next with the SIM800C and what to do when it fails. The task that
+owns the modem is `motherBoard/main/system/modem_manager`, behind
+`CONFIG_INCUNEST_DC_MODEM` (off by default until the stage is finished).
+
+Kept from the current firmware: the three APN and their order, 10 s between
+them, the registration checked every 30 s with the link up, VBAT off at least
+2 s, and no 2G for the session after a crash (`gprs_boot_policy`).
+
+Different on purpose (DIF-172 to DIF-176): the modem is switched off and
+tried again with a growing wait instead of a restart every 30 s; the reason
+for no link is kept; no PIN is sent; two explicit "not registered" drop the
+link, not one late answer; PPP with the network in the ESP32-S3.

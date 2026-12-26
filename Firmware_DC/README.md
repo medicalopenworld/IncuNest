@@ -612,6 +612,44 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   actualización); con TLS espera a H-109.
 - **Siguientes:** la tarjeta del aviso a la familia en la pantalla (interfaz),
   `mb_rcfg` con E1.4, y probar contra el servidor lo que espera a H-109.
+- **H-109, 2026-12-22, sigue abierto:** el 8883 del servidor acepta TLS 1.3 con
+  un certificado válido, pero detrás contesta un servidor web (HTTP 404), no
+  MQTT. Con un token inventado, el 1883 contesta a MQTT en 0,3 s y el 8883 no
+  contesta en 12 s (medido desde el PC).
+- **E1.4, ThingsBoard por 2G (el paso de red, probado en el banco):** el
+  mismo cliente sale por el 2G cuando la WiFi lleva 30 s caída, con los periodos
+  de envío del firmware actual, y vuelve a la WiFi en cuanto hay (DIF-183 a
+  DIF-186). La actualización por 2G no está: espera una decisión. Para probarlo
+  en el banco, `POST /debug/act` con `wifi_off=<segundos>` (máximo 900) deja la
+  WiFi ese tiempo; al volver, `/debug/state` → `tb` dice `connects_2g`,
+  `sent_2g` y `open_ms`.
+  En el banco (2026-12-22, WiFi cortada 150 s): relevo a los 30 s justos, TLS
+  por el módem en unos 4 s, reintento a los 30 s del primer fallo y vuelta a la
+  WiFi sola; memoria interna mínima, 42,7 kB. Ningún dato llegó al servidor, ni
+  por WiFi ni por 2G: el 8883 no habla MQTT (H-109).
+  Repetido el mismo día sin cifrar, con el sí de Alex (modo de banco, puerto
+  1883, WiFi cortada 100 s): el servidor acepta la conexión por 2G en 2,1 s, salen
+  la configuración y una telemetría, la sesión se mantiene 69 s y vuelve a la
+  WiFi; memoria interna mínima, 45,4 kB. La placa volvió después a la versión
+  cifrada. Sin probar en la placa: los periodos de 60 s y 180 s (hace falta una
+  terapia en marcha) y el aviso al apagarla.
+- **E1.4, hora sin WiFi (probada en el banco el 2026-12-22):** arrancando con el
+  punto de acceso apagado, la hora por NTP llega por el 2G a los 28 s del
+  arranque, 5 s después de tener enlace (DIF-187). La hora y el huso de la red
+  móvil (NITZ) no llegan con la SIM del banco: con el ajuste ya guardado en el
+  módem y tras reiniciarlo, su reloj sigue en 2004 a los 2 min. Así, una unidad
+  que nunca haya tenido WiFi sabe la hora UTC, pero no su huso. Estado en
+  `/debug/state` → `modem` (`cclk`, `clock_reads`, `clock_valid`).
+- **E1.4, velocidad del 2G (medida en el banco el 2026-12-22):** 100 kB por HTTPS
+  desde el servidor de ThingsBoard en 20,1 s, unos 5 kB/s, con CSQ 17; abrir la
+  conexión cifrada, 4,5 s. La imagen de la placa (1,5 MB) tardaría unos 5 min
+  como mínimo; por MQTT, bloque a bloque, más. Un servidor público de descargas
+  no contestó por esta SIM; ThingsBoard, la hora y otros dos sitios sí.
+- **E1.4, revisión de otra sesión (2026-12-22):** corregido que el «false» de una
+  alarma ya apagada pudiera perderse al cambiar de red (cada conexión nueva lo
+  repite, y también el modo de control); la espera entre intentos por 2G se
+  conserva si el enlace va y viene; la pantalla ya no puede mostrar «WiFi con
+  servidor» por una sesión del 2G; y `/debug/state` tiene sitio de sobra.
 
 Etapa D1 de la pantalla «Pantalla principal y enlace» (plan aprobado por Alex
 el 2026-12-14). La interfaz provisional se sustituye por una arquitectura

@@ -25,6 +25,7 @@
 #include "system/tb_ota_client.h"
 #include "system/crash_reporter.h"
 #include "system/ppg_snapshot.h"
+#include "system/modem_manager.h"
 #include "system/wifi_manager.h"
 
 namespace {
@@ -217,11 +218,35 @@ size_t boardStateJson(char *buf, size_t len)
           static_cast<unsigned>(wifi.tz_requests), static_cast<unsigned>(wifi.tz_ok),
           wifi.tls_internal_peak, wifi.stack_free);
 
+  // The 2G link (E1.4). Internal RAM in bytes free at each point.
+  const ModemManagerStatus modem = modemManagerStatus();
+  if (modem.enabled) {
+    out.add(",\"modem\":{\"phase\":\"%s\",\"fault\":\"%s\",\"crash_hold\":%s,\"retry_in_s\":%u,"
+            "\"csq\":%d,\"reg\":%d,\"oper\":\"%s\",\"module\":\"%s\",\"ccid\":\"%s\",\"apn\":\"%s\","
+            "\"ppp\":%s,\"tries\":%u,\"onlines\":%u,\"drops\":%u,\"fails\":%u,"
+            "\"boot_ms\":%u,\"net_ms\":%u,\"dial_ms\":%u,",
+            modem.phase, modem.fault, modem.crash_hold ? "true" : "false",
+            static_cast<unsigned>(modem.retry_in_s), modem.csq, modem.reg_stat, modem.oper,
+            modem.module, modem.ccid, modem.apn, modem.ppp_up ? "true" : "false",
+            static_cast<unsigned>(modem.tries), static_cast<unsigned>(modem.onlines),
+            static_cast<unsigned>(modem.drops), static_cast<unsigned>(modem.fails),
+            static_cast<unsigned>(modem.boot_ms), static_cast<unsigned>(modem.net_ms),
+            static_cast<unsigned>(modem.dial_ms));
+    out.add("\"mem_off\":%u,\"mem_on\":%u,\"mem_ppp\":%u,\"mem_tls\":%u,\"mem_min\":%u,"
+            "\"tls_done\":%s,\"tls\":%s,\"tls_ms\":%u,\"stack_free\":%d,"
+            "\"cclk\":\"%s\",\"clock_reads\":%u,\"clock_valid\":%u}",
+            static_cast<unsigned>(modem.mem_off_b), static_cast<unsigned>(modem.mem_on_b),
+            static_cast<unsigned>(modem.mem_ppp_b), static_cast<unsigned>(modem.mem_tls_b),
+            static_cast<unsigned>(modem.mem_min_b), modem.tls_done ? "true" : "false",
+            modem.tls_ok ? "true" : "false", static_cast<unsigned>(modem.tls_ms), modem.stack_free, modem.cclk,
+            static_cast<unsigned>(modem.clock_reads), static_cast<unsigned>(modem.clock_valid));
+  }
+
   const TbClientStatus tb = tbClientStatus();
   out.add(",\"tb\":{\"state\":\"%s\",\"token\":%s,\"secrets\":%s,\"retry\":%u,\"requests\":%u,"
           "\"connects\":%u,\"disconnects\":%u,\"refused\":%u,\"refusal_code\":%d,\"sent\":%u,"
           "\"failed\":%u,\"too_long\":%u,\"config_sent\":%u,\"rpc\":%u,\"rpc_dropped\":%u,"
-          "\"rpc_answered\":%u,\"stack_free\":%d}",
+          "\"rpc_answered\":%u,\"stack_free\":%d,\"path\":\"%s\",\"connects_2g\":%u,\"sent_2g\":%u,\"open_ms\":%u}",
           tbClientStateName(tb.state), tb.has_token ? "true" : "false",
           tb.secrets_built_in ? "true" : "false", tb.provision_retry,
           static_cast<unsigned>(tb.provision_requests), static_cast<unsigned>(tb.connects),
@@ -229,7 +254,9 @@ size_t boardStateJson(char *buf, size_t len)
           static_cast<unsigned>(tb.telemetry_sent), static_cast<unsigned>(tb.telemetry_failed),
           static_cast<unsigned>(tb.telemetry_too_long), static_cast<unsigned>(tb.config_sent),
           static_cast<unsigned>(tb.rpc_received), static_cast<unsigned>(tb.rpc_dropped),
-          static_cast<unsigned>(tb.rpc_answered), tb.stack_free);
+          static_cast<unsigned>(tb.rpc_answered), tb.stack_free, tbPathName(tb.path),
+          static_cast<unsigned>(tb.connects_2g), static_cast<unsigned>(tb.telemetry_sent_2g),
+          static_cast<unsigned>(tb.open_ms));
 
   const TbOtaStatus ota = tbOtaStatus();
   out.add(",\"tb_ota\":{\"state\":\"%s\",\"assigned\":\"%s\",\"chunk\":%u,\"chunks\":%u,"

@@ -30,8 +30,12 @@
 #include "modules/alarms/alarms_module.h"
 #include "modules/sensors/sensors_module.h"
 #include "protocol/CommTask.h"
+#include "modules/util/therapy_off_edge.h"
+#include "sim_activation.h"
 #include "system/board_sensors.h"
+#include "system/modem_manager.h"
 #include "system/remote_restart.h"
+#include "system/stored_settings.h"
 #include "system/tb_ota_client.h"
 #include "system/wifi_manager.h"
 
@@ -81,7 +85,6 @@ constexpr const char *kProvisionSecret = nullptr;
 constexpr int kHwNum      = 19;  // IncuNest-DC supports the V19 only (config/board.h)
 constexpr char kHwRevision = 'A'; // HW_REVISION of the current firmware
 constexpr uint32_t kLoopMs        = 100;
-constexpr uint32_t kRetryMs       = 30000; // TX_THINGSBOARD_RECONNECT_MS of the current firmware
 constexpr uint32_t kTaskStack     = 6144;
 constexpr size_t kMsgMax          = 2048;
 constexpr size_t kAnswerMax       = 512;
@@ -89,6 +92,13 @@ constexpr size_t kAnswerMax       = 512;
 // (esp-mqtt reports a failed connect with a DISCONNECTED event; this is the
 // guard for anything it does not report).
 constexpr uint32_t kConnectTimeoutMs = 40000;
+// The same over the 2G, where the TLS handshake alone may take many seconds.
+constexpr uint32_t kConnectTimeout2gMs = 90000;
+constexpr uint32_t kStableMs           = 5 * 60 * 1000;
+// Keep-alive, s. Over the 2G as MQTT_KEEPALIVE of the current firmware: every
+// ping is a burst of the modem that is heard in the speaker.
+constexpr int kKeepaliveS   = 60;
+constexpr int kKeepalive2gS = 120;
 
 enum class Mode : uint8_t { None, Provision, Session };
 
@@ -129,9 +139,13 @@ TbProvisionPolicy s_policy;
 TbPublishSchedule s_schedule;
 TbTelemetryState s_tel_state;
 uint32_t s_next_try_ms           = 0;
+uint32_t s_fails                 = 0;            // connections that failed in a row
+TbPath s_path                    = TbPath::None; // of the current client
+TherapyOffEdge s_off_edge;                       // a therapy switched off and not told yet
 bool s_refusal_logged            = false;
 uint32_t s_started_ms            = 0;     // when the current client was started
 bool s_open                      = false; // the broker accepted the current client
+uint32_t s_connected_ms          = 0;     // when it did
 bool s_requested                 = false; // a provisioning request went out on it
 char s_msg[kMsgMax];
 
@@ -287,7 +301,20 @@ void stopClient()
   s_open      = false;
   s_requested = false;
   s_schedule.disconnected();
+  s_tel_state = tbStateForNewConnection(s_tel_state);
   clearEvents();
+}
+
+// The current client ended without success: the next try waits.
+void retryLater(uint32_t now)
+{
+  s_fails++;
+  s_next_try_ms = now + tbRetryMs(s_path, s_fails);
+}
+
+uint32_t connectTimeoutMs()
+{
+  return s_path == TbPath::Cellular ? kConnectTimeout2gMs : kConnectTimeoutMs;
 }
 
 bool startClient(Mode mode)
@@ -306,10 +333,11 @@ bool startClient(Mode mode)
   cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
 #endif
   cfg.credentials.username = (mode == Mode::Provision) ? kTbProvisionUser : s_token;
-  cfg.session.keepalive    = 60;
-  // The client task decides when to try again (kRetryMs), for both modes.
+  const bool cellular      = s_path == TbPath::Cellular;
+  cfg.session.keepalive    = cellular ? kKeepalive2gS : kKeepaliveS;
+  // The client task decides when to try again (tbRetryMs), for both modes.
   cfg.network.disable_auto_reconnect = true;
-  cfg.network.timeout_ms             = 10000;
+  cfg.network.timeout_ms             = cellular ? 30000 : 10000;
   cfg.buffer.size                    = 1024;
   cfg.buffer.out_size                = static_cast<int>(kMsgMax) + 64;
   cfg.task.stack_size                = 6144;
@@ -381,7 +409,7 @@ void provisionStep(uint32_t now)
       return;
     }
     if (!startClient(Mode::Provision)) {
-      s_next_try_ms = now + kRetryMs;
+      retryLater(now);
     }
     return;
   }
@@ -408,7 +436,7 @@ void provisionStep(uint32_t now)
     } else {
       ESP_LOGW(TAG, "provisioning request not sent");
       stopClient();
-      s_next_try_ms = now + kRetryMs;
+      retryLater(now);
     }
     return;
   }
@@ -433,13 +461,18 @@ void provisionStep(uint32_t now)
     memset(token, 0, sizeof(token));
     withStatus([](TbClientStatus &s) { s.provision_retry = s_policy.retry(); });
     // With a token, the session starts at once; otherwise the next try waits.
-    s_next_try_ms = s_has_token ? now : now + kRetryMs;
+    if (s_has_token) {
+      s_fails       = 0;
+      s_next_try_ms = now;
+    } else {
+      retryLater(now);
+    }
     return;
   }
   // No answer in time to a request that went out, or a connection that never
   // opened. Before the request, due() is true by design: it is not a timeout.
   const bool no_answer  = s_requested && s_policy.due(now);
-  const bool never_open = !s_open && static_cast<uint32_t>(now - s_started_ms) >= kConnectTimeoutMs;
+  const bool never_open = !s_open && static_cast<uint32_t>(now - s_started_ms) >= connectTimeoutMs();
   if (ev.refused || ev.disconnected || no_answer || never_open) {
     // Refused, dropped, or nothing in time: a new connection later.
     if (ev.refused) {
@@ -450,7 +483,7 @@ void provisionStep(uint32_t now)
     }
     ESP_LOGW(TAG, "provisioning connection %s", ev.refused ? "refused" : "lost or no answer");
     stopClient();
-    s_next_try_ms = now + kRetryMs;
+    retryLater(now);
   }
 }
 
@@ -508,6 +541,9 @@ TbPeriodicInput gather()
   in.photo_h      = h.usage_h[USAGE_PHOTO];
 
   in.alarms = al.bitmask;
+
+  in.cellular = s_path == TbPath::Cellular;
+  in.csq      = in.cellular ? modemManagerStatus().csq : -1;
   return in;
 }
 
@@ -536,6 +572,17 @@ void sendConfig()
   in.language         = h.language;
   in.calibrated       = s.skin_calibrated;
   in.fan_has_feedback = a.fan_setup.has_feedback;
+  in.cellular         = s_path == TbPath::Cellular;
+  static ModemManagerStatus modem;
+  static char iccid[24];
+  if (in.cellular) {
+    modem   = modemManagerStatus();
+    in.ccid = simIccidFrom(modem.ccid, iccid, sizeof(iccid)) ? iccid : nullptr;
+    in.imei = modem.imei;
+    in.apn  = modem.apn;
+    in.oper = modem.oper;
+    in.modem_power_cycles = modem.tries > 0 ? modem.tries - 1 : 0;
+  }
   const size_t n = tbBuildConfig(in, s_msg, sizeof(s_msg));
   if (n > 0 && publish(kTbTelemetryTopic, s_msg, n)) {
     s_schedule.configSent();
@@ -598,7 +645,11 @@ void sendTelemetry(uint32_t now)
     ESP_LOGE(TAG, "telemetry message does not fit in %u bytes", static_cast<unsigned>(sizeof(s_msg)));
   } else if (publish(kTbTelemetryTopic, s_msg, n)) {
     s_tel_state = next;
-    withStatus([](TbClientStatus &st) { st.telemetry_sent++; });
+    therapy_off_edge_published(&s_off_edge, now);
+    withStatus([&](TbClientStatus &st) {
+      st.telemetry_sent++;
+      st.telemetry_sent_2g += in.cellular ? 1 : 0;
+    });
   } else {
     withStatus([](TbClientStatus &st) { st.telemetry_failed++; });
   }
@@ -680,7 +731,7 @@ void sessionStep(uint32_t now)
       return;
     }
     if (!startClient(Mode::Session)) {
-      s_next_try_ms = now + kRetryMs;
+      retryLater(now);
     }
     return;
   }
@@ -691,15 +742,22 @@ void sessionStep(uint32_t now)
     s_refusal_logged = false;
     s_schedule.connected();
     setState(TbClientState::Connected);
-    withStatus([](TbClientStatus &s) { s.connects++; });
-    ESP_LOGI(TAG, "connected to ThingsBoard (%s)", kTransportName);
+    s_connected_ms = now;
+    const uint32_t open_ms = now - s_started_ms;
+    withStatus([&](TbClientStatus &s) {
+      s.connects++;
+      s.connects_2g += s_path == TbPath::Cellular ? 1 : 0;
+      s.open_ms = open_ms;
+    });
+    ESP_LOGI(TAG, "connected to ThingsBoard over %s (%s) in %u ms", tbPathName(s_path), kTransportName,
+             static_cast<unsigned>(open_ms));
     // esp-mqtt does not keep subscriptions across connections: on each one.
     if (esp_mqtt_client_subscribe_single(s_client, kTbRpcRequestTopicFilter, 0) < 0) {
       ESP_LOGW(TAG, "no subscription to the RPC requests");
     }
     tbOtaConnected(s_client);
   }
-  const bool never_open = !s_open && static_cast<uint32_t>(now - s_started_ms) >= kConnectTimeoutMs;
+  const bool never_open = !s_open && static_cast<uint32_t>(now - s_started_ms) >= connectTimeoutMs();
   if (ev.refused || ev.disconnected || never_open) {
     if (ev.refused) {
       withStatus([&](TbClientStatus &s) {
@@ -716,23 +774,40 @@ void sessionStep(uint32_t now)
     } else {
       ESP_LOGW(TAG, "connection with ThingsBoard lost");
     }
+    // A session that lasted starts the count of failures again; one that the
+    // broker drops at once does not, or the waits over the 2G never grow.
+    if (s_open && static_cast<uint32_t>(now - s_connected_ms) >= kStableMs) {
+      s_fails = 0;
+    }
     stopClient();
     setState(TbClientState::Connecting);
-    s_next_try_ms = now + kRetryMs;
+    retryLater(now);
     return;
   }
   if (tbClientStatus().state != TbClientState::Connected) {
     return;
   }
   handleRpc();
-  tbOtaStep(s_client, now);
-  ppgSnapshotStep(s_client, now);
+  const bool cellular = s_path == TbPath::Cellular;
+  tbOtaStep(s_client, now, !cellular);
+  ppgSnapshotStep(s_client, now, !cellular);
   if (s_schedule.configDue()) {
     sendConfig();
   }
   sendCrashReport();
   sendHwTestReport();
-  if (s_schedule.telemetryDue(now)) {
+  // Over the 2G the next message may be an hour away: a therapy switched off
+  // is told at once, as in the current firmware.
+  static HmiLinkStatus h; // big: off the stack, as in gather()
+  h = CommunicationHost_Status();
+  const DeviceSettings &set = storedSettings();
+  const uint32_t period = tbPeriodMs(s_path, h.temperature_control || h.humidity_control,
+                                     h.phototherapy_requested,
+                                     {set.actuatingPeriod, set.phototherapyPeriod, set.standbyPeriod});
+  // Not before the gap from the last try either: one that failed is not repeated on every turn.
+  const bool off_due = cellular && therapy_off_edge_due(&s_off_edge, now) &&
+                       s_schedule.telemetryDue(now, THERAPY_OFF_EDGE_MIN_GAP_MS);
+  if (s_schedule.telemetryDue(now, period) || off_due) {
     sendTelemetry(now);
   }
 }
@@ -740,6 +815,10 @@ void sessionStep(uint32_t now)
 void tbTask(void *)
 {
   loadToken();
+  therapy_off_edge_init(&s_off_edge);
+  uint32_t wifi_seen_ms = nowMs(); // counted from the start until the WiFi first comes up
+  bool wifi_gone        = false;   // out for kTbWifiGoneMs: kept, or it would wrap after 49 days
+  TbPath last_used      = TbPath::None;
   withStatus([](TbClientStatus &s) {
     s.has_token        = s_has_token;
     s.secrets_built_in = kSecrets;
@@ -758,9 +837,41 @@ void tbTask(void *)
       s.stack_free = static_cast<int>(uxTaskGetStackHighWaterMark(nullptr));
     });
 
-    if (!wifiManagerStatus().up) {
+    {
+      static HmiLinkStatus h; // big: off the stack, as in gather()
+      h = CommunicationHost_Status();
+      therapy_off_edge_observe(&s_off_edge, h.phototherapy_requested, h.temperature_control || h.humidity_control);
+    }
+
+    const bool wifi_up = wifiManagerStatus().up;
+    if (wifi_up) {
+      wifi_seen_ms = now;
+      wifi_gone    = false;
+    } else if (now - wifi_seen_ms >= kTbWifiGoneMs) {
+      wifi_gone = true;
+    }
+    const TbPath path = tbChoosePath(wifi_up, wifi_gone ? kTbWifiGoneMs : now - wifi_seen_ms, modemManagerStatus().ppp_up);
+    if (path != s_path) {
+      // The connection belongs to the network it was opened on: a new one.
+      ESP_LOGI(TAG, "network for ThingsBoard: %s -> %s", tbPathName(s_path), tbPathName(path));
       if (s_mode != Mode::None) {
         stopClient();
+      }
+      s_path = path;
+      // A 2G link that comes and goes keeps its wait: every new try costs
+      // mobile data. The WiFi starts afresh.
+      if (path != TbPath::None) {
+        if (path != TbPath::Cellular || last_used != TbPath::Cellular) {
+          s_fails       = 0;
+          s_next_try_ms = now;
+        }
+        last_used = path;
+      }
+      withStatus([&](TbClientStatus &s) { s.path = path; });
+    }
+    if (path == TbPath::None) {
+      if (static_cast<int32_t>(now - s_next_try_ms) > 0) {
+        s_next_try_ms = now; // a wait that is over stays over, however long this lasts
       }
       setState(TbClientState::WaitNetwork);
       continue;

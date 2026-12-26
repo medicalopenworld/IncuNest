@@ -8,6 +8,7 @@
 #include "esp_app_desc.h"
 #include "esp_app_format.h"
 #include "esp_core_dump.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
@@ -26,7 +27,7 @@
 #include "incunest_dc_mem.h"
 
 #define CHUNK_BYTES 4096
-#define STATE_BYTES 8192
+#define STATE_BYTES 12288
 /* An application image starts with its header, the header of the first
  * segment and, right after them, the application description. */
 #define APP_DESC_OFFSET (sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t))
@@ -107,7 +108,7 @@ static esp_err_t state_get(httpd_req_t *req)
   if (!authorized(req)) {
     return ESP_OK;
   }
-  char *buf = malloc(STATE_BYTES);
+  char *buf = heap_caps_malloc_prefer(STATE_BYTES, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
   if (buf == NULL) {
     return reply(req, "500 Internal Server Error", "out of memory\n");
   }

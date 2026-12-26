@@ -529,6 +529,14 @@ void test_battery_line(void)
   TEST_ASSERT_TRUE(hmiBattDue(sent, r, true, 1200));
 }
 
+void test_net_line(void)
+{
+  char buf[16];
+  TEST_ASSERT_EQUAL(11, static_cast<int>(hmiFormatNet(buf, sizeof(buf), 6)));
+  TEST_ASSERT_EQUAL_STRING("CTRL,NET,6\n", buf);
+  TEST_ASSERT_EQUAL(0, static_cast<int>(hmiFormatNet(buf, 8, 6)));
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -552,5 +560,6 @@ int main(void)
   RUN_TEST(test_first_command_already_on_after_a_cold_start_opens_the_window);
   RUN_TEST(test_state_line);
   RUN_TEST(test_service_hours);
+  RUN_TEST(test_net_line);
   return UNITY_END();
 }

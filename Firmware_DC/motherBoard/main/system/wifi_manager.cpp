@@ -25,6 +25,7 @@
 #include "modules/actuators/actuators_module.h"
 #include "modules/util/wifi_dwell.h"
 #include "nvs.h"
+#include "system/modem_manager.h"
 #include "system/tb_client.h"
 #include "tz_by_ip.h"
 #include "wifi_policy.h"
@@ -93,6 +94,9 @@ WifiDwell s_dwell     = {};
 bool s_dwell_loaded   = false;
 bool s_sntp_started   = false;
 bool s_told_no_creds  = false;
+uint32_t s_pause_from_ms       = 0; // bench: no WiFi for s_pause_ms from here
+uint32_t s_pause_ms            = 0;
+volatile uint32_t s_pause_ask_s = 0; // written by the HTTP task
 bool s_leaving        = false; // we left the network on purpose, to join another
 char s_joined_ssid[kWifiSsidMax + 1] = "";
 
@@ -454,7 +458,17 @@ void netTask(void *)
       wifiCredentialsWipe(&m.creds);
     }
     const uint32_t now = nowMs();
-    if (s_retry.due(now)) {
+    if (s_pause_ask_s != 0) {
+      s_pause_from_ms = now;
+      s_pause_ms      = s_pause_ask_s * 1000u;
+      s_pause_ask_s   = 0;
+      ESP_LOGW(TAG, "bench: WiFi off for %" PRIu32 " s", s_pause_ms / 1000);
+      esp_wifi_disconnect();
+    }
+    if (s_pause_ms != 0 && static_cast<uint32_t>(now - s_pause_from_ms) >= s_pause_ms) {
+      s_pause_ms = 0;
+    }
+    if (s_pause_ms == 0 && s_retry.due(now)) {
       attempt();
     }
     if (s_retry.up() && static_cast<uint32_t>(now - last_rssi) >= kRssiPeriodMs) {
@@ -468,6 +482,12 @@ void netTask(void *)
         });
       }
     }
+    // SNTP goes out by whichever network there is: over the 2G too. (The time
+    // zone by IP does not: the address of a SIM is that of its operator, which
+    // may be in another country.)
+    if (!s_sntp_started && modemManagerStatus().ppp_up) {
+      startSntp();
+    }
     if (s_tz_poll.due(s_retry.up(), now)) {
       s_tz_poll.result(askTimeZone());
     }
@@ -477,7 +497,8 @@ void netTask(void *)
     }
     // "WiFi and server" once the ThingsBoard client is connected, as the
     // current firmware (WIFIIsConnectedToServer()).
-    const bool server_up = tbClientStatus().state == TbClientState::Connected;
+    const TbClientStatus tb = tbClientStatus();
+    const bool server_up    = tb.state == TbClientState::Connected && tb.path == TbPath::Wifi;
     withStatus([&](WifiManagerStatus &s) { s.comm_status = wifiCommStatus(s.up, server_up); });
   }
 }
@@ -591,6 +612,15 @@ bool wifiManagerSetCredentials(const char *ssid, const char *password)
   const bool ok = post(m);
   wifiCredentialsWipe(&m.creds);
   return ok;
+}
+
+bool wifiManagerBenchPause(uint32_t seconds)
+{
+  if (s_net_task == nullptr || seconds == 0 || seconds > kWifiBenchPauseMaxS) {
+    return false;
+  }
+  s_pause_ask_s = seconds;
+  return true;
 }
 
 WifiManagerStatus wifiManagerStatus(void)

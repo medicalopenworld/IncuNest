@@ -31,8 +31,18 @@
 #include "system/hw_test.h"
 #include "system/family_state.h"
 #include "system/system_clock.h"
+#include "modem_link.h"
+#include "system/modem_manager.h"
+#include "system/tb_client.h"
 #include "system/wifi_manager.h"
 #include "wifi_policy.h"
+
+// The numbers of CTRL,NET are those of ModemShown.
+static_assert(static_cast<int>(ModemShown::Off) == NET_MODEM_OFF, "CTRL,NET");
+static_assert(static_cast<int>(ModemShown::Online) == NET_MODEM_ONLINE, "CTRL,NET");
+static_assert(static_cast<int>(ModemShown::Denied) == NET_MODEM_DENIED, "CTRL,NET");
+static_assert(static_cast<int>(ModemShown::NoData) == NET_MODEM_NO_DATA, "CTRL,NET");
+static_assert(kModemShownMax == NET_MODEM_NO_DATA, "CTRL,NET");
 
 namespace {
 
@@ -172,9 +182,13 @@ void send_state_to_hmi(void)
   f.fwVersion       = s_fw_version;
   f.alarmCount      = alarms.count;
   f.skinModeEnabled = cmd.skinModeEnabled;
-  // The WiFi of the product (E1.3); no 2G yet (E1.4).
-  const WifiManagerStatus wifi = wifiManagerStatus();
-  f.commStatus                 = wifi.comm_status;
+  // The WiFi of the product (E1.3); the 2G (E1.4) when there is no WiFi.
+  const WifiManagerStatus wifi   = wifiManagerStatus();
+  const ModemManagerStatus modem = modemManagerStatus();
+  const bool by_2g               = wifi.comm_status == COMM_STATUS_NONE && modem.ppp_up;
+  const TbClientStatus tb        = tbClientStatus();
+  const bool server_2g           = tb.path == TbPath::Cellular && tb.state == TbClientState::Connected;
+  f.commStatus                   = !by_2g ? wifi.comm_status : server_2g ? COMM_STATUS_GPRS_SERVER : COMM_STATUS_GPRS;
   const uint32_t now_ms       = esp_log_timestamp();
   const long photo_left_s     = s_photo_timer.remainingSeconds(now_ms);
   f.photoTimeRemaining        = s_photo_timer.remainingField(now_ms); // MM.SS, 0 without a timer
@@ -190,7 +204,7 @@ void send_state_to_hmi(void)
   f.alarmTest       = alarms.running ? alarms.test_priority : ALARM_TEST_IDLE;
   f.silenceLeftS    = hmiSilenceLeftField(alarms.silence_left_ms);
   f.latchedBitmask  = alarms.latched;
-  f.linkBars  = (wifi.comm_status != COMM_STATUS_NONE) ? wifi.bars : -1;
+  f.linkBars  = by_2g ? modemLinkBars(modem.csq) : (wifi.comm_status != COMM_STATUS_NONE) ? wifi.bars : -1;
   f.activeSeq = babyModuleActiveSeq();
 
   char msg[256];
@@ -199,6 +213,10 @@ void send_state_to_hmi(void)
     return;
   }
   sendLine(msg);
+  // The 2G as the display shows it (Settings, INFO), with every state.
+  if (hmiFormatNet(msg, sizeof(msg), modem.shown) > 0) {
+    sendLine(msg);
+  }
   // The alarms being signalled go with every state (once a second): a display
   // that has just started, or that lost a line, learns of them here.
   if (alarms.count > 0) {
@@ -939,6 +957,21 @@ void Communication_Task(void *)
       } else {
         ESP_LOGI(TAG, "time from NTP not taken: epoch %" PRIu32 ", source %d ranks higher",
                  ntp_epoch, static_cast<int>(was));
+      }
+    }
+    // The time and the time zone of the mobile network (E1.4). Its time ranks
+    // below every other source: it is what is left without data.
+    uint32_t nitz_epoch = 0;
+    int nitz_quarters   = 0;
+    if (modemManagerTakeNetworkTime(&nitz_epoch, &nitz_quarters)) {
+      const uint32_t had = systemClockNowEpoch();
+      const bool set     = systemClockSet(nitz_epoch, PROTO_TIME_SOURCE_NITZ);
+      // An offset of 0 is what operators send when they do not fill it in.
+      const bool zone = nitz_quarters != 0 && tz_source_set(nitz_quarters, TZ_SOURCE_NITZ);
+      ESP_LOGI(TAG, "mobile network: epoch %" PRIu32 " (%s, clock had %" PRIu32 "), %d quarters (%s)", nitz_epoch,
+               set ? "taken" : "not taken", had, nitz_quarters, zone ? "taken" : "no change");
+      if (set || zone) {
+        next_time = now;
       }
     }
     // The time zone by IP (E1.3): below NITZ and MANUAL in tz_source.

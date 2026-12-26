@@ -39,6 +39,8 @@ struct DispDuty {
   int humidifier;
 };
 bool dispParseDuty(const char *line, DispDuty *out);
+// CTRL,NET,<modem>: the 2G link (NET_MODEM_* of protocol.h, 0..8).
+bool dispParseNet(const char *line, uint8_t *modem);
 
 // CTRL,TIME,<epoch>,<tzQuarters>,<tzSource>,<timeSource>. epoch 0: the board
 // has no time. Otherwise it must lie in [PROTO_EPOCH_MIN, PROTO_EPOCH_MAX).

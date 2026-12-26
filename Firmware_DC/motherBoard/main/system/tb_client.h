@@ -17,11 +17,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "tb_telemetry.h"
+
 enum class TbClientState : uint8_t {
   Off,          // not built in, or not started
   NoSerial,     // serial number 0: no registration (as the current firmware)
   NoSecrets,    // no token and no provisioning secrets in this build
-  WaitNetwork,  // no WiFi
+  WaitNetwork,  // no WiFi and no 2G
   Provisioning, // asking the server for a token
   Exhausted,    // every device name was refused: nothing until a restart
   Connecting,   // with a token, waiting for the broker
@@ -32,6 +34,7 @@ const char *tbClientStateName(TbClientState s);
 
 struct TbClientStatus {
   TbClientState state;
+  TbPath path;              // how it goes out now: WiFi, 2G or neither
   bool has_token;
   bool secrets_built_in;
   unsigned provision_retry; // suffix of the device name in use
@@ -44,6 +47,9 @@ struct TbClientStatus {
   uint32_t telemetry_failed;
   uint32_t telemetry_too_long; // messages that did not fit: a bug to fix
   uint32_t config_sent;
+  uint32_t connects_2g;     // of the connections and messages above, over the 2G
+  uint32_t telemetry_sent_2g;
+  uint32_t open_ms;         // start to accepted by the broker, last connection
   uint32_t rpc_received;    // server-side RPC requests taken
   uint32_t rpc_dropped;     // requests lost: too long, in pieces, or the queue full
   uint32_t rpc_answered;    // answers handed to the connection

@@ -117,7 +117,7 @@ size_t hmiStateJson(char *buf, size_t len)
       "\"max_ms\":%lu,\"max_px\":%lu,\"sum_ms\":%lu,\"sum_kpx\":%lu,\"flush_us\":%lu}},"
       "\"touch\":{\"read_fail\":%u,\"presses\":%u,\"x\":%u,\"y\":%u},"
       "\"link\":{\"alive\":%s,\"lost\":%s,\"silence_ms\":%lu,\"state_known\":%s,"
-      "\"state_age_ms\":%lu,\"tel_known\":%s,\"tel_age_ms\":%lu,\"duty_known\":%s,"
+      "\"state_age_ms\":%lu,\"tel_known\":%s,\"tel_age_ms\":%lu,\"duty_known\":%s,\"net_known\":%s,\"net\":%d,"
       "\"rx_lines\":%lu,\"rx_too_long\":%lu,\"rx_malformed\":%lu,\"rx_ignored\":%lu,"
       "\"rx_noise\":%lu,\"tx_commands\":%lu,\"tx_heartbeats\":%lu,\"uart_overflows\":%lu,"
       "\"cmd_status\":\"%s\",\"cmd_kind\":%d,\"buzzer_paused\":%s,\"buzzer_pause_left_ms\":%lu},"
@@ -157,6 +157,7 @@ size_t hmiStateJson(char *buf, size_t len)
       // link
       b(link->alive), b(link->lost), ul(link->silence_ms), b(link->state_known),
       ul(link->state_age_ms), b(link->tel_known), ul(link->tel_age_ms), b(link->duty_known),
+      b(link->net_known), static_cast<int>(link->net_modem),
       ul(c.rx_lines), ul(c.rx_too_long), ul(c.rx_malformed), ul(c.rx_ignored), ul(c.rx_noise),
       ul(c.tx_commands), ul(c.tx_heartbeats), ul(c.uart_overflows), cmdStatusName(link->cmd_status),
       static_cast<int>(link->cmd_intent.kind), b(link->buzzer_paused),

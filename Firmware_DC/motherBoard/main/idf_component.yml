@@ -14,6 +14,11 @@ dependencies:
   ## component since 6.0.
   espressif/mqtt:
     version: "==1.1.0"
+  ## esp_modem (Apache-2.0), Espressif's own modem component: the SIM800C of
+  ## the board as a PPP link, with the network and TLS in the ESP32-S3 (E1.4).
+  ## 2.x is the line that supports ESP-IDF 6.
+  espressif/esp_modem:
+    version: "==2.1.0"
   ## The pulse oximeter library of the project (its own repository), at the
   ## commit of its tag v0.124b. A commit, not the tag: a tag can be moved.
   ## It carries its own build for ESP-IDF and is compiled as it is, with no

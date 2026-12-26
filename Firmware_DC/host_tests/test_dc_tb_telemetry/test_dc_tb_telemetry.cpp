@@ -341,6 +341,8 @@ void test_the_longest_message_fits_in_the_buffer_of_the_client(void)
   in.standby_h = in.control_h = in.heater_h = in.fan_h = 99999.99f;
   in.humidifier_h = in.photo_h = 99999.99f;
   in.fan_rpm = 99999.0f;
+  in.cellular = true;
+  in.csq      = 31;
   TbTelemetryState state;
   const size_t n = build(in, &state);
   TEST_ASSERT_TRUE(n > 0);
@@ -423,6 +425,106 @@ void test_the_period_survives_the_wrap_of_the_clock(void)
   TEST_ASSERT_TRUE(s.telemetryDue(0x00001378u));  // 5000 ms later
 }
 
+void test_over_the_2g_the_messages_say_so(void)
+{
+  TbPeriodicInput in = standby();
+  in.csq             = 22;
+  TbTelemetryState state;
+  build(in, &state);
+  TEST_ASSERT_FALSE(has("\"CSQ\"")); // over WiFi it says nothing of the 2G
+  in.cellular = true;
+  build(in, &state);
+  TEST_ASSERT_TRUE(has("\"CSQ\":22"));
+  in.csq = 99; // the modem does not know
+  build(in, &state);
+  TEST_ASSERT_FALSE(has("\"CSQ\""));
+
+  TbConfigInput c = {};
+  c.hw_revision   = 'A';
+  c.fw_version    = "DC-0.1.0";
+  c.ccid          = "8900000000000000000";
+  c.imei          = "";
+  c.apn           = "apn";
+  TEST_ASSERT_TRUE(tbBuildConfig(c, g_out, sizeof(g_out)) > 0);
+  TEST_ASSERT_FALSE(has("\"CCID\""));
+  c.cellular           = true;
+  c.modem_power_cycles = 3;
+  TEST_ASSERT_TRUE(tbBuildConfig(c, g_out, sizeof(g_out)) > 0);
+  TEST_ASSERT_TRUE(has("\"CCID\":\"8900000000000000000\""));
+  TEST_ASSERT_TRUE(has("\"APN\":\"apn\""));
+  TEST_ASSERT_FALSE(has("\"IMEI\"")); // not known: not sent
+  TEST_ASSERT_FALSE(has("\"COP\""));
+  TEST_ASSERT_TRUE(has("\"GSM_power_cycles\":3"));
+  TEST_ASSERT_TRUE(has("\"GPRS_connection\":true"));
+  TEST_ASSERT_TRUE(has("\"WIFI_connection\":false"));
+}
+
+void test_the_wifi_wins_and_the_2g_waits_for_a_real_loss(void)
+{
+  TEST_ASSERT_TRUE(tbChoosePath(true, 0, true) == TbPath::Wifi);
+  TEST_ASSERT_TRUE(tbChoosePath(true, 0, false) == TbPath::Wifi);
+  TEST_ASSERT_TRUE(tbChoosePath(false, kTbWifiGoneMs - 1, true) == TbPath::None);
+  TEST_ASSERT_TRUE(tbChoosePath(false, kTbWifiGoneMs, true) == TbPath::Cellular);
+  TEST_ASSERT_TRUE(tbChoosePath(false, 0xffffffffu, false) == TbPath::None);
+}
+
+void test_the_period_over_the_2g_follows_what_the_unit_does(void)
+{
+  const TbCellularPeriods p = {60, 180, 3600};
+  TEST_ASSERT_EQUAL_UINT32(5000, tbPeriodMs(TbPath::Wifi, false, false, p));
+  TEST_ASSERT_EQUAL_UINT32(60000, tbPeriodMs(TbPath::Cellular, true, true, p));
+  TEST_ASSERT_EQUAL_UINT32(180000, tbPeriodMs(TbPath::Cellular, false, true, p));
+  TEST_ASSERT_EQUAL_UINT32(3600000, tbPeriodMs(TbPath::Cellular, false, false, p));
+  // A therapy that starts one minute into the hour of standby goes out at once.
+  TbPublishSchedule s;
+  s.connected();
+  s.telemetryTried(1000);
+  TEST_ASSERT_FALSE(s.telemetryDue(61000, 3600000));
+  TEST_ASSERT_TRUE(s.telemetryDue(61000, 60000));
+}
+
+void test_the_retries_over_the_2g_get_slower(void)
+{
+  TEST_ASSERT_EQUAL_UINT32(30000, tbRetryMs(TbPath::Wifi, 1));
+  TEST_ASSERT_EQUAL_UINT32(30000, tbRetryMs(TbPath::Wifi, 100));
+  TEST_ASSERT_EQUAL_UINT32(30000, tbRetryMs(TbPath::Cellular, 0));
+  TEST_ASSERT_EQUAL_UINT32(30000, tbRetryMs(TbPath::Cellular, 1));
+  TEST_ASSERT_EQUAL_UINT32(60000, tbRetryMs(TbPath::Cellular, 2));
+  TEST_ASSERT_EQUAL_UINT32(960000, tbRetryMs(TbPath::Cellular, 6));
+  TEST_ASSERT_EQUAL_UINT32(960000, tbRetryMs(TbPath::Cellular, 0xffffffffu));
+}
+
+void test_a_new_connection_says_again_what_may_have_been_lost(void)
+{
+  TbPeriodicInput in = standby();
+  TbTelemetryState state;
+  TbTelemetryState next;
+  char msg[2048];
+  in.temperature_control = true;
+  in.alarms              = 1u << 3;
+  TEST_ASSERT_TRUE(tbBuildTelemetry(in, state, &next, msg, sizeof(msg)) > 0);
+  state = next;
+  TEST_ASSERT_TRUE(state.mode_posted);
+  // The alarm clears; its "false" goes out just as the network dies.
+  in.alarms = 0;
+  TEST_ASSERT_TRUE(tbBuildTelemetry(in, state, &next, msg, sizeof(msg)) > 0);
+  state = next;
+  TEST_ASSERT_EQUAL_UINT32(0, state.alarms_reported);
+  // On the same connection it is not said twice; on a new one it is.
+  TbTelemetryState unused;
+  char same[2048];
+  char again[2048];
+  TEST_ASSERT_TRUE(tbBuildTelemetry(in, state, &unused, same, sizeof(same)) > 0);
+  state = tbStateForNewConnection(state);
+  TEST_ASSERT_FALSE(state.mode_posted);
+  TEST_ASSERT_EQUAL_UINT32(1u << 3, state.alarms_reported);
+  TEST_ASSERT_TRUE(tbBuildTelemetry(in, state, &next, again, sizeof(again)) > 0);
+  TEST_ASSERT_TRUE(strlen(again) > strlen(same));
+  TEST_ASSERT_TRUE(next.mode_posted);
+  // An alarm never reported is never mentioned.
+  TEST_ASSERT_EQUAL_UINT32(0, tbStateForNewConnection(TbTelemetryState{}).alarms_reported);
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -445,5 +547,10 @@ int main(void)
   RUN_TEST(test_nothing_is_due_without_a_connection);
   RUN_TEST(test_a_connection_sends_the_configuration_and_then_every_five_seconds);
   RUN_TEST(test_the_period_survives_the_wrap_of_the_clock);
+  RUN_TEST(test_over_the_2g_the_messages_say_so);
+  RUN_TEST(test_the_wifi_wins_and_the_2g_waits_for_a_real_loss);
+  RUN_TEST(test_the_period_over_the_2g_follows_what_the_unit_does);
+  RUN_TEST(test_the_retries_over_the_2g_get_slower);
+  RUN_TEST(test_a_new_connection_says_again_what_may_have_been_lost);
   return UNITY_END();
 }

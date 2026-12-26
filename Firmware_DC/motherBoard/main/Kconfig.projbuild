@@ -33,3 +33,29 @@ menu "IncuNest-DC ThingsBoard"
             1883 with it. Never for a unit in use.
 
 endmenu
+
+menu "IncuNest-DC 2G"
+
+    config INCUNEST_DC_MODEM
+        bool "Run the 2G modem (E1.4, not finished)"
+        default n
+        help
+            The modem task switches the SIM800C on, waits for the SIM and
+            the network and brings PPP up with the APN list of the current
+            firmware; a modem that gets no link is switched off and tried
+            again later. Its state is under "modem" in /debug/state.
+
+            ThingsBoard goes out over it when there is no WiFi. Off by
+            default until the rest of the stage is there (the time from
+            the network, the update).
+
+    config INCUNEST_DC_MODEM_TLS_PROBE
+        bool "BENCH ONLY: one TLS handshake through PPP when the link comes up"
+        default n
+        depends on INCUNEST_DC_MODEM && INCUNEST_DC_BENCH_NET
+        help
+            The measurement of the internal RAM with WiFi, PPP and one TLS
+            session at once (first step of E1.4). It uses a little mobile
+            data once per boot.
+
+endmenu

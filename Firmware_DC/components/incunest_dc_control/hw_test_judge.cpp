@@ -151,6 +151,75 @@ HwJudgement hwJudgeSkin(bool fresh, bool valid, float c)
   return j;
 }
 
+HwJudgement hwJudgeGsmAt(const HwModemView &v, uint32_t elapsed_ms)
+{
+  if (!v.enabled) {
+    return hwMake(FTEST_SKIP, "2G off");
+  }
+  if (v.answered || v.sim_ready) {
+    return hwMake(FTEST_PASS, "ok");
+  }
+  return elapsed_ms >= kHwGsmAtMs ? hwMake(FTEST_FAIL, "no answer") : hwMake(FTEST_RUNNING, "");
+}
+
+HwJudgement hwJudgeGsmSim(const HwModemView &v, uint32_t elapsed_ms)
+{
+  if (!v.enabled) {
+    return hwMake(FTEST_SKIP, "2G off");
+  }
+  if (v.sim_ready) {
+    return hwMake(FTEST_PASS, "ready");
+  }
+  if (v.pin) {
+    return hwMake(FTEST_FAIL, "pin needed");
+  }
+  return elapsed_ms >= kHwGsmSimMs ? hwMake(FTEST_FAIL, "no sim") : hwMake(FTEST_RUNNING, "");
+}
+
+HwJudgement hwJudgeGsmSignal(const HwModemView &v, uint32_t elapsed_ms, bool sim_ok)
+{
+  if (!v.enabled) {
+    return hwMake(FTEST_SKIP, "2G off");
+  }
+  if (!sim_ok) {
+    return hwMake(FTEST_SKIP, "no sim");
+  }
+  if (v.wifi_up) {
+    return hwMake(FTEST_SKIP, "wifi");
+  }
+  if (v.csq >= 1 && v.csq <= 31) {
+    HwJudgement j = {};
+    j.status      = FTEST_PASS;
+    snprintf(j.detail, sizeof(j.detail), "csq %d", v.csq);
+    return j;
+  }
+  return elapsed_ms >= kHwGsmSignalMs ? hwMake(FTEST_WARN, "no signal") : hwMake(FTEST_RUNNING, "");
+}
+
+HwJudgement hwJudgeGsmNet(const HwModemView &v, uint32_t elapsed_ms, bool sim_ok)
+{
+  if (!v.enabled) {
+    return hwMake(FTEST_SKIP, "2G off");
+  }
+  if (!sim_ok) {
+    return hwMake(FTEST_SKIP, "no sim");
+  }
+  if (v.ppp) {
+    return hwMake(FTEST_PASS, "data");
+  }
+  if (elapsed_ms < kHwGsmNetMs) {
+    return hwMake(FTEST_RUNNING, "");
+  }
+  // Why there is no link, which the current firmware does not say.
+  if (v.reg == 3) {
+    return hwMake(FTEST_WARN, "sim refused");
+  }
+  if (v.reg == 1 || v.reg == 5) {
+    return hwMake(FTEST_WARN, "no data");
+  }
+  return hwMake(FTEST_WARN, "no network");
+}
+
 HwJudgement hwCombine(const HwJudgement &a, const HwJudgement &b, const HwJudgement &c)
 {
   const HwJudgement *all[3] = {&a, &b, &c};

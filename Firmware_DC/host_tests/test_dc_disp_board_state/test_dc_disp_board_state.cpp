@@ -557,6 +557,22 @@ void test_line_tag_keeps_no_fields(void)
   TEST_ASSERT_EQUAL_size_t(0, dispLineTag("CTRL,STATE", tag, 0));
 }
 
+void test_net_line(void)
+{
+  uint8_t m = 99;
+  TEST_ASSERT_TRUE(dispParseNet("CTRL,NET,6", &m));
+  TEST_ASSERT_EQUAL(NET_MODEM_DENIED, m);
+  TEST_ASSERT_TRUE(dispParseNet("CTRL,NET,0", &m));
+  TEST_ASSERT_EQUAL(NET_MODEM_OFF, m);
+  m = 5;
+  TEST_ASSERT_FALSE(dispParseNet("CTRL,NET,9", &m));
+  TEST_ASSERT_FALSE(dispParseNet("CTRL,NET,-1", &m));
+  TEST_ASSERT_FALSE(dispParseNet("CTRL,NET,", &m));
+  TEST_ASSERT_FALSE(dispParseNet("CTRL,NET,1,2", &m));
+  TEST_ASSERT_FALSE(dispParseNet("CTRL,NETX,1", &m));
+  TEST_ASSERT_EQUAL(5, m); // untouched when the line is refused
+}
+
 int main(void)
 {
   UNITY_BEGIN();
@@ -574,5 +590,6 @@ int main(void)
   RUN_TEST(test_alarm_with_commas_in_the_description);
   RUN_TEST(test_alarm_malformed_lines_are_rejected);
   RUN_TEST(test_line_tag_keeps_no_fields);
+  RUN_TEST(test_net_line);
   return UNITY_END();
 }
