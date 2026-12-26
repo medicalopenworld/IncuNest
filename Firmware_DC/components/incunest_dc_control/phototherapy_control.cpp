@@ -18,6 +18,18 @@ void PhototherapyControl::setStoredSeed(uint8_t stored_seed)
   saved_seed_ = stored_seed;
 }
 
+void PhototherapyControl::setStoredOvercurrent(bool kept)
+{
+  stored_over_ = kept;
+  if (!kept || was_lit_) {
+    return;
+  }
+  overcurrent_ = true;
+  if (intensity_ > kPhotoInitialPwm) {
+    intensity_ = kPhotoInitialPwm;
+  }
+}
+
 // photoSampleIsNew(): the loop only moves on a reading it has not used yet.
 // With a frozen reading below the target it would climb to the full PWM
 // without the current being able to answer.
@@ -127,6 +139,9 @@ PhototherapyOutputs PhototherapyControl::update(const PhototherapyInputs &in, ui
   }
 
   PhototherapyOutputs out = {};
+  // The cut outlives a restart: told to the store whenever it changes.
+  out.save_overcurrent    = overcurrent_ != stored_over_;
+  stored_over_            = overcurrent_;
   out.duty                = lit ? intensity_ : 0;
   out.lit                 = lit;
   out.settling            = settling;

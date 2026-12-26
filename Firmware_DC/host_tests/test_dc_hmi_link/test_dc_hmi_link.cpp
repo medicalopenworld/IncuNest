@@ -60,9 +60,62 @@ void test_heartbeat_counts_only_when_the_display_loop_moves(void)
   TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,180"));
   TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,x"));   // damaged
   TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));    // moved (wrapped, restarted)
-  // Any other line still counts.
-  TEST_ASSERT_TRUE(w.counts(HmiLine::AlmTest, "HMI,ALM_TEST"));
+  // Once the display beats, no other line counts (finding H-124): its
+  // communication task sends them with the interface hung.
+  TEST_ASSERT_FALSE(w.counts(HmiLine::AlmTest, "HMI,ALM_TEST"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Command, "HMI,0,0,1,32,36,60,0,0,1,0"));
+}
+
+// Finding H-124: a display that has lost the state of the board asks for it
+// every second instead of beating. That is not a display that works.
+void test_asking_for_the_state_is_not_being_alive(void)
+{
+  HmiAliveWatch w;
+  // A display that starts: everything counts until it beats.
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Boot, "HMI,BOOT,1,0"));
   TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::UiReady, "HMI,UI_READY"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,40"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,95"));
+  // It stops beating and asks for the state, again and again.
+  for (int i = 0; i < 20; ++i) {
+    TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  }
+  // The state is back: it beats again.
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,2000"));
+
+  // The display restarts: it is starting again, and everything counts until
+  // its first heartbeat, whatever its count (it starts from 0).
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Boot, "HMI,BOOT,3,1"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,2000"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+}
+
+// The board restarts with the display running: it sees no HMI,BOOT and no
+// HMI,UI_READY, only heartbeats. The first one puts the watch on them.
+void test_a_board_that_restarts_goes_by_the_heartbeat_at_once(void)
+{
+  HmiAliveWatch w;
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,7000"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,7000")); // hung
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,7090"));
+}
+
+// A display whose interface never comes up: the state is known, so it beats,
+// with a count that does not move. One heartbeat counts, the first.
+void test_an_interface_that_never_comes_up_stops_counting(void)
+{
+  HmiAliveWatch w;
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Boot, "HMI,BOOT,1,0"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
+  TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));
+  for (int i = 0; i < 20; ++i) {
+    TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));
+  }
 }
 
 void test_classify(void)
@@ -76,7 +129,7 @@ void test_classify(void)
   TEST_ASSERT_EQUAL(HmiLine::Boot, hmiClassify("HMI,BOOT,1,7"));
   TEST_ASSERT_EQUAL(HmiLine::RestartAck, hmiClassify("HMI,RESTART_ACK"));
   TEST_ASSERT_EQUAL(HmiLine::RtcTime, hmiClassify("HMI,RTC_TIME,1797071400,4,1"));
-  TEST_ASSERT_EQUAL(HmiLine::SetTime, hmiClassify("HMI,SET_TIME,2026,12,12,10,30"));
+  TEST_ASSERT_EQUAL(HmiLine::SetTime, hmiClassify("HMI,SET_TIME,2026,12,12,10,30,4"));
   TEST_ASSERT_EQUAL(HmiLine::ServiceReq, hmiClassify("HMI,SERVICE_REQ"));
   TEST_ASSERT_EQUAL(HmiLine::ServiceDone, hmiClassify("HMI,SERVICE_DONE,2"));
   TEST_ASSERT_EQUAL(HmiLine::Wifi, hmiClassify("HMI,WIFI,net,secret"));
@@ -108,7 +161,7 @@ void test_command_with_and_without_minutes(void)
   TEST_ASSERT_EQUAL_INT(2, c.language);
   TEST_ASSERT_EQUAL_INT(90, c.photoMinutesRemaining);
 
-  c = cmdOf("HMI,0,0,1,32,36,60,0,0,1");
+  c = cmdOf("HMI,0,0,1,32,36,60,0,0,1,0");
   TEST_ASSERT_EQUAL_INT(0, c.photoMinutesRemaining);
 }
 
@@ -120,16 +173,44 @@ void test_malformed_command_is_dropped_whole(void)
       "HMI,1,0,1,36.5,35,65,2,0,1,0",   // photo = 2
       "HMI,1,0,1,36.5,35,65,1,0,1,601", // photoMin above 600
       "HMI,1,0,1,36.5,35,65,1,0,1,-1",  // photoMin below 0
-      "HMI,1,0,1,nan,35,65,0,0,1",      // not a number
-      "HMI,1,0,1,36.5,inf,65,0,0,1",
+      "HMI,1,0,1,nan,35,65,0,0,1,0",    // not a number
+      "HMI,1,0,1,36.5,inf,65,0,0,1,0",
       "HMI,1,0,1,36.5,35,65,0,0",       // 8 fields
       "HMI,1,0,x",
+      // Findings H-122, H-123 and H-136: every field in its range, ten
+      // fields, nothing after them.
+      "HMI,1,0,1,36.5,35,65,0,0,1",           // nine fields: the last one was cut off
+      "HMI,1,0,1,36.5,35,65,0,0,1,0,7",       // eleven
+      "HMI,1,0,1,36.5,35,65,0,0,1,0HMI,HB,5", // another line glued to it
+      "HMI,1,0,1,36.5,35,65,0,0,1,0 ",        // something after the last field
+      "HMI,257,0,1,36.5,35,65,0,0,1,0",       // act: 257 is 1 in eight bits
+      "HMI,4,0,1,36.5,35,65,0,0,1,0",
+      "HMI,-1,0,1,36.5,35,65,0,0,1,0",
+      "HMI,1,2,1,36.5,35,65,0,0,1,0",         // skinE
+      "HMI,1,0,3,36.5,35,65,0,0,1,0",         // mode: one bit away from 1
+      "HMI,1,0,7,36.5,35,65,0,0,1,0",
+      "HMI,1,0,1,3600,35,65,0,0,1,0",         // set points the display cannot read back
+      "HMI,1,0,1,36.5,-1,65,0,0,1,0",
+      "HMI,1,0,1,36.5,35,600,0,0,1,0",
+      "HMI,1,0,1,36.5,35,65,0,1,1,0",         // mute
+      "HMI,1,0,1,36.5,35,65,0,0,-1,0",        // language
+      "HMI,1,0,1,36.5,35,65,0,0,1,",          // empty field
+      "HMI,1,0,1,,35,65,0,0,1,0",
+      "HMI,1,0,1,36.5,35,65,0,0,1,99999999999999999999", // would overflow an int
+      "HMI,1,0,1,1e1,35,65,0,0,1,0",          // exponent
+      "HMI,1,0,1,0x24,35,65,0,0,1,0",         // hexadecimal
+      "HMI,1,0,1, 36.5,35,65,0,0,1,0",        // space
+      "HMI,+1,0,1,36.5,35,65,0,0,1,0",        // plus sign
+      "HMI,1,0,1,36..5,35,65,0,0,1,0",
   };
   for (const char *line : bad) {
     TEST_ASSERT_FALSE_MESSAGE(hmiParseCommand(line, &c), line);
   }
   TEST_ASSERT_EQUAL_INT(42, c.actuation); // untouched
   TEST_ASSERT_TRUE(hmiParseCommand("HMI,1,0,1,36.5,35,65,1,0,1,600", &c));
+  TEST_ASSERT_TRUE(hmiParseCommand("HMI,3,1,0,36.50,35.00,65,0,0,3,0\n", &c)); // as the display sends it
+  TEST_ASSERT_TRUE(hmiParseCommand("HMI,0,0,0,0,0,0,0,0,0,0\r\n", &c));
+  TEST_ASSERT_TRUE(hmiParseCommand("HMI,1,0,1,100,100,100,1,0,255,600", &c));
 }
 
 // ---- Other lines -------------------------------------------------------------------
@@ -146,13 +227,51 @@ void test_boot_line(void)
 void test_set_time(void)
 {
   uint32_t epoch = 0;
-  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30", &epoch));
-  TEST_ASSERT_EQUAL_UINT32(1797071400u, epoch); // local time taken with offset 0
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2020,1,1,0,0", &epoch)); // before 2021
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,13,1,0,0", &epoch));
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10", &epoch));
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30x", &epoch));
-  TEST_ASSERT_FALSE(hmiParseSetTime("HMI,SET_TIME,2026,-1,12,10,30", &epoch));
+  int tzq        = 99;
+  // Finding H-93: the time typed is local, and its zone comes with it.
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,0", &epoch, &tzq));
+  TEST_ASSERT_EQUAL_UINT32(1797071400u, epoch); // UTC+00:00: the same instant
+  TEST_ASSERT_EQUAL_INT(0, tzq);
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,4", &epoch, &tzq));
+  TEST_ASSERT_EQUAL_UINT32(1797071400u - 3600u, epoch); // 10:30 in UTC+01:00 is 09:30 UTC
+  TEST_ASSERT_EQUAL_INT(4, tzq);
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,-14\n", &epoch, &tzq));
+  TEST_ASSERT_EQUAL_UINT32(1797071400u + 14u * 900u, epoch); // UTC-03:30
+  TEST_ASSERT_EQUAL_INT(-14, tzq);
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,23", &epoch, &tzq)); // UTC+05:45
+  TEST_ASSERT_EQUAL_UINT32(1797071400u - 23u * 900u, epoch);
+
+  TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2028,2,29,0,0,0", &epoch, &tzq)); // a leap year
+
+  // Refused, and nothing is written.
+  epoch = 7;
+  tzq   = 99;
+  const char *const bad[] = {
+      "HMI,SET_TIME,2026,12,12,10,30",      // no zone: the order of before
+      "HMI,SET_TIME,2026,12,12,10,30,",     // empty zone
+      "HMI,SET_TIME,2026,12,12,10,30,57",   // beyond UTC+14:00
+      "HMI,SET_TIME,2026,12,12,10,30,-49",  // beyond UTC-12:00
+      "HMI,SET_TIME,2026,12,12,10,30,4,1",  // a seventh field
+      "HMI,SET_TIME,2026,12,12,10,30,4x",
+      "HMI,SET_TIME,2026,12,12,10,30,+4",
+      "HMI,SET_TIME,2026,12,12,10,30, 4",
+      "HMI,SET_TIME,2020,1,1,0,0,0",        // before 2021
+      "HMI,SET_TIME,2026,13,1,0,0,0",
+      "HMI,SET_TIME,2026,2,30,0,0,0",       // no such day
+      "HMI,SET_TIME,2027,2,29,0,0,0",       // not a leap year
+      "HMI,SET_TIME,2026,4,31,0,0,0",
+      "HMI,SET_TIME,2026,12,12,24,0,0",
+      "HMI,SET_TIME,2026,12,12,10,60,0",
+      "HMI,SET_TIME,2026,12,12,10",
+      "HMI,SET_TIME,2026,-1,12,10,30,0",
+      "HMI,SET_TIME,2026,12,12,1e1,30,0",
+      "HMI,SET_TIME,2021,1,1,0,0,56",       // the UTC instant falls before 2021
+  };
+  for (const char *line : bad) {
+    TEST_ASSERT_FALSE_MESSAGE(hmiParseSetTime(line, &epoch, &tzq), line);
+  }
+  TEST_ASSERT_EQUAL_UINT32(7, epoch);
+  TEST_ASSERT_EQUAL_INT(99, tzq);
 }
 
 void test_line_tag_keeps_no_fields(void)
@@ -209,8 +328,12 @@ void test_an_out_of_range_setpoint_is_ignored(void)
   TEST_ASSERT_EQUAL_UINT8(65, s.desiredControlHumidity);
   const int writes = kv.writes;
 
-  // One wrong digit in air mode, and a humidity the cast cannot hold.
-  HmiApplyResult r = hmiApplyCommand(cmdOf("HMI,3,0,1,96.50,35.00,300,0,0,1,0"), false, &s, &p, kv);
+  // One wrong digit in air mode, and a humidity the cast cannot hold. The
+  // parser no longer lets that humidity through (finding H-123): it is put
+  // in by hand, the rule of hmiApplyCommand() stays as a second barrier.
+  HmiCommand wrong      = cmdOf("HMI,3,0,1,96.50,35.00,65,0,0,1,0");
+  wrong.desiredHumidity = 300.0;
+  HmiApplyResult r      = hmiApplyCommand(wrong, false, &s, &p, kv);
   TEST_ASSERT_TRUE(r.setpointRejected);
   TEST_ASSERT_TRUE(r.humidityRejected);
   TEST_ASSERT_FALSE(r.setpointChanged);
@@ -220,8 +343,10 @@ void test_an_out_of_range_setpoint_is_ignored(void)
   TEST_ASSERT_EQUAL_FLOAT(36.5f, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
   TEST_ASSERT_EQUAL_INT(writes, kv.writes);
 
-  // Skin mode, below the window; a negative humidity.
-  r = hmiApplyCommand(cmdOf("HMI,3,1,0,36.50,25.00,-5,0,0,1,0"), false, &s, &p, kv);
+  // Skin mode, below the window; a negative humidity (by hand, as above).
+  wrong                 = cmdOf("HMI,3,1,0,36.50,25.00,65,0,0,1,0");
+  wrong.desiredHumidity = -5.0;
+  r                     = hmiApplyCommand(wrong, false, &s, &p, kv);
   TEST_ASSERT_TRUE(r.setpointRejected);
   TEST_ASSERT_TRUE(r.humidityRejected);
   TEST_ASSERT_EQUAL_FLOAT(36.5f, s.desiredControlTemperature);
@@ -339,11 +464,10 @@ void test_humidity_is_stored_only_under_humidity_control(void)
     bool temp;
     bool hum;
   } cases[] = {
-      {"HMI,0,0,1,36,35,70,0,0,1", false, false},
-      {"HMI,1,0,1,36,35,70,0,0,1", true, false},
-      {"HMI,2,0,1,36,35,70,0,0,1", false, true},
-      {"HMI,3,0,1,36,35,70,0,0,1", true, true},
-      {"HMI,9,0,1,36,35,70,0,0,1", false, false},
+      {"HMI,0,0,1,36,35,70,0,0,1,0", false, false},
+      {"HMI,1,0,1,36,35,70,0,0,1,0", true, false},
+      {"HMI,2,0,1,36,35,70,0,0,1,0", false, true},
+      {"HMI,3,0,1,36,35,70,0,0,1,0", true, true},
   };
   for (const auto &c : cases) {
     FakeKvStore kv;
@@ -362,7 +486,7 @@ void test_fraction_of_humidity_is_dropped(void)
   FakeKvStore kv;
   DeviceSettings s = benchSettings();
   HmiPersisted p;
-  hmiApplyCommand(cmdOf("HMI,2,0,1,36,35,65.7,0,0,1"), false, &s, &p, kv);
+  hmiApplyCommand(cmdOf("HMI,2,0,1,36,35,65.7,0,0,1,0"), false, &s, &p, kv);
   TEST_ASSERT_EQUAL_UINT8(65, kv.valueOf<uint8_t>(NS_CFG, KEY_CTRL_HUM));
 }
 
@@ -371,10 +495,176 @@ void test_a_wiring_alarm_keeps_temperature_control_off(void)
   FakeKvStore kv;
   DeviceSettings s = benchSettings();
   HmiPersisted p;
-  hmiApplyCommand(cmdOf("HMI,3,0,1,36,35,70,0,0,1"), true, &s, &p, kv);
+  hmiApplyCommand(cmdOf("HMI,3,0,1,36,35,70,0,0,1,0"), true, &s, &p, kv);
   TEST_ASSERT_FALSE(s.temperatureControl);
   TEST_ASSERT_TRUE(s.humidityControl);
   TEST_ASSERT_FALSE(kv.hasKey(NS_CFG, KEY_CTRL_TEMP));
+}
+
+// Finding A-01 of the audit of 2026-12-26: an order that comes during a
+// blocking alarm must not leave the temperature control off once the alarm
+// is over. No new order comes: the display only sends when it is touched.
+void test_the_temperature_control_comes_back_when_the_blocking_alarm_ends(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiCommand order = cmdOf("HMI,3,0,1,36,35,70,0,0,1,0");
+  hmiApplyCommand(order, true, &s, &p, kv);
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  // The alarm goes on: nothing changes, and nothing is reported as a change.
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(order, true, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  // The alarm is over: the control is back, with the set point of the order.
+  TEST_ASSERT_TRUE(hmiReviewTemperatureBlock(order, false, &s, kv));
+  TEST_ASSERT_TRUE(s.temperatureControl);
+  TEST_ASSERT_TRUE(s.humidityControl);
+  TEST_ASSERT_EQUAL_FLOAT(36.0f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_FLOAT(36.0f, kv.floatOf(NS_CFG, KEY_CTRL_TEMP));
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(order, false, &s, kv));
+}
+
+// The same review holds a running control off while the alarm lasts, with no
+// order at all, as an order repeated every second did in the current firmware.
+void test_a_blocking_alarm_holds_a_running_temperature_control_off(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiCommand order = cmdOf("HMI,1,0,1,36,35,70,0,0,1,0");
+  hmiApplyCommand(order, false, &s, &p, kv);
+  TEST_ASSERT_TRUE(s.temperatureControl);
+
+  TEST_ASSERT_TRUE(hmiReviewTemperatureBlock(order, true, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+  TEST_ASSERT_EQUAL_UINT8(actuation::kTemperature, s.actuation); // the order stays
+  TEST_ASSERT_TRUE(hmiReviewTemperatureBlock(order, false, &s, kv));
+  TEST_ASSERT_TRUE(s.temperatureControl);
+}
+
+// It never switches on what was not ordered, and a set point out of range in
+// the last order is not taken when the control comes back.
+void test_the_review_of_the_block_only_brings_back_what_was_ordered(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  const HmiCommand humidity_only = cmdOf("HMI,2,0,1,36,35,70,0,0,1,0");
+  hmiApplyCommand(humidity_only, true, &s, &p, kv);
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(humidity_only, false, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  const HmiCommand off = cmdOf("HMI,0,0,1,36,35,70,0,0,1,0");
+  hmiApplyCommand(off, false, &s, &p, kv);
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(off, false, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  const HmiCommand wrong = cmdOf("HMI,1,0,1,96,35,70,0,0,1,0");
+  hmiApplyCommand(wrong, true, &s, &p, kv);
+  TEST_ASSERT_TRUE(hmiReviewTemperatureBlock(wrong, false, &s, kv));
+  TEST_ASSERT_TRUE(s.temperatureControl);
+  TEST_ASSERT_EQUAL_FLOAT(34.8f, s.desiredControlTemperature);
+}
+
+// Finding H-78: a cold start with a therapy stored as running.
+void test_a_cold_start_with_a_therapy_stored_is_an_interrupted_therapy(void)
+{
+  DeviceSettings s = benchSettings();
+  s.actuation      = 0;
+  TEST_ASSERT_FALSE(hmiTherapyInterrupted(s, false, false)); // nothing was running
+  TEST_ASSERT_TRUE(hmiTherapyInterrupted(s, false, true));   // the phototherapy was
+  for (uint8_t act : {1, 2, 3}) {
+    s.actuation = act;
+    TEST_ASSERT_TRUE(hmiTherapyInterrupted(s, false, false));
+    // A reset that restores resumes it: nothing was interrupted.
+    TEST_ASSERT_FALSE(hmiTherapyInterrupted(s, true, false));
+  }
+  s.actuation = 200; // not an order
+  TEST_ASSERT_FALSE(hmiTherapyInterrupted(s, false, false));
+}
+
+// The notice over with no order in this session: the store forgets the order
+// of before, so that the next cold start does not tell it again.
+void test_the_stored_order_is_dropped_when_the_notice_is_over(void)
+{
+  FakeKvStore kv;
+  kv.putU8(NS_STATE, KEY_ACTUATION, 3);
+  kv.putU8(NS_STATE, KEY_PHOTO_ACTIVE, 1);
+  DeviceSettings s = benchSettings();
+  s.actuation      = 3;     // as read from the store
+  s.phototherapy   = false; // not resumed after a cold start
+  HmiPersisted p;
+  hmiStoreSessionOrder(hmiColdStartCommand(s), &s, &p, kv);
+  TEST_ASSERT_EQUAL_UINT8(0, s.actuation);
+  TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_ACTUATION));
+  TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_PHOTO_ACTIVE));
+}
+
+// The notice over because a therapy was ordered on: the order of this session
+// is already what is stored, and nothing is written again.
+void test_the_order_of_this_session_stays_when_the_notice_is_over(void)
+{
+  FakeKvStore kv;
+  kv.putU8(NS_STATE, KEY_ACTUATION, 3);
+  DeviceSettings s = benchSettings();
+  s.actuation      = 3;
+  HmiPersisted p;
+  const HmiCommand order = cmdOf("HMI,1,0,1,36,35,70,0,0,1,0");
+  hmiApplyCommand(order, false, &s, &p, kv);
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_STATE, KEY_ACTUATION));
+  const int writes = kv.writes;
+  hmiStoreSessionOrder(order, &s, &p, kv);
+  TEST_ASSERT_EQUAL_INT(writes, kv.writes);
+  TEST_ASSERT_EQUAL_UINT8(1, s.actuation);
+  TEST_ASSERT_TRUE(s.temperatureControl);
+}
+
+// Finding H-128: an order to switch off whose write fails is not taken as
+// stored, and is written as soon as the store works again.
+void test_an_order_whose_write_failed_is_stored_later(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  HmiPersisted p;
+  hmiApplyCommand(cmdOf("HMI,1,0,1,36,35,70,1,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_STATE, KEY_ACTUATION));
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_STATE, KEY_PHOTO_ACTIVE));
+  TEST_ASSERT_TRUE(hmiStorePending(s, &p, kv)); // nothing pending
+  const int writes = kv.writes;
+  TEST_ASSERT_TRUE(hmiStorePending(s, &p, kv));
+  TEST_ASSERT_EQUAL_INT(writes, kv.writes); // and nothing written
+
+  kv.fail_writes = true;
+  hmiApplyCommand(cmdOf("HMI,0,0,1,36,35,70,0,0,1,0"), false, &s, &p, kv);
+  TEST_ASSERT_FALSE(s.temperatureControl); // applied all the same
+  TEST_ASSERT_FALSE(s.phototherapy);
+  TEST_ASSERT_EQUAL_UINT8(1, kv.valueOf<uint8_t>(NS_STATE, KEY_ACTUATION)); // still ON in the store
+  TEST_ASSERT_TRUE(p.retry);
+  TEST_ASSERT_FALSE(hmiStorePending(s, &p, kv)); // the store still fails
+  TEST_ASSERT_TRUE(p.retry);
+
+  kv.fail_writes = false;
+  TEST_ASSERT_TRUE(hmiStorePending(s, &p, kv));
+  TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_ACTUATION));
+  TEST_ASSERT_EQUAL_UINT8(0, kv.valueOf<uint8_t>(NS_STATE, KEY_PHOTO_ACTIVE));
+  TEST_ASSERT_FALSE(p.retry);
+}
+
+// After a cold start the settings still hold the order of before the unit
+// was switched off, and the control is off. The review must not take that
+// stored order for an order.
+void test_the_review_of_the_block_switches_nothing_on_after_a_cold_start(void)
+{
+  FakeKvStore kv;
+  DeviceSettings s = benchSettings();
+  s.actuation      = actuation::kTempAndHumidity; // as stored
+  const HmiCommand none = hmiColdStartCommand(s);
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(none, false, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(none, true, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
 }
 
 // Second review of PR #62: the first command of the display that comes
@@ -411,6 +701,35 @@ void test_first_command_already_on_after_a_cold_start_opens_the_window(void)
   TEST_ASSERT_EQUAL_INT(actuation::kTemperature, hmiResumedActuation(r));
   r.actuation = static_cast<uint8_t>(hmiResumedActuation(r));
   TEST_ASSERT_FALSE(hmiApplyCommand(on, false, &r, &persisted, kv).actuationTurnedOn);
+}
+
+// Finding H-89: the echo before the first command of the display.
+void test_cold_start_echo_carries_the_stored_mode(void)
+{
+  DeviceSettings s = benchSettings();
+  s.controlMode    = 1;
+  HmiCommand c     = hmiColdStartCommand(s);
+  TEST_ASSERT_EQUAL_INT(0, c.actuation);
+  TEST_ASSERT_EQUAL_INT(1, c.controlMode);
+  TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
+  TEST_ASSERT_EQUAL_INT(1, c.language);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, static_cast<float>(c.desiredAirTemperature));
+
+  s.controlMode = 0;
+  c             = hmiColdStartCommand(s);
+  TEST_ASSERT_EQUAL_INT(0, c.actuation);
+  TEST_ASSERT_EQUAL_INT(0, c.controlMode);
+
+  // A command of the display built from that echo (same mode, all off) does
+  // not touch the stored mode. With the air echo of before it stored air.
+  FakeKvStore kv;
+  HmiPersisted p            = {};
+  const HmiApplyResult same = hmiApplyCommand(c, false, &s, &p, kv);
+  TEST_ASSERT_FALSE(same.modeChanged);
+  TEST_ASSERT_EQUAL_UINT8(0, s.controlMode);
+  HmiCommand air  = c;
+  air.controlMode = 1;
+  TEST_ASSERT_TRUE(hmiApplyCommand(air, false, &s, &p, kv).modeChanged);
 }
 
 void test_resume_command_after_a_reset_that_restores(void)
@@ -476,7 +795,8 @@ void test_phototherapy_order_and_language(void)
   TEST_ASSERT_FALSE(r.languageChanged);
 
   // A language that is not one is not adopted; the rest of the line is.
-  for (const char *line : {"HMI,0,0,1,36,35,70,1,0,4,30", "HMI,0,0,1,36,35,70,1,0,-1,30",
+  // (-1 no longer reaches here: the parser takes 0 to 255, finding H-123.)
+  for (const char *line : {"HMI,0,0,1,36,35,70,1,0,4,30", "HMI,0,0,1,36,35,70,1,0,200,30",
                            "HMI,0,0,1,36,35,70,1,0,255,30"}) {
     s.phototherapy = false;
     r = hmiApplyCommand(cmdOf(line), false, &s, &p, kv);
@@ -555,6 +875,7 @@ void test_service_hours(void)
   TEST_ASSERT_EQUAL_UINT8(SVC_COUNT, rep.n);
   TEST_ASSERT_EQUAL_UINT32(250, rep.entry[SVC_HEATER].hours);
   TEST_ASSERT_EQUAL_UINT32(20, rep.entry[SVC_FAN].hours);
+  TEST_ASSERT_EQUAL_UINT32(350, rep.entry[SVC_HEATER].lifeH); // the total (H-95)
 
   TEST_ASSERT_TRUE(store.markDone(kv, SVC_HEATER, s, 1797071400u));
   TEST_ASSERT_TRUE(kv.has(NS_RT, KEY_SVC_BASE_HEATER, T::Blob));
@@ -563,6 +884,8 @@ void test_service_hours(void)
   TEST_ASSERT_EQUAL_UINT32(1797071400u, kv.valueOf<uint32_t>(NS_RT, KEY_SVC_EPOCH_HEATER));
   store.buildReport(s, &rep);
   TEST_ASSERT_EQUAL_UINT32(0, rep.entry[SVC_HEATER].hours);
+  // The service noted moves the note, not the total.
+  TEST_ASSERT_EQUAL_UINT32(350, rep.entry[SVC_HEATER].lifeH);
 
   const int before = kv.writes;
   TEST_ASSERT_FALSE(store.markDone(kv, SVC_COUNT, s, 1797071400u));
@@ -612,6 +935,9 @@ int main(void)
   RUN_TEST(test_battery_line);
   RUN_TEST(test_classify);
   RUN_TEST(test_heartbeat_counts_only_when_the_display_loop_moves);
+  RUN_TEST(test_asking_for_the_state_is_not_being_alive);
+  RUN_TEST(test_a_board_that_restarts_goes_by_the_heartbeat_at_once);
+  RUN_TEST(test_an_interface_that_never_comes_up_stops_counting);
   RUN_TEST(test_command_with_and_without_minutes);
   RUN_TEST(test_malformed_command_is_dropped_whole);
   RUN_TEST(test_boot_line);
@@ -626,7 +952,16 @@ int main(void)
   RUN_TEST(test_humidity_is_stored_only_under_humidity_control);
   RUN_TEST(test_fraction_of_humidity_is_dropped);
   RUN_TEST(test_a_wiring_alarm_keeps_temperature_control_off);
+  RUN_TEST(test_the_temperature_control_comes_back_when_the_blocking_alarm_ends);
+  RUN_TEST(test_a_blocking_alarm_holds_a_running_temperature_control_off);
+  RUN_TEST(test_the_review_of_the_block_only_brings_back_what_was_ordered);
+  RUN_TEST(test_the_review_of_the_block_switches_nothing_on_after_a_cold_start);
+  RUN_TEST(test_an_order_whose_write_failed_is_stored_later);
+  RUN_TEST(test_a_cold_start_with_a_therapy_stored_is_an_interrupted_therapy);
+  RUN_TEST(test_the_stored_order_is_dropped_when_the_notice_is_over);
+  RUN_TEST(test_the_order_of_this_session_stays_when_the_notice_is_over);
   RUN_TEST(test_phototherapy_order_and_language);
+  RUN_TEST(test_cold_start_echo_carries_the_stored_mode);
   RUN_TEST(test_resume_command_after_a_reset_that_restores);
   RUN_TEST(test_first_command_already_on_after_a_cold_start_opens_the_window);
   RUN_TEST(test_state_line);

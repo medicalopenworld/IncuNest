@@ -64,12 +64,12 @@ error activos (anexo B, duda 15).
 | E12-A3-06 | (S) Consigna fuera de rango por el enlace | Inyectar consigna de aire 45 °C | ⚠ sin fuente (la placa hoy no la recorta; anexo B, duda 17) | `Display_HMI/include/main.h:150-153` | Inyector serie | ⬜ |
 | E12-A3-07 | Latido de la pantalla | Medir la cadencia de tramas `HMI,` | Al menos una por segundo | `PROTOCOL.md` trama periódica, `Display_HMI/include/tasks/CommTask.h:29` | Captura | ⬜ |
 | E12-A3-08 | `HMI,UI_READY` | Reiniciar solo la pantalla con alarma activa y sonda SpO2 puesta | La placa reenvía las alarmas activas, `CTRL,PROBE` y `CTRL,SERVICE` | `PROTOCOL.md` UI_READY, CTRL,PROBE, CTRL,SERVICE | Sonda SpO2 | 🟡 2026-12-13: `CTRL,PROBE` se reenvía con `HMI,UI_READY` y con `HMI,REQ,STATE` (C1, visto reiniciando la pantalla con la sonda puesta). Sin hacer aquí: con una alarma activa a la vez |
-| E12-A3-09 | Hora: `CTRL,TIME`, `HMI,RTC_TIME`, `HMI,SET_TIME` | Arrancar sin red; poner la hora desde la pantalla; fecha de 2020 | `CTRL,TIME` cada 10 s; adopta el RTC de la pantalla; `TIME_ACK,0` y con año < 2021 `TIME_ACK,1` | `PROTOCOL.md` CTRL,TIME, RTC_TIME, SET_TIME | — | ⬜ |
+| E12-A3-09 | Hora: `CTRL,TIME`, `HMI,RTC_TIME`, `HMI,SET_TIME` | Arrancar sin red; poner la hora desde la pantalla; fecha de 2020 | `CTRL,TIME` cada 10 s; adopta el RTC de la pantalla; `TIME_ACK,0` y con año < 2021 `TIME_ACK,1`. Desde DIF-211 la orden lleva el huso (sexto campo) y sin él se rechaza; tras aceptarla, `CTRL,TIME` lleva el instante UTC, ese huso y origen MANUAL | `PROTOCOL.md` CTRL,TIME, RTC_TIME, SET_TIME | — | ⬜ |
 | E12-A3-10 | `CTRL,ALM` | Provocar una alarma de cada prioridad | `CTRL,ALM,id,título,desc,1,prio`; título con `!!!`/`!!`/`!`; al retirarse, `...,0,prio` | `PROTOCOL.md` CTRL,ALM, `security.cpp:692-726`, `shared/src/alarm_text.cpp:272-280` | — | ⬜ |
 | E12-A3-11 | Alarmas con la pantalla desconectada | Provocar una alarma sin pantalla; conectarla | Al reconectar llega la instantánea completa de lo que señaliza | `docs/alarms.md` §7, `security.cpp:649-690` | — | ⬜ |
 | E12-A3-12 | `HMI,ALM_SILENCE`, `HMI,ALM_RESET`, `HMI,ALM_TEST` | Pulsar SILENCIAR, REANUDAR, PROBAR y reset | Efecto visible en `silencedBitmask`, `silenceLeftS`, `almTest`, `latchedBitmask` | `PROTOCOL.md` §2 | — | ⬜ |
 | E12-A3-13 | `ALM_HISTORY_REQ` y `ALM_DESC_REQ` | Abrir el registro y una fila | Hasta 10 entradas con `resolved`; descripción completa, con comas | `PROTOCOL.md` CTRL,ALM_HISTORY, CTRL,ALM_DESC | — | ⬜ |
-| E12-A3-14 | `SERVICE_REQ` y `SERVICE_DONE` | Abrir la vista de servicio; registrar un servicio; id 7 | Responde `CTRL,SERVICE`; tras DONE, horas a 0; id fuera de rango se ignora | `PROTOCOL.md` SERVICE | — | 🟡 2026-12-13: al abrir la vista de servicio la placa responde `CTRL,SERVICE` (C3-16). Sin hacer: registrar un servicio e id fuera de rango |
+| E12-A3-14 | `SERVICE_REQ` y `SERVICE_DONE` | Abrir la vista de servicio; registrar un servicio; id 7 | Responde `CTRL,SERVICE` con cuatro campos por actuador (id, horas desde el servicio, umbral, horas de vida; DIF-210); tras DONE, horas desde el servicio a 0 y horas de vida sin cambio; id fuera de rango se ignora | `PROTOCOL.md` SERVICE | — | 🟡 2026-12-13: al abrir la vista de servicio la placa responde `CTRL,SERVICE` (C3-16). Sin hacer: registrar un servicio e id fuera de rango |
 | E12-A3-15 | Líneas desconocidas o mal formadas | Inyectar basura y líneas truncadas | Se descartan con log; nada cambia | `PROTOCOL.md` Validación | Inyector serie | ⬜ |
 | E12-A3-16 | Textos de alarma en los 4 idiomas | Cambiar a ES, EN, FR y PT y provocar alarmas | Todas aparecen en pantalla, en su idioma, sin cortar la línea | banco §3, `shared/include/alarm_ids.h:117-118`, `shared/include/control_types.h:19-25` | — | ⬜ |
 
@@ -989,8 +989,9 @@ plaza). La pantalla avisa de que puede pasar; lo que no coincide es el bebé.
    el botón oculto (E12-C3-05 y 06); sus funciones están en otras vistas.
 4. **Fuera de E1.2:** WiFi (E1.3), test de hardware y de fábrica (E1.5,
    E12-C3-17 y 18) y el splash sin capturar (E12-C3-01).
-5. **Por decidir con Pablo:** el minuto de práctica de la formación apuntado
-   a otro bebé (H-82).
+5. **Decidido por Pablo (2026-12-22):** en formación no se apuntan minutos a
+   ningún bebé real (H-82). Requisito para cuando las lecciones (D9) entren en
+   DC; la placa ya olvida al bebé del asistente al darle el alta (DIF-217).
 
 ---
 
@@ -1196,7 +1197,8 @@ Ninguna se ha resuelto aquí. Las tablas usan el valor del código.
     o los activa?
 14. **Cargador mudo sin alarma técnica.** `known_issues.md` #25 sigue abierto:
     solo hay log y `charger_comm_fault` por GPRS (E1.4). En E1.2, sin 2G,
-    queda solo el log. ¿Se añade un `AlarmId`?
+    queda solo el log. ¿Se añade un `AlarmId`? **Sí, desde el 2026-12-26:**
+    alarma 24, «fallo del cargador», de prioridad baja (DIF-201).
 15. **Logs apagados en producción.** `LOG_ERRORS` y `LOG_INFORMATION` valen
     false (`main.h:98-101`). Muchas comprobaciones del banco leen `logE`
     (`CORTOCIRCUITO`, `[MAINS]`, cargador). En el FW actual hace falta el

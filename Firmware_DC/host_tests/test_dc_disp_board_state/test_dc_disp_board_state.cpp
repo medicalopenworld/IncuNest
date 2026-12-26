@@ -161,37 +161,19 @@ void test_state_round_trip_at_the_edges(void)
   expectRejected(stateLine(f).c_str());
 }
 
-void test_state_of_older_boards_takes_the_safe_defaults(void)
+void test_state_needs_every_field(void)
 {
+  // Finding H-135: a line cut short at a comma is refused, whatever it has.
   const std::string full = stateLine(benchFields());
-  for (int n = 12; n <= 24; ++n) {
-    const DispState s = parsed(firstFields(full, n));
-    TEST_ASSERT_EQUAL_INT(n, s.fields);
-    // The first twelve are always the board's.
-    TEST_ASSERT_EQUAL_INT(3, s.actuation);
-    TEST_ASSERT_EQUAL_DOUBLE(33.2, s.airSetpoint);
-    TEST_ASSERT_EQUAL_STRING("DC-0.1.0", s.fwVersion);
-    TEST_ASSERT_EQUAL_INT(2, s.alarmCount);
-    // The others: the board's value when present, the default otherwise.
-    TEST_ASSERT_EQUAL_INT(n >= 13 ? 1 : 0, s.skinModeEnabled);
-    TEST_ASSERT_EQUAL_INT(COMM_STATUS_NONE, s.commStatus);
-    TEST_ASSERT_EQUAL_DOUBLE(n >= 15 ? 118.42 : 0.0, s.photoTimeRemaining);
-    TEST_ASSERT_EQUAL_INT(n >= 16 ? ENGLISH : SPANISH, s.language);
-    TEST_ASSERT_EQUAL_INT(n >= 17 ? SKIN_PROBE_VALID : SKIN_PROBE_NOT_CONNECTED, s.skinProbeState);
-    TEST_ASSERT_EQUAL_HEX32(n >= 18 ? benchFields().alarmBitmask : 0xFFFFFFFFu, s.alarmBitmask);
-    TEST_ASSERT_EQUAL_HEX32(n >= 19 ? benchFields().silencedBitmask : 0u, s.silencedBitmask);
-    TEST_ASSERT_EQUAL_INT(ALARM_TEST_IDLE, s.alarmTest);
-    TEST_ASSERT_EQUAL_INT(n >= 21 ? 598 : 0, s.silenceLeftS);
-    TEST_ASSERT_EQUAL_INT(-1, s.linkBars);
-    TEST_ASSERT_EQUAL_HEX32(n >= 23 ? benchFields().latchedBitmask : 0u, s.latchedBitmask);
-    TEST_ASSERT_EQUAL_UINT32(n >= 24 ? 12u : 0u, s.activeSeq);
+  TEST_ASSERT_EQUAL_INT(24, parsed(full).fields);
+  for (int n = 1; n <= 23; ++n) {
+    expectRejected(firstFields(full, n).c_str());
   }
-  // A board that sends commStatus and linkBars gets them.
   HmiStateFields f = benchFields();
   f.commStatus     = COMM_STATUS_GPRS_SERVER;
   f.linkBars       = 2;
   f.alarmTest      = ALARM_PRIORITY_MEDIUM;
-  const DispState s = parsed(firstFields(stateLine(f), 22));
+  const DispState s = parsed(stateLine(f));
   TEST_ASSERT_EQUAL_INT(COMM_STATUS_GPRS_SERVER, s.commStatus);
   TEST_ASSERT_EQUAL_INT(2, s.linkBars);
   TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_MEDIUM, s.alarmTest);
@@ -236,7 +218,7 @@ void test_state_malformed_lines_are_rejected(void)
       {0, "4"},        {0, "-1"},     {0, "x"},        {0, ""},      {0, " 1"},     {0, "+1"},
       {1, "2"},        {2, "nan"},    {2, "inf"},      {2, "-inf"},  {2, "1e999"},  {2, "0x10"},
       {2, "100.01"},   {2, "-0.5"},   {3, "NAN"},      {4, "abc"},   {5, "2"},      {6, "2"},
-      {7, "3x"},       {8, "-1"},     {9, "AB"},       {9, ""},      {11, "25"},    {11, "-1"},
+      {7, "3x"},       {8, "-1"},     {9, "AB"},       {9, ""},      {11, "29"},    {11, "-1"},
       {12, "2"},       {13, "5"},     {14, "601.0"},   {14, "-1"},   {14, "nan"},   {15, "4"},
       {16, "7"},       {16, "-1"},    {17, "0x"},      {17, "1020"}, {17, "0x123456789"},
       {17, "0xG"},     {18, "20"},    {19, "3"},       {19, "256"},  {19, "254"},   {20, "-1"},
@@ -515,7 +497,7 @@ void test_alarm_malformed_lines_are_rejected(void)
       too_long_title.c_str(),
       too_long_desc.c_str(),
       "CTRL,ALM,0,T,D,1,2",      // ALARM_NONE is not an alarm
-      "CTRL,ALM,24,T,D,1,2",     // ALARM_COUNT
+      "CTRL,ALM,28,T,D,1,2",     // ALARM_COUNT
       "CTRL,ALM,-1,T,D,1,2",
       "CTRL,ALM,3,T,D,2,2",      // active not 0/1
       "CTRL,ALM,3,T,D,1,3",      // priority out of range
@@ -578,7 +560,7 @@ int main(void)
   UNITY_BEGIN();
   RUN_TEST(test_state_round_trip_with_the_board_writer);
   RUN_TEST(test_state_round_trip_at_the_edges);
-  RUN_TEST(test_state_of_older_boards_takes_the_safe_defaults);
+  RUN_TEST(test_state_needs_every_field);
   RUN_TEST(test_state_malformed_lines_are_rejected);
   RUN_TEST(test_tel_and_its_sentinels);
   RUN_TEST(test_duty);

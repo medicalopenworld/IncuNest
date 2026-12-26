@@ -169,7 +169,7 @@ void Communication_PauseLinkBuzzer(void);
 // waits for its answer or when it cannot be queued; the result arrives in
 // DispLinkSnapshot::time_req (Accepted, Rejected, or NoAnswer after
 // DispTimeRequest::kTimeoutMs) and stays until acknowledged.
-bool Communication_SetTime(const DispTimeFields &fields);
+bool Communication_SetTime(const DispTimeFields &fields, int tz_quarters);
 void Communication_AcknowledgeTime(void);
 
 // Stage D6, service by hours of use. ServiceDone sends HMI,SERVICE_DONE for

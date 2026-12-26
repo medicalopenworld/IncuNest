@@ -76,6 +76,7 @@ void HeaterControl::startLoop(bool air, double input)
     air_ki_on_ = false;
   } else {
     pid.setTunings(kHeaterSkinKp, 0.0, kHeaterSkinKd);
+    skin_ki_on_ = false;
   }
   pid.setSampleTime(kHeaterPidSampleMs);
   pid.setOutput(output_);
@@ -139,8 +140,15 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
   }
   if (skin_.automatic()) {
     if (std::isfinite(in.skin_c) && std::isfinite(in.setpoint_c)) {
-      if (std::fabs(in.skin_c - in.setpoint_c) < kHeaterIntegralBandC) {
+      // As the air loop (finding H-56): the integral gain only inside the
+      // band. The current firmware never takes it away from the skin loop.
+      const bool near = std::fabs(in.skin_c - in.setpoint_c) < kHeaterIntegralBandC;
+      if (near && !skin_ki_on_) {
         skin_.setTunings(kHeaterSkinKp, kHeaterSkinKi, kHeaterSkinKd);
+        skin_ki_on_ = true;
+      } else if (!near && skin_ki_on_) {
+        skin_.setTunings(kHeaterSkinKp, 0.0, kHeaterSkinKd);
+        skin_ki_on_ = false;
       }
       if (skin_.compute(in.skin_c, in.setpoint_c, now_ms)) {
         output_ = skin_.output();

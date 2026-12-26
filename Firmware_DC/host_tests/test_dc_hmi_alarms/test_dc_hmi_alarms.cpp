@@ -27,7 +27,7 @@ void test_silence_line(void)
 
   const char *bad[] = {
       "HMI,ALM_SILENCE",       "HMI,ALM_SILENCE,",     "HMI,ALM_SILENCE,3",   "HMI,ALM_SILENCE,3,",
-      "HMI,ALM_SILENCE,0,1",   "HMI,ALM_SILENCE,24,1", "HMI,ALM_SILENCE,3,2", "HMI,ALM_SILENCE,3,1,0",
+      "HMI,ALM_SILENCE,0,1",   "HMI,ALM_SILENCE,28,1", "HMI,ALM_SILENCE,3,2", "HMI,ALM_SILENCE,3,1,0",
       "HMI,ALM_SILENCE,3,1 ",  "HMI,ALM_SILENCE,-3,1", "HMI,ALM_SILENCE,x,1", "HMI,ALM_SILENCE,3,on",
       "HMI,ALM_SILENCE,0003,1", "HMI,ALM_SILENCE, 3,1", "HMI,ALM_SILENCEX,3,1",
   };
@@ -44,15 +44,23 @@ void test_silence_line(void)
 void test_reset_line(void)
 {
   AlarmId id = ALARM_HEATER_FAULT;
-  TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET", &id));
-  TEST_ASSERT_EQUAL(ALARM_NONE, id); // every latched alarm
-  id = ALARM_HEATER_FAULT;
-  TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,0", &id));
-  TEST_ASSERT_EQUAL(ALARM_NONE, id);
+  TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,1", &id));
+  TEST_ASSERT_EQUAL(1, id);
+  TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,27", &id));
+  TEST_ASSERT_EQUAL(ALARM_COUNT - 1, id);
   TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,12", &id));
   TEST_ASSERT_EQUAL(ALARM_HEATER_FAULT, id);
+  // Finding H-135: no line resets every latched alarm at once.
+  const char *all[] = {"HMI,ALM_RESET", "HMI,ALM_RESET,0"};
+  for (const char *line : all) {
+    id = ALARM_HEATER_FAULT;
+    if (hmiParseAlmReset(line, &id)) {
+      TEST_FAIL_MESSAGE(line);
+    }
+    TEST_ASSERT_EQUAL(ALARM_HEATER_FAULT, id); // untouched
+  }
 
-  const char *bad[] = {"HMI,ALM_RESET,",  "HMI,ALM_RESET,24", "HMI,ALM_RESET,x", "HMI,ALM_RESET,1,2",
+  const char *bad[] = {"HMI,ALM_RESET,",  "HMI,ALM_RESET,28", "HMI,ALM_RESET,x", "HMI,ALM_RESET,1,2",
                        "HMI,ALM_RESETS", "HMI,ALM_RESET 1",  "HMI,ALM_RESET,-1"};
   for (const char *line : bad) {
     if (hmiParseAlmReset(line, &id)) {
@@ -68,7 +76,7 @@ void test_description_request_line(void)
   TEST_ASSERT_EQUAL(ALARM_HMI_LINK_LOST, id);
   TEST_ASSERT_TRUE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,0", &id));
   TEST_ASSERT_EQUAL(ALARM_NONE, id);
-  TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,24", &id));
+  TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,28", &id));
   TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,", &id));
   TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ,3,1", &id));
   TEST_ASSERT_FALSE(hmiParseAlmDescReq("HMI,ALM_DESC_REQ", &id));

@@ -103,8 +103,9 @@ struct SensorsSnapshot {
   // wrote (bit i: register i of charger_config.h). 0 if none.
   uint16_t charger_config_diff;
   // The charger gives no valid reading of the mains for 30 s, or its
-  // configuration at the return of the mains is failing. No alarm of its
-  // own, as in the current firmware (known issue 25 there): log and bench.
+  // configuration at the return of the mains is failing. The alarms tell it
+  // as ALARM_CHARGER_FAULT, of low priority (finding H-07); the current
+  // firmware has no alarm for it (known issue 25 there).
   bool charger_comm_fault;
   // Battery gauge of the current firmware, fed by the charger readings. Its
   // percentage is stored every 5 points (battery_persist.h) and restored at

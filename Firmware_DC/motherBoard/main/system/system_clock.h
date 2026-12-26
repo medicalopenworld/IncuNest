@@ -21,10 +21,12 @@
 // before and the epoch is a plausible date. true if the clock was set.
 bool systemClockSet(uint32_t epoch_utc, Proto_TimeSource source);
 
-// systemClockSetManual() of the current firmware: the epoch is the local time
-// the operator typed, so the time zone becomes 0, MANUAL, and no automatic
-// source moves either of them until the next restart.
-bool systemClockSetManual(uint32_t epoch_local);
+// The time typed by the operator, with the time zone picked with it (finding
+// H-93): the epoch is real UTC and the zone becomes tz_quarters, MANUAL. No
+// automatic source moves either of them until the next restart. In the
+// current firmware the epoch is the local time typed, with zone 0. false,
+// and nothing changes, for a zone out of range or a time out of the window.
+bool systemClockSetManual(uint32_t epoch_utc, int tz_quarters);
 
 Proto_TimeSource systemClockSource(void);
 

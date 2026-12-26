@@ -23,14 +23,16 @@ extern "C" {
 //   MEDIA  3 pulsos, 2,5 s a 30 s
 //   BAJA   1 o 2 pulsos, > 15 s o sin repeticion
 //
-// Tabla 3, espaciado ENTRE pulsos dentro de la rafaga:
-//   x entre 50 y 125 ms, y entre 125 y 250 ms, con variacion <= 20 % dentro
-//   de la misma rafaga. En ALTA el hueco entre el 5o y el 6o pulso vale
-//   2x + y: eso parte los diez pulsos en DOS GRUPOS DE CINCO, que es lo que
-//   hace reconocible el patron de prioridad ALTA frente a otro equipo de la
-//   misma sala. No es adorno: sin ese hueco la rafaga suena como un tren
-//   monotono de diez y deja de ser el patron de la norma.
-//   En MEDIA el espaciado es y.
+// Table 3, spacing BETWEEN pulses inside the burst (from the end of a pulse to
+// the start of the next one):
+//   x between 50 and 125 ms, y between 125 and 250 ms, each within 5 % inside
+//   one burst. The nine gaps of the HIGH burst are
+//       x, x, 2x + td, x, [0.35 s .. 1.30 s], x, x, 2x + td, x
+//   (td = the length of the pulse): the ten pulses sound 3 + 2, a pause, and
+//   3 + 2 again. That rhythm is what tells the HIGH priority pattern from any
+//   other equipment in the room. Until finding H-90 only the pause in the
+//   middle was there, and each half was an even train of five.
+//   In MEDIUM the spacing is y.
 //
 // Tabla 4, duracion efectiva del pulso:
 //   ALTA 75 a 200 ms; MEDIA y BAJA 125 a 250 ms. 150 ms cumple las dos, por
@@ -48,8 +50,11 @@ extern "C" {
 #define ALARM_PULSE_FALL_MS        30u
 #define ALARM_PULSE_SPACING_X_MS  100u  // x, ventana 50..125 ms
 #define ALARM_PULSE_SPACING_Y_MS  200u  // y, ventana 125..250 ms
-// Hueco entre el 5o y el 6o pulso de ALTA (2x + y).
-#define ALARM_GROUP_GAP_MS   (2u * ALARM_PULSE_SPACING_X_MS + ALARM_PULSE_SPACING_Y_MS)
+// HIGH: the gap after the 3rd and the 8th pulse, 2x + td.
+#define ALARM_TRIPLET_GAP_MS (2u * ALARM_PULSE_SPACING_X_MS + ALARM_PULSE_MS)
+// HIGH: the gap between the 5th and the 6th pulse, window 350..1300 ms. Twice
+// the one above, so that the two halves are heard apart: 100 / 350 / 700 ms.
+#define ALARM_GROUP_GAP_MS   (2u * ALARM_TRIPLET_GAP_MS)
 #define ALARM_BURST_PULSES_HIGH   10u
 #define ALARM_BURST_PULSES_MEDIUM 3u
 #define ALARM_BURST_PULSES_LOW    1u
@@ -59,15 +64,21 @@ extern "C" {
 
 // Duracion de cada rafaga completa, derivada de lo de arriba. El intervalo
 // ENTRE rafagas que ve el oyente es periodo - duracion:
-//   ALTA  10*150 + 8*100 + 400 = 2700 ms -> 7300 ms de silencio
+//   ALTA  10*150 + 6*100 + 2*350 + 700 = 3500 ms -> 6500 ms de silencio
 //   MEDIA  3*150 + 2*200       =  850 ms -> 24150 ms
 //   BAJA   1*150               =  150 ms -> 29850 ms
 // Se cumple ademas el orden que pide la Tabla 3: el intervalo entre rafagas
 // de MEDIA es >= el de ALTA, y el de BAJA >= el de MEDIA.
 #define ALARM_BURST_LEN_MS_HIGH                                                \
   (ALARM_BURST_PULSES_HIGH * ALARM_PULSE_MS +                                  \
-   (ALARM_BURST_PULSES_HIGH - 2u) * ALARM_PULSE_SPACING_X_MS +                 \
-   ALARM_GROUP_GAP_MS)
+   (ALARM_BURST_PULSES_HIGH - 4u) * ALARM_PULSE_SPACING_X_MS +                 \
+   2u * ALARM_TRIPLET_GAP_MS + ALARM_GROUP_GAP_MS)
+// Half a HIGH burst, to the end of the fifth pulse (6.3.3.1, Table 3, note e):
+//   5*150 + 3*100 + 350 = 1400 ms
+#define ALARM_HALF_BURST_MS_HIGH                                               \
+  ((ALARM_BURST_PULSES_HIGH / 2u) * ALARM_PULSE_MS +                           \
+   (ALARM_BURST_PULSES_HIGH / 2u - 2u) * ALARM_PULSE_SPACING_X_MS +            \
+   ALARM_TRIPLET_GAP_MS)
 #define ALARM_BURST_LEN_MS_MEDIUM                                              \
   (ALARM_BURST_PULSES_MEDIUM * ALARM_PULSE_MS +                                \
    (ALARM_BURST_PULSES_MEDIUM - 1u) * ALARM_PULSE_SPACING_Y_MS)
@@ -75,6 +86,11 @@ extern "C" {
 // Periodo de rafaga de una prioridad. Prioridad no reconocida -> ALTA, misma
 // eleccion seguridad-primero que alarm_priority().
 uint32_t alarm_audio_burst_period_ms(int priority);
+
+// Silence after the pulse number `pulse_index` (from 0) of the burst of a
+// priority, in ms. The one place that knows the rhythm of Table 3: the buzzer
+// of the board and the one of the display both walk the burst with it.
+uint32_t alarm_audio_gap_after_ms(uint32_t pulse_index, int priority);
 
 // true si el transductor debe estar ENCENDIDO en el instante `elapsed_ms`,
 // contado desde el inicio de la rafaga en curso.

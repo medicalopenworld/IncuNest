@@ -789,7 +789,11 @@ void sessionStep(uint32_t now)
   }
   handleRpc();
   const bool cellular = s_path == TbPath::Cellular;
-  tbOtaStep(s_client, now, !cellular);
+  static HmiLinkStatus ordered; // big: off the stack
+  ordered = CommunicationHost_Status();
+  tbOtaStep(s_client, now, !cellular,
+            ordered.temperature_control || ordered.humidity_control ||
+                ordered.phototherapy_requested);
   ppgSnapshotStep(s_client, now, !cellular);
   if (s_schedule.configDue()) {
     sendConfig();

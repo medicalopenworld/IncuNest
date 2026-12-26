@@ -76,6 +76,23 @@ void test_phototherapy_counts_the_lamp_only_when_lit(void)
   TEST_ASSERT_EQUAL_UINT32(1000, u.pendingMs(USAGE_PHOTO));
 }
 
+// Finding H-50: the fan runs with the phototherapy alone, lamp lit or not,
+// and its hours count; once, whatever else is on.
+void test_the_fan_counts_with_the_phototherapy_alone(void)
+{
+  UsageHours u;
+  u.count(kPhotoDark, 1000);
+  TEST_ASSERT_EQUAL_UINT32(1000, u.pendingMs(USAGE_FAN));
+  u.count(kPhotoLit, 1000);
+  TEST_ASSERT_EQUAL_UINT32(2000, u.pendingMs(USAGE_FAN));
+  TEST_ASSERT_EQUAL_UINT32(0, u.pendingMs(USAGE_HEATER));
+  const UsageInputs all = {true, true, true, true};
+  u.count(all, 1000);
+  TEST_ASSERT_EQUAL_UINT32(3000, u.pendingMs(USAGE_FAN));
+  u.count(kNothing, 1000);
+  TEST_ASSERT_EQUAL_UINT32(3000, u.pendingMs(USAGE_FAN));
+}
+
 // The current firmware lost a therapy shorter than 15 min; DC keeps it.
 void test_short_therapies_add_up(void)
 {
@@ -166,6 +183,7 @@ int main(void)
   RUN_TEST(test_with_nothing_on_only_standby_counts);
   RUN_TEST(test_temperature_counts_control_heater_and_fan);
   RUN_TEST(test_humidity_counts_the_fan_only_without_temperature);
+  RUN_TEST(test_the_fan_counts_with_the_phototherapy_alone);
   RUN_TEST(test_phototherapy_counts_the_lamp_only_when_lit);
   RUN_TEST(test_short_therapies_add_up);
   RUN_TEST(test_save_adds_to_the_counters_and_writes_them);

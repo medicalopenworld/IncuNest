@@ -60,6 +60,8 @@ const esp_partition_t *s_part = nullptr;
 psa_hash_operation_t s_hash  = PSA_HASH_OPERATION_INIT;
 bool s_updated_reported      = false;
 bool s_may_download          = true;
+bool s_therapy               = false; // a therapy is ordered: nothing is downloaded or written
+bool s_waits_therapy         = false; // an image assigned waits for the therapy to end
 char s_msg[160];
 
 template <typename F>
@@ -197,6 +199,14 @@ void onAttributes(esp_mqtt_client_handle_t c, const char *json, uint32_t now)
     fail(c, tbFwDecisionName(d));
     return;
   case TbFwDecision::Update:
+    if (s_therapy) {
+      // Finding H-129: the flash is not erased and written, for minutes, under
+      // a baby in therapy. Asked for again when the therapy ends.
+      ESP_LOGW(TAG, "%s assigned: it waits for the therapy to end", info.version);
+      s_waits_therapy = true;
+      withStatus([](TbOtaStatus &s) { s.state = "waits_therapy"; });
+      return;
+    }
     if (!s_may_download) {
       ESP_LOGI(TAG, "%s assigned: it waits for the WiFi", info.version);
       withStatus([](TbOtaStatus &s) { s.state = "waits_wifi"; });
@@ -328,6 +338,7 @@ void tbOtaDisconnected(void)
     dropDownload();
     withStatus([](TbOtaStatus &s) { s.state = "idle"; });
   }
+  s_waits_therapy = false; // the attributes are asked for again on every connection
   if (s_queue != nullptr) {
     xQueueReset(s_queue);
   }
@@ -335,9 +346,24 @@ void tbOtaDisconnected(void)
 
 void tbOtaCheckNow(void) { s_check_now = true; }
 
-void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms, bool may_download)
+void tbOtaStep(esp_mqtt_client_handle_t c, uint32_t now_ms, bool may_download, bool therapy_ordered)
 {
   s_may_download = may_download;
+  s_therapy      = therapy_ordered;
+  if (s_therapy && s_dl.active()) {
+    // A therapy ordered half way through a download: the download is dropped,
+    // not failed, and starts again from its first chunk when the therapy ends.
+    ESP_LOGW(TAG, "download of %s dropped: a therapy was ordered. It waits for it to end",
+             s_info.version);
+    dropDownload();
+    s_waits_therapy = true;
+    withStatus([](TbOtaStatus &s) { s.state = "waits_therapy"; });
+  }
+  if (!s_therapy && s_waits_therapy) {
+    s_waits_therapy  = false;
+    s_ask_attributes = true; // what is assigned now, which may be another image
+    withStatus([](TbOtaStatus &s) { s.state = "idle"; });
+  }
   if (s_check_now) {
     s_check_now      = false;
     s_ask_attributes = true;

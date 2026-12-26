@@ -10,8 +10,9 @@
  * the humidifier is on, from 0 to 95 % of the window.
  *
  *   1. Start: the integral gain is off, the window starts now.
- *   2. Every update: the integral gain goes on while the humidity is less
- *      than 5 %RH above the set point; then the loop computes (every 200 ms).
+ *   2. Every update: the integral gain is on while the humidity is within
+ *      5 %RH of the set point, on either side, and off outside (what had
+ *      built up stays); then the loop computes (every 200 ms).
  *      The window is moved on when its 5 s are over, and the humidifier is on
  *      while the output is not below the time gone by in the window.
  *   3. Stop: the loop goes to manual and the humidifier off.
@@ -19,14 +20,15 @@
  *      humidifier is on, it goes off and the loop stops.
  *
  * Reproduced as it is today, on purpose:
- *   - The condition of the integral gain has one side only (below the set
- *     point it is always true) and the gain is never taken off again. The
- *     integral term is therefore at its top long before the set point is
- *     reached.
  *   - The output keeps its last value when the control stops and seeds the
  *     next start.
  *
  * Differences with the current firmware, on purpose:
+ *   - The integral gain (finding H-68): there its condition has one side only
+ *     (below the set point it is always true) and the gain is never taken off
+ *     again, so the integral term is at its top long before the set point is
+ *     reached. Here it is as in the air loop of the heater (see 2). The gains
+ *     are the same and have to be looked at again in a closed incubator.
  *   - `reading_valid`: without a recent reading of the humidity the humidifier
  *     is off and the loop neither starts nor computes. There, a failed reading
  *     of the air sensor writes 0 %RH and the humidifier goes to 95 % (finding
@@ -101,4 +103,5 @@ class HumidifierControl {
   uint32_t window_start_ms_ = 0;
   bool was_on_              = false;
   bool tripped_             = false;
+  bool ki_on_               = false;
 };

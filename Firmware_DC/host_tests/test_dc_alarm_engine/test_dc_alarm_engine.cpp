@@ -99,6 +99,87 @@ void test_raise_and_clear_make_events_and_history(void)
   TEST_ASSERT_EQUAL_UINT32(1700000003u, e->clearedEpoch);
 }
 
+// The temperature control off with a registered baby: declared once, it stays
+// until the link task withdraws it (control on again, exit noted) or
+// somebody resets it on the display. Either way it does not come back alone.
+void test_control_off_with_a_baby_is_told_until_it_is_reset(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  AlarmOutputs o = engine.cycle(in, 2000, 1700000000u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+
+  TEST_ASSERT_TRUE(engine.declare(ALARM_BABY_CONTROL_OFF, 2005));
+  o = engine.cycle(in, 2010, 1700000000u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_BABY_CONTROL_OFF), o.bitmask);
+  TEST_ASSERT_TRUE(o.audio_required);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_MEDIUM, o.audible_priority);
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_FALSE(o.blocks_control_start);
+
+  for (uint32_t t = 3000; t < 3600000; t += 60000) {
+    in = alarmInputsAllWell(t);
+    o  = engine.cycle(in, t, 1700000000u, kPeak);
+    TEST_ASSERT_EQUAL_HEX32(bit(ALARM_BABY_CONTROL_OFF), o.bitmask);
+  }
+  int refused = 0;
+  TEST_ASSERT_EQUAL_INT(1, engine.resetLatched(ALARM_BABY_CONTROL_OFF, 3600100, &refused));
+  TEST_ASSERT_EQUAL_INT(0, refused);
+  in = alarmInputsAllWell(3600200);
+  o  = engine.cycle(in, 3600200, 1700003600u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  // A reset with nothing to reset (the operator was first) does nothing.
+  TEST_ASSERT_EQUAL_INT(0, engine.resetLatched(ALARM_BABY_CONTROL_OFF, 3600300, &refused));
+  TEST_ASSERT_EQUAL_INT(0, refused);
+}
+
+// Finding H-78: the notice of an interrupted therapy is declared once and
+// stays, with its audio, until it is reset by hand. It cuts nothing.
+void test_an_interrupted_therapy_is_told_until_it_is_reset(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  AlarmOutputs o = engine.cycle(in, 2000, 1700000000u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+
+  TEST_ASSERT_TRUE(engine.declare(ALARM_THERAPY_INTERRUPTED, 2005));
+  o = engine.cycle(in, 2010, 1700000000u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(bit(ALARM_THERAPY_INTERRUPTED), o.bitmask);
+  TEST_ASSERT_TRUE(o.audio_required);
+  TEST_ASSERT_EQUAL(ALARM_PRIORITY_MEDIUM, o.audible_priority);
+  TEST_ASSERT_FALSE(o.heater_must_cut);
+  TEST_ASSERT_FALSE(o.blocks_control_start);
+
+  // An hour later it is still there.
+  for (uint32_t t = 3000; t < 3600000; t += 60000) {
+    in = alarmInputsAllWell(t);
+    o  = engine.cycle(in, t, 1700000000u, kPeak);
+    TEST_ASSERT_EQUAL_HEX32(bit(ALARM_THERAPY_INTERRUPTED), o.bitmask);
+  }
+  // The manual reset of the display takes it away, and it does not come back.
+  int refused = 0;
+  TEST_ASSERT_EQUAL_INT(1, engine.resetLatched(ALARM_THERAPY_INTERRUPTED, 3600100, &refused));
+  TEST_ASSERT_EQUAL_INT(0, refused);
+  in = alarmInputsAllWell(3600200);
+  o  = engine.cycle(in, 3600200, 1700003600u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+  in = alarmInputsAllWell(3700000);
+  o  = engine.cycle(in, 3700000, 1700003700u, kPeak);
+  TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
+}
+
+// Finding H-136: a magnitude that does not fit in the hundredths of the
+// history is kept at the edge instead of cast out of range.
+void test_history_magnitude_out_of_range_is_kept_at_the_edge(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_c       = 5000.0f; // 500 000 hundredths
+  engine.cycle(in, 2000, 1700000000u, kPeak);
+  const AlarmHistoryEntry *e = alarm_history_get(0);
+  TEST_ASSERT_NOT_NULL(e);
+  TEST_ASSERT_EQUAL_UINT8(ALARM_AIR_THERMAL_CUTOUT, e->id);
+  TEST_ASSERT_EQUAL_INT16(INT16_MAX, e->valueCenti);
+  TEST_ASSERT_EQUAL_INT16(4000, e->limitCenti);
+}
+
 void test_history_without_clock(void)
 {
   AlarmInputs in = alarmInputsAllWell(2000);
@@ -747,6 +828,9 @@ int main(void)
   RUN_TEST(test_only_what_a_start_up_test_can_find_is_declared);
   RUN_TEST(test_quiet_when_all_is_well);
   RUN_TEST(test_raise_and_clear_make_events_and_history);
+  RUN_TEST(test_an_interrupted_therapy_is_told_until_it_is_reset);
+  RUN_TEST(test_control_off_with_a_baby_is_told_until_it_is_reset);
+  RUN_TEST(test_history_magnitude_out_of_range_is_kept_at_the_edge);
   RUN_TEST(test_history_without_clock);
   RUN_TEST(test_brief_condition_still_sounds_its_minimum_burst);
   RUN_TEST(test_buzzer_follows_the_audio);

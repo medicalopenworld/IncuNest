@@ -49,13 +49,13 @@ enum class HmiLine {
   Boot,        // HMI,BOOT,lastReset,bootCount
   RestartAck,  // HMI,RESTART_ACK
   RtcTime,     // HMI,RTC_TIME,epoch,tzq,tzsrc
-  SetTime,     // HMI,SET_TIME,y,mo,d,h,mi
+  SetTime,     // HMI,SET_TIME,y,mo,d,h,mi,tzq
   ServiceReq,  // HMI,SERVICE_REQ
   ServiceDone, // HMI,SERVICE_DONE,id
   Wifi,        // HMI,WIFI,ssid,password: carries a secret, never logged
   // Alarms (hmi_alarms.h).
   AlmSilence,    // HMI,ALM_SILENCE,id,on
-  AlmReset,      // HMI,ALM_RESET[,id]
+  AlmReset,      // HMI,ALM_RESET,id
   AlmTest,       // HMI,ALM_TEST
   AlmHistoryReq, // HMI,ALM_HISTORY_REQ
   AlmDescReq,    // HMI,ALM_DESC_REQ,id
@@ -73,14 +73,35 @@ bool hmiParseHeartbeat(const char *line, uint32_t *n);
 // Whether a line of the display proves that its interface is alive (stage D2,
 // IEC 60601-2-19 201.12.2.101). A display whose interface hangs may still
 // send lines: its communication task keeps going. So a heartbeat counts only
-// when its loop count has moved since the last one; any other line counts as
-// before (it is sent on a touch of the operator or at start).
+// when its loop count has moved since the last one.
+//
+// And once the display beats, nothing but its heartbeat counts (finding
+// H-124). Its communication task sends other lines by itself, whatever its
+// interface does: HMI,REQ,STATE every second while it has no state of the
+// board, the language, the requests of the service hours. Counted as life,
+// they hid from the board a display that could show nothing. A display that
+// beats and then stops, to ask for the state instead, has lost what the board
+// tells it: the board must say so too.
+//
+// Until the first heartbeat any line counts, as before: the display is
+// starting. HMI,BOOT is that start, and puts the watch back there.
 class HmiAliveWatch {
  public:
   bool counts(HmiLine kind, const char *line)
   {
-    if (kind != HmiLine::Heartbeat) {
+    if (kind == HmiLine::Boot) {
+      beating_ = false;
+      known_   = false;
       return true;
+    }
+    if (kind == HmiLine::UiReady) {
+      // Sent once, by a display whose screens are up: its heartbeats follow.
+      beating_ = true;
+      known_   = false;
+      return true;
+    }
+    if (kind != HmiLine::Heartbeat) {
+      return !beating_;
     }
     uint32_t n = 0;
     if (!hmiParseHeartbeat(line, &n)) {
@@ -89,27 +110,34 @@ class HmiAliveWatch {
     const bool moved = !known_ || n != last_;
     known_           = true;
     last_            = n;
+    beating_         = true;
     return moved;
   }
 
  private:
+  bool beating_  = false; // the display sends heartbeats: only they count
   bool known_    = false;
   uint32_t last_ = 0;
 };
 
-// Parses a command line. false, and *out untouched, for a malformed line:
-// fewer than 9 fields, photo not 0/1, photoMin outside 0..600 (the current
-// firmware's photo_hmi_fields_valid), or a temperature or humidity that is not
-// a finite number (sscanf takes "nan" and "inf").
+// Parses a command line. false, and *out untouched, unless the line holds
+// exactly the ten fields the display sends, each one a plain number in its
+// range: act 0..3, skinE and mode 0/1, the three set points 0..100, photo
+// 0/1, mute 0, language 0..255 and photoMin 0..600 (findings H-122, H-123
+// and H-136). The current firmware takes nine fields or more with sscanf,
+// whatever comes after and whatever their value.
 bool hmiParseCommand(const char *line, HmiCommand *out);
 
 // HMI,BOOT,<lastReset>,<bootCount>.
 bool hmiParseBoot(const char *line, int *last_reset, int *boot_count);
 
-// HMI,SET_TIME,y,mo,d,h,mi: local time as the operator typed it, taken as an
-// epoch with offset 0 (the current firmware's contract). Stricter than the
-// current firmware on one point: text after the last field rejects the line.
-bool hmiParseSetTime(const char *line, uint32_t *epoch);
+// HMI,SET_TIME,y,mo,d,h,mi,tzq: the local time the operator typed and the
+// time zone picked with it, in quarters of an hour east of UTC (finding
+// H-93). *epoch_utc is the real UTC instant: the local time less the zone.
+// The current firmware has no zone in this order and keeps the local time as
+// if it were UTC. Six fields and nothing else, each a plain number; the line
+// of five fields of before is refused.
+bool hmiParseSetTime(const char *line, uint32_t *epoch_utc, int *tz_quarters);
 
 // Copies the message name of a line ("HMI,PROFILE_NEW") into out, without its
 // fields: what is safe to log or show of a line not handled yet, since some
@@ -122,6 +150,9 @@ size_t hmiLineTag(const char *line, char *out, size_t len);
 struct HmiPersisted {
   int actuation = -1;
   int phototherapy = -1;
+  // A write of one of them failed: what is stored is not what was ordered
+  // (finding H-128). hmiStorePending() tries again.
+  bool retry = false;
 };
 
 struct HmiApplyResult {
@@ -150,6 +181,49 @@ struct HmiApplyResult {
 // alarm keeps temperature control off (none until A5).
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv);
+
+// Tries again the writes of the orders that failed (finding H-128), from the
+// applied state. Nothing is written unless a write of this session failed.
+// true when nothing is left to store. Called once a second by the link task.
+bool hmiStorePending(const DeviceSettings &s, HmiPersisted *persisted, KvStore &kv);
+
+// Whether this start left a therapy interrupted (finding H-78): a cold start
+// (power-on or brown-out), which resumes nothing, with a control or the
+// phototherapy stored as ordered. The unit then tells it with
+// ALARM_THERAPY_INTERRUPTED. photo_dropped: SettingsLoadReport's
+// photoDroppedOnColdBoot.
+bool hmiTherapyInterrupted(const DeviceSettings &s, bool restore_state, bool photo_dropped);
+
+// The notice of an interrupted therapy is over (reset by hand, or a therapy
+// ordered on): what is stored becomes what this session has ordered, nothing
+// if there was no order, so that the next cold start does not tell it again.
+// Until then the store keeps the order of before: a second cut of the supply
+// before anybody saw the notice gives the notice again.
+void hmiStoreSessionOrder(const HmiCommand &last, DeviceSettings *s, HmiPersisted *persisted,
+                          KvStore &kv);
+
+// The block of the temperature control, looked at again without a new order.
+// hmiApplyCommand() decides it when an order comes. The display of the current
+// firmware repeats its order every second, so there the control comes back
+// within a second of the alarm ending. The display of IncuNest-DC only sends
+// an order when the operator touches something (DIF-24): an order received
+// during a blocking alarm left the control off for good, with the display
+// showing it on and no deviation alarm (finding A-01 of the audit of
+// 2026-12-26). Called every cycle of the link task with the last order. When
+// the control comes back it takes the set point of that order, as a repeated
+// order would. It looks at that order and never at the stored one: after a
+// cold start nothing goes on until the display orders it. Returns true if the
+// temperature control changed.
+bool hmiReviewTemperatureBlock(const HmiCommand &last, bool temperature_blocked, DeviceSettings *s,
+                               KvStore &kv);
+
+// What the board echoes in CTRL,STATE before the first command of the
+// display when nothing is resumed: everything off, in the stored control mode
+// (finding H-89). The current firmware, and this one until block 2, echoed air
+// mode whatever was stored: the display builds each of its commands from the
+// state the board reports, so its first command came back in air mode and the
+// board stored air over a stored skin mode.
+HmiCommand hmiColdStartCommand(const DeviceSettings &s);
 
 // After a reset that restores the therapy (settingsRestoreAfterReset), the
 // command the unit goes on with until the display sends its own: temperature

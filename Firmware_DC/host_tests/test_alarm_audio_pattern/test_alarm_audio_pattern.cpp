@@ -38,36 +38,44 @@ void test_medium_burst_is_silent_until_the_period_closes(void) {
   TEST_ASSERT_FALSE(alarm_audio_pulse_on(24999, ALARM_PRIORITY_MEDIUM));
 }
 
-// Tabla 3, ALTA: 10 pulsos con espaciado x = 100 ms, salvo entre el 5o y el 6o,
-// donde el hueco vale 2x + y = 400 ms. Ese hueco parte la rafaga en dos grupos
-// de cinco y es lo que la hace reconocible como ALTA.
-void test_high_burst_splits_into_two_groups_of_five(void) {
-  // Primer grupo: pulsos en 0, 250, 500, 750, 1000 (250 = 150 + x).
-  for (uint32_t i = 0; i < 5; ++i) {
-    const uint32_t start = i * (ALARM_PULSE_MS + ALARM_PULSE_SPACING_X_MS);
-    TEST_ASSERT_TRUE(alarm_audio_pulse_on(start, ALARM_PRIORITY_HIGH));
-    TEST_ASSERT_TRUE(alarm_audio_pulse_on(start + 149, ALARM_PRIORITY_HIGH));
-    TEST_ASSERT_FALSE(alarm_audio_pulse_on(start + 150, ALARM_PRIORITY_HIGH));
+// Table 3, HIGH: ten pulses with the gaps x, x, 2x + td, x, a pause, x, x,
+// 2x + td, x (finding H-90). With x = 100 ms and td = 150 ms: 100 and 350 ms
+// inside each half and 700 ms between the two.
+void test_high_burst_follows_the_rhythm_of_table_3(void) {
+  TEST_ASSERT_EQUAL_UINT32(350u, ALARM_TRIPLET_GAP_MS);
+  TEST_ASSERT_EQUAL_UINT32(700u, ALARM_GROUP_GAP_MS);
+  static const uint32_t starts[10] = {0,    250,  500,  1000, 1250,
+                                      2100, 2350, 2600, 3100, 3350};
+  for (uint32_t i = 0; i < 10; ++i) {
+    if (i > 0) {
+      TEST_ASSERT_FALSE(alarm_audio_pulse_on(starts[i] - 1, ALARM_PRIORITY_HIGH));
+    }
+    TEST_ASSERT_TRUE(alarm_audio_pulse_on(starts[i], ALARM_PRIORITY_HIGH));
+    TEST_ASSERT_TRUE(alarm_audio_pulse_on(starts[i] + 149, ALARM_PRIORITY_HIGH));
+    TEST_ASSERT_FALSE(alarm_audio_pulse_on(starts[i] + 150, ALARM_PRIORITY_HIGH));
   }
 
-  // El quinto pulso acaba en 1150. El hueco de 2x + y = 400 ms lleva el sexto
-  // a 1550, no a 1250 como los demas.
-  TEST_ASSERT_EQUAL_UINT32(400u, ALARM_GROUP_GAP_MS);
-  TEST_ASSERT_FALSE(alarm_audio_pulse_on(1250, ALARM_PRIORITY_HIGH));
-  TEST_ASSERT_FALSE(alarm_audio_pulse_on(1549, ALARM_PRIORITY_HIGH));
-  TEST_ASSERT_TRUE(alarm_audio_pulse_on(1550, ALARM_PRIORITY_HIGH));
-
-  // Segundo grupo: cinco pulsos mas con espaciado x desde 1550.
-  for (uint32_t i = 0; i < 5; ++i) {
-    const uint32_t start =
-        1550u + i * (ALARM_PULSE_MS + ALARM_PULSE_SPACING_X_MS);
-    TEST_ASSERT_TRUE(alarm_audio_pulse_on(start, ALARM_PRIORITY_HIGH));
-    TEST_ASSERT_FALSE(alarm_audio_pulse_on(start + 150, ALARM_PRIORITY_HIGH));
+  // Nothing else sounds: ten pulses of 150 ms in the whole period.
+  uint32_t on = 0;
+  for (uint32_t t = 0; t < 10000; ++t) {
+    if (alarm_audio_pulse_on(t, ALARM_PRIORITY_HIGH)) {
+      ++on;
+    }
   }
+  TEST_ASSERT_EQUAL_UINT32(10u * ALARM_PULSE_MS, on);
 
-  // La rafaga entera son 2700 ms; a partir de ahi, silencio.
-  TEST_ASSERT_EQUAL_UINT32(2700u, ALARM_BURST_LEN_MS_HIGH);
-  TEST_ASSERT_FALSE(alarm_audio_pulse_on(2700, ALARM_PRIORITY_HIGH));
+  // The nine gaps, one by one.
+  static const uint32_t gaps[9] = {100, 100, 350, 100, 700, 100, 100, 350, 100};
+  for (uint32_t i = 0; i < 9; ++i) {
+    TEST_ASSERT_EQUAL_UINT32(gaps[i], alarm_audio_gap_after_ms(i, ALARM_PRIORITY_HIGH));
+  }
+  TEST_ASSERT_EQUAL_UINT32(200u, alarm_audio_gap_after_ms(0, ALARM_PRIORITY_MEDIUM));
+  TEST_ASSERT_EQUAL_UINT32(200u, alarm_audio_gap_after_ms(1, ALARM_PRIORITY_MEDIUM));
+
+  // Half a burst ends with the fifth pulse; the whole one lasts 3500 ms.
+  TEST_ASSERT_EQUAL_UINT32(1400u, ALARM_HALF_BURST_MS_HIGH);
+  TEST_ASSERT_EQUAL_UINT32(3500u, ALARM_BURST_LEN_MS_HIGH);
+  TEST_ASSERT_FALSE(alarm_audio_pulse_on(3500, ALARM_PRIORITY_HIGH));
   TEST_ASSERT_FALSE(alarm_audio_pulse_on(5000, ALARM_PRIORITY_HIGH));
 }
 
@@ -100,7 +108,8 @@ void test_burst_periods_follow_table_3(void) {
 // urgencia es la opcion seguridad-primero, igual que hace alarm_priority().
 void test_unknown_priority_falls_back_to_high(void) {
   TEST_ASSERT_EQUAL_UINT32(10000u, alarm_audio_burst_period_ms(99));
-  TEST_ASSERT_TRUE(alarm_audio_pulse_on(1550, 99));
+  TEST_ASSERT_FALSE(alarm_audio_pulse_on(1550, 99));
+  TEST_ASSERT_TRUE(alarm_audio_pulse_on(2100, 99));
 }
 
 // 6.10: el audio no cesa por haber sonado suficiente. La funcion es sin estado
@@ -121,7 +130,7 @@ int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_medium_burst_pulse_boundaries);
   RUN_TEST(test_medium_burst_is_silent_until_the_period_closes);
-  RUN_TEST(test_high_burst_splits_into_two_groups_of_five);
+  RUN_TEST(test_high_burst_follows_the_rhythm_of_table_3);
   RUN_TEST(test_low_burst_is_a_single_pulse);
   RUN_TEST(test_burst_periods_follow_table_3);
   RUN_TEST(test_unknown_priority_falls_back_to_high);

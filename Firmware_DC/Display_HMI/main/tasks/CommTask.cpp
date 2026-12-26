@@ -1043,7 +1043,8 @@ bool Communication_BenchService(unsigned id, uint32_t hours, uint32_t threshold_
   }
   ServiceReport r = {};
   r.n             = 1;
-  r.entry[0]      = ServiceEntry{static_cast<uint8_t>(id), hours, threshold_h};
+  // Bench: a part never serviced, its life is the hours since the service.
+  r.entry[0]      = ServiceEntry{static_cast<uint8_t>(id), hours, threshold_h, hours};
   Locked lock;
   s_core.service.apply(r);
   return true;
@@ -1186,10 +1187,10 @@ void Communication_AlarmTest(void)
   queueAlarmRequest(AlarmRequest{AlarmRequestKind::Test, 0, false});
 }
 
-bool Communication_SetTime(const DispTimeFields &fields)
+bool Communication_SetTime(const DispTimeFields &fields, int tz_quarters)
 {
   char line[kProfileOrderLen];
-  const int n = dispBuildSetTime(fields, line, sizeof(line));
+  const int n = dispBuildSetTime(fields, tz_quarters, line, sizeof(line));
   if (s_lock == nullptr || n <= 0) {
     return false;
   }

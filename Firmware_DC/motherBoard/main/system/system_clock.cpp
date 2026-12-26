@@ -54,20 +54,27 @@ bool systemClockSet(uint32_t epoch_utc, Proto_TimeSource source)
   if (settimeofday(&now, nullptr) != 0) {
     return false;
   }
-  if (time_source_is_network(source)) {
+  // A manual zone of zero may be the manual time of before finding H-93, or
+  // of the current firmware (the RTC of the display keeps it across an
+  // update): local time kept as if it were UTC. Once the network gives the
+  // real UTC that zero is not true any more, and it is dropped. A zone the
+  // operator picked, which is not zero, stays. (One picked as UTC+00:00 is
+  // dropped too: the time shown is the same, marked UTC.)
+  if (time_source_is_network(source) && tz_source_quarters() == 0) {
     tz_source_drop_manual();
   }
   systemClockKeepSave();
   return true;
 }
 
-bool systemClockSetManual(uint32_t epoch_local)
+bool systemClockSetManual(uint32_t epoch_utc, int tz_quarters)
 {
-  if (!systemClockSet(epoch_local, PROTO_TIME_SOURCE_MANUAL)) {
+  if (tz_quarters < TZ_QUARTER_MIN || tz_quarters > TZ_QUARTER_MAX ||
+      !systemClockSet(epoch_utc, PROTO_TIME_SOURCE_MANUAL)) {
     return false;
   }
   // No SNTP yet to stop (the current firmware stops it here).
-  tz_source_set(0, TZ_SOURCE_MANUAL);
+  tz_source_set(tz_quarters, TZ_SOURCE_MANUAL);
   systemClockKeepSave(); // again, now with the time zone of a manual time
   return true;
 }

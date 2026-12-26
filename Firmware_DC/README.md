@@ -724,6 +724,7 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 |---|---|---|
 | 0.1.0 | 0.1.0 | E1.1 a E1.5: todo lo anterior al 2026-12-26 |
 | 0.2.0 | 0.2.0 | Bloque 1 de seguridad (PR #89). La pantalla cambia por la alarma 23, que comparte con la placa base |
+| 0.3.0 | 0.3.0 | Bloque 2 (en curso): modo de control guardado, ventana propia de la humedad, alarmas 24 y 25 |
 ## Estructura
 
 | Carpeta | Contenido |

@@ -75,6 +75,18 @@ bool alarm_history_record_clear(AlarmId id, uint32_t nowEpoch) {
   return false;
 }
 
+size_t alarm_history_close_open(void) {
+  size_t closed = 0;
+  for (size_t i = 0; i < g_count; ++i) {
+    if (!g_entries[i].resolved) {
+      g_entries[i].resolved = 1;
+      g_entries[i].clearedEpoch = 0;  // when it ended is not known
+      ++closed;
+    }
+  }
+  return closed;
+}
+
 size_t alarm_history_count(void) { return g_count; }
 
 const AlarmHistoryEntry *alarm_history_get(size_t index) {

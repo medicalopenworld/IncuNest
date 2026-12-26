@@ -76,7 +76,11 @@ struct DeviceSettings {
   float referenceLow;
   float fineTuneSkin;
   float fineTuneAir;
-  bool calibrationError; // referenceRange == 0: the skin probe is not calibrated
+  // referenceRange == 0: no two-point calibration of the skin probe is stored.
+  // Not an error, whatever the name inherited from the current firmware says
+  // (finding H-36): units are not calibrated one by one, and the probe is
+  // then read with its nominal curve.
+  bool calibrationError;
 
   // mb_rt: lifetime counters (as stored; their units are the current firmware's)
   float standbyTime;
@@ -105,6 +109,7 @@ struct DeviceSettings {
 // firmware, so that a bench capture answers "what did it read, and why".
 struct SettingsLoadReport {
   bool firstBoot;        // mb_cfg had no "lang": the unit was not initialised
+  bool storeUnreadable;  // "lang" could not be read (an error, not a missing key): nothing erased
   bool migrated;         // ... and the legacy "eeprom" blob was migrated
   bool serialRestored;   // first boot kept the serial number written by the flasher
   bool restoreState;     // the reset is one after which the therapy is restored
@@ -130,6 +135,8 @@ enum SettingsField : uint32_t {
   FIELD_PHOTO_PERIOD    = 1u << 9,
   FIELD_STBY_PERIOD     = 1u << 10,
   FIELD_SKIN_CAL        = 1u << 11, // a coefficient not a number: no calibration
+  FIELD_CTRL_MODE       = 1u << 12, // neither skin nor air (finding H-35)
+  FIELD_CTRL_HUM        = 1u << 13, // above 100 % (finding H-35)
 };
 
 // The window of the temperature set point in each control mode (1 = air,

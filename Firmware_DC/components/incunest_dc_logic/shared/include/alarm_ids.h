@@ -81,6 +81,33 @@ typedef enum {
   // the power from the heater. HIGH. It stays until the unit is switched off
   // and on. IncuNest-DC only: the current firmware does not have it.
   ALARM_HEATER_STUCK_ON = 23,
+  // The charger (BQ25730) gives no valid reading of the mains for 30 s, or
+  // its configuration at the return of the mains is failing (finding H-07).
+  // The battery may not be charging, and the detector of the mains is blind:
+  // an interruption of the mains would not be seen, and one already declared
+  // stays as it is. LOW: a technical notice, it cuts nothing and it ends by
+  // itself when the charger answers. IncuNest-DC only: in the current
+  // firmware a silent charger shows nothing on the screen.
+  ALARM_CHARGER_FAULT = 24,
+  // The overload line of the humidifier connector spoke while the humidifier
+  // was on, and the humidity control has stopped it (finding H-66). LOW: the
+  // operator sees the humidity ordered on and it is not working. It stays
+  // until the humidity control is switched off. IncuNest-DC only.
+  ALARM_HUMIDIFIER_OVERLOAD = 25,
+  // The unit was switched off, or lost its supply, with a therapy running,
+  // and it has come back with everything off (a cold start resumes nothing;
+  // finding H-78). MEDIUM, and it latches: it is a past event, told until
+  // somebody resets it on the display or orders a therapy on. It cuts
+  // nothing. IncuNest-DC only: the current firmware comes back off and says
+  // nothing.
+  ALARM_THERAPY_INTERRUPTED = 26,
+  // The temperature control has been off for 15 minutes (provisional) for a
+  // baby that had it on, is still registered and has not been noted as out
+  // with the mother or discharged (decision of 2026-12-22). MEDIUM, and it
+  // latches: told once per switching off, until the control goes on again,
+  // the exit of the baby is noted, or somebody resets it on the display. It
+  // cuts nothing. IncuNest-DC only.
+  ALARM_BABY_CONTROL_OFF = 27,
   ALARM_COUNT
 } AlarmId;
 

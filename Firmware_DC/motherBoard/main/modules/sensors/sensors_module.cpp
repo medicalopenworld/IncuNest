@@ -7,6 +7,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
+#include "alarm_detectors.h"
 #include "battery_persist.h"
 #include "charger_config.h"
 #include "charger_supervisor.h"
@@ -579,8 +580,10 @@ void sensorsStart(const DeviceSettings &settings)
     ESP_LOGE(TAG, "heater current monitor not answering: the heater cannot be tested");
   }
   s_lock = xSemaphoreCreateMutex();
-  // Looked for only here. Looking again later would take the pads of J14 away
-  // from the USB port every time, on a board that has no air sensor on I2C.
+  // The bus is looked for only here. Looking again later would take the pads
+  // of J14 away from the USB port every time, on a board that has no air
+  // sensor on I2C. With the bus found, a sensor that did not answer now is
+  // looked for again while reading (room_sensor.cpp, finding H-127).
   s_room_present = initRoomSensor();
 
   if (s_lock == nullptr ||
@@ -594,6 +597,20 @@ SensorsSnapshot sensorsSnapshot(void)
   SensorsSnapshot copy = {};
   if (s_lock != nullptr) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    // No stamp is handed out old enough to look new again when the 32-bit
+    // clock wraps (finding H-134): the control and the alarms judge a reading
+    // by the age of its stamp, and one that stopped 49.7 days ago passed for
+    // fresh for some seconds. Here, and not where the readings are taken, so
+    // that it also holds with the sensors task stopped.
+    const uint32_t now      = esp_log_timestamp();
+    uint32_t *const stamps[] = {
+        &s_snapshot.skin_ok_ms,   &s_snapshot.air_ok_ms,     &s_snapshot.humidity_ok_ms,
+        &s_snapshot.air_redundant_ok_ms, &s_snapshot.fan_ok_ms, &s_snapshot.ambient_ok_ms,
+        &s_snapshot.system_ok_ms, &s_snapshot.heater_ok_ms,  &s_snapshot.lamp_ok_ms,
+        &s_snapshot.charger_ok_ms};
+    for (uint32_t *stamp : stamps) {
+      *stamp = alarmStampKeptPast(*stamp, now);
+    }
     copy = s_snapshot;
     xSemaphoreGive(s_lock);
   }
@@ -602,5 +619,5 @@ SensorsSnapshot sensorsSnapshot(void)
 
 bool sensorReadingFresh(uint32_t ok_ms)
 {
-  return ok_ms != 0 && (esp_log_timestamp() - ok_ms) <= PROTO_TEL_SENSOR_STALE_MS;
+  return ok_ms != 0 && alarmStampAgeMs(ok_ms, esp_log_timestamp()) <= PROTO_TEL_SENSOR_STALE_MS;
 }

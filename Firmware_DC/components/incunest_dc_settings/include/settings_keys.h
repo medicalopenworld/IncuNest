@@ -78,6 +78,10 @@ constexpr char KEY_PHOTO_PWM_TGT[] = "photo_pwm_tgt"; // u16, mA
 // Faults of the heater that outlive a restart (heater_lock.h, findings H-42
 // and H-88). A key the current firmware does not have.
 constexpr char KEY_HEATER_LOCK[]   = "heater_lock";   // u8, bits
+// The lamp was switched off for too much current and has not been ordered off
+// since (phototherapy_control.h, finding H-133). A key the current firmware
+// does not have.
+constexpr char KEY_PHOTO_OVER[]    = "photo_over";    // u8, 0/1
 
 // photo: phototherapy timer
 constexpr char KEY_PHOTO_TIMER_ACTIVE[] = "active"; // u8 (putBool)

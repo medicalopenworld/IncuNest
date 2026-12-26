@@ -43,6 +43,11 @@ AlarmPriority alarm_priority(AlarmId id) {
     // aqui no vale: la fototerapia es terapia, no telemetria. No corta nada:
     // una lampara sin corriente no hace dano por si misma.
     case ALARM_PHOTO_LAMP_FAULT:
+    // The baby may be without heat since the unit came back (finding H-78):
+    // somebody has to come soon, and nothing gets worse by the second.
+    case ALARM_THERAPY_INTERRUPTED:
+    // A baby that may be in the unit without heat (decision of 2026-12-22).
+    case ALARM_BABY_CONTROL_OFF:
       return ALARM_PRIORITY_MEDIUM;
 
     case ALARM_SKIN_SENSOR_FAULT_AIR_MODE:
@@ -51,6 +56,11 @@ AlarmPriority alarm_priority(AlarmId id) {
     // Ruido ambiental sostenido: estres y alteracion del sueno del bebe, sin
     // lesion inmediata. Un aviso para bajar el ruido de la sala.
     case ALARM_NOISE_HIGH:
+    // Technical notices of IncuNest-DC (findings H-07 and H-66): an auxiliary
+    // function is not working and somebody has to know, with no harm that
+    // starts soon. The humidifier is already stopped by its own control.
+    case ALARM_CHARGER_FAULT:
+    case ALARM_HUMIDIFIER_OVERLOAD:
       return ALARM_PRIORITY_LOW;
 
     default:
@@ -87,8 +97,14 @@ AlarmPriority alarm_priority(AlarmId id) {
 // common enable of its actuators, so the current that gave it away is gone.
 // Nothing measured from then on says that the heater is safe again.
 bool alarm_is_latching(AlarmId id) {
+  // ALARM_THERAPY_INTERRUPTED latches because it tells a past event (finding
+  // H-78): there is no condition that lasts, only somebody who has to see it.
   return id == ALARM_HEATER_FAULT || id == ALARM_AIR_THERMAL_CUTOUT ||
-         id == ALARM_SKIN_THERMAL_CUTOUT || id == ALARM_HEATER_STUCK_ON;
+         id == ALARM_SKIN_THERMAL_CUTOUT || id == ALARM_HEATER_STUCK_ON ||
+         id == ALARM_THERAPY_INTERRUPTED ||
+         // Told once per switching off: if it were a condition, a control left
+         // off on purpose would sound every ten minutes for ever.
+         id == ALARM_BABY_CONTROL_OFF;
 }
 
 // ANUNCIO INMEDIATO: sin retardo, pase lo que pase.

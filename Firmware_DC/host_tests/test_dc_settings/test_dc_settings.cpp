@@ -63,6 +63,43 @@ DeviceSettings s;
 
 } // namespace
 
+// ---- Finding H-132: a store that cannot be read is not a first boot -------
+
+void test_a_store_that_cannot_be_read_is_not_a_first_boot(void)
+{
+  FakeKvStore kv;
+  seedBenchV19(kv);
+  kv.putU8(NS_STATE, KEY_HEATER_LOCK, 0x01);
+  const size_t entries = kv.entries.size();
+  const int writes     = kv.writes;
+
+  kv.fail_reads = true;
+  const SettingsLoadReport r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_FALSE(r.firstBoot);
+  TEST_ASSERT_TRUE(r.storeUnreadable);
+  // Nothing erased, nothing written: the calibration, the configuration and
+  // the lock of the heater are still there for the next start.
+  TEST_ASSERT_EQUAL_size_t(entries, kv.entries.size());
+  TEST_ASSERT_EQUAL_INT(writes, kv.writes);
+  TEST_ASSERT_EQUAL_UINT8(0x01, kv.valueOf<uint8_t>(NS_STATE, KEY_HEATER_LOCK));
+
+  // The next start, with the store working, reads it as it was.
+  kv.fail_reads = false;
+  const SettingsLoadReport again = settingsLoad(kv, false, &s);
+  TEST_ASSERT_FALSE(again.firstBoot);
+  TEST_ASSERT_FALSE(again.storeUnreadable);
+  TEST_ASSERT_EQUAL_FLOAT(34.8f, s.desiredControlTemperature);
+}
+
+// A key that is missing is still a first boot.
+void test_a_missing_key_is_still_a_first_boot(void)
+{
+  FakeKvStore kv;
+  const SettingsLoadReport r = settingsLoad(kv, false, &s);
+  TEST_ASSERT_TRUE(r.firstBoot);
+  TEST_ASSERT_FALSE(r.storeUnreadable);
+}
+
 // ---- A2-01 / A2-04: the data of the current firmware, read as it is -------
 
 void test_bench_v19_is_read_as_the_current_firmware_left_it(void)
@@ -122,6 +159,44 @@ void test_a_stored_language_that_is_not_one_gives_the_default(void)
   settingsLoad(kv, true, &s);
   TEST_ASSERT_EQUAL_UINT8(settings_defaults::kLanguage, s.language);
   TEST_ASSERT_EQUAL_INT(0, kv.writes); // the stored value is left alone
+}
+
+// Finding H-35: a stored control mode or humidity set point that cannot be
+// one gives the default, and the load says so.
+void test_a_stored_mode_or_humidity_that_cannot_be_gives_the_default(void)
+{
+  FakeKvStore kv;
+  seedBenchV19(kv);
+  DeviceSettings st;
+  kv.putU8(NS_CFG, KEY_CTRL_MODE, 0); // skin
+  kv.putU8(NS_CFG, KEY_CTRL_HUM, 100);
+  SettingsLoadReport r = settingsLoad(kv, true, &st);
+  TEST_ASSERT_EQUAL_UINT8(0, st.controlMode);
+  TEST_ASSERT_EQUAL_UINT8(100, st.desiredControlHumidity);
+  TEST_ASSERT_EQUAL_UINT32(0, r.corrected & (FIELD_CTRL_MODE | FIELD_CTRL_HUM));
+  kv.putU8(NS_CFG, KEY_CTRL_HUM, 0);
+  r = settingsLoad(kv, true, &st);
+  TEST_ASSERT_EQUAL_UINT8(0, st.desiredControlHumidity);
+  TEST_ASSERT_EQUAL_UINT32(0, r.corrected & FIELD_CTRL_HUM);
+
+  kv.putU8(NS_CFG, KEY_CTRL_MODE, 2);
+  kv.putU8(NS_CFG, KEY_CTRL_HUM, 101);
+  kv.writes = 0;
+  r = settingsLoad(kv, true, &st);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kControlMode, st.controlMode);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kHumiditySetpoint, st.desiredControlHumidity);
+  TEST_ASSERT_EQUAL_UINT32(FIELD_CTRL_MODE | FIELD_CTRL_HUM,
+                           r.corrected & (FIELD_CTRL_MODE | FIELD_CTRL_HUM));
+  TEST_ASSERT_EQUAL_INT(0, kv.writes); // the stored values are left alone
+
+  kv.putU8(NS_CFG, KEY_CTRL_MODE, 255);
+  kv.putU8(NS_CFG, KEY_CTRL_HUM, 255);
+  r = settingsLoad(kv, true, &st);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kControlMode, st.controlMode);
+  TEST_ASSERT_EQUAL_UINT8(settings_defaults::kHumiditySetpoint, st.desiredControlHumidity);
+  // The set point is then checked in the window of the mode in use.
+  TEST_ASSERT_TRUE(settingsSetpointInRange(st.controlMode,
+                                           static_cast<double>(st.desiredControlTemperature)));
 }
 
 void test_periods_are_read_from_mb_gprs(void)
@@ -554,6 +629,8 @@ void test_a_skin_calibration_that_is_not_a_number_is_no_calibration(void)
 int main(void)
 {
   UNITY_BEGIN();
+  RUN_TEST(test_a_store_that_cannot_be_read_is_not_a_first_boot);
+  RUN_TEST(test_a_missing_key_is_still_a_first_boot);
   RUN_TEST(test_bench_v19_is_read_as_the_current_firmware_left_it);
   RUN_TEST(test_a_skin_calibration_that_is_not_a_number_is_no_calibration);
   RUN_TEST(test_a_normal_boot_writes_nothing);
@@ -575,6 +652,7 @@ int main(void)
   RUN_TEST(test_the_skin_cutout_of_a_legacy_blob_is_raised_too);
   RUN_TEST(test_a_value_with_another_type_is_ignored);
   RUN_TEST(test_a_stored_language_that_is_not_one_gives_the_default);
+  RUN_TEST(test_a_stored_mode_or_humidity_that_cannot_be_gives_the_default);
   RUN_TEST(test_other_ranges);
   RUN_TEST(test_restore_rule);
   RUN_TEST(test_cold_boot_restores_nothing);

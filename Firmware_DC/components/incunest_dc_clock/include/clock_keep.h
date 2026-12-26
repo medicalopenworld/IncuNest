@@ -75,7 +75,8 @@ struct ClockKeepRestore {
 // counting. The one exception is a time set by hand, which comes back with
 // the rank of the RTC of the display: by the protocol a manual time rules only
 // until the next restart (PROTOCOL.md, HMI,SET_TIME), and the time zone stays
-// as it was, 0 and MANUAL, because that epoch is still the local time typed.
+// as it was, MANUAL: the one the operator picked with that time (finding
+// H-93; before it, 0, with the local time typed kept as the epoch).
 ClockKeepRestore clockKeepRestore(const ClockKeepRecord &record, uint64_t rtc_now_us,
                                   bool rtc_kept);
 

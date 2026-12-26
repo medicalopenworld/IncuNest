@@ -541,7 +541,11 @@ void test_humidity_deviation(void)
   in.humidity_pct     = 45.0f; // set point 60
   det.update(in, 2000);
   TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION)); // inside the window
-  const uint32_t t = 1000 + 30 * kMin;
+  // The humidity control went on at 2000: its window runs from there.
+  in.air_ok_ms = in.hmi_last_line_ms = 1000 + 30 * kMin;
+  det.update(in, 1000 + 30 * kMin);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  const uint32_t t = 2000 + 30 * kMin;
   in.air_ok_ms = in.hmi_last_line_ms = t;
   det.update(in, t);
   TEST_ASSERT_EQUAL(ALARM_STATE_ACTIVE, alarm_machine_state(ALARM_HUMIDITY_DEVIATION));
@@ -557,6 +561,113 @@ void test_humidity_deviation(void)
   in.humidity_control = false;
   det.update(in, t);
   TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+}
+
+// Finding H-81: the humidity control switched on with the temperature
+// control already running, its window long over.
+void test_humidity_switched_on_later_has_its_own_window(void)
+{
+  det.startStabilization(1000);
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.temperature_control = true;
+  in.air_c               = 36.0f; // on the set point of alarmInputsAllWell
+  in.desired_temperature_c = 36.0f;
+  det.update(in, 2000);
+  const uint32_t hour = 60 * kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = hour;
+  det.update(in, hour);
+  TEST_ASSERT_EQUAL_UINT32(0, det.stabilizationRemainingMs(hour));
+
+  // Humidity on, 15 %RH below its set point as it always is at first.
+  in.humidity_control = true;
+  in.humidity_pct     = 45.0f;
+  det.update(in, hour);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  TEST_ASSERT_EQUAL_UINT32(30 * kMin, det.humidityStabilizationRemainingMs(hour));
+  // The window of the temperature is not touched: a low temperature is told.
+  TEST_ASSERT_EQUAL_UINT32(0, det.stabilizationRemainingMs(hour));
+  in.air_c = 33.0f;
+  det.update(in, hour);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_TEMP_DEVIATION_LOW));
+  in.air_c = 36.0f;
+  det.update(in, hour);
+
+  uint32_t t = hour + 30 * kMin - 1000;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  det.update(in, t);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  t = hour + 30 * kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  det.update(in, t);
+  TEST_ASSERT_TRUE(present(ALARM_HUMIDITY_DEVIATION));
+
+  // Off and on again: a new wait, whole.
+  in.humidity_control = false;
+  det.update(in, t);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  in.humidity_control = true;
+  det.update(in, t + 100);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
+  TEST_ASSERT_EQUAL_UINT32(30 * kMin, det.humidityStabilizationRemainingMs(t + 100));
+}
+
+// Finding H-117: 49.7 days after the therapy started the 32-bit clock is back
+// where the window began. A window that is over does not open again.
+void test_a_window_that_is_over_stays_over_when_the_clock_wraps(void)
+{
+  const uint32_t start = 5000;
+  det.startStabilization(start);
+  AlarmInputs in = alarmInputsAllWell(start);
+  in.temperature_control   = true;
+  in.desired_temperature_c = 36.0f;
+  in.air_c                 = 36.0f;
+  in.humidity_control      = true;
+  in.humidity_pct          = 60.0f;
+  det.update(in, start);
+  uint32_t t = start + 30 * kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  det.update(in, t);
+  TEST_ASSERT_EQUAL_UINT32(0, det.stabilizationRemainingMs(t));
+  TEST_ASSERT_EQUAL_UINT32(0, det.humidityStabilizationRemainingMs(t));
+
+  // The clock has gone all the way round: one minute after the same stamp.
+  t = start + kMin;
+  in.air_ok_ms = in.hmi_last_line_ms = t;
+  in.air_c        = 33.0f;
+  in.humidity_pct = 40.0f;
+  det.update(in, t);
+  TEST_ASSERT_EQUAL_UINT32(0, det.stabilizationRemainingMs(t));
+  TEST_ASSERT_EQUAL_UINT32(0, det.humidityStabilizationRemainingMs(t));
+  TEST_ASSERT_TRUE(present(ALARM_AIR_TEMP_DEVIATION_LOW));
+  TEST_ASSERT_TRUE(present(ALARM_HUMIDITY_DEVIATION));
+}
+
+// Findings H-07 and H-66: two notices decided elsewhere and told here.
+void test_charger_fault_and_humidifier_overload_are_told_while_they_last(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  det.update(in, 2000);
+  TEST_ASSERT_FALSE(present(ALARM_CHARGER_FAULT));
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDIFIER_OVERLOAD));
+
+  in.charger_fault = true;
+  det.update(in, 2100);
+  TEST_ASSERT_TRUE(present(ALARM_CHARGER_FAULT));
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDIFIER_OVERLOAD));
+  in.charger_fault = false; // the charger answers again
+  det.update(in, 2200);
+  TEST_ASSERT_FALSE(present(ALARM_CHARGER_FAULT));
+
+  in.humidity_control   = true;
+  in.humidifier_tripped = true;
+  det.update(in, 2300);
+  TEST_ASSERT_TRUE(present(ALARM_HUMIDIFIER_OVERLOAD));
+  TEST_ASSERT_FALSE(present(ALARM_CHARGER_FAULT));
+  // The humidity control switched off lifts the trip, and the notice with it.
+  in.humidity_control   = false;
+  in.humidifier_tripped = false;
+  det.update(in, 2400);
+  TEST_ASSERT_FALSE(present(ALARM_HUMIDIFIER_OVERLOAD));
 }
 
 void test_undervoltage_every_two_seconds(void)
@@ -714,6 +825,74 @@ void test_display_line_stamped_just_after_now_is_not_a_lost_link(void)
   in.hmi_last_line_ms = 11001;
   det.update(in, 11000);
   TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
+}
+
+// Finding H-134: after 49.7 days of silence the age of the last line is small
+// again, and the alarm went away for some 15 s.
+void test_lost_link_stays_lost_when_the_clock_wraps(void)
+{
+  AlarmInputs in = alarmInputsAllWell(10000);
+  det.update(in, 10000);
+  det.update(in, 15001);
+  TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  // One wrap later: 1 s "before" the last line, the same instant, 3 s after.
+  const uint32_t later[] = {0x80000000u, UINT32_MAX - 5, 9000, 10000, 13000, 15000, 15001, 40000};
+  for (uint32_t t : later) {
+    det.update(in, t);
+    TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  }
+  // A new line: the link is back.
+  in.hmi_last_line_ms = 41000;
+  det.update(in, 41000);
+  TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
+  // And it can be lost again.
+  det.update(in, 46001);
+  TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+}
+
+void test_board_without_a_display_stays_alarmed_when_the_clock_wraps(void)
+{
+  AlarmInputs in      = alarmInputsAllWell(15001);
+  in.hmi_ever_seen    = false;
+  in.hmi_last_line_ms = 0;
+  det.update(in, 15001);
+  TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  const uint32_t later[] = {UINT32_MAX, 0, 5000, 15000, 15001};
+  for (uint32_t t : later) {
+    det.update(in, t);
+    TEST_ASSERT_TRUE(present(ALARM_HMI_LINK_LOST));
+  }
+}
+
+// What the owner of a stamp hands out (finding H-134).
+void test_stamp_kept_from_growing_too_old(void)
+{
+  TEST_ASSERT_EQUAL_UINT32(0, alarmStampKeptPast(0, 123456)); // never
+  TEST_ASSERT_EQUAL_UINT32(5000, alarmStampKeptPast(5000, 5000));
+  TEST_ASSERT_EQUAL_UINT32(5000, alarmStampKeptPast(5000, 5000 + kAlarmStampOldMs));
+  TEST_ASSERT_EQUAL_UINT32(5003, alarmStampKeptPast(5003, 5000)); // stamped just after now
+  TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 99, alarmStampKeptPast(UINT32_MAX - 99, 200));
+  // Too old: moved forward, still far in the past.
+  TEST_ASSERT_EQUAL_UINT32(5001 + kAlarmStampOldMs - kAlarmStampKeptMs,
+                           alarmStampKeptPast(5000, 5001 + kAlarmStampOldMs));
+  // Never 0, which means "never read".
+  TEST_ASSERT_EQUAL_UINT32(1, alarmStampKeptPast(kAlarmStampKeptMs - kAlarmStampOldMs - 1,
+                                                 kAlarmStampKeptMs));
+
+  // A reading that stopped for good, handed out once a minute for 120 days:
+  // it never looks fresh again, and it never reads as "never".
+  uint32_t stamp = 20000;
+  uint32_t now   = 20000;
+  for (uint32_t minute = 1; minute <= 120u * 24u * 60u; ++minute) {
+    now += 60000u; // wraps twice on the way
+    stamp = alarmStampKeptPast(stamp, now);
+    TEST_ASSERT_NOT_EQUAL(0, stamp);
+    if (alarmStampAgeMs(stamp, now) < 60000u) {
+      TEST_FAIL_MESSAGE("a dead reading looked fresh");
+    }
+  }
+  // The same stamp left alone does look fresh one wrap later.
+  TEST_ASSERT_EQUAL_UINT32(1000, alarmStampAgeMs(20000, 21000));
 }
 
 void test_conditions_of_later_steps_are_left_alone(void)
@@ -1241,6 +1420,9 @@ int main(void)
   RUN_TEST(test_deviation_follows_the_mode);
   RUN_TEST(test_window_counts_from_start_up_if_never_started);
   RUN_TEST(test_humidity_deviation);
+  RUN_TEST(test_humidity_switched_on_later_has_its_own_window);
+  RUN_TEST(test_charger_fault_and_humidifier_overload_are_told_while_they_last);
+  RUN_TEST(test_a_window_that_is_over_stays_over_when_the_clock_wraps);
   RUN_TEST(test_undervoltage_every_two_seconds);
   RUN_TEST(test_undervoltage_needs_a_reading);
   RUN_TEST(test_undervoltage_ends_after_a_minute_back);
@@ -1251,6 +1433,9 @@ int main(void)
   RUN_TEST(test_display_never_seen);
   RUN_TEST(test_display_goes_silent);
   RUN_TEST(test_display_line_stamped_just_after_now_is_not_a_lost_link);
+  RUN_TEST(test_lost_link_stays_lost_when_the_clock_wraps);
+  RUN_TEST(test_board_without_a_display_stays_alarmed_when_the_clock_wraps);
+  RUN_TEST(test_stamp_kept_from_growing_too_old);
   RUN_TEST(test_conditions_of_later_steps_are_left_alone);
   RUN_TEST(test_heater_monitor_that_answers_has_no_fault);
   RUN_TEST(test_heater_monitor_lost_is_a_fault_for_as_long_as_it_lasts);

@@ -56,14 +56,14 @@ UI_STR(STR_SVC_HEATER,         "Calefactor",   "Heater",      "Chauffage",   "Aq
 UI_STR(STR_SVC_FAN,            "Ventilador",   "Fan",         "Ventilateur", "Ventoinha")
 UI_STR(STR_SVC_HUMIDIFIER,     "Humidificador","Humidifier",  "Humidificateur","Humidificador")
 UI_STR(STR_SVC_PHOTO,          "Fototerapia",  "Phototherapy","Photototherapie","Fototerapia")
-UI_STR(STR_SVC_HOURS_FMT,      "%lu h de %lu h desde el ultimo servicio",
-                               "%lu h of %lu h since last service",
-                               "%lu h sur %lu h depuis le dernier entretien",
-                               "%lu h de %lu h desde o ultimo servico")
-UI_STR(STR_SVC_HOURS_NOLIMIT_FMT,"%lu h desde el ultimo servicio",
-                               "%lu h since last service",
-                               "%lu h depuis le dernier entretien",
-                               "%lu h desde o ultimo servico")
+UI_STR(STR_SVC_HOURS_FMT,      "Total %lu h - servicio a las %lu h - aviso a las %lu h",
+                               "Total %lu h - serviced at %lu h - due at %lu h",
+                               "Total %lu h - entretien a %lu h - avis a %lu h",
+                               "Total %lu h - servico as %lu h - aviso as %lu h")
+UI_STR(STR_SVC_HOURS_NOLIMIT_FMT,"Total %lu h - servicio a las %lu h",
+                               "Total %lu h - serviced at %lu h",
+                               "Total %lu h - entretien a %lu h",
+                               "Total %lu h - servico as %lu h")
 UI_STR(STR_SVC_NO_DATA,        "Esperando los datos de la placa...",
                                "Waiting for data from the board...",
                                "En attente des donnees de la carte...",
@@ -623,6 +623,13 @@ UI_STR(STR_MINUTE_OUT_OF_RANGE,"Minuto fuera de rango (00-59)",
 UI_STR(STR_SENDING,            "Enviando...",  "Sending...",  "Envoi...",    "A enviar...")
 UI_STR(STR_TIME_SET,           "Hora ajustada","Time set",    "Heure ajustee","Hora acertada")
 UI_STR(STR_TIME_REJECTED,      "Hora rechazada","Time rejected","Heure rejetee","Hora recusada")
+// Finding H-93 of IncuNest-DC (not in the current display): the time zone of
+// a time typed by hand.
+UI_STR(STR_TIME_ZONE_UC,       "HUSO HORARIO", "TIME ZONE",   "FUSEAU HORAIRE","FUSO HORARIO")
+UI_STR(STR_PICK_TIME_ZONE,     "Elige el huso horario",
+                               "Pick the time zone",
+                               "Choisissez le fuseau horaire",
+                               "Escolha o fuso horario")
 // Stage D6 of IncuNest-DC (not in the current display).
 UI_STR(STR_SETTING_NOT_SAVED,  "No se pudo guardar el ajuste",
                                "The setting could not be saved",

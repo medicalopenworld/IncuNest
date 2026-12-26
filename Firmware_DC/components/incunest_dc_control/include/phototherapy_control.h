@@ -102,6 +102,7 @@ struct PhototherapyOutputs {
   bool fault;        // the condition of ALARM_PHOTO_LAMP_FAULT is present
   bool overcurrent;  // switched off for too much current, until ordered off
   bool save_seed;    // store `intensity` as the seed, now
+  bool save_overcurrent; // store `overcurrent` now: it changed
   uint8_t intensity; // the working PWM of the loop
 };
 
@@ -112,6 +113,14 @@ class PhototherapyControl {
   // The PWM seed read from the store, 0 if there is none. Before the first
   // update(); later it is ignored while the lamp is lit.
   void setStoredSeed(uint8_t stored_seed);
+
+  // The lamp was off for too much current when the unit restarted (finding
+  // H-133): a restart that resumes the phototherapy must not light it again.
+  // It stays off, with its fault, until the phototherapy is ordered off, and
+  // the next try starts no higher than a first session. Call it when the
+  // order of this session is known, before the update() that carries it: an
+  // update() without an order would take it as ordered off.
+  void setStoredOvercurrent(bool kept);
 
   // Call at a steady rate, well above once a second.
   PhototherapyOutputs update(const PhototherapyInputs &in, uint32_t now_ms);
@@ -141,6 +150,7 @@ class PhototherapyControl {
   bool fault_seq_valid_    = false;
   uint32_t fault_seq_seen_ = 0;
   bool overcurrent_        = false; // too much current: off until ordered off
+  bool stored_over_        = false; // what the store holds of it, as far as known
   int over_count_          = 0;     // readings above the limit, in a row
   float over_amps_         = 0.0f;
   bool over_seq_valid_     = false;

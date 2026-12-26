@@ -63,6 +63,14 @@ void alarm_history_record_raise(AlarmId id, uint8_t priority,
 // ademas se ve cuanto duro cada una.
 bool alarm_history_record_clear(AlarmId id, uint32_t nowEpoch);
 
+// Closes every entry still open, without a time of end (clearedEpoch stays 0,
+// "the time was not known"). For the start-up, after restoring the history
+// (finding H-46): the alarm machine starts with nothing signalled, so nothing
+// would ever close an entry left open by a restart, and it would show as
+// unresolved for ever. A condition that is still there raises again and gets
+// a new entry. Returns how many were closed. IncuNest-DC only.
+size_t alarm_history_close_open(void);
+
 // Numero de entradas guardadas (0..ALARM_HISTORY_CAPACITY).
 size_t alarm_history_count(void);
 

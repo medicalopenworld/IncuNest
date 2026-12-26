@@ -26,6 +26,11 @@ lv_obj_t *s_hint   = nullptr;
 lv_obj_t *s_clear  = nullptr;
 lv_obj_t *s_apply  = nullptr;
 lv_obj_t *s_result = nullptr;
+// The time zone of the time typed (finding H-93): its heading, the zone
+// picked and the keys that move it.
+lv_obj_t *s_tz_title = nullptr;
+lv_obj_t *s_tz_value = nullptr;
+DispTzChoice s_tz;
 
 char s_digits[kDispTimeDigits + 1] = "";
 int s_count                        = 0;
@@ -43,6 +48,15 @@ void render_mask()
   char text[20];
   dispTimeEntryMask(s_digits, text, sizeof(text));
   uiSetText(s_mask, text);
+}
+
+void render_zone()
+{
+  char text[16];
+  s_tz.text(text, sizeof(text));
+  uiSetText(s_tz_value, text);
+  // Grey while nothing is picked: it is not a zone yet.
+  lv_obj_set_style_text_color(s_tz_value, s_tz.chosen() ? ink() : grey(), LV_PART_MAIN);
 }
 
 void clear_digits()
@@ -100,9 +114,15 @@ void apply_cb(lv_event_t *)
   case DispTimeCheck::Ok:
     break;
   }
+  // No zone is proposed and none is assumed (finding H-93): the operator
+  // picks it, or the time does not go.
+  if (!s_tz.chosen()) {
+    UiRoot_Toast(UiRoot_Text(STR_PICK_TIME_ZONE), 2500);
+    return;
+  }
   // false: an order still waits for its answer, or the queue is full. The
   // refresh shows "Sending..." and blocks APPLY while it waits.
-  if (!Communication_SetTime(fields)) {
+  if (!Communication_SetTime(fields, s_tz.quarters())) {
     UiRoot_Toast(UiRoot_Text(STR_NO_BOARD_RESPONSE));
   }
 }
@@ -148,6 +168,37 @@ void TimeDialog_Create(lv_obj_t *screen)
   s_result = label(c, &lv_font_montserrat_18, ink(), "");
   lv_obj_align(s_result, LV_ALIGN_TOP_MID, 0, 138);
 
+  // The time zone, to the right of the keys.
+  s_tz_title = label(c, &lv_font_montserrat_14, grey(), "");
+  lv_obj_set_width(s_tz_title, 160);
+  lv_obj_set_style_text_align(s_tz_title, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_align(s_tz_title, LV_ALIGN_TOP_RIGHT, -2, 190);
+  s_tz_value = label(c, &lv_font_montserrat_20, grey(), "");
+  lv_obj_set_width(s_tz_value, 160);
+  lv_obj_set_style_text_align(s_tz_value, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_align(s_tz_value, LV_ALIGN_TOP_RIGHT, -2, 212);
+  lv_obj_t *down = button(
+      c, 76, 56, grey(), "-1 h",
+      [](lv_event_t *) {
+        s_tz.stepHour(-1);
+        render_zone();
+      });
+  lv_obj_align(down, LV_ALIGN_TOP_RIGHT, -86, 248);
+  lv_obj_t *up = button(
+      c, 76, 56, grey(), "+1 h",
+      [](lv_event_t *) {
+        s_tz.stepHour(+1);
+        render_zone();
+      });
+  lv_obj_align(up, LV_ALIGN_TOP_RIGHT, -2, 248);
+  lv_obj_t *quarter = button(
+      c, 160, 46, grey(), "+15 min",
+      [](lv_event_t *) {
+        s_tz.cycleMinutes();
+        render_zone();
+      });
+  lv_obj_align(quarter, LV_ALIGN_TOP_RIGHT, -2, 314);
+
   lv_obj_t *kb = lv_btnmatrix_create(c);
   lv_btnmatrix_set_map(kb, kKeys);
   lv_obj_set_size(kb, 420, 250);
@@ -161,8 +212,10 @@ void TimeDialog_Open(void)
   // The alarm list is on the top layer and would cover the card.
   AlarmLayer_CloseList();
   // Always empty, as the current display: the time in force is in the
-  // heading of the main screen, not here.
+  // heading of the main screen, not here. And no zone picked (finding H-93).
   clear_digits();
+  s_tz.reset();
+  render_zone();
   lv_obj_clear_flag(s_card.overlay, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(s_card.overlay);
   if (s_frame != nullptr) {
@@ -211,6 +264,7 @@ void TimeDialog_Refresh(const UiFrame &frame)
   const bool waiting = status == DispTimeRequest::Status::Waiting;
   uiSetText(s_title, UiRoot_Text(STR_ADJUST_TIME_UC));
   uiSetText(s_hint, UiRoot_Text(STR_DATE_TIME_HINT));
+  uiSetText(s_tz_title, UiRoot_Text(STR_TIME_ZONE_UC));
   uiSetText(lv_obj_get_child(s_clear, 0), UiRoot_Text(STR_CLEAR_UC));
   uiSetText(lv_obj_get_child(s_apply, 0), UiRoot_Text(STR_APPLY_UC));
   uiSetText(s_result, waiting ? UiRoot_Text(STR_SENDING) : "");

@@ -12,6 +12,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
+#include "alarm_detectors.h"
 #include "config/board.h"
 #include "hmi_alarms.h"
 #include "modules/actuators/actuators_module.h"
@@ -29,6 +30,7 @@
 #include "settings_keys.h"
 #include "nvs_kv_store.h"
 #include "system/hw_test.h"
+#include "system/stored_settings.h"
 #include "system/family_state.h"
 #include "system/system_clock.h"
 #include "modem_link.h"
@@ -165,8 +167,8 @@ void send_state_to_hmi(void)
   // display sent, minus a late line after its timer was over, and off once
   // the timer is over. The echo says what was ordered, not what is being
   // done: with a control or the lamp held off by an alarm it is still set,
-  // or the display would drop the order and nothing would come back by
-  // itself when the alarm goes.
+  // or the display would drop the order. What brings the temperature control
+  // back when the alarm goes is reviewTemperatureBlock().
   f.actuation        = cmd.actuation & 3; // bit 0: temperature; bit 1: humidity
   f.controlMode      = cmd.controlMode;
   f.airSetpoint      = cmd.desiredAirTemperature;
@@ -348,6 +350,114 @@ void applyPhotoTimerEvents(const PhotoTimerEvents &ev)
   }
 }
 
+// An order whose write to the NVS failed is written again, once a second
+// until it is stored (finding H-128): a reset that restores must not resume
+// what the operator switched off.
+void storePendingOrders(uint32_t now)
+{
+  static uint32_t last_try_ms = 0;
+  static bool was_pending     = false;
+  if (!s_persisted.retry || (now - last_try_ms) < 1000) {
+    return;
+  }
+  last_try_ms = now;
+  if (!was_pending) {
+    ESP_LOGE(TAG, "ORDER NOT STORED: the write to the NVS failed, trying again every second");
+    was_pending = true;
+  }
+  if (hmiStorePending(s_applied, &s_persisted, s_kv)) {
+    ESP_LOGW(TAG, "order stored at last");
+    was_pending = false;
+  }
+}
+
+// The alarms that keep the temperature control off, looked at in every turn
+// and not only when an order comes (finding A-01 of the audit of 2026-12-26):
+// the display of IncuNest-DC does not repeat its orders, so nothing else
+// would bring the control back when the alarm ends.
+void reviewTemperatureBlock(void)
+{
+  portENTER_CRITICAL(&s_mux);
+  const HmiCommand last = s_status.last_cmd;
+  portEXIT_CRITICAL(&s_mux);
+  if (!hmiReviewTemperatureBlock(last, alarmsStatus().blocks_control_start, &s_applied, s_kv)) {
+    return;
+  }
+  publishApplied();
+  s_state_requested = true;
+  if (s_applied.temperatureControl) {
+    ESP_LOGW(TAG, "temperature control back ON: the alarm that held it off is over");
+  } else {
+    ESP_LOGW(TAG, "temperature control held OFF by an alarm that blocks it");
+  }
+}
+
+// The notice of a therapy that a cold start left interrupted (finding H-78):
+// ALARM_THERAPY_INTERRUPTED, declared once, which latches. This task only.
+enum class InterruptedNotice : uint8_t {
+  None,      // nothing to tell, or already over
+  ToDeclare, // found at start-up, not yet taken by the alarms
+  Declared,  // taken, not yet seen as signalled
+  Signalled, // being told: it ends with a manual reset or a therapy ordered on
+};
+InterruptedNotice s_interrupted = InterruptedNotice::None;
+
+void reviewInterruptedTherapy(void)
+{
+  if (s_interrupted == InterruptedNotice::None) {
+    return;
+  }
+  const bool signalled = (alarmsStatus().bitmask & (1u << ALARM_THERAPY_INTERRUPTED)) != 0;
+  switch (s_interrupted) {
+  case InterruptedNotice::ToDeclare:
+    if (alarmsDeclare(ALARM_THERAPY_INTERRUPTED)) {
+      s_interrupted = InterruptedNotice::Declared;
+    }
+    break;
+  case InterruptedNotice::Declared:
+    if (signalled) {
+      s_interrupted = InterruptedNotice::Signalled;
+    }
+    break;
+  case InterruptedNotice::Signalled:
+    if (!signalled) {
+      portENTER_CRITICAL(&s_mux);
+      const HmiCommand last = s_status.last_cmd;
+      portEXIT_CRITICAL(&s_mux);
+      hmiStoreSessionOrder(last, &s_applied, &s_persisted, s_kv);
+      s_interrupted = InterruptedNotice::None;
+      ESP_LOGW(TAG, "the notice of the interrupted therapy is over: the stored order is now the "
+                    "one of this session (actuation %u, phototherapy %d)",
+               static_cast<unsigned>(s_applied.actuation), s_applied.phototherapy ? 1 : 0);
+    }
+    break;
+  case InterruptedNotice::None:
+    break;
+  }
+}
+
+// The temperature control off for 15 minutes with a registered baby that has
+// not gone out (decision of 2026-12-22): ALARM_BABY_CONTROL_OFF, which
+// latches. Declared once per switching off: reset by hand on the display it
+// does not come back until the control has run again. When the reason is
+// over (control on, baby out with the mother or discharged) it is reset from
+// here; the request goes in the same queue as the declaration, behind it.
+// This task only.
+bool s_control_off_told = false;
+
+void reviewControlOffWithBaby(void)
+{
+  if (babyModuleControlOffDue()) {
+    if (!s_control_off_told && alarmsDeclare(ALARM_BABY_CONTROL_OFF)) {
+      s_control_off_told = true;
+    }
+    return;
+  }
+  if (s_control_off_told && alarmsResetLatched(ALARM_BABY_CONTROL_OFF)) {
+    s_control_off_told = false;
+  }
+}
+
 // The time is over: the lamp goes off whatever the display says or does not
 // say (it may be lost: the board does not need it to end the session).
 void photoTimerTick(uint32_t now)
@@ -356,8 +466,11 @@ void photoTimerTick(uint32_t now)
   if (ev.expired) {
     s_applied.phototherapy = false;
     if (s_persisted.phototherapy != 0) {
-      s_kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_ACTIVE, 0);
-      s_persisted.phototherapy = 0;
+      if (s_kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_ACTIVE, 0) == KvStatus::Ok) {
+        s_persisted.phototherapy = 0;
+      } else {
+        s_persisted.retry = true; // storePendingOrders() tries again (finding H-128)
+      }
     }
     publishApplied();
     s_state_requested = true;
@@ -396,6 +509,13 @@ void handleCommand(const char *line)
   if (r.actuationTurnedOn) {
     alarmsStartStabilization();
   }
+  // A therapy ordered on answers the notice of the interrupted one (finding
+  // H-78). If the request cannot be queued the notice stays, and the
+  // operator resets it on the display.
+  if (s_interrupted != InterruptedNotice::None &&
+      (applied.actuation != actuation::kOff || applied.phototherapyMode != 0)) {
+    alarmsResetLatched(ALARM_THERAPY_INTERRUPTED);
+  }
   if (s_applied.phototherapy != photo_was) {
     ESP_LOGI(TAG, "phototherapy ordered %s by the display%s", s_applied.phototherapy ? "ON" : "off",
              !s_applied.phototherapy ? "" : s_photo_timer.active() ? ", with a timer" : ", no timer");
@@ -413,7 +533,6 @@ void handleCommand(const char *line)
   }
 
   portENTER_CRITICAL(&s_mux);
-  const bool mute_edge = (s_status.last_cmd.muteAlarm == 0) && (cmd.muteAlarm != 0);
   s_status.last_cmd = cmd;
   s_status.has_cmd  = true;
   s_status.rx_commands++;
@@ -433,12 +552,8 @@ void handleCommand(const char *line)
              static_cast<unsigned>(s_applied.desiredControlHumidity),
              s_applied.phototherapy ? 1 : 0);
   }
-  // The display keeps `mute` high while its view is muted and repeats the
-  // line every second: only the rising edge pauses the audio, or the pause
-  // would start again for ever.
-  if (mute_edge) {
-    alarmsSilenceAll();
-  }
+  // `mute` of the command line is not acted on: hmiParseCommand() only takes
+  // 0. The display silences alarm by alarm (HMI,ALM_SILENCE).
   if (r.languageChanged) {
     ESP_LOGI(TAG, "language %d", cmd.language);
     resendAlarms(alarmsStatus().bitmask, false); // their texts, in the new language
@@ -467,14 +582,16 @@ void handleRtcSeed(const char *line)
 void handleSetTime(const char *line)
 {
   uint32_t epoch = 0;
-  const bool ok  = hmiParseSetTime(line, &epoch) && systemClockSetManual(epoch);
+  int tzq        = 0;
+  const bool ok  = hmiParseSetTime(line, &epoch, &tzq) && systemClockSetManual(epoch, tzq);
   sendLine(ok ? "CTRL,TIME_ACK,0\n" : "CTRL,TIME_ACK,1\n");
   if (ok) {
     // The new time at once, not at the next broadcast (up to 10 s later): the
     // display shows the board's time, and would keep the old one on the
     // screen right after telling the operator that the time was set.
     send_time_to_hmi();
-    ESP_LOGI(TAG, "clock set by hand from the display, epoch %lu", static_cast<unsigned long>(epoch));
+    ESP_LOGI(TAG, "clock set by hand from the display, epoch %lu UTC, zone %d quarters",
+             static_cast<unsigned long>(epoch), tzq);
   } else {
     count(&HmiLinkStatus::rx_malformed);
     ESP_LOGW(TAG, "HMI,SET_TIME rejected");
@@ -663,10 +780,10 @@ void parse_line(const char *line)
     count(&HmiLinkStatus::rx_noise);
     return;
   }
-  // A line of the display keeps the link alive, except a heartbeat whose loop
-  // count has not moved: the interface of the display is hung even if its
-  // communication task still writes (frozen screen, IEC 60601-2-19
-  // 201.12.2.101), and the link-lost alarm must follow.
+  // What keeps the link alive is the heartbeat of the display, when its loop
+  // count moves: with the interface hung, its communication task still
+  // writes (frozen screen, IEC 60601-2-19 201.12.2.101), and the link-lost
+  // alarm must follow. Any line does while the display starts (hmi_link.h).
   static HmiAliveWatch alive_watch; // this task only
   const bool alive   = alive_watch.counts(kind, line);
   const uint32_t now = esp_log_timestamp();
@@ -878,6 +995,10 @@ void Communication_Task(void *)
 
     const uint32_t now = esp_log_timestamp();
     photoTimerTick(now);
+    reviewTemperatureBlock();
+    storePendingOrders(now);
+    reviewInterruptedTherapy();
+    reviewControlOffWithBaby();
     // One whole copy of the reading of the pulse oximeter for this turn: the
     // state of the probe, the waveform and the vitals below belong to the
     // same instant. A turn that lasts more than 20 ms (a baby profile being
@@ -1022,9 +1143,9 @@ void CommunicationHost_Init(const DeviceSettings &settings)
   snprintf(s_fw_version, sizeof(s_fw_version), "DC-%.15s", esp_app_get_description()->version);
   hwTestInit(s_fw_version);
 
-  // What the current firmware echoes before the first command of the display.
-  s_status.last_cmd.controlMode = 1;
-  s_status.last_cmd.language    = 1;
+  // Before the first command of the display: everything off, in the stored
+  // control mode (finding H-89; the current firmware echoes air mode).
+  s_status.last_cmd = hmiColdStartCommand(settings);
   s_status.display_boots        = -1;
   s_status.display_last_reset   = -1;
   // A reset that restores: the temperature control that was running goes on,
@@ -1034,6 +1155,16 @@ void CommunicationHost_Init(const DeviceSettings &settings)
     ESP_LOGW(TAG, "resume after the reset: temperature control ON, %s, set point %.2f C",
              settings.controlMode ? "air" : "skin",
              static_cast<double>(settings.desiredControlTemperature));
+  }
+  // A cold start resumes nothing. If a therapy was stored as running, the
+  // unit says so until somebody answers (finding H-78).
+  if (hmiTherapyInterrupted(settings, storedSettingsReport().restoreState,
+                            storedSettingsReport().photoDroppedOnColdBoot)) {
+    s_interrupted = InterruptedNotice::ToDeclare;
+    ESP_LOGE(TAG, "THE UNIT WENT OFF WITH A THERAPY RUNNING (stored actuation %u, phototherapy %d): "
+                  "nothing is resumed after a cold start, the alarm will say so",
+             static_cast<unsigned>(settings.actuation),
+             storedSettingsReport().photoDroppedOnColdBoot ? 1 : 0);
   }
   // The phototherapy goes on too, with what was left of its timer. Not after
   // a cold start: the settings come with it off then (EEPROM.cpp:503-506 of
@@ -1091,10 +1222,14 @@ HmiLinkStatus CommunicationHost_Status(void)
 {
   const uint32_t now = esp_log_timestamp();
   portENTER_CRITICAL(&s_mux);
+  // Finding H-134: the stamp of a display that went silent for good is not
+  // left to grow until the 32-bit clock wraps and the silence looks short.
+  s_last_line_ms       = alarmStampKeptPast(s_last_line_ms, now);
   HmiLinkStatus status = s_status;
   const uint32_t last  = s_last_line_ms;
   portEXIT_CRITICAL(&s_mux);
-  status.silence_ms   = status.ever_seen ? (now - last) : 0;
+  // A line stamped after `now` was taken is a silence of 0, not of 49.7 days.
+  status.silence_ms   = status.ever_seen ? alarmStampAgeMs(last, now) : 0;
   status.last_line_ms = status.ever_seen ? last : 0;
   status.alive      = status.ever_seen && status.silence_ms <= PROTO_HMI_LINK_TIMEOUT_MS;
   return status;

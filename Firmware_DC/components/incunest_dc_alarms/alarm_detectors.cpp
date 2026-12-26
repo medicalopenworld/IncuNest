@@ -35,16 +35,43 @@ void AlarmDetectors::reset()
   held_               = held;
 }
 
-void AlarmDetectors::startStabilization(uint32_t now_ms, uint32_t remaining_min)
+void AlarmDetectors::openWindow(Window *w, uint32_t now_ms, uint32_t remaining_min)
 {
   const uint32_t already_min =
       (remaining_min < kAlarmStabilizationMin) ? (kAlarmStabilizationMin - remaining_min) : 0;
-  window_start_ms_ = alarm_window_start(now_ms, minutesToMs(already_min));
+  w->start_ms = alarm_window_start(now_ms, minutesToMs(already_min));
+  w->open     = true;
+}
+
+uint32_t AlarmDetectors::windowRemainingMs(const Window &w, uint32_t now_ms)
+{
+  return w.open ? alarm_window_remaining_ms(w.start_ms, minutesToMs(kAlarmStabilizationMin), now_ms)
+                : 0u;
+}
+
+// Called on every pass, so a window is closed within one pass of being over,
+// long before the clock can wrap.
+void AlarmDetectors::closeWindowWhenOver(Window *w, uint32_t now_ms)
+{
+  if (w->open && windowRemainingMs(*w, now_ms) == 0u) {
+    w->open = false;
+  }
+}
+
+void AlarmDetectors::startStabilization(uint32_t now_ms, uint32_t remaining_min)
+{
+  openWindow(&window_, now_ms, remaining_min);
+  openWindow(&humidity_window_, now_ms, remaining_min);
 }
 
 uint32_t AlarmDetectors::stabilizationRemainingMs(uint32_t now_ms) const
 {
-  return alarm_window_remaining_ms(window_start_ms_, minutesToMs(kAlarmStabilizationMin), now_ms);
+  return windowRemainingMs(window_, now_ms);
+}
+
+uint32_t AlarmDetectors::humidityStabilizationRemainingMs(uint32_t now_ms) const
+{
+  return windowRemainingMs(humidity_window_, now_ms);
 }
 
 // Every check tells the machine through here. A condition the bench holds
@@ -72,6 +99,17 @@ void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
   checkMains(in, now_ms);
   checkBattery(in, now_ms);
   checkHeaterMonitor(in, now_ms);
+  checkNotices(in, now_ms);
+}
+
+// Two technical notices of low priority, each decided elsewhere and only told
+// here. In the current firmware neither shows anything on the screen: a
+// silent charger is only published to the server (finding H-07), and an
+// overloaded humidifier connector is only written to the log (finding H-66).
+void AlarmDetectors::checkNotices(const AlarmInputs &in, uint32_t now_ms)
+{
+  declare(ALARM_CHARGER_FAULT, in.charger_fault, now_ms);
+  declare(ALARM_HUMIDIFIER_OVERLOAD, in.humidifier_tripped, now_ms);
 }
 
 // The decision lives in mains_detector (incunest_dc_logic), with its own
@@ -120,8 +158,17 @@ void AlarmDetectors::checkThermalCutouts(const AlarmInputs &in, uint32_t now_ms)
 // firmware): the HIGH side cuts the heater, so it is always declared and only
 // its announcement waits for the stabilisation window; the LOW side and the
 // humidity govern nothing, so they are not evaluated at all during the window.
+// The humidity waits for its own window, which starts again every time its
+// control is switched on (finding H-81).
 void AlarmDetectors::checkDeviations(const AlarmInputs &in, uint32_t now_ms)
 {
+  if (in.humidity_control && !humidity_control_was_) {
+    openWindow(&humidity_window_, now_ms, kAlarmStabilizationMin);
+  }
+  humidity_control_was_ = in.humidity_control;
+  closeWindowWhenOver(&window_, now_ms);
+  closeWindowWhenOver(&humidity_window_, now_ms);
+
   const bool air_mode    = !in.skin_mode;
   const bool controlling = in.temperature_control;
   const bool steady      = (stabilizationRemainingMs(now_ms) == 0u);
@@ -158,7 +205,8 @@ void AlarmDetectors::checkDeviations(const AlarmInputs &in, uint32_t now_ms)
   declare(ALARM_SKIN_TEMP_DEVIATION_LOW, skin_low_, now_ms);
 
   const float humidity_deviation = std::fabs(in.humidity_pct - in.desired_humidity_pct);
-  humidity_ = in.humidity_control && steady &&
+  const bool humidity_steady = (humidityStabilizationRemainingMs(now_ms) == 0u);
+  humidity_ = in.humidity_control && humidity_steady &&
               aboveWithHysteresis(humidity_, humidity_deviation, kHumidityDeviationLimitPct,
                                   kHumidityDeviationHystPct);
   declare(ALARM_HUMIDITY_DEVIATION, humidity_, now_ms);
@@ -172,6 +220,15 @@ uint32_t alarmStampAgeMs(uint32_t stamp_ms, uint32_t now_ms)
 {
   const uint32_t age = now_ms - stamp_ms;
   return (age > UINT32_MAX - kAlarmStampAheadMaxMs) ? 0u : age;
+}
+
+uint32_t alarmStampKeptPast(uint32_t stamp_ms, uint32_t now_ms)
+{
+  if (stamp_ms == 0 || alarmStampAgeMs(stamp_ms, now_ms) <= kAlarmStampOldMs) {
+    return stamp_ms;
+  }
+  const uint32_t kept = now_ms - kAlarmStampKeptMs;
+  return (kept != 0) ? kept : 1u; // 0 means "never"
 }
 
 // A sensor is stale when its last good reading is older than the limit. The
@@ -315,13 +372,25 @@ void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)
   if (!in.hmi_ever_seen) {
     // The board starts before the display: no link to lose yet. But the wait
     // ends: a board left without a display has to say so.
-    declare(ALARM_HMI_LINK_LOST, now_ms > kHmiLinkBootGraceMs, now_ms);
+    // Once: `now_ms` is small again every time the clock wraps (H-134).
+    if (now_ms > kHmiLinkBootGraceMs) {
+      hmi_boot_grace_over_ = true;
+    }
+    declare(ALARM_HMI_LINK_LOST, hmi_boot_grace_over_, now_ms);
     return;
+  }
+  // A lost link stays lost until a new line arrives (finding H-134): after
+  // 49.7 days of silence the age of the last line is small again.
+  if (hmi_lost_ && in.hmi_last_line_ms != hmi_lost_stamp_) {
+    hmi_lost_ = false;
   }
   // The link task stamps each line with its own reading of the clock, which
   // can be a moment after `now_ms`: that line is not 49.7 days old.
-  declare(ALARM_HMI_LINK_LOST,
-                          alarmStampAgeMs(in.hmi_last_line_ms, now_ms) > kHmiLinkTimeoutMs, now_ms);
+  if (!hmi_lost_ && alarmStampAgeMs(in.hmi_last_line_ms, now_ms) > kHmiLinkTimeoutMs) {
+    hmi_lost_       = true;
+    hmi_lost_stamp_ = in.hmi_last_line_ms;
+  }
+  declare(ALARM_HMI_LINK_LOST, hmi_lost_, now_ms);
 }
 
 // The decision lives in fan_guard (incunest_dc_logic), with its own tests.

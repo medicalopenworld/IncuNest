@@ -51,6 +51,7 @@ struct AlarmsStatus {
   uint32_t buzzer_duty; // what is written to the buzzer now (0 = silent)
 
   uint32_t window_left_ms; // of the stabilisation window
+  uint32_t hum_window_left_ms; // of the window of the humidity control
   // The detector of the mains (block B5): armed once the mains have been
   // seen, and what it has confirmed.
   bool mains_seen;

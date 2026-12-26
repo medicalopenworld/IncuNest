@@ -25,6 +25,7 @@ As a module: `import bench; b = bench.Bench(); b.touch(700, 40)`.
 """
 
 import base64
+import http.client
 import json
 import os
 import re
@@ -144,9 +145,37 @@ class Bench:
         image = sign_image(image)
         with open(image, "rb") as f:
             body = f.read()
-        print(self._req(self.board, "/update", body, "application/octet-stream", timeout=180).decode().strip())
+        print(self._upload_slowly(self.board, "/update", body).strip())
         time.sleep(10)
         return self.wait_link(timeout)
+
+    def _upload_slowly(self, ip, path, body, piece=4096, pause=0.06, timeout=180):
+        """POST of a firmware image at the pace the board can write it.
+
+        The board writes the flash as the image arrives, and every flash
+        operation stops both cores of the ESP32-S3. An image that arrives as
+        fast as the network gives it leaves the rest of the firmware a few
+        per cent of the time for some 20 s: the link with the display is
+        declared lost and the task watchdog restarts the board (finding
+        H-137). One piece and a pause give the other tasks their time.
+        """
+        conn = http.client.HTTPConnection(ip, timeout=timeout)
+        try:
+            conn.putrequest("POST", path)
+            conn.putheader("Authorization", self._auth)
+            conn.putheader("Content-Type", "application/octet-stream")
+            conn.putheader("Content-Length", str(len(body)))
+            conn.endheaders()
+            for at in range(0, len(body), piece):
+                conn.send(body[at:at + piece])
+                time.sleep(pause)
+            r = conn.getresponse()
+            text = r.read().decode(errors="replace")
+            if r.status != 200:
+                raise OSError("HTTP %d: %s" % (r.status, text.strip()))
+            return text
+        finally:
+            conn.close()
 
     def wait_link(self, timeout=60):
         end = time.time() + timeout

@@ -85,6 +85,13 @@ struct AlarmInputs {
   // first good one; `heater_monitor_fails` counts every failed reading.
   bool heater_monitor_lost;
   uint32_t heater_monitor_fails;
+
+  // The charger gives no valid reading of the mains for 30 s, or cannot be
+  // configured (sensors task; finding H-07).
+  bool charger_fault;
+  // The humidity control has stopped the humidifier for an overload of its
+  // connector, until it is switched off (humidifier_control.h; finding H-66).
+  bool humidifier_tripped;
 };
 
 // --- Thresholds and times of the current firmware (security.cpp, board.h) ----
@@ -165,6 +172,18 @@ inline constexpr uint32_t kAlarmStampAheadMaxMs     = 10000;
 // up to kAlarmStampAheadMaxMs after now_ms.
 uint32_t alarmStampAgeMs(uint32_t stamp_ms, uint32_t now_ms);
 
+// A stamp kept from growing too old (finding H-134). The 32-bit clock wraps
+// every 49.7 days: the stamp of something that stopped for good (a sensor
+// that died, a display that went silent) is "just now" again one wrap later,
+// for as long as the limit of whoever judges it. The owner of a stamp passes
+// it through here every time it hands it out: once older than
+// kAlarmStampOldMs it is moved forward to kAlarmStampKeptMs before now_ms,
+// still far older than any limit, and it never comes near the wrap. 0
+// ("never") and a stamp just after now_ms come back as they are.
+inline constexpr uint32_t kAlarmStampOldMs          = 0x40000000u; // 12.4 days
+inline constexpr uint32_t kAlarmStampKeptMs         = 0x20000000u; // 6.2 days
+uint32_t alarmStampKeptPast(uint32_t stamp_ms, uint32_t now_ms);
+
 // What the alarm checks judge from a temperature sensor (finding H-87): its
 // last good reading, however old; 0 only while it has never read. A reading
 // that fails is not a cold reading: passed as 0 it withdrew a thermal cut-out
@@ -201,8 +220,20 @@ class AlarmDetectors {
   // until `remaining_min` have gone by. The current firmware gives the whole
   // window (30 min) when actuation is switched on and 0 when it resumes a
   // therapy after a restart.
+  //
+  // The humidity has a window of its own (finding H-81): it also starts,
+  // whole, every time the humidity control is switched on, whatever else was
+  // running. In the current firmware the only window starts when the unit
+  // goes from all off to something on, so switching the humidity on with the
+  // temperature control already running raises the humidity alarm at once.
+  // This call sets both, so that the bench can close them (`window=0`).
+  //
+  // A window that is over stays over (finding H-117): the 32-bit clock wraps
+  // every 49.7 days, and a window told only by its start would open again
+  // for 30 min then.
   void startStabilization(uint32_t now_ms, uint32_t remaining_min = kAlarmStabilizationMin);
   uint32_t stabilizationRemainingMs(uint32_t now_ms) const;
+  uint32_t humidityStabilizationRemainingMs(uint32_t now_ms) const;
 
   // One pass of every check, in the order of securityCheck().
   void update(const AlarmInputs &in, uint32_t now_ms);
@@ -228,6 +259,7 @@ class AlarmDetectors {
   void checkMains(const AlarmInputs &in, uint32_t now_ms);
   void checkBattery(const AlarmInputs &in, uint32_t now_ms);
   void checkHeaterMonitor(const AlarmInputs &in, uint32_t now_ms);
+  void checkNotices(const AlarmInputs &in, uint32_t now_ms);
   struct StaleWatch {
     uint32_t last_ok_ms     = 0;
     uint32_t first_check_ms = 0;
@@ -238,7 +270,17 @@ class AlarmDetectors {
   bool stale(StaleWatch *w, uint32_t ok_ms, uint32_t started_ms, uint32_t limit_ms,
              uint32_t now_ms) const;
 
-  uint32_t window_start_ms_   = 0;
+  struct Window {
+    uint32_t start_ms = 0;
+    bool open         = true; // false once it is over, for good
+  };
+  static void openWindow(Window *w, uint32_t now_ms, uint32_t remaining_min);
+  static uint32_t windowRemainingMs(const Window &w, uint32_t now_ms);
+  static void closeWindowWhenOver(Window *w, uint32_t now_ms);
+
+  Window window_;                         // of the therapy
+  Window humidity_window_;                // of the humidity control
+  bool humidity_control_was_  = false;
   bool air_cutout_            = false;
   bool skin_cutout_           = false;
   bool air_high_              = false;
@@ -249,6 +291,13 @@ class AlarmDetectors {
   bool skin_probe_ever_read_  = false;
   StaleWatch air_watch_;
   StaleWatch skin_watch_;
+  // The link with the display (finding H-134): once lost it stays lost until
+  // a NEW line arrives, and the wait of a board that never saw a display
+  // ends once. Told only by the age of a stamp, both came back for some
+  // seconds every time the 32-bit clock wrapped.
+  bool hmi_lost_                 = false;
+  uint32_t hmi_lost_stamp_       = 0; // the last line when the link was lost
+  bool hmi_boot_grace_over_      = false;
   uint32_t last_supply_check_ms_ = 0;
   bool supply_low_               = false; // undervoltage found and not yet over
   bool supply_recovering_        = false; // the rail is back, the hold is running

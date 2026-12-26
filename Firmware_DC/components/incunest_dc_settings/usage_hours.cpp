@@ -50,15 +50,15 @@ void UsageHours::count(const UsageInputs &in, uint32_t elapsed_ms)
     return;
   }
   add(&pending_ms_[USAGE_CONTROL], elapsed_ms);
+  // The fan is ordered on with any of the three, the phototherapy alone too
+  // (unitOrdersFan() in the actuators module), and counts once. The current
+  // firmware does not count it with the phototherapy alone (finding H-50).
+  add(&pending_ms_[USAGE_FAN], elapsed_ms);
   if (in.temperature) {
     add(&pending_ms_[USAGE_HEATER], elapsed_ms);
-    add(&pending_ms_[USAGE_FAN], elapsed_ms);
   }
   if (in.humidity) {
     add(&pending_ms_[USAGE_HUMIDIFIER], elapsed_ms);
-    if (!in.temperature) {
-      add(&pending_ms_[USAGE_FAN], elapsed_ms);
-    }
   }
   if (in.photo_exposure) {
     add(&pending_ms_[USAGE_PHOTO], elapsed_ms);

@@ -60,16 +60,11 @@ bool hmiParseAlmSilence(const char *line, AlarmId *id, bool *on)
 
 bool hmiParseAlmReset(const char *line, AlarmId *id)
 {
-  const char *p = after(line, "HMI,ALM_RESET");
-  if (p == nullptr) {
-    return false;
-  }
-  if (*p == '\0') {
-    *id = ALARM_NONE;
-    return true;
-  }
+  // One alarm, named (finding H-135): a line cut short after its name, or
+  // with id 0, reset every latched alarm at once.
+  const char *p = after(line, "HMI,ALM_RESET,");
   int a = 0;
-  if (*p++ != ',' || !number(&p, &a) || *p != '\0' || a >= ALARM_COUNT) {
+  if (p == nullptr || !number(&p, &a) || *p != '\0' || a <= ALARM_NONE || a >= ALARM_COUNT) {
     return false;
   }
   *id = static_cast<AlarmId>(a);

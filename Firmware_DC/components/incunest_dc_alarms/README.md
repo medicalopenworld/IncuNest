@@ -41,13 +41,17 @@ firmware:
 | 15 | Skin probe fault, air mode | control on, air mode, a probe that read and stopped for 5 s |
 | 8, 10 | Temperature above the set point | control on, more than 1 °C above; announced after the stabilisation window |
 | 9, 11 | Temperature below the set point | control on, more than 1 °C below, after the stabilisation window (30 min) |
-| 16 | Humidity deviation | humidity control on, more than 10 %RH away, after the window |
+| 16 | Humidity deviation | humidity control on, more than 10 %RH away, after its own window: 30 min from every switch-on of the humidity control (finding H-81) |
 | 13 | Supply undervoltage | system rail between 0 and 8 V, looked at every 2 s. Once found it ends only after the rail has been at 10 V or more for 60 s without a break (finding H-47) |
 | 14 | Link with the display lost | 5 s without a line; 15 s after start-up if never seen |
 | 20 | Phototherapy lamp fault | the control of the lamp says so (`phototherapy_control.h`): lit, past its 3 s of settling, and below 0.05 A or without a new reading for 5 checks a second apart; withdrawn at 0.08 A. Also while the control has switched the lamp off for too much current (above 2.0 A in 3 readings in a row, finding H-71), until the phototherapy is ordered off. Medium priority, not latching, cuts nothing |
 | 7 | Mains interruption | the mains detector of the current firmware (`mains_detector.h`), one sample for every reading of the mains (200 ms apart): two in a row without mains declare it, ten in a row with mains withdraw it, and never before the mains have been seen twice since start-up. A reading that is not valid changes nothing. Medium priority, not latching, cuts nothing |
 | 17 | Heater current monitor fault | the sensors task says the monitor of the heater current is lost (10 failed readings in a row, 2 s). It ends by itself once the monitor has answered for 60 s without one failed reading (finding H-41). Medium priority, not latching, cuts the heater |
 | 21 | Low battery | the battery gauge says discharging and at 10 % or less. Switched off with `PROTO_BATT_ENABLED 0`, as in the current firmware |
+| 24 | Charger fault | the sensors task says the charger (BQ25730) has given no valid reading of the mains for 30 s, or its configuration is failing (finding H-07). Low priority, cuts nothing, ends by itself. The mains alarm stays as it was meanwhile, as in the current firmware |
+| 25 | Humidifier overload | the humidity control has stopped the humidifier for an overload of its connector (finding H-66), until the humidity is switched off at the display. Low priority, cuts nothing: the control has already stopped it |
+| 26 | Therapy interrupted | a cold start (power-on or brown-out) found a control or the phototherapy stored as running (finding H-78). Declared once by the link task; it latches. Medium priority, cuts nothing. It ends with the manual reset of the display, or by itself when a therapy is ordered on. |
+| 27 | Control off with a baby | the temperature control has been off for 15 minutes (provisional) for a baby that had it on, is still registered and has not been noted as out with the mother or discharged (decision of 2026-12-22). The session of the baby (`BabySession::controlOffDue()`) says when; the link task declares it once per switching off; it latches. Medium priority, cuts nothing. It ends when the control goes on again, when the exit of the baby is noted, or with the manual reset of the display. |
 
 Not declared here: fan failure at start-up, heater fault and stuck heater
 (the start-up tests and the control declare them, B1 and B2),
@@ -99,7 +103,7 @@ spaces (`alarm_bench.h`). A line with one wrong word is not applied at all.
 | `for=<seconds>` | How long the made-up values of this line last (default 600, at most 3600) |
 | `clear` | Every measurement is the real one again |
 | `force=<id>` `release=<id>` `release=all` | Declares a condition as its detector would, and stops declaring it |
-| `window=<minutes>` | Restarts the stabilisation window with that much left (0 closes it) |
+| `window=<minutes>` | Restarts the stabilisation window, and the one of the humidity, with that much left (0 closes them). Switching the humidity control on afterwards opens its window again |
 
 Only the alarm checks see a made-up value: the display, the telemetry and (in
 block B) the control loops keep the real measurement. A made-up value can hide

@@ -21,8 +21,10 @@
 // HMI,ALM_SILENCE,<id>,<0|1>: pause (1) or resume (0) the audio of one condition.
 bool hmiParseAlmSilence(const char *line, AlarmId *id, bool *on);
 
-// HMI,ALM_RESET[,<id>]: manual reset of a latched alarm. *id = ALARM_NONE when
-// there is no id or it is 0: every latched alarm.
+// HMI,ALM_RESET,<id>: manual reset of one latched alarm, id 1..ALARM_COUNT-1.
+// The current firmware also takes the line without an id, or with id 0, as
+// "every latched alarm"; here that line is refused (finding H-135): the
+// display never sends it, and a line cut short must not reset them all.
 bool hmiParseAlmReset(const char *line, AlarmId *id);
 
 // HMI,ALM_DESC_REQ,<id>: title and description of one alarm. Id 0 is taken, as

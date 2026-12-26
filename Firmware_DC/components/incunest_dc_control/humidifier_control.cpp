@@ -15,6 +15,7 @@ void HumidifierControl::start(double input, uint32_t now_ms)
 {
   window_start_ms_ = now_ms;
   pid_.setTunings(kHumidifierKp, 0.0, kHumidifierKd);
+  ki_on_ = false;
   pid_.setOutputLimits(kHumidifierOutputMinMs, kHumidifierOutputMaxMs);
   pid_.setSampleTime(kHumidifierPidSampleMs);
   pid_.setAutomatic(true, input);
@@ -45,8 +46,15 @@ HumidifierOutputs HumidifierControl::update(const HumidifierInputs &in, uint32_t
   bool on = false;
   if (pid_.automatic()) {
     if (reading) {
-      if (in.humidity_pct - in.setpoint_pct < kHumidifierIntegralBand) {
+      // The integral gain only inside the band, on either side (finding
+      // H-68), as the air loop of the heater.
+      const bool near = std::fabs(in.humidity_pct - in.setpoint_pct) < kHumidifierIntegralBand;
+      if (near && !ki_on_) {
         pid_.setTunings(kHumidifierKp, kHumidifierKi, kHumidifierKd);
+        ki_on_ = true;
+      } else if (!near && ki_on_) {
+        pid_.setTunings(kHumidifierKp, 0.0, kHumidifierKd);
+        ki_on_ = false;
       }
       pid_.compute(in.humidity_pct, in.setpoint_pct, now_ms);
       if (!std::isfinite(pid_.output())) {

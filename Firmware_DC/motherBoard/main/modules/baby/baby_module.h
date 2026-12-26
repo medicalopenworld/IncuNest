@@ -34,6 +34,9 @@ void babyModuleTick(bool photoExposure, bool thermoOn, bool humidityOn, uint32_t
 
 // The baby in charge, 0 if nobody is (field 24 of CTRL,STATE).
 uint32_t babyModuleActiveSeq(void);
+// The temperature control has been off for 15 minutes for a registered baby
+// that has not gone out (BabySession::controlOffDue()), as of the last tick.
+bool babyModuleControlOffDue(void);
 
 // --- From any task -------------------------------------------------------------
 

@@ -84,13 +84,60 @@ void dispTimeEntryMask(const char *digits, char *out, size_t len)
   out[o] = '\0';
 }
 
-int dispBuildSetTime(const DispTimeFields &f, char *out, size_t len)
+void DispTzChoice::stepHour(int dir)
+{
+  if (!chosen_) {
+    chosen_   = true;
+    quarters_ = 0;
+    return;
+  }
+  const int next = quarters_ + (dir > 0 ? 4 : -4);
+  if (next >= kMinQuarters && next <= kMaxQuarters) {
+    quarters_ = next;
+  }
+}
+
+void DispTzChoice::cycleMinutes()
+{
+  if (!chosen_) {
+    chosen_   = true;
+    quarters_ = 0;
+    return;
+  }
+  const bool west = quarters_ < 0;
+  const int mag   = west ? -quarters_ : quarters_;
+  int next        = (mag / 4) * 4 + (mag % 4 + 1) % 4;
+  next            = west ? -next : next;
+  if (next < kMinQuarters || next > kMaxQuarters) {
+    next = west ? -((mag / 4) * 4) : (mag / 4) * 4; // the end of the range has no quarters
+  }
+  quarters_ = next;
+}
+
+void DispTzChoice::text(char *out, size_t len) const
+{
+  if (out == nullptr || len == 0) {
+    return;
+  }
+  if (!chosen_) {
+    snprintf(out, len, "UTC --:--");
+    return;
+  }
+  const int mag = quarters_ < 0 ? -quarters_ : quarters_;
+  snprintf(out, len, "UTC%c%02d:%02d", quarters_ < 0 ? '-' : '+', mag / 4, (mag % 4) * 15);
+}
+
+int dispBuildSetTime(const DispTimeFields &f, int tz_quarters, char *out, size_t len)
 {
   if (out == nullptr || len == 0) {
     return 0;
   }
-  const int n = snprintf(out, len, "HMI,SET_TIME,%04d,%02u,%02u,%02u,%02u\n", f.year, f.month, f.day,
-                         f.hour, f.minute);
+  if (tz_quarters < DispTzChoice::kMinQuarters || tz_quarters > DispTzChoice::kMaxQuarters) {
+    out[0] = '\0';
+    return 0;
+  }
+  const int n = snprintf(out, len, "HMI,SET_TIME,%04d,%02u,%02u,%02u,%02u,%d\n", f.year, f.month, f.day,
+                         f.hour, f.minute, tz_quarters);
   if (n <= 0 || static_cast<size_t>(n) >= len) {
     out[0] = '\0';
     return 0;

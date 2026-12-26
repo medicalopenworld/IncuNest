@@ -182,6 +182,9 @@ AlarmInputs readInputs(uint32_t now)
 
   in.heater_monitor_lost  = s.heater_monitor_present && s.heater_monitor_lost;
   in.heater_monitor_fails = s.heater_monitor_fails;
+
+  in.charger_fault      = s.charger_comm_fault;
+  in.humidifier_tripped = act.humidifier.tripped;
   return in;
 }
 
@@ -314,7 +317,13 @@ void restoreHistory(void)
     }
   }
   s_diag.history_restored = restored;
-  ESP_LOGI(TAG, "alarm history: %u entries restored", static_cast<unsigned>(alarm_history_count()));
+  // An alarm that was active when the board restarted (finding H-46): nothing
+  // would close its entry. Closed here, with no time of end. Not written now:
+  // the same is done at every start, and the next change of the history
+  // stores it.
+  const size_t closed = alarm_history_close_open();
+  ESP_LOGI(TAG, "alarm history: %u entries restored, %u left open by the restart closed",
+           static_cast<unsigned>(alarm_history_count()), static_cast<unsigned>(closed));
   publishHistory();
 }
 
@@ -372,6 +381,7 @@ void publish(const AlarmOutputs &out, bool simulated, bool tell_display, uint32_
     sim[i]             = SimView{s_sim.mode(c), s_sim.value(c), s_sim.leftMs(c, now)};
   }
   const uint32_t window_left = s_engine.detectors().stabilizationRemainingMs(now);
+  const uint32_t hum_window_left = s_engine.detectors().humidityStabilizationRemainingMs(now);
   const MainsDetector mains  = s_engine.detectors().mainsDetector();
   const uint32_t forced      = s_engine.forcedMask();
 
@@ -395,6 +405,7 @@ void publish(const AlarmOutputs &out, bool simulated, bool tell_display, uint32_
   s_status.audible_priority     = static_cast<uint8_t>(out.audible_priority);
   s_status.buzzer_duty          = out.buzzer_duty;
   s_status.window_left_ms       = window_left;
+  s_status.hum_window_left_ms   = hum_window_left;
   s_status.mains_seen           = mains.mains_seen;
   s_status.mains_absent         = mains.absent_confirmed;
   s_status.mains_absent_streak  = mains.absent_streak;
@@ -680,11 +691,13 @@ size_t alarmsJson(char *buf, size_t len)
           static_cast<unsigned>(st.audible_priority), buzzerReady() ? "ok" : "FAILED",
           static_cast<unsigned>(st.buzzer_duty));
   out.add(",\"would_cut_heater\":%s,\"would_cut_fan\":%s,\"would_cut_humidifier\":%s,"
-          "\"would_cut_lamp\":%s,\"blocks_start\":%s,\"window_left_s\":%u",
+          "\"would_cut_lamp\":%s,\"blocks_start\":%s,\"window_left_s\":%u,"
+          "\"hum_window_left_s\":%u",
           st.heater_must_cut ? "true" : "false", st.fan_must_cut ? "true" : "false",
           st.humidifier_must_cut ? "true" : "false", st.lamp_must_cut ? "true" : "false",
           st.blocks_control_start ? "true" : "false",
-          static_cast<unsigned>(st.window_left_ms / 1000u));
+          static_cast<unsigned>(st.window_left_ms / 1000u),
+          static_cast<unsigned>(st.hum_window_left_ms / 1000u));
   out.add(",\"mains\":{\"seen\":%s,\"absent\":%s,\"streak\":[%u,%u]}",
           st.mains_seen ? "true" : "false", st.mains_absent ? "true" : "false",
           static_cast<unsigned>(st.mains_absent_streak),

@@ -46,6 +46,13 @@ void service_calc_report(const float *life, const float *base,
     out->entry[i].id = i;
     out->entry[i].hours = service_whole_hours(service_hours_since(life[i], base[i]));
     out->entry[i].thresholdH = thr[i];
+    // Never less than the hours since the service (finding H-95): the two
+    // are rounded down apart, and the display shows life - since as the hours
+    // at which the service was made.
+    out->entry[i].lifeH = service_whole_hours(life[i]);
+    if (out->entry[i].lifeH < out->entry[i].hours) {
+      out->entry[i].lifeH = out->entry[i].hours;
+    }
   }
   out->n = SVC_COUNT;
 }

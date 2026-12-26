@@ -98,10 +98,17 @@ enum class DispBuild : uint8_t {
 // fresh state, nor for a language of the display that is not valid.
 bool dispLanguageNeedsSync(const DispState *state, uint32_t state_age_ms, int own_language);
 
+// Therapies to switch off on top of an intent (finding H-135), as bits.
+inline constexpr unsigned kDispAlsoOffTemperature  = 1u << 0;
+inline constexpr unsigned kDispAlsoOffHumidity     = 1u << 1;
+inline constexpr unsigned kDispAlsoOffPhototherapy = 1u << 2;
+
 // Builds the command line for one intent on the given state. state may be
 // null (NoState). Returns Ok and the line in out, NUL-terminated, with '\n'.
+// also_off: therapies the line switches off whatever the state and the
+// intent say (kDispAlsoOff*).
 DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const DispIntent &intent,
-                           char *out, size_t len);
+                           char *out, size_t len, unsigned also_off = 0);
 
 // true when the state already reports what the intent asked.
 bool dispStateMatches(const DispState &state, const DispIntent &intent);
@@ -116,6 +123,20 @@ bool dispStateMatches(const DispState &state, const DispIntent &intent);
 // still on and switch the heater back on, without the confirmation of
 // decision A6). A line of the same kind sets the same field itself, so it
 // cannot undo the one it replaces.
+//
+// An order to switch a therapy off is never refused (finding H-135: while the
+// board did not confirm an order, up to kGiveUpMs, nothing else could be
+// switched off). It does not go out alone on the old state, which could undo
+// the pending order (and switch back on what a pending TURN OFF had just
+// switched off): it rides with the pending one, in the same line, and both
+// are confirmed together. If the pending order is about the very therapy
+// being switched off, the order to switch off takes its place.
+//
+// An order that follows one already sent (it replaces it, or rides with it)
+// is confirmed only by a state received after its own line went out: the
+// state at hand may predate the order in flight, and match the new one only
+// because the board has not carried out the old one yet (TURN ON sent, TURN
+// OFF touched before the board reports: the old state says "off").
 class DispCommandSender {
  public:
   static constexpr uint32_t kRepeatMs = 1000;
@@ -125,7 +146,8 @@ class DispCommandSender {
   enum class Status : uint8_t { Idle, Pending, Confirmed, Failed };
 
   // Starts sending an intent. Anything but Ok leaves the sender as it was;
-  // Busy while an intent of another kind is pending.
+  // Busy while an intent of another kind is pending, unless the new one
+  // switches a therapy off.
   DispBuild submit(const DispIntent &intent, const DispState *state, uint32_t state_age_ms,
                    uint32_t now_ms);
 
@@ -137,6 +159,8 @@ class DispCommandSender {
 
   Status status() const { return status_; }
   const DispIntent &intent() const { return intent_; }
+  // Therapies being switched off together with intent() (kDispAlsoOff*).
+  unsigned alsoOff() const { return also_off_; }
 
   // The screen has shown Confirmed or Failed: back to Idle.
   void acknowledge();
@@ -144,8 +168,10 @@ class DispCommandSender {
  private:
   Status status_       = Status::Idle;
   DispIntent intent_   = {};
+  unsigned also_off_   = 0;
   uint32_t started_ms_ = 0;
   uint32_t sent_ms_    = 0;
   bool sent_once_      = false;
+  bool after_sent_     = false; // follows an order that had already been sent
   char line_[kLineMax] = {};
 };

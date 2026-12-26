@@ -1,5 +1,7 @@
 #include "alarm_engine.h"
 
+#include <cstdint>
+
 #include "alarm_policy.h"
 #include "modules/control/alarm_history.h"
 #include "modules/control/alarm_machine.h"
@@ -13,7 +15,23 @@ bool signalling(AlarmId id) { return alarm_machine_state(id) != ALARM_STATE_INAC
 // signalled, but what it cut comes back (the thermal cut-outs, DIF-159).
 bool presentNow(AlarmId id) { return signalling(id) && !alarm_machine_is_latched(id); }
 
-int16_t centi(float value) { return static_cast<int16_t>(value * 100.0f); }
+// Hundredths in 16 bits, kept inside what they hold: a float outside the
+// range of the integer is undefined behaviour in the cast (finding H-136). A
+// value that is not a number gives 0, which the display shows empty.
+int16_t centi(float value)
+{
+  const float scaled = value * 100.0f;
+  if (!(scaled == scaled)) { // NaN
+    return 0;
+  }
+  if (scaled >= 32767.0f) {
+    return INT16_MAX;
+  }
+  if (scaled <= -32768.0f) {
+    return INT16_MIN;
+  }
+  return static_cast<int16_t>(scaled);
+}
 
 // 6.12.2 recommends logging the alarm limit in force when the operator can
 // adjust it, and the value that triggered the condition. Conditions without a
@@ -71,6 +89,15 @@ bool AlarmEngine::declare(AlarmId id, uint32_t now_ms)
   // heater that takes current while it is ordered off (finding H-86).
   // The current monitor that stopped answering is not declared any more: it
   // has its own check, which also withdraws it (finding H-41).
+  if (id == ALARM_THERAPY_INTERRUPTED || id == ALARM_BABY_CONTROL_OFF) {
+    // A notice told once, not a condition that lasts (finding H-78, and the
+    // temperature control off with a registered baby): declared and
+    // withdrawn at once, it stays signalled because it latches, and the
+    // manual reset of the display takes it away.
+    alarm_machine_condition(id, true, now_ms);
+    alarm_machine_condition(id, false, now_ms);
+    return true;
+  }
   if (id != ALARM_FAN_FAILURE && id != ALARM_AIR_OUTLET_BLOCKED && id != ALARM_HEATER_FAULT &&
       id != ALARM_HEATER_STUCK_ON) {
     return false;
