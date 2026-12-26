@@ -112,6 +112,116 @@ void test_skin_cutout_with_hysteresis(void)
   TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_SKIN_THERMAL_CUTOUT));
 }
 
+// ---- (S) finding H-87: a reading that fails is not a cold reading -------------
+
+namespace {
+// The sensors as their task keeps them: the last good reading and when it was.
+struct FakeSensor {
+  float last_c   = 0.0f;
+  uint32_t ok_ms = 0;
+  void good(float c, uint32_t t)
+  {
+    last_c = c;
+    ok_ms  = t;
+  }
+};
+
+// The detectors looked at every 100 ms from `from` to `to`, both included,
+// with the sensors as they are: `air` and `skin` only change when the caller
+// gives them a good reading.
+void heldRun(AlarmInputs &in, const FakeSensor &air, const FakeSensor &skin, uint32_t from, uint32_t to)
+{
+  for (uint32_t t = from; t <= to; t += 100) {
+    in.air_c            = alarmHeldTemperature(air.last_c, air.ok_ms);
+    in.air_ok_ms        = air.ok_ms;
+    in.skin_c           = alarmHeldTemperature(skin.last_c, skin.ok_ms);
+    in.skin_ok_ms       = skin.ok_ms;
+    in.hmi_last_line_ms = t;
+    det.update(in, t);
+  }
+}
+} // namespace
+
+void test_a_sensor_that_never_read_gives_nothing_to_judge(void)
+{
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, alarmHeldTemperature(41.0f, 0));
+  TEST_ASSERT_EQUAL_FLOAT(41.0f, alarmHeldTemperature(41.0f, 1));
+  // The humidity is held while fresh and reads 0 after that.
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, alarmHeldHumidity(55.0f, 0, 9000));
+  TEST_ASSERT_EQUAL_FLOAT(55.0f, alarmHeldHumidity(55.0f, 9000, 9000));
+  TEST_ASSERT_EQUAL_FLOAT(55.0f, alarmHeldHumidity(55.0f, 9000, 9000 + kAirSensorStaleMs));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, alarmHeldHumidity(55.0f, 9000, 9001 + kAirSensorStaleMs));
+}
+
+void test_a_skin_reading_that_fails_does_not_withdraw_the_cutout(void)
+{
+  AlarmInputs in           = alarmInputsAllWell(2000);
+  in.temperature_control   = true; // air mode, at the temperature the air has
+  in.desired_temperature_c = 30.0f;
+  FakeSensor air, skin;
+  air.good(30.0f, 2000);
+  skin.good(37.9f, 2000); // above the 37.5 of these inputs
+  heldRun(in, air, skin, 2000, 2000);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+
+  // The probe stops reading: one reading, a few, for ever. The cut stays, and
+  // after 5 s the alarm of the probe comes on top of it.
+  for (uint32_t t = 2100; t <= 60000; t += 100) {
+    air.good(30.0f, t);
+    heldRun(in, air, skin, t, t);
+    TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+    TEST_ASSERT_TRUE(present(ALARM_SKIN_THERMAL_CUTOUT));
+    TEST_ASSERT_FALSE(alarm_machine_is_latched(ALARM_SKIN_THERMAL_CUTOUT)); // still there
+  }
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_SENSOR_FAULT_AIR_MODE));
+
+  // Only a good reading under the limit withdraws it.
+  skin.good(37.0f, 60100);
+  air.good(30.0f, 60100);
+  heldRun(in, air, skin, 60100, 60100);
+  TEST_ASSERT_FALSE(alarm_machine_heater_must_cut());
+  TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_SKIN_THERMAL_CUTOUT));
+}
+
+void test_an_air_reading_that_fails_does_not_withdraw_the_cutout(void)
+{
+  AlarmInputs in = alarmInputsAllWell(2000);
+  in.air_redundant_c = 0.0f; // no second sensor to keep it up
+  FakeSensor air, skin;
+  air.good(40.3f, 2000);
+  heldRun(in, air, skin, 2000, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
+  heldRun(in, air, skin, 2100, 30000);
+  TEST_ASSERT_TRUE(present(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_FALSE(alarm_machine_is_latched(ALARM_AIR_THERMAL_CUTOUT));
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+}
+
+void test_a_reading_that_fails_does_not_withdraw_the_high_deviation(void)
+{
+  det.startStabilization(1000, 0);
+  AlarmInputs in         = alarmInputsAllWell(2000);
+  in.temperature_control = true;
+  in.skin_mode           = true;
+  in.desired_temperature_c = 36.0f;
+  FakeSensor air, skin;
+  air.good(30.0f, 2000);
+  skin.good(37.2f, 2000); // 1.2 C over the set point, under the cut-out
+  heldRun(in, air, skin, 2000, 2000);
+  TEST_ASSERT_TRUE(present(ALARM_SKIN_TEMP_DEVIATION_HIGH));
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  for (uint32_t t = 2100; t <= 4900; t += 100) {
+    air.good(30.0f, t);
+    heldRun(in, air, skin, t, t);
+    // Before 2026-12-26 the probe read 0 here: the high deviation went, the
+    // heater came back and the LOW deviation came instead.
+    TEST_ASSERT_TRUE(present(ALARM_SKIN_TEMP_DEVIATION_HIGH));
+    TEST_ASSERT_FALSE(present(ALARM_SKIN_TEMP_DEVIATION_LOW));
+    TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+  }
+}
+
 void test_cutout_does_not_wait_for_control(void)
 {
   AlarmInputs in = alarmInputsAllWell(2000);
@@ -989,6 +1099,10 @@ int main(void)
   RUN_TEST(test_air_cutout_with_hysteresis);
   RUN_TEST(test_air_cutout_rearm_below_39_keeps_the_band);
   RUN_TEST(test_air_cutout_on_the_redundant_sensor);
+  RUN_TEST(test_a_sensor_that_never_read_gives_nothing_to_judge);
+  RUN_TEST(test_a_skin_reading_that_fails_does_not_withdraw_the_cutout);
+  RUN_TEST(test_an_air_reading_that_fails_does_not_withdraw_the_cutout);
+  RUN_TEST(test_a_reading_that_fails_does_not_withdraw_the_high_deviation);
   RUN_TEST(test_skin_cutout_with_hysteresis);
   RUN_TEST(test_cutout_does_not_wait_for_control);
   RUN_TEST(test_air_sensor_that_never_reads);

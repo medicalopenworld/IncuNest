@@ -150,7 +150,7 @@ void test_made_up_air_failure(void)
   for (uint32_t t = 10000; t <= 15000; t += 100) {
     AlarmInputs in = alarmInputsAllWell(t);
     TEST_ASSERT_TRUE(sim.apply(&in, t));
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, in.air_c);
+    TEST_ASSERT_EQUAL_FLOAT(25.0f, in.air_c); // the last good reading stays (H-87)
     TEST_ASSERT_EQUAL_FLOAT(0.0f, in.humidity_pct);
     engine.cycle(in, t, 0, 127);
     TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
@@ -167,6 +167,48 @@ void test_made_up_air_failure(void)
   TEST_ASSERT_FALSE(sim.apply(&in, 16000));
   engine.cycle(in, 16000, 0, 127);
   TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
+}
+
+// Finding H-87 on the bench: `air=41.5`, then `air=fail`. The sensor that
+// fails keeps the made-up 41.5, so the cut-out must stay.
+void test_a_made_up_failure_keeps_the_made_up_value(void)
+{
+  AlarmEngine engine;
+  engine.init();
+  AlarmSim sim;
+  sim.set(SimChannel::Air, SimMode::Value, 41.5f, 10000, 60000);
+  AlarmInputs in = alarmInputsAllWell(10000);
+  sim.apply(&in, 10000);
+  engine.cycle(in, 10000, 0, 127);
+  TEST_ASSERT_TRUE(alarm_machine_heater_must_cut());
+
+  sim.set(SimChannel::Air, SimMode::Fail, 0.0f, 11000, 60000);
+  for (uint32_t t = 11000; t <= 20000; t += 100) {
+    in = alarmInputsAllWell(t);
+    TEST_ASSERT_TRUE(sim.apply(&in, t));
+    TEST_ASSERT_EQUAL_FLOAT(41.5f, in.air_c);
+    // Asked for again in the middle: still the made-up value.
+    if (t == 13000) {
+      sim.set(SimChannel::Air, SimMode::Fail, 0.0f, t, 60000);
+    }
+    const AlarmOutputs out = engine.cycle(in, t, 0, 127);
+    TEST_ASSERT_TRUE(out.heater_must_cut);
+  }
+  TEST_ASSERT_TRUE(present(ALARM_AIR_SENSOR_FAULT));
+
+  // The same with the skin probe.
+  sim.set(SimChannel::Skin, SimMode::Value, 38.6f, 20000, 60000);
+  sim.set(SimChannel::Skin, SimMode::Fail, 0.0f, 20100, 60000);
+  in = alarmInputsAllWell(20200);
+  sim.apply(&in, 20200);
+  TEST_ASSERT_EQUAL_FLOAT(38.6f, in.skin_c);
+  // And a failure that follows the real reading leaves the real reading.
+  sim.set(SimChannel::Skin, SimMode::Real, 0.0f, 20300, 0);
+  sim.set(SimChannel::Skin, SimMode::Fail, 0.0f, 20400, 60000);
+  in        = alarmInputsAllWell(20500);
+  in.skin_c = 36.4f;
+  sim.apply(&in, 20500);
+  TEST_ASSERT_EQUAL_FLOAT(36.4f, in.skin_c);
 }
 
 void test_made_up_skin_probe_that_stops_in_air_mode(void)
@@ -262,6 +304,7 @@ int main(void)
   RUN_TEST(test_the_time_is_capped);
   RUN_TEST(test_made_up_cutout_through_the_engine);
   RUN_TEST(test_made_up_air_failure);
+  RUN_TEST(test_a_made_up_failure_keeps_the_made_up_value);
   RUN_TEST(test_made_up_skin_probe_that_stops_in_air_mode);
   RUN_TEST(test_made_up_voltage_and_clear);
   RUN_TEST(test_made_up_mains);

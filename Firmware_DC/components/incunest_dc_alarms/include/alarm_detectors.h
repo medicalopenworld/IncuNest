@@ -28,9 +28,10 @@
 #include "modules/control/fan_guard.h"
 #include "modules/control/mains_detector.h"
 
-// What the checks look at. The temperatures and the humidity are "as the
-// alarm checks of the current firmware see them": a sensor whose last reading
-// failed reads 0, it does not keep its last value.
+// What the checks look at. The temperatures are the last good reading of each
+// sensor, however old, and 0 only while it has never read
+// (alarmHeldTemperature(), finding H-87). In the current firmware, and here
+// until 2026-12-26, a sensor whose last reading failed read 0.
 struct AlarmInputs {
   float air_c;
   // The second air sensor (the SHTC3, a different chip from the STS35 that
@@ -150,6 +151,26 @@ inline constexpr uint32_t kAlarmStampAheadMaxMs     = 10000;
 // Milliseconds from `stamp_ms` to `now_ms` on the 32-bit clock; 0 for a stamp
 // up to kAlarmStampAheadMaxMs after now_ms.
 uint32_t alarmStampAgeMs(uint32_t stamp_ms, uint32_t now_ms);
+
+// What the alarm checks judge from a temperature sensor (finding H-87): its
+// last good reading, however old; 0 only while it has never read. A reading
+// that fails is not a cold reading: passed as 0 it withdrew a thermal cut-out
+// and the high deviation for as long as it lasted, and the heater came back.
+// With no reading there is no proof that it is cooler: what was found stays
+// as it was until a new good reading says otherwise. That the sensor stopped
+// reading is told by its own alarm, kAirSensorStaleMs later.
+inline float alarmHeldTemperature(float last_good_c, uint32_t ok_ms)
+{
+  return ok_ms != 0 ? last_good_c : 0.0f;
+}
+
+// The humidity is held only while it is fresh, and reads 0 after that, as
+// before: no alarm says that the humidity alone stopped reading, and its
+// deviation from the set point is the one that then speaks.
+inline float alarmHeldHumidity(float last_good_pct, uint32_t ok_ms, uint32_t now_ms)
+{
+  return (ok_ms != 0 && alarmStampAgeMs(ok_ms, now_ms) <= kAirSensorStaleMs) ? last_good_pct : 0.0f;
+}
 
 class AlarmDetectors {
  public:

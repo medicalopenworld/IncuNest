@@ -72,6 +72,7 @@ class AlarmSim {
   struct Slot {
     SimMode mode      = SimMode::Real;
     float value       = 0.0f;
+    bool held         = false; // Fail after Value: `value` is the last good reading
     uint32_t since_ms = 0;
     uint32_t last_ms  = 0;
   };

@@ -63,6 +63,12 @@ SensorBoard and noise (outside E1.2). The bench can force any condition
 - **A failed sensor stays failed** until a new good reading, whatever the
   32-bit clock does. In the current firmware a sensor dead for 49.7 days looks
   alive for 5 s when the clock wraps.
+- **A reading that fails is not a cold reading** (finding H-87). The checks
+  judge the last good reading of the air sensor and of the skin probe, however
+  old; a thermal cut-out or a high deviation goes only with a good reading
+  under its limit. The current firmware, and this one until 2026-12-26, passed
+  0 °C while the reading failed: the cut-out went and the heater came back.
+  The humidity is held 5 s and reads 0 after that.
 - **One owner** of the alarm state (see above).
 
 - **Whatever cuts the fan cuts the heater** (undervoltage, or a heater fault
@@ -80,7 +86,7 @@ spaces (`alarm_bench.h`). A line with one wrong word is not applied at all.
 | Word | Effect |
 |---|---|
 | `air=41.5` `skin=38` `hum=20` `volt=7.5` | The alarm checks see that value instead of the measurement |
-| `air=fail` `skin=fail` | The alarm checks see a sensor that read once and stopped reading |
+| `air=fail` `skin=fail` | The alarm checks see a sensor that read once and stopped reading. It keeps its last good reading (finding H-87): the made-up value if one was in force (`air=41.5`, then `air=fail`), otherwise the real one |
 | `mains=1` `mains=0` `mains=fail` | What the detector of the mains samples: mains present, absent, or no valid reading. Its counts still apply (two readings to declare, ten to withdraw, mains seen first) |
 | `air=real` `mains=real` … | That measurement is the real one again |
 | `for=<seconds>` | How long the made-up values of this line last (default 600, at most 3600) |
