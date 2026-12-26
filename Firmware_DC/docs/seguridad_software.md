@@ -65,17 +65,18 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 | RS-03 | El corte térmico de piel por defecto (38,0 °C) queda por encima de la consigna máxima de piel (37,5 °C) y no pasa de 40 °C. Una unidad que tenía guardado el corte antiguo (37,5 °C) pasa a 38,0 °C una sola vez; cualquier otro valor guardado se respeta, y si no queda por encima de la consigna máxima se avisa | P-01 | H-12 | `settings.h` (valores y comprobación al compilar); `settings.cpp` (`raiseLegacySkinCutout`) | En el PC: `test_dc_settings` (4 casos nuevos). En el banco, 2026-12-26, placa V19 del banco, que tenía guardado 37,5 °C: en el primer arranque con esta versión pasó a 38,0 °C con 2 escrituras y el aviso; en el arranque siguiente siguió en 38,0 °C, sin escrituras y sin aviso. Ningún actuador encendido. El corte real con la sonda a más de 38,0 °C: pendiente |
 | RS-04 | La placa sólo adopta una consigna de temperatura dentro del rango del modo en uso: aire de 30 a 39 °C, piel de 35 a 37,5 °C. Fuera de él la orden se ignora y sigue la consigna anterior; si la anterior era del otro modo, se toma la consigna por defecto del modo (36,5 °C en piel, 32 °C en aire). La consigna guardada pasa la misma comprobación al arrancar | P-01 | H-03, H-57 | `hmi_link.cpp` (`hmiApplyCommand`); `settings.cpp` (`settingsSetpointInRange`, `readConfig`) | En el PC: `test_dc_hmi_link` (2 casos nuevos) y `test_dc_settings` (1 caso nuevo). En el banco: pendiente (exige arrancar el control de temperatura, con Alex delante) |
 | RS-05 | Una lectura fallida del sensor de aire o de la sonda de piel no llega a las alarmas como 0 °C: las alarmas juzgan la última lectura buena. Un corte térmico o una desviación alta declarados sólo se retiran con una lectura buena por debajo de su límite. Si el sensor sigue sin leer 5 s, se declara además su alarma de fallo de sensor | P-02, P-01 | H-87 | `alarm_detectors.h` (`alarmHeldTemperature`, `alarmHeldHumidity`); `alarms_module.cpp` (`readInputs`) | En el PC: `test_dc_alarm_detectors` (4 casos nuevos) y `test_dc_alarm_bench` (1 caso nuevo). En el banco: pendiente |
+| RS-06 | Un fallo del calefactor (la alarma de fallo del calefactor o la del calefactor que no se apaga) se guarda en la memoria no volátil y sobrevive a cualquier reinicio. Tras un reinicio que reanuda la terapia, la alarma se declara otra vez sin esperar y el control no da orden de calentar; con el calefactor que no se apaga, además, la habilitación común sigue abierta. El bloqueo sólo se levanta cuando la prueba de arranque del calefactor sale bien en un arranque en frío (encendido o caída de tensión). Si en ese arranque la prueba falla, no se puede hacer o no se llega a ella, la alarma se declara otra vez | P-01, P-04 | H-42, H-88 | `heater_lock.h` (regla); `actuators_module.cpp` (lectura al arrancar, escritura y habilitación); `settings_keys.h` (clave `mb_state:heater_lock`) | En el PC: `test_dc_heater_lock` (11 casos) y `test_dc_fan_control` (orden de banco `lockclear`). En el banco: pendiente |
 
 ### Límites conocidos de cada requisito
 
 **RS-01.**
 
 - No cubre el fallo del transistor de la habilitación común (Q1). Si Q1 y el transistor del calefactor (Q2) fallan en corto a la vez, el software sólo puede avisar.
-- Un reinicio por software borra el bloqueo. El equipo vuelve a detectar la avería en unos segundos, en cuanto se cierra la habilitación. Guardar el bloqueo entre reinicios es el cambio de H-42 y H-88.
+- Hasta el requisito RS-06 un reinicio por software borraba el bloqueo. Desde RS-06 se guarda: tras el reinicio la alarma vuelve y la habilitación sigue abierta.
 - Depende del medidor de la corriente total. Si ese medidor deja de contestar, no hay lecturas nuevas y la avería no se detecta. Hoy ese fallo no tiene alarma.
 - El límite de 3,0 A sale de medidas en una sola incubadora con alimentación de 12 V (0,32 A a 0,34 A sin calefactor; 6,7 A a 7,0 A con el calefactor al 80 %). Falta comprobarlo con la lámpara y el humidificador encendidos.
 - La detección en una placa real no está probada. Poner en corto el transistor no es una prueba razonable; la orden de banco `stucktest` prueba lo que pasa después de detectar, no la detección.
-- En la prueba de banco, un reinicio por software dejó la placa sin la alarma y sin el bloqueo, como se esperaba del segundo límite.
+- En la prueba de banco del 2026-12-26, hecha antes de RS-06, un reinicio por software dejó la placa sin la alarma y sin el bloqueo, como se esperaba entonces del segundo límite.
 
 **RS-02.**
 
@@ -104,3 +105,15 @@ Cada cambio de seguridad añade aquí una fila en el mismo commit que el código
 - Un reinicio pierde la última lectura buena: tras él, un sensor que no lee no declara ningún corte (sí su alarma de fallo).
 - El segundo sensor de aire (SHTC3) no entra en este requisito: sigue dejando de contar a los 5 s sin lectura, y un corte que sólo él había declarado se retira entonces si el sensor principal marca menos (hallazgo H-116, abierto).
 - El paso de la lectura a las alarmas está en el módulo de la placa (`readInputs`), sin prueba de PC propia: las pruebas cubren la regla y los detectores.
+
+**RS-06.**
+
+- Sólo se guardan el fallo del calefactor y el calefactor que no se apaga. El fallo del sensor de corriente del calefactor no se guarda: es el hallazgo H-41, que va aparte.
+- Un arranque en frío cuya prueba del calefactor sale bien levanta el bloqueo aunque la avería fuese intermitente. Es lo que se quiere con esta alarma: apagar, revisar el cableado y encender.
+- Con el bloqueo del calefactor que no se apaga guardado, un arranque en frío cierra la habilitación para hacer sus pruebas. Si el transistor sigue en corto, el calefactor recibe potencia hasta que el detector de RS-01 lo corta (unos 2,5 s), como en cualquier arranque en frío con esa avería.
+- El bloqueo lo escribe una tarea auxiliar, hasta 20 ms después de declararse la alarma. Un reinicio dentro de ese hueco lo pierde.
+- Si la memoria no se puede leer al arrancar, se toma como «sin bloqueo» y queda un mensaje de error en el registro. Si no se puede escribir, queda otro mensaje y el bloqueo vale sólo hasta el siguiente reinicio.
+- Borrar la memoria no volátil (grabación de fábrica con borrado completo) quita el bloqueo. ARD no lee esta clave: una unidad con el bloqueo puesto que se graba con ARD trabaja como ARD.
+- El operador no recibe un aviso distinto por tratarse de una alarma heredada de antes del reinicio, y no hay límite de reinicios seguidos. Las dos cosas son recomendaciones de Pablo en H-88 y quedan abiertas.
+- La imagen de banco tiene la orden `lockclear`, que levanta el bloqueo sin arranque en frío. No existe en la imagen de producto.
+- La conexión con el módulo de la placa no tiene prueba de PC propia: las pruebas cubren la regla. Falta la prueba de banco.

@@ -25,7 +25,14 @@
  *                     while ordered off (heater_stuck.h, finding H-86): the
  *                     unit opens the common enable of its actuators and
  *                     raises the alarm, until it is switched off and on. To
- *                     see on the bench what follows, with no heat at all
+ *                     see on the bench what follows, with no heat at all.
+ *                     It is stored as the real one (heater_lock.h): the
+ *                     alarm is back after a restart by software
+ *   lockclear         lifts the stored lock of the heater (heater_lock.h,
+ *                     findings H-42 and H-88), which in the product only a
+ *                     start-up test passed on a cold start lifts. For the
+ *                     bench to come back from `stucktest` without cutting
+ *                     its supply. The alarms stay until the next restart
  *   hum=on            the humidifier on, with the fan on. hum=off ends it
  *   lamp=25           the phototherapy lamp at a fixed duty, 1..255, with the
  *                     fan on. lamp=0 or lamp=off ends it
@@ -38,7 +45,7 @@
  * The heater order keeps its own, shorter time: 10 s unless the same text
  * gives `for=`, and never more than 120 s. Only a new `heat=` renews it. While
  * it is in force the fan is ordered on. The control task still applies the
- * alarm cut to it; the supply cap and the current ramp do not apply (it is an
+ * alarm cut and the stored lock of the heater (heater_lock.h) to it; the supply cap and the current ramp do not apply (it is an
  * open-loop order, for the bench to see what the heater takes at each duty).
  *
  * The humidifier order keeps its own time too: 5 s unless the same text gives
@@ -88,6 +95,7 @@ struct ActuatorBenchOrder {
   uint32_t ctl_pwm; // 0: the stored one
   bool heattest;    // one shot, as selftest
   bool stucktest;   // one shot, as selftest
+  bool lockclear;   // one shot, as selftest
   bool has_heat;
   uint32_t heat_duty; // 0: off
   bool has_hum;

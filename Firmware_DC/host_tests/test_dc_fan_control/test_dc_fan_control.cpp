@@ -457,6 +457,11 @@ void test_bench_heat_parse(void)
   TEST_ASSERT_TRUE(o.stucktest);
   TEST_ASSERT_FALSE(o.heattest);
   TEST_ASSERT_FALSE(actuatorBenchParse("stucktest=1", &o));
+  TEST_ASSERT_FALSE(o.lockclear);
+  TEST_ASSERT_TRUE(actuatorBenchParse("lockclear", &o));
+  TEST_ASSERT_TRUE(o.lockclear);
+  TEST_ASSERT_FALSE(o.stucktest);
+  TEST_ASSERT_FALSE(actuatorBenchParse("lockclear=1", &o));
 
   TEST_ASSERT_FALSE(actuatorBenchParse("heat=256", &o));
   TEST_ASSERT_FALSE(actuatorBenchParse("heat=on", &o));
@@ -589,6 +594,10 @@ void test_bench_stucktest_is_one_shot_and_keeps_the_orders_in_force(void)
   TEST_ASSERT_TRUE(actuatorBenchParse("stucktest", &o));
   bench.apply(o, 15000);
   TEST_ASSERT_EQUAL_UINT32(5000, bench.leftMs(15000));
+  TEST_ASSERT_TRUE(bench.fanOn());
+  TEST_ASSERT_TRUE(actuatorBenchParse("lockclear", &o));
+  bench.apply(o, 16000);
+  TEST_ASSERT_EQUAL_UINT32(4000, bench.leftMs(16000));
   TEST_ASSERT_TRUE(bench.fanOn());
 }
 

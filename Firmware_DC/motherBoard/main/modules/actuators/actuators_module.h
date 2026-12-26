@@ -72,6 +72,9 @@ struct ActuatorsStatus {
   // the enable is refused until the unit is switched off and on.
   bool heater_stuck;
   float heater_stuck_a; // the total current that gave it away; 0 from the bench
+  // Faults of the heater kept for the next restart (heater_lock.h, findings
+  // H-42 and H-88): bit 0 the heater fault, bit 1 the stuck heater.
+  uint8_t heater_lock;
 
   FanSetup fan_setup; // in force: stored, or changed by the bench
   FanOutputs fan;     // last decision of the fan control
