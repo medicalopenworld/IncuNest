@@ -52,17 +52,49 @@ Lo que falta para que una liberación se pueda repetir:
 | Revisión independiente del bloque 1 de seguridad (PR #89) | Ningún hallazgo crítico ni alto; 2 medios y 5 bajos; lo corregible, en el PR #92 | Registro interno de hallazgos |
 | Prueba de 24 h de la pantalla en el banco | Terminada bien el 2026-12-17 | Registro interno |
 
+### Pruebas de banco del 2026-12-26
+
+Placa V19 del banco con la imagen del commit `53d4e505` (la misma que quedó fusionada), alimentada por J9 a 12,06 V, con una persona delante.
+
+**Arranque en frío** (alimentación cortada 12,4 s):
+
+| Qué | Medido |
+| --- | --- |
+| Motivo del arranque que ve la placa | Encendido; no se restaura ningún estado |
+| Prueba de arranque del ventilador | Dura 6,8 s; 0,070 A y 3729 rpm; pasa |
+| Prueba de arranque del calefactor | 2,78 s al 100 %; 6,80 A; pasa |
+| Secuencia completa | Termina 11,4 s después del encendido |
+| Tensión de alimentación con el calefactor encendido | Baja de 12,06 V a 11,80 V |
+| Corriente total máxima | 7,00 A |
+| Después | Todo apagado, sin alarmas, sin bloqueo del calefactor, enlace con la pantalla vivo |
+| Corriente leída tras apagar el calefactor | Tarda unos 0,5 s en bajar de 3,0 A y unos 2,5 s en llegar a cero |
+
+El último dato importa para RS-01: la alarma del calefactor que no se apaga pide 1,5 s por encima de 3,0 A, y en un apagado normal la lectura baja de ese límite en unos 0,5 s. No saltó.
+
+**Alarmas forzadas desde el banco**, con todo apagado (`force=` en `POST /debug/sim`):
+
+| Alarma | Prioridad | En la pantalla | Al soltar la condición |
+| --- | --- | --- | --- |
+| 24, el cargador no contesta | Baja | Banda azul, «! CHARGER FAULT» | Se retira sola |
+| 25, humidificador sobrecargado | Baja | Banda azul, «! HUMIDIFIER OVERLOAD» | Se retira sola |
+| 26, terapia interrumpida | Media | Banda amarilla, «!! THERAPY INTERRUPTED» | Se queda hasta que el operador la rearma |
+| 27, control apagado con bebé | Media | El contador pasa a 2; la banda sigue con el texto de la 26 | Se queda hasta que el operador la rearma |
+| 3, fallo del sensor de aire | Alta | Banda roja, «!!! AIR SENSOR FAULT»; corta el calefactor | Se retira sola |
+
+- El operador rearmó la 26 y la 27 en la pantalla, una a una, y las dos se retiraron.
+- Juicio de quien escuchaba: las tres prioridades suenan distintas y la alta se reconoce.
+- Sin medir: los tiempos de los pulsos del zumbador (la lectura por WiFi es demasiado lenta para verlos).
+- Por mirar: con dos alarmas de prioridad media activas, la banda enseña el texto de la primera y sólo el contador delata la segunda.
+
 ## 4. Verificación que falta
 
 Nada de lo siguiente está hecho. Casi todo pide a una persona delante del equipo, porque enciende el calefactor, hace sonar el zumbador o corta la alimentación.
 
 **En el banco:**
 
-- Arranque en frío completo con las pruebas de arranque del ventilador y del calefactor, midiendo sus tiempos.
 - Arranque en frío con el ventilador fallando.
 - Reinicio por caída de tensión con el bloqueo del calefactor guardado (arreglo del PR #92).
 - Detección de un calefactor que no se apaga con una avería real (sólo está probado lo que pasa después de detectar).
-- Forzar las alarmas 24 a 27 y oír las señales de prioridad alta.
 - Lazo de temperatura de piel y lazo de humedad con carga real.
 - Corte de la lámpara de fototerapia por exceso de corriente, y medir el pico real de encendido.
 - Sonda de piel por encima de 42 °C.
