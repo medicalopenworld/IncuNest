@@ -1,9 +1,8 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
-
-#include <ArduinoJson.h>
 
 // Cuándo capturar un snapshot PPG y cómo trocear su envío a ThingsBoard.
 //
@@ -14,9 +13,12 @@
 // por vuelta de la tarea, tb_wifi.loop() sigue corriendo entre medias y el
 // TCP tiene tiempo de vaciarse.
 //
-// Lógica pura a propósito, como wifi_dwell: sin Arduino (ArduinoJson es
-// cabecera-solo y portable), para que entre en [env:native] y se pruebe con
-// Unity. El que publica es PpgSnapshotPublish.cpp.
+// Lógica pura a propósito, como wifi_dwell, para que se pruebe en el PC con
+// Unity. El que publica es system/ppg_snapshot.cpp de la placa.
+//
+// The JSON of a chunk is written here, character by character, as the
+// ArduinoJson library wrote it until it was taken out of IncuNest-DC
+// (json_number_text.h): ThingsBoard receives the same text as before.
 
 // Muestras por trozo. Lo que manda es que el JSON del trozo quepa ENTERO en el
 // buffer del cliente MQTT (MAX_MESSAGE_SIZE, 1024 B, con topic y cabecera).
@@ -34,12 +36,6 @@
 // un test de host con el peor caso, y un static_assert contra MAX_MESSAGE_SIZE
 // en PpgSnapshotPublish.cpp.
 #define PPG_SNAPSHOT_CHUNK_JSON_BUDGET 900
-
-// Capacidad del DynamicJsonDocument de un trozo (nodos, no texto: las claves
-// son literales y ArduinoJson no las copia).
-#define PPG_SNAPSHOT_CHUNK_DOC_CAPACITY                                        \
-  (JSON_ARRAY_SIZE(PPG_SNAPSHOT_CHUNK_SAMPLES) +                               \
-   PPG_SNAPSHOT_CHUNK_SAMPLES * (JSON_OBJECT_SIZE(2) + JSON_OBJECT_SIZE(1)))
 
 // Pausa mínima entre trozos por WiFi. La tarea da vuelta cada 50 ms
 // (OTA_TASK_PERIOD_MS); sin esto los trozos saldrían casi seguidos.
@@ -65,12 +61,16 @@ uint16_t ppg_chunk_end(uint16_t next, uint16_t n, uint16_t chunk);
 uint64_t ppg_sample_ts_ms(uint64_t lastMs, uint16_t n, uint16_t i,
                           uint32_t stepMs);
 
-// Añade a `series` el trozo que empieza en `next` (como mucho
-// PPG_SNAPSHOT_CHUNK_SAMPLES puntos {"ts":..,"values":{PPG_snapshot_v1:..}})
-// y devuelve dónde acaba. `samples` son las n muestras del snapshot.
-uint16_t ppg_chunk_to_json(JsonArray series, const float *samples,
-                           uint16_t next, uint16_t n, uint64_t lastMs,
-                           uint32_t stepMs);
+// Writes into `out` the JSON of the chunk that starts at `next`: an array of
+// at most PPG_SNAPSHOT_CHUNK_SAMPLES points
+// {"ts":..,"values":{"PPG_snapshot_v1":..}}, with its end. `samples` are the
+// n samples of the snapshot; `*end` receives where the chunk ends. Returns
+// the length of the text, or 0 if it does not fit in `len` (`out` then holds
+// an empty string; `*end` is set all the same). A sample that is not a finite
+// number is written as null.
+size_t ppg_chunk_to_json(char *out, size_t len, const float *samples,
+                         uint16_t next, uint16_t n, uint64_t lastMs,
+                         uint32_t stepMs, uint16_t *end);
 
 // true si han pasado al menos `interval` ms desde `since`. Correcto al dar la
 // vuelta millis() (uint32_t, ~49 días).
