@@ -148,6 +148,27 @@ void test_numbers(void)
     TEST_ASSERT_TRUE_MESSAGE(jsonNumber(parsed(c.text), &d), c.text);
     TEST_ASSERT_EQUAL_DOUBLE_MESSAGE(c.value, d, c.text);
   }
+  // Exact to the last bit, not only within a margin: the nearest double of
+  // each text. 2^53 + 1 has none of its own and goes to the even neighbour;
+  // 2^64 is the number the library read ten times too large.
+  struct {
+    const char *text;
+    uint64_t bits;
+  } const exact[] = {
+      {"0.1", 0x3FB999999999999AULL},
+      {"9007199254740993", 0x4340000000000000ULL},
+      {"18446744073709551616", 0x43F0000000000000ULL},
+      {"1797560000000", 0x427A286ECDE00000ULL},
+      {"-0", 0x8000000000000000ULL},
+      {"-0.0", 0x8000000000000000ULL},
+  };
+  for (const auto &c : exact) {
+    double x = 1;
+    TEST_ASSERT_TRUE_MESSAGE(jsonNumber(parsed(c.text), &x), c.text);
+    uint64_t bits = 0;
+    memcpy(&bits, &x, sizeof(bits));
+    TEST_ASSERT_EQUAL_HEX64_MESSAGE(c.bits, bits, c.text);
+  }
   // Too large for a double: an infinity, for the range check of the caller.
   double d = 0;
   TEST_ASSERT_TRUE(jsonNumber(parsed("1e999"), &d));

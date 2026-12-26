@@ -54,12 +54,18 @@ size_t ppg_chunk_to_json(char *out, size_t len, const float *samples,
   t.raw("[");
   for (uint16_t i = next; i < last; i++) {
     t.raw(i == next ? "{\"ts\":" : ",{\"ts\":");
-    jsonUnsignedText(ppg_sample_ts_ms(lastMs, n, i, stepMs), number,
-                     sizeof(number));
+    // Neither number can fail today (20 and 17 characters at most): if one
+    // ever does, the chunk is refused, not sent with a hole in it.
+    if (jsonUnsignedText(ppg_sample_ts_ms(lastMs, n, i, stepMs), number,
+                         sizeof(number)) == 0) {
+      t.full = true;
+    }
     t.raw(number);
     t.raw(",\"values\":{\"" PPG_SNAPSHOT_KEY "\":");
     // The sample goes as a double: that is how the library held every number.
-    jsonDoubleText((double)samples[i], number, sizeof(number));
+    if (jsonDoubleText((double)samples[i], number, sizeof(number)) == 0) {
+      t.full = true;
+    }
     t.raw(number);
     t.raw("}}");
   }
