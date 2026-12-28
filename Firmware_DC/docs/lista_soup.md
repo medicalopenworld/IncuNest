@@ -1,6 +1,6 @@
 # IncuNest-DC: software de terceros (lista SOUP)
 
-**Estado:** borrador del 2026-12-26, sin aprobar. Inventario hecho a partir del repositorio en el commit `5f5ba6e8` de la rama `incunest-dc`, puesto al día con el `07a5b457` (ArduinoJson retirada) y de una compilación local de las dos placas.
+**Estado:** borrador del 2026-12-26, sin aprobar. Inventario hecho a partir del repositorio en el commit `5f5ba6e8` de la rama `incunest-dc`, puesto al día con el `07a5b457` (ArduinoJson retirada) y de una compilación local de las dos placas. Puesto al día el 2026-12-29 con el paso a ESP-IDF 6.0.3 (apartado 7.5).
 
 SOUP (*Software Of Unknown Provenance*) es, en la IEC 62304, todo el software que entra en el producto y que no se ha desarrollado con el proceso del fabricante: bibliotecas, sistema operativo, pilas de red. La norma pide identificarlo con exactitud y, para la clase de seguridad C que propone [seguridad_software.md](seguridad_software.md), especificar qué se le exige y revisar sus fallos conocidos.
 
@@ -14,10 +14,10 @@ Ninguna versión es «la última»: todas están fijadas, y cambiar una es un ca
 
 | Qué | Dónde se fija | Qué lo comprueba |
 | --- | --- | --- |
-| ESP-IDF | `main/idf_component.yml` de cada placa (`idf: "==6.0.1"`) | Con otra versión la compilación se detiene |
+| ESP-IDF | `main/idf_component.yml` de cada placa (`idf: "==6.0.3"`) | Con otra versión la compilación se detiene |
 | Componentes gestionados | `main/idf_component.yml` (versión exacta) y `dependencies.lock` (versión y huella del contenido) | La CI falla si `dependencies.lock` cambia al compilar |
 | Biblioteca de pulsioximetría | `main/idf_component.yml` de la placa base, por commit de git | El commit es inamovible; una etiqueta no lo sería |
-| Compilador y herramientas de la CI | `.github/workflows/ci_incunest_dc.yml`, imagen `espressif/idf` fijada por su huella `sha256:efc19fae…17b587` | La imagen no puede cambiar sin cambiar la huella |
+| Compilador y herramientas de la CI | `.github/workflows/ci_incunest_dc.yml`, imagen `espressif/idf` fijada por su huella `sha256:54278f2c…08f555` (etiqueta `v6.0.3` del 2026-09-02) | La imagen no puede cambiar sin cambiar la huella |
 | Configuración de ESP-IDF | `sdkconfig.defaults` de cada placa (`sdkconfig` se genera y no se versiona) | La CI comprueba que lo pedido está en vigor |
 
 ## 2. Software de terceros que entra en las imágenes
@@ -26,7 +26,7 @@ La huella es el `component_hash` de `dependencies.lock`, abreviado a sus primero
 
 | Elemento | Origen | Versión | Identificador | Licencia | Placa | Para qué se usa |
 | --- | --- | --- | --- | --- | --- | --- |
-| ESP-IDF | Espressif Systems | 6.0.1 | Etiqueta `v6.0.1` | Apache-2.0 y las de sus partes | Las dos | Arranque, sistema operativo, controladores del ESP32-S3, WiFi, red, memoria flash, actualización de la imagen. Ver el apartado 3 |
+| ESP-IDF | Espressif Systems | 6.0.3 | Etiqueta `v6.0.3` | Apache-2.0 y las de sus partes | Las dos | Arranque, sistema operativo, controladores del ESP32-S3, WiFi, red, memoria flash, actualización de la imagen. Ver el apartado 3 |
 | `espressif/mqtt` (ESP-MQTT) | Espressif Systems | 1.1.0 | Huella `fb18bc3b` | Apache-2.0 | Placa base | Conexión con ThingsBoard |
 | `espressif/esp_modem` | Espressif Systems | 2.1.0 | Huella `06abed97` | Apache-2.0 | Placa base | El módem SIM800C como enlace PPP (red 2G) |
 | `joltwallet/littlefs` (esp_littlefs) | Brian Pugh; littlefs es de Arm | 1.23.4, con littlefs 2.11 | Huella `98b5f96b` | MIT; littlefs, BSD-3-Clause | Las dos | Sistema de ficheros: perfiles de bebé (placa base) y tendencia de 24 h (pantalla) |
@@ -37,22 +37,22 @@ La huella es el `component_hash` de `dependencies.lock`, abreviado a sus primero
 
 Sobre `incunest_afe4490`: es de la misma organización, pero se desarrolla en otro repositorio y sin este proceso, así que aquí se trata como software de terceros hasta que tenga su propia documentación. Se compila tal cual, sin copia ni parches.
 
-## 3. Partes de ESP-IDF 6.0.1 que se enlazan
+## 3. Partes de ESP-IDF 6.0.3 que se enlazan
 
-ESP-IDF es un conjunto de componentes. Estos son los de terceros que van dentro y entran en las imágenes; la versión es la que trae la etiqueta `v6.0.1`.
+ESP-IDF es un conjunto de componentes. Estos son los de terceros que van dentro y entran en las imágenes; la versión es la que trae la etiqueta `v6.0.3`, leída en su código.
 
 | Parte | Origen | Versión | Licencia | Placa | Para qué se usa |
 | --- | --- | --- | --- | --- | --- |
 | Núcleo de FreeRTOS | Amazon, con los cambios de Espressif para dos núcleos | V10.5.1 | MIT | Las dos | Tareas, colas, temporizadores |
 | lwIP | Proyecto lwIP, rama de Espressif | 2.2.0 (rama de desarrollo) | BSD-3-Clause | Las dos | Pila TCP/IP |
-| Mbed TLS, con TF-PSA-Crypto | Arm / Trusted Firmware | 4.0.0 y 1.0.0 | Apache-2.0 | Las dos | TLS con ThingsBoard, SHA-256 y comprobación de la firma RSA de las imágenes |
+| Mbed TLS, con TF-PSA-Crypto | Arm / Trusted Firmware | 4.1.1 y 1.1.1 | Apache-2.0 | Las dos | TLS con ThingsBoard, SHA-256 y comprobación de la firma RSA de las imágenes |
 | picolibc | Keith Packard y otros | La de la distribución del compilador | BSD | Las dos | Biblioteca estándar de C (`CONFIG_LIBC_PICOLIBC`) |
-| wpa_supplicant | Jouni Malinen, versión de Espressif | La de ESP-IDF 6.0.1 | BSD | Las dos | Autenticación WiFi |
+| wpa_supplicant | Jouni Malinen, versión de Espressif | La de ESP-IDF 6.0.3 | BSD | Las dos | Autenticación WiFi |
 | http_parser | Proyecto Node.js | 2.7 | MIT | Las dos | Análisis de HTTP del servidor de banco y del cliente HTTP |
-| Bibliotecas de WiFi y de radio (`esp_wifi`, `esp_phy`, `esp_coex`) | Espressif Systems | Las de ESP-IDF 6.0.1 | Propietario; se distribuyen ya compiladas, sin código fuente | Las dos | Radio WiFi del ESP32-S3 |
-| Cargador de arranque de segunda etapa | Espressif Systems | 6.0.1 | Apache-2.0 | Las dos | Elige la partición, comprueba la imagen y vuelve a la anterior si la nueva no arranca |
+| Bibliotecas de WiFi y de radio (`esp_wifi`, `esp_phy`, `esp_coex`) | Espressif Systems | Las de ESP-IDF 6.0.3 | Propietario; se distribuyen ya compiladas, sin código fuente | Las dos | Radio WiFi del ESP32-S3 |
+| Cargador de arranque de segunda etapa | Espressif Systems | 6.0.3 en una placa grabada por cable; el de la versión con que se grabó en una placa que sólo se ha actualizado por WiFi | Apache-2.0 | Las dos | Elige la partición, comprueba la imagen y vuelve a la anterior si la nueva no arranca. Una actualización por WiFi cambia la aplicación y no el cargador: las placas del banco siguen con el de la 6.0.1 |
 
-Componentes propios de Espressif que entran y cuentan como ESP-IDF 6.0.1: `nvs_flash` (configuración guardada), `spi_flash`, `app_update` (actualización), `esp_http_server`, `esp_http_client`, `esp-tls`, `tcp_transport`, `espcoredump` (volcado tras un fallo), `esp_lcd` (pantalla), y los controladores de GPIO, I2C, SPI, UART, LEDC (PWM) e I2S. La lista completa de cada imagen está en `build/project_description.json` tras compilar: 98 componentes en la placa base y 90 en la pantalla, contando los propios.
+Componentes propios de Espressif que entran y cuentan como ESP-IDF 6.0.3: `nvs_flash` (configuración guardada), `spi_flash`, `app_update` (actualización), `esp_http_server`, `esp_http_client`, `esp-tls`, `tcp_transport`, `espcoredump` (volcado tras un fallo), `esp_lcd` (pantalla), y los controladores de GPIO, I2C, SPI, UART, LEDC (PWM) e I2S. La lista completa de cada imagen está en `build/project_description.json` tras compilar: 97 componentes en la placa base y 89 en la pantalla, contando los propios (con la 6.0.1 eran 98 y 90).
 
 ## 4. Lo que no es SOUP pero conviene tener a la vista
 
@@ -66,12 +66,12 @@ Componentes propios de Espressif que entran y cuentan como ESP-IDF 6.0.1: `nvs_f
 
 | Herramienta | Versión | Para qué |
 | --- | --- | --- |
-| Compilador `xtensa-esp-elf` (GCC) | 15.2.0, distribución `esp-15.2.0_20251204` | Compila las dos imágenes |
+| Compilador `xtensa-esp-elf` (GCC) | 15.2.0, distribución `esp-15.2.0_20251204`. ESP-IDF 6.0.3 pide la misma que la 6.0.1 | Compila las dos imágenes |
 | CMake | 4.0.3 | Sistema de compilación |
 | Ninja | 1.12.1 | Sistema de compilación |
-| esptool | 5.4.0 | Genera y graba las imágenes |
-| Gestor de componentes de ESP-IDF | El de ESP-IDF 6.0.1; formato 3.0.0 de `dependencies.lock` | Descarga los componentes gestionados y comprueba sus huellas |
-| Unity | 2.6.0, la copia de ESP-IDF 6.0.1 | Pruebas de PC |
+| esptool | 5.7.0 | Genera y graba las imágenes. Era la 5.4.0 hasta el 2026-12-29: al instalar ESP-IDF 6.0.3 se actualizó el entorno de Python, que las dos versiones comparten |
+| Gestor de componentes de ESP-IDF | 3.1.3; formato 3.0.0 de `dependencies.lock` | Descarga los componentes gestionados y comprueba sus huellas |
+| Unity | 2.6.0, la copia de ESP-IDF 6.0.3 (la misma que traía la 6.0.1) | Pruebas de PC |
 | Compilador de las pruebas de PC | En la CI, el `g++` de la imagen fijada; en el equipo de desarrollo, MinGW-w64 15.1.0 | Compila las pruebas de PC |
 | Python | 3.13.4 en el equipo de desarrollo | Guiones de ESP-IDF y de `tools/` |
 | `actions/checkout` | `v4` | Baja el código en la CI. Está fijada por etiqueta, no por huella |
@@ -95,7 +95,7 @@ Otros cabos:
 - **Texto de las licencias.** El repositorio no incluye el texto de la licencia OFL 1.1 de Roboto Flex. Falta decidir cómo se entregan los avisos de licencia de todo lo anterior junto con el producto.
 - **ArduinoJson, retirada** (PR #94, 2026-12-26; placa base 0.4.0). Era un elemento entero de terceros para muy poco uso. El JSON se lee ahora con un lector propio (`json_reader`) y los números se escriben con `json_number_text` (apartado 4). No se añadió ningún elemento nuevo de terceros. Las diferencias de comportamiento están en `diferencias_ard_dc.md`, filas DIF-227 a DIF-229.
 - **Bibliotecas de WiFi sin código fuente.** No se pueden revisar; sólo se puede seguir la lista de fallos y de avisos de seguridad de Espressif.
-- **lwIP en rama de desarrollo.** ESP-IDF 6.0.1 trae lwIP 2.2.0 marcado como versión de desarrollo, con cambios de Espressif. La referencia para sus fallos es Espressif, no el proyecto original.
+- **lwIP en rama de desarrollo.** ESP-IDF 6.0.3 trae lwIP 2.2.0 marcado como versión de desarrollo, con cambios de Espressif. La referencia para sus fallos es Espressif, no el proyecto original.
 - **Comparar la compilación local con la de la CI.** No se ha comprobado que las dos den la misma imagen.
 
 ## 6. Qué se le exige a cada elemento y qué necesita (borrador)
@@ -104,7 +104,7 @@ Borrador del 2026-12-27, sin revisar. «Se le exige» está sacado del uso que h
 
 | Elemento | Qué se le exige | Qué necesita |
 | --- | --- | --- |
-| ESP-IDF 6.0.1 (y sus partes del apartado 3) | Arrancar la imagen correcta de las dos particiones de aplicación y volver a la anterior si la nueva no arranca. Comprobar la firma RSA de una imagen nueva antes de aceptarla (placa base). Planificar las tareas con un tic de 1 ms. Reiniciar el equipo si una tarea vigilada se bloquea (vigilante de tareas con pánico) o si se hunde la alimentación. Guardar la configuración en NVS sin perderla en un corte. Los controladores de los periféricos de cada placa. WiFi como estación, TCP/IP, PPP sobre el módem, TLS hacia el servidor, hora por SNTP. Guardar un volcado en la memoria flash tras un fallo. Dibujar en el panel RGB (pantalla) | ESP32-S3. Placa base: flash de 8 MB y PSRAM de 2 MB en modo cuádruple. Pantalla: flash de 16 MB y PSRAM en modo octal. Tabla de particiones propia de cada placa. Compilador `xtensa-esp-elf` GCC 15.2.0 y las herramientas del apartado 4 |
+| ESP-IDF 6.0.3 (y sus partes del apartado 3) | Arrancar la imagen correcta de las dos particiones de aplicación y volver a la anterior si la nueva no arranca. Comprobar la firma RSA de una imagen nueva antes de aceptarla (placa base). Planificar las tareas con un tic de 1 ms. Reiniciar el equipo si una tarea vigilada se bloquea (vigilante de tareas con pánico) o si se hunde la alimentación. Guardar la configuración en NVS sin perderla en un corte. Los controladores de los periféricos de cada placa. WiFi como estación, TCP/IP, PPP sobre el módem, TLS hacia el servidor, hora por SNTP. Guardar un volcado en la memoria flash tras un fallo. Dibujar en el panel RGB (pantalla) | ESP32-S3. Placa base: flash de 8 MB y PSRAM de 2 MB en modo cuádruple. Pantalla: flash de 16 MB y PSRAM en modo octal. Tabla de particiones propia de cada placa. Compilador `xtensa-esp-elf` GCC 15.2.0 y las herramientas del apartado 4 |
 | `espressif/mqtt` 1.1.0 | Cliente MQTT 3.1.1 hacia ThingsBoard, por WiFi o por el enlace PPP: conectar con las credenciales del equipo, publicar telemetría y atributos, recibir atributos compartidos, órdenes y trozos de la imagen de actualización, y avisar de la conexión y de su pérdida para volver a conectar. Mensajes de hasta 1024 bytes (el búfer que se le configura) | ESP-IDF 5.3 o posterior (lo declara). De ESP-IDF: `tcp_transport`, `esp-tls` con Mbed TLS, lwIP. Sus búferes van a la PSRAM (`CONFIG_MQTT_BUFFERS_ON_EXTERNAL_MEMORY`) |
 | `espressif/esp_modem` 2.1.0 | Hablar con el módem SIM800C por la UART: órdenes AT (estado, identificadores, cobertura) y paso al modo de datos PPP y vuelta | ESP-IDF 4.1 o posterior (lo declara). Una UART del ESP32-S3 con su rutina de interrupción en memoria interna (`CONFIG_UART_ISR_IN_IRAM`). lwIP con PPP, PAP y CHAP (`CONFIG_LWIP_PPP_SUPPORT`, `CONFIG_LWIP_PPP_PAP_SUPPORT`, `CONFIG_LWIP_PPP_CHAP_SUPPORT`). El módem SIM800C con su propio firmware |
 | `joltwallet/littlefs` 1.23.4 (littlefs 2.11) | Un sistema de ficheros que no se corrompa si se corta la alimentación a media escritura: perfiles de bebé en la placa base y tendencia de 24 h en la pantalla. Formato de disco fijado en la versión 2.1 (`CONFIG_LITTLEFS_DISK_VERSION_2_1`), para que una versión futura de la biblioteca no cambie el formato sin decisión | ESP-IDF 5.0 o posterior (lo declara). La partición `spiffs` de la memoria flash interna: 0x2A0000 bytes en la placa base y 0x5E0000 bytes en la pantalla. De ESP-IDF: `esp_partition`, `spi_flash` y el sistema de ficheros virtual |
@@ -128,7 +128,7 @@ Los fallos que son de seguridad de la información (avisos con CVE y correccione
 
 | Elemento | La que usa DC | La más nueva publicada el 2026-12-27 | Qué significa |
 | --- | --- | --- | --- |
-| ESP-IDF | 6.0.1 (2026-04-27) | 6.0.3 (2026-09-02) en la misma línea; 6.1.1 en la siguiente | Hay dos versiones de corrección por delante, con arreglos en partes que DC usa (apartado 7.2) y arreglos de seguridad (H-141). Es el punto más importante de este apartado |
+| ESP-IDF | 6.0.3 (2026-09-02) | 6.0.3 en la misma línea; 6.1.1 en la siguiente | Al día en su línea desde el 2026-12-29. Hasta entonces DC usaba la 6.0.1 (2026-04-27), dos versiones de corrección por detrás (H-141; apartado 7.5) |
 | `espressif/mqtt` | 1.1.0 (2026-07-30) | 1.2.0 (2026-12-15) | Una versión por delante, con arreglos |
 | `espressif/esp_modem` | 2.1.0 (2026-07-31) | 2.1.0 | Al día. Hay arreglos en la rama principal sin publicar |
 | `joltwallet/littlefs` | 1.23.4 (2026-12-01), con littlefs 2.11.3 | 1.23.4 y 2.11.3 | Al día. Los fallos abiertos no tienen versión que los arregle |
@@ -154,17 +154,17 @@ Los fallos que son de seguridad de la información (avisos con CVE y correccione
 | `espressif/esp_modem` 2.1.0 | Doble liberación al cambiar de modo con ruido en la UART (incidencia 1116, vista con ESP-IDF 6.0.1 en un ESP32-S3) | Se cree arreglado en 2.1.0; sin confirmar para el modo multiplexado | DC usa el modo multiplexado (CMUX) y cambia de modo en cada conexión (`modem_manager.cpp`). Comprobado | Por valorar en la prueba por 2G |
 | `espressif/esp_modem` 2.1.0 | Puntero nulo al recuperar el enlace en modo multiplexado (arreglo `69194e4`) | Sin publicar | Modo multiplexado | Por valorar: ver si DC llega a esa función |
 | `espressif/esp_modem` 2.1.0 | Tras perder la conexión no vuelve a conectar sin reiniciar el módem (incidencias 723 y 910) | Abierto | DC lleva su propia máquina de estados del módem y lo reinicia | Por valorar en la prueba por 2G |
-| ESP-IDF 6.0.1 | El almacén de certificados pierde memoria en cada conexión TLS y rechaza algunas cadenas válidas (informe de un tercero, no de Espressif) | 6.0.3 | DC usa el almacén de certificados en todas sus conexiones cifradas. Comprobado. Los dos fallos dependen de opciones de configuración que DC tiene apagadas | Probablemente no le toca. Por confirmar leyendo el cambio de ESP-IDF, y al probar la conexión cifrada con ThingsBoard (H-109) |
-| ESP-IDF 6.0.1 | Fallos de envío por WiFi con los búferes en la PSRAM | 6.0.3 | Las dos placas ponen esos búferes en la PSRAM (`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`). Comprobado | Por valorar |
-| ESP-IDF 6.0.1 | Panel RGB: un cambio de enlace del DMA que no hacía efecto y una comprobación de límites | 6.0.3 | La pantalla. Tiene relación con el desplazamiento de la imagen que ya obligó a reiniciar el panel desde el código propio | Por valorar |
-| ESP-IDF 6.0.1 | Panel RGB: recuperación del búfer intermedio y resincronización al reiniciar el DMA | Sin publicar (rama `release/v6.0`) | La pantalla, por lo mismo | Por valorar |
-| ESP-IDF 6.0.1 | I2C: cerrojo que se queda tomado, cesión que falta en la interrupción, secuencia de reinicio del bus | 6.0.3 | Todos los sensores de la placa y el panel táctil, el reloj y el STC8 de la pantalla | Por valorar |
-| ESP-IDF 6.0.1 | I2C: cálculo del tiempo de espera, interrupciones viejas, carrera en la lectura | Sin publicar | Lo mismo | Por valorar |
-| ESP-IDF 6.0.1 | UART: `uart_write_bytes` se queda bloqueada con el búfer de salida lleno | Sin publicar | El enlace entre placa y pantalla (3 usos) | Por valorar: la tarea del enlace está bajo el vigilante en los dos lados |
-| ESP-IDF 6.0.1 | NVS: limpieza de un dato binario cuando no queda sitio | 6.0.3 | DC guarda como dato binario los valores con decimales de la configuración (consignas, calibración), el historial de alarmas y datos de los perfiles de bebé (`setBlob` en `nvs_kv_store.cpp`). Comprobado | Por valorar con prioridad: toca a la configuración guardada |
-| ESP-IDF 6.0.1 | NVS: versión de un dato binario tras una actualización interrumpida | Sin publicar | Lo mismo | Por valorar |
-| ESP-IDF 6.0.1 | La comprobación de una firma RSA puede fallar por un tamaño mal guardado | 6.0.3 | La firma de las imágenes de actualización | Por valorar. El efecto sería rechazar una imagen buena, no aceptar una mala |
-| ESP-IDF 6.0.1 | PSRAM: posible bloqueo en el arranque; vigilante de interrupciones con PSRAM | 6.0.3 | Las dos placas llevan PSRAM. DC fija el vigilante de interrupciones en 300 ms | Por valorar |
+| ESP-IDF 6.0.1 | El almacén de certificados pierde memoria en cada conexión TLS y rechaza algunas cadenas válidas (informe de un tercero, no de Espressif) | 6.0.3 | DC usa el almacén de certificados en todas sus conexiones cifradas. Comprobado. Los dos fallos dependen de opciones de configuración que DC tiene apagadas | No le toca, y entra con la 6.0.3. Leído el cambio: lo que cambia en la comprobación sólo actúa con la verificación de firma cruzada, que DC tiene apagada; la lista de certificados raíz es la misma. Ojo: la 6.0.3 enciende esa opción por defecto y DC la deja apagada por escrito (H-144) |
+| ESP-IDF 6.0.1 | Fallos de envío por WiFi con los búferes en la PSRAM | 6.0.3 | Las dos placas ponen esos búferes en la PSRAM (`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`). Comprobado | Entra con la 6.0.3. El arreglo está en las bibliotecas de WiFi, que no tienen código fuente: no se puede leer. Por comprobar en el banco |
+| ESP-IDF 6.0.1 | Panel RGB: un cambio de enlace del DMA que no hacía efecto y una comprobación de límites | 6.0.3 | La pantalla | No le toca. Leído el cambio: el aviso de cambio de enlace sólo existe en chips con otro tipo de DMA, no en el ESP32-S3. Las funciones que arrancan y reinician el panel son las mismas en las dos versiones, así que el desplazamiento de la imagen ni mejora ni empeora por esto |
+| ESP-IDF 6.0.3 | Panel RGB: recuperación del búfer intermedio y resincronización al reiniciar el DMA | Sin publicar (rama `release/v6.0`) | La pantalla, por lo mismo | Por valorar |
+| ESP-IDF 6.0.1 | I2C: cerrojo que se queda tomado, cesión que falta en la interrupción, secuencia de reinicio del bus | 6.0.3 | Todos los sensores de la placa y el panel táctil, el reloj y el STC8 de la pantalla | Entra con la 6.0.3. Leído el cambio: las lecturas sin error no cambian; cambia el orden de la recuperación del bus tras un error. Por probar en el banco con un fallo provocado (un sensor desenchufado en marcha) |
+| ESP-IDF 6.0.3 | I2C: cálculo del tiempo de espera, interrupciones viejas, carrera en la lectura | Sin publicar | Lo mismo | Por valorar |
+| ESP-IDF 6.0.3 | UART: `uart_write_bytes` se queda bloqueada con el búfer de salida lleno | Sin publicar | El enlace entre placa y pantalla (3 usos) | Por valorar: la tarea del enlace está bajo el vigilante en los dos lados |
+| ESP-IDF 6.0.1 | NVS: limpieza de un dato binario cuando no queda sitio | 6.0.3 | DC guarda como dato binario los valores con decimales de la configuración (consignas, calibración), el historial de alarmas y datos de los perfiles de bebé (`setBlob` en `nvs_kv_store.cpp`). Comprobado | Entra con la 6.0.3. Leído el cambio: al fallar la escritura de un dato binario ya sólo se borran los trozos de la versión nueva; antes podía borrar el valor anterior. El formato guardado no cambia: una unidad conserva su configuración al actualizar y al volver atrás |
+| ESP-IDF 6.0.3 | NVS: versión de un dato binario tras una actualización interrumpida | Sin publicar | Lo mismo | Por valorar |
+| ESP-IDF 6.0.1 | La comprobación de una firma RSA puede fallar por un tamaño mal guardado | 6.0.3 | La firma de las imágenes de actualización | Entra con la 6.0.3. El efecto sería rechazar una imagen buena, no aceptar una mala. El formato de la firma no cambia. Por probar en el banco: una actualización firmada de la 6.0.1 a la 6.0.3 y la vuelta, y el rechazo de una firma mala |
+| ESP-IDF 6.0.1 | PSRAM: posible bloqueo en el arranque; vigilante de interrupciones con PSRAM | 6.0.3 | Las dos placas llevan PSRAM | Entra con la 6.0.3: la caché se suspende mientras se cambia la velocidad del bus de la memoria en el arranque. Además la 6.0.3 sube el vigilante de interrupciones por defecto de 300 ms a 800 ms en las placas con PSRAM. DC no lo tenía fijado (esta fila decía lo contrario: era el valor por defecto); ahora lo deja en 300 ms por escrito (H-144). Por probar: arranques repetidos de las dos placas |
 | ESP32-S3 (errata LCD-239) | Con el reloj de píxel igual al reloj de origen (divisor 1) la salida RGB falla | Se evita no usando ese divisor | La pantalla pide 20 MHz de reloj de píxel (`DISPLAY_FREQ_WRITE`) a la fuente por defecto, mucho más rápida: el divisor no es 1 | No le toca. Por confirmar en el controlador de ESP-IDF qué divisor programa |
 | ESP32-S3 (errata CACHE-126) | Dato erróneo al volcar la caché | ESP-IDF lo evita solo | Las dos placas | Sin acción |
 
@@ -172,7 +172,7 @@ Fallos publicados que **no** le tocan, con el motivo comprobado en la configurac
 
 ### 7.3 Qué se desprende
 
-1. **ESP-IDF 6.0.3.** DC está dos versiones de corrección por detrás, y varias correcciones caen en lo que DC usa: actualización, TLS, NVS, I2C, WiFi con PSRAM y el panel RGB. Pasar a la 6.0.3 cambia las dos imágenes enteras y obliga a repetir las pruebas del banco. Es una decisión, no una corrección: queda apuntada como H-141.
+1. **ESP-IDF 6.0.3.** DC estaba dos versiones de corrección por detrás, y varias correcciones caen en lo que DC usa: TLS, NVS, I2C, WiFi con PSRAM y el arranque con PSRAM. Decidido el 2026-12-28 (H-141): DC pasa a la 6.0.3 antes de las pruebas de banco que quedan. Cambia las dos imágenes enteras; lo que hay que repetir está en el apartado 7.5.
 2. **`espressif/mqtt` 1.2.0.** Mismo caso, de menor tamaño.
 3. **LVGL 8.4.0.** La serie no recibe versiones. Los arreglos pendientes hay que valorarlos uno a uno y, si alguno importa, evitarlo desde el código propio, como H-140.
 4. **Lo que se prueba poco coincide con lo que más fallos abiertos tiene**: el envío por 2G y la conexión cifrada. Las dos pruebas están pendientes.
@@ -180,8 +180,50 @@ Fallos publicados que **no** le tocan, con el motivo comprobado en la configurac
 ### 7.4 Límites de esta pasada
 
 - Las páginas se leyeron a través de un resumen automático y varias listas largas salieron cortadas. Antes de apoyarse en una fila hay que abrir su fuente.
-- Las notas oficiales de las versiones 6.0.1, 6.0.2 y 6.0.3 de ESP-IDF no se pudieron leer: las filas de ESP-IDF salen de los títulos de los cambios por componente, no del registro oficial.
+- Las notas oficiales de las versiones 6.0.1, 6.0.2 y 6.0.3 de ESP-IDF no se pudieron leer: las filas de ESP-IDF salieron de los títulos de los cambios por componente, no del registro oficial. El 2026-12-29 se comparó además el código de la 6.0.1 con el de la 6.0.3 en los componentes que DC usa (apartado 7.5); lo que esa comparación confirma o corrige está anotado en cada fila.
 - En casi ningún fallo abierto se ha comprobado que la versión exacta de DC lo tenga: se da lo que dice quien lo comunicó. La excepción es H-140.
 - No se han mirado las bases de datos NVD y OSV elemento por elemento, ni FreeRTOS, picolibc y las bibliotecas del compilador.
 - No se ha mirado `incunest_afe4490`: sus fallos conocidos están en su propio repositorio.
 - Falta lo que pide el apartado 7.1.3 de verdad: decidir, fallo a fallo, si puede contribuir a una situación peligrosa, y dejarlo en el expediente de riesgos, que no existe todavía.
+
+### 7.5 Paso a ESP-IDF 6.0.3 (2026-12-29)
+
+Qué se hizo: instalar la 6.0.3 junto a la 6.0.1, compilar las dos placas desde cero, pasar las pruebas de PC y comparar el código de las dos versiones en los componentes que DC usa. La comparación la hizo una lectura automática en tres partes (controladores de periféricos, sistema y red), y lo que importa de ella se contrastó después a mano en el código. Placa base 0.4.2 y pantalla 0.3.2: el código propio no cambia, salvo tres comentarios y la configuración fijada.
+
+**Lo que no cambia**
+
+- El compilador: la 6.0.3 pide la misma distribución, `esp-15.2.0_20251204`.
+- FreeRTOS: núcleo, tic y planificador sin cambios de comportamiento. lwIP sigue en 2.2.0 de desarrollo, con otro commit.
+- Las tablas de particiones, el formato de la imagen, el de los datos de arranque (`otadata`) y el de NVS. Una placa puede pasar de una versión a otra y volver sin perder su configuración.
+- El vigilante de tareas (`task_wdt.c` es el mismo fichero) y la lectura del volcado guardado (`core_dump_flash.c`, el mismo fichero).
+- El arranque y el reinicio del panel RGB, el envío y la recepción por la UART, y el PWM (LEDC): mismas funciones.
+- La lista de certificados raíz del almacén.
+
+**Lo que cambia y se ha fijado para que no cambie sin decidirlo**
+
+Kconfig no avisa cuando una versión nueva cambia un valor por defecto. Se generó la configuración de las dos placas con cada versión, partiendo sólo de `sdkconfig.defaults`, y se compararon: cambiaban dos valores, y un equipo de desarrollo con un `sdkconfig` antiguo habría conservado los viejos mientras la CI tomaba los nuevos. Los dos quedan escritos en `sdkconfig.defaults` de las dos placas, con el valor con el que se ha probado todo hasta hoy. Cambiarlos es una decisión aparte (H-144).
+
+| Opción | Hasta la 6.0.1 | Por defecto en la 6.0.3 | En DC |
+| --- | --- | --- | --- |
+| `CONFIG_ESP_INT_WDT_TIMEOUT_MS` (vigilante de interrupciones) | 300 ms | 800 ms en placas con PSRAM | 300 ms |
+| `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY` (firma cruzada en el almacén de certificados) | Apagada | Encendida | Apagada |
+
+Opciones nuevas de la 6.0.3 que entran con su valor por defecto: `CONFIG_ESP_HTTP_CLIENT_STRICT_HEADER_BUFFER` (el cliente HTTP da error si una cabecera no cabe en su búfer, en vez de cortarla; sólo en la placa base), `CONFIG_HTTPD_ENABLE_EVENTS`, `CONFIG_ESP_PHY_ENABLE_VERSION_PRINT` (una línea más en el registro) y dos del modo de reposo, sin efecto porque DC no lo usa.
+
+**Lo que cambia de verdad en las imágenes**
+
+| Parte | Qué cambia | Qué hay que mirar |
+| --- | --- | --- |
+| Mbed TLS | De la 4.0.0 a la 4.1.1 (TF-PSA-Crypto, de la 1.0.0 a la 1.1.1). No se ha comparado su código | Todas las conexiones cifradas y la comprobación de la firma de una imagen |
+| Aceleración de cifrado por hardware (AES, SHA, RSA) | Comprobaciones de tamaños y de estado, y limpieza de memoria. Ver H-141 | Lo mismo: está en cada mensaje cifrado |
+| Bibliotecas de WiFi y de radio | Todas cambian, sin código fuente. La autenticación WPA2 usa otro cálculo de la clave | Asociación WiFi, reconexiones y pérdida del punto de acceso |
+| Reserva de memoria interna (32 kB, `CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL`) | Las reservas normales pueden usarla cuando se acaba el resto de la memoria interna; antes era sólo para quien la pedía expresamente | La memoria interna libre y su mínimo en las dos placas. Las cifras de memoria que se envían a ThingsBoard (`free_heap`, `min_free_heap`) pueden dar otro valor con el mismo uso real |
+| lwIP (adaptación de Espressif) | Sus colas y semáforos pasan a memoria interna reservada de antemano | Lo mismo |
+| I2C | Orden de la recuperación del bus tras un error | Un sensor desenchufado en marcha |
+| Arranque con PSRAM | La caché se suspende al cambiar la velocidad del bus | Arranques repetidos |
+| Servidor HTTP del banco | Más estricto con cabeceras largas o mal formadas | Autenticación y `/update` del banco |
+| NVS, comprobación de la imagen, volcado de fallos | Arreglos en caminos de error | Una actualización completa y un fallo provocado con su informe |
+
+**Qué pruebas del banco hay que repetir.** Todas las que dependen de lo anterior: arranque en frío y reinicios, enlace entre placa y pantalla, sensores, PWM de calefactor, ventilador, lámpara y zumbador, alarmas, WiFi, conexión con ThingsBoard, actualización firmada con vuelta atrás, informe de fallos, y la estabilidad de la imagen de la pantalla. La prueba larga se repite con la 6.0.3.
+
+**Límites.** No se ha comparado el código de Mbed TLS ni el de lwIP (son repositorios aparte), ni se puede comparar el de las bibliotecas de WiFi. La comparación de los demás componentes es una lectura resumida, no una revisión línea a línea. El cargador de arranque de una placa sólo cambia si se graba por cable.
