@@ -329,11 +329,28 @@ size_t hmiLineTag(const char *line, char *out, size_t len)
   return i;
 }
 
+// The stored set points, in the fields the display reads them from. Only the
+// temperature set point of the mode in use is stored; the other stays 0,
+// which the display takes as "none".
+static void storedSetpoints(const DeviceSettings &s, HmiCommand *c)
+{
+  if (s.controlMode != 0) {
+    c->desiredAirTemperature = static_cast<double>(s.desiredControlTemperature);
+  } else {
+    c->desiredSkinTemperature = static_cast<double>(s.desiredControlTemperature);
+  }
+  c->desiredHumidity = static_cast<double>(s.desiredControlHumidity);
+}
+
 HmiCommand hmiColdStartCommand(const DeviceSettings &s)
 {
   HmiCommand c = {};
   // controlMode 1 = air, 0 = skin, as it is stored.
   c.controlMode = s.controlMode != 0 ? 1 : 0;
+  // The set points last used, for the display to propose them (finding
+  // H-139). They switch nothing on: the actuation stays off, and the board
+  // takes a set point only from an order that runs the control.
+  storedSetpoints(s, &c);
   // The language of CTRL,STATE is the applied one, not this echo: 1 as in
   // the current firmware.
   c.language = 1;
@@ -347,18 +364,12 @@ bool hmiResumeCommand(const DeviceSettings &s, HmiCommand *out)
   }
   HmiCommand c = {};
   c.actuation  = actuation::kTemperature;
-  // controlMode 1 = air, 0 = skin. Only the set point of the mode in use is
-  // stored; the other stays 0, which the display does not adopt.
+  // controlMode 1 = air, 0 = skin.
   const bool air    = s.controlMode != 0;
   c.controlMode     = air ? 1 : 0;
   c.skinModeEnabled = air ? 0 : 1;
-  if (air) {
-    c.desiredAirTemperature = static_cast<double>(s.desiredControlTemperature);
-  } else {
-    c.desiredSkinTemperature = static_cast<double>(s.desiredControlTemperature);
-  }
-  c.desiredHumidity = static_cast<double>(s.desiredControlHumidity);
-  c.language        = s.language;
+  storedSetpoints(s, &c);
+  c.language = s.language;
   *out              = c;
   return true;
 }

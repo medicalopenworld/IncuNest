@@ -726,6 +726,7 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 | 0.2.0 | 0.2.0 | Bloque 1 de seguridad (PR #89). La pantalla cambia por la alarma 23, que comparte con la placa base |
 | 0.3.0 | 0.3.0 | Bloque 2: modo de control guardado, ventana propia de la humedad, alarmas 24 y 25. Los PR #91 y #92 (bloque 3 y correcciones de la revisión) entraron sin subir el número |
 | 0.4.0 | 0.3.0 | Sin la biblioteca ArduinoJson: el JSON se lee y se escribe con código propio (DIF-227 a DIF-229). La pantalla no cambia: no usa nada de eso |
+| 0.4.1 | 0.3.0 | Al encender con el control apagado, la placa le cuenta a la pantalla las últimas consignas usadas, y la pantalla las propone en vez de su mínimo (H-139) |
 ## Estructura
 
 | Carpeta | Contenido |

@@ -731,12 +731,19 @@ void test_cold_start_echo_carries_the_stored_mode(void)
   TEST_ASSERT_EQUAL_INT(1, c.controlMode);
   TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
   TEST_ASSERT_EQUAL_INT(1, c.language);
-  TEST_ASSERT_EQUAL_FLOAT(0.0f, static_cast<float>(c.desiredAirTemperature));
+  // Finding H-139: the set points last used go with it, for the display to
+  // propose them. Only the temperature one of the mode in use is stored.
+  TEST_ASSERT_EQUAL_FLOAT(34.8f, static_cast<float>(c.desiredAirTemperature));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, static_cast<float>(c.desiredSkinTemperature));
+  TEST_ASSERT_EQUAL_FLOAT(50.0f, static_cast<float>(c.desiredHumidity));
 
-  s.controlMode = 0;
-  c             = hmiColdStartCommand(s);
+  s.controlMode               = 0;
+  s.desiredControlTemperature = 36.5f;
+  c                           = hmiColdStartCommand(s);
   TEST_ASSERT_EQUAL_INT(0, c.actuation);
   TEST_ASSERT_EQUAL_INT(0, c.controlMode);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, static_cast<float>(c.desiredAirTemperature));
+  TEST_ASSERT_EQUAL_FLOAT(36.5f, static_cast<float>(c.desiredSkinTemperature));
 
   // A command of the display built from that echo (same mode, all off) does
   // not touch the stored mode. With the air echo of before it stored air.
@@ -748,6 +755,32 @@ void test_cold_start_echo_carries_the_stored_mode(void)
   HmiCommand air  = c;
   air.controlMode = 1;
   TEST_ASSERT_TRUE(hmiApplyCommand(air, false, &s, &p, kv).modeChanged);
+}
+
+// Finding H-139: the set points of the cold start echo are only a proposal.
+// Nothing goes on with them, and an order with the control off stores none.
+void test_cold_start_set_points_switch_nothing_on(void)
+{
+  DeviceSettings s      = benchSettings();
+  const HmiCommand echo = hmiColdStartCommand(s);
+  FakeKvStore kv;
+  HmiPersisted p = {};
+
+  // The review of every turn: the order of this session is "off".
+  TEST_ASSERT_FALSE(hmiReviewTemperatureBlock(echo, false, &s, kv));
+  TEST_ASSERT_FALSE(s.temperatureControl);
+
+  // The display sends the echo back with another air set point, control off:
+  // the stored one stays.
+  HmiCommand back            = echo;
+  back.desiredAirTemperature = 36.0;
+  const HmiApplyResult r     = hmiApplyCommand(back, false, &s, &p, kv);
+  TEST_ASSERT_FALSE(r.actuationTurnedOn);
+  TEST_ASSERT_FALSE(r.setpointChanged);
+  TEST_ASSERT_FALSE(s.temperatureControl);
+  TEST_ASSERT_FALSE(s.humidityControl);
+  TEST_ASSERT_EQUAL_FLOAT(34.8f, s.desiredControlTemperature);
+  TEST_ASSERT_EQUAL_UINT8(50, s.desiredControlHumidity);
 }
 
 void test_resume_command_after_a_reset_that_restores(void)
@@ -980,6 +1013,7 @@ int main(void)
   RUN_TEST(test_the_order_of_this_session_stays_when_the_notice_is_over);
   RUN_TEST(test_phototherapy_order_and_language);
   RUN_TEST(test_cold_start_echo_carries_the_stored_mode);
+  RUN_TEST(test_cold_start_set_points_switch_nothing_on);
   RUN_TEST(test_resume_command_after_a_reset_that_restores);
   RUN_TEST(test_first_command_already_on_after_a_cold_start_opens_the_window);
   RUN_TEST(test_state_line);
