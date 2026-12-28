@@ -22,7 +22,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.0.1
+    version: 6.0.3
   incunest_afe4490:
     component_hash: 8486dfad94a8889eeafba25a923ce5958fa1bb9783742ce92232814eb230c85d
     dependencies: []
@@ -47,6 +47,6 @@ direct_dependencies:
 - idf
 - incunest_afe4490
 - joltwallet/littlefs
-manifest_hash: dc7fb04a9ac6d9b32da8f7068b565776e8075cad004d7f6df5bf3b37cbc6fb85
+manifest_hash: 537cdb4c60ab775887806ae6d74794401a661055aee124a252e671b2335e755e
 target: esp32s3
 version: 3.0.0
