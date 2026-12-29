@@ -317,6 +317,19 @@ Visto desde el PC, con una lectura del estado cada 0,6 s: pico de 2,46 A en el c
 
 **H-146: el paso de memoria falla si coincide con una conexión cifrada.** El paso «información del sistema» lee la memoria interna libre con la tarea del test ya creada (8 kB de pila) y pide 40 kB. Mientras la placa negocia una conexión cifrada la memoria libre en reposo es de 46 kB, y el paso lee 36 kB: repetido tres veces en ese momento (el paso solo, que no enciende nada), falló las tres. Hoy eso pasa más o menos la cuarta parte del tiempo, porque ThingsBoard no contesta (H-109) y la placa lo reintenta cada 41 s con un intento de 11 s. Sin comprobar: qué pasa con ThingsBoard conectado por el puerto cifrado, que es el estado normal de un equipo y mantiene esa memoria ocupada. Propuesta: leer la memoria antes de crear la tarea del test, que es consumo del propio test; da 46 kB en el peor momento medido.
 
-**Sin probar todavía con la 6.0.3:** un arranque en frío y el cargador de arranque nuevo (piden grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el calefactor por encima del ciclo 102 de 255, el zumbador (sin confirmar que suene), las alarmas, el informe tras un fallo provocado, los envíos por 2G y la prueba larga con terapia.
+**Alarmas con la 6.0.3 (2026-12-29).** Con todo apagado, la pantalla bloqueada y una persona delante escuchando:
+
+| Alarma | Cómo se provocó | Prioridad | En la pantalla | Al quitar la causa |
+| --- | --- | --- | --- | --- |
+| 24, el cargador no contesta | Forzada (`force=24` en `POST /debug/sim`) | Baja | Banda azul, «! CHARGER FAULT» | Se retira sola |
+| 26, terapia interrumpida | Forzada | Media | Banda amarilla, «!! THERAPY INTERRUPTED» | Se queda enclavada; se retira al pulsar ACKNOWLEDGE en la banda |
+| 3, fallo del sensor de aire | Lectura fingida para el detector: el sensor deja de dar lecturas (`air=fail`) | Alta | Banda roja, «!!! AIR SENSOR FAULT» | Se retira sola al volver las lecturas |
+
+- La alarma 3 saltó unos 6 s después de cortar las lecturas (lectura del estado cada 0,8 s), y la placa marcó que cortaría el calefactor, que estaba apagado.
+- Silencio: al pulsar SILENCE en la banda, la placa paró el audio 600 s, la banda pasó a «AUDIO PAUSED 9:55» y el botón a RESUME. Al retirarse la alarma el silencio se borró.
+- La pantalla siguió cada cambio con la misma cuenta y las mismas máscaras que la placa.
+- Sonido: repetidas después una a una, 10 s cada una. Juicio de quien escuchaba: las tres suenan, y con un ritmo distinto cada una. Sin medir los tiempos de los pulsos (la lectura por WiFi es demasiado lenta para verlos).
+
+**Sin probar todavía con la 6.0.3:** un arranque en frío y el cargador de arranque nuevo (piden grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el calefactor por encima del ciclo 102 de 255, las alarmas por su estímulo real, el informe tras un fallo provocado, los envíos por 2G y la prueba larga con terapia.
 
 **Límites.** No se ha comparado el código de Mbed TLS ni el de lwIP (son repositorios aparte), ni se puede comparar el de las bibliotecas de WiFi. La comparación de los demás componentes es una lectura resumida, no una revisión línea a línea. El cargador de arranque de una placa sólo cambia si se graba por cable.
