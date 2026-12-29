@@ -252,7 +252,7 @@ Tres cosas que salen de estas medidas (H-145):
 - **Una conexión cifrada gasta el doble de memoria interna** (16,2 kB frente a 8,0 kB, medido en la petición del huso horario). Cabe, pero es margen que se pierde mientras dura la negociación.
 - **El paso «memoria» del test de hardware pide 40 kB libres.** En reposo hay de 46 kB a 57 kB. Durante la subida de una imagen por WiFi la memoria libre bajó a 42,0 kB. No hay cifra de la 6.0.1 en esa misma situación. Medido después en el test completo (más abajo): el paso leyó 47 kB y pasó, pero repetido tres veces mientras la placa intentaba la conexión cifrada con ThingsBoard falló las tres («heap 36KB»). Es el hallazgo H-146, y no parece de la 6.0.3: la noche en reposo con la 6.0.1 la memoria libre iba de 46,9 kB a 58,0 kB, casi lo mismo que ahora; con la 6.0.1 no se ha repetido el paso.
 
-El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos versiones (0x0C con la 6.0.1; 0x19 y 0x69, y en otro arranque 0x3C, con la 6.0.3); los siguientes, las cuatro esperadas (398 barridos seguidos en la noche de abajo). Es sólo el barrido de diagnóstico, no las lecturas. Por mirar.
+El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos versiones (0x0C con la 6.0.1; 0x19 y 0x69, y en otro arranque 0x3C, con la 6.0.3); los siguientes, las cuatro esperadas (398 barridos seguidos en la noche de abajo). Es sólo el barrido de diagnóstico, no las lecturas. Por mirar, junto con H-147 (más abajo).
 
 **Una noche en reposo con la 6.0.3 (2026-12-29, 6 h 47 min).** Las mismas dos placas, todo apagado, sin tocar nada: una lectura del estado de cada placa por minuto, 400 lecturas. La noche equivalente con la 6.0.1 es la del 2026-12-27 (449 lecturas, 7,5 h).
 
@@ -330,6 +330,23 @@ Visto desde el PC, con una lectura del estado cada 0,6 s: pico de 2,46 A en el c
 - La pantalla siguió cada cambio con la misma cuenta y las mismas máscaras que la placa.
 - Sonido: repetidas después una a una, 10 s cada una. Juicio de quien escuchaba: las tres suenan, y con un ritmo distinto cada una. Sin medir los tiempos de los pulsos (la lectura por WiFi es demasiado lenta para verlos).
 
-**Sin probar todavía con la 6.0.3:** un arranque en frío y el cargador de arranque nuevo (piden grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el calefactor por encima del ciclo 102 de 255, las alarmas por su estímulo real, el informe tras un fallo provocado, los envíos por 2G y la prueba larga con terapia.
+**Arranque en frío con la 6.0.3 (2026-12-29).** Tres arranques, cortando a mano la alimentación de J9, con una persona delante. En los tres el ESP32-S3 vio un encendido (motivo de arranque 1), no restauró ningún estado e hizo las dos pruebas de arranque:
+
+| Qué | Primero | Segundo | Tercero | Con la 6.0.1 (2026-12-26) |
+| --- | --- | --- | --- | --- |
+| Tiempo sin alimentación | Unos 3 s (menos de 4,5 s medidos) | Unos 20 s (23 s sin responder) | Alrededor de 1 s (menos de 1,6 s sin responder) | 12,4 s |
+| Prueba de arranque del ventilador | 6,8 s; 0,073 A; 3705 rpm; pasa | 0,067 A; 3718 rpm; pasa | 0,065 A; 3706 rpm; pasa | 6,8 s; 0,070 A; 3729 rpm |
+| Prueba de arranque del calefactor | 2,80 s al 100 %; 6,56 A; pasa | 2,80 s; 6,58 A; pasa | 2,80 s; 6,50 A; pasa | 2,78 s; 6,80 A |
+| Fin de la secuencia | 11,3 s tras el encendido | 11,3 s | 11,3 s | 11,4 s |
+| Primera consulta del estado (con barrido del bus I2C) | A los 4 s, durante la prueba del ventilador | A los 93 s | A los 93 s | — |
+| Barridos del bus I2C después | 16 direcciones o más, falsas, en los dos buses | Las 4 esperadas; en J14, 0x6A de más en el primero | Las 4 esperadas y la de J14 | — |
+| Lecturas fallidas de sensores | 33 de 548 del aire y 4 de 2738 de la piel, en 9 min | 0 de 160 y 0 de 799 | 0 de 160 y 0 de 798 | — |
+| Alarmas | La 3 (fallo del sensor de aire), 5 veces, de 1 s a 5 s cada una | Ninguna | Ninguna | Ninguna |
+
+Sólo del primero hay corrientes leídas por WiFi durante las pruebas (una lectura cada 0,5 s): la tensión bajó de 12,06 V a 11,80 V, la corriente total llegó a 6,68 A, y tras apagar el calefactor la lectura bajó de 3,0 A en unos 0,5 s y llegó a cero en unos 2,5 s, como el 2026-12-26. Después, en los tres: todo apagado, sin bloqueo del calefactor y el enlace con la pantalla vivo. La pantalla también arranca de cero (se alimenta de la placa) y deja 1 línea mal formada al empezar.
+
+**H-147: tras el primer arranque el bus I2C quedó mal mientras duró ese arranque.** El barrido de diagnóstico, que sólo existe con el servidor de banco y se hace al pedir el estado (uno por minuto como mucho), daba direcciones falsas en los dos buses, distintas cada vez, y el registro anotaba esperas agotadas («probe device timeout»). Cada barrido dejaba el bus ocupado unos segundos, el sensor de aire se quedaba sin lecturas y saltaba la alarma 3, de verdad y con sonido; una vez el cargador dejó de contestar medio segundo. Entre barridos las lecturas iban bien. No se sabe la causa. En los otros dos arranques, uno con un corte más largo y otro con uno más corto, no se pidió el estado hasta los 93 s y no pasó nada: lo que queda como sospechoso es el barrido pedido a los 4 s, con la placa todavía arrancando, pero no se ha repetido esa combinación para confirmarlo. Si es eso, no toca al equipo, que no hace barridos; aun así, que una consulta de diagnóstico pueda hacer saltar una alarma real en el banco hay que quitarlo.
+
+**Sin probar todavía con la 6.0.3:** el cargador de arranque nuevo (pide grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el calefactor por encima del ciclo 102 de 255, las alarmas por su estímulo real, el informe tras un fallo provocado, los envíos por 2G y la prueba larga con terapia.
 
 **Límites.** No se ha comparado el código de Mbed TLS ni el de lwIP (son repositorios aparte), ni se puede comparar el de las bibliotecas de WiFi. La comparación de los demás componentes es una lectura resumida, no una revisión línea a línea. El cargador de arranque de una placa sólo cambia si se graba por cable.
