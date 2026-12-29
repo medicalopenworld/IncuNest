@@ -250,7 +250,7 @@ Tres cosas que salen de estas medidas (H-145):
 
 - **El mínimo de memoria interna ya no significa lo mismo.** En la 6.0.3 la reserva de 32 kB no entra en la cuenta del mínimo (`heap_caps_init.c` pone a cero el mínimo de las regiones que se añaden después del arranque): nada más arrancar, el mínimo es 32 031 bytes menor que la memoria libre en las dos placas, y con la 6.0.1 era igual a ella. La cifra de la 6.0.3 es una cota inferior del mínimo real. Toca a `min_free_heap` de la telemetría y a cualquier umbral que se ponga sobre él. La memoria libre sí se cuenta igual en las dos versiones, y da lo mismo.
 - **Una conexión cifrada gasta el doble de memoria interna** (16,2 kB frente a 8,0 kB, medido en la petición del huso horario). Cabe, pero es margen que se pierde mientras dura la negociación.
-- **El paso «memoria» del test de hardware pide 40 kB libres.** En reposo hay de 46 kB a 57 kB. Durante la subida de una imagen por WiFi la memoria libre bajó a 42,0 kB. No hay cifra de la 6.0.1 en esa misma situación. Por mirar antes de dar por bueno el umbral.
+- **El paso «memoria» del test de hardware pide 40 kB libres.** En reposo hay de 46 kB a 57 kB. Durante la subida de una imagen por WiFi la memoria libre bajó a 42,0 kB. No hay cifra de la 6.0.1 en esa misma situación. Medido después en el test completo (más abajo): el paso leyó 47 kB y pasó, pero repetido tres veces mientras la placa intentaba la conexión cifrada con ThingsBoard falló las tres («heap 36KB»). Es el hallazgo H-146, y no parece de la 6.0.3: la noche en reposo con la 6.0.1 la memoria libre iba de 46,9 kB a 58,0 kB, casi lo mismo que ahora; con la 6.0.1 no se ha repetido el paso.
 
 El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos versiones (0x0C con la 6.0.1; 0x19 y 0x69, y en otro arranque 0x3C, con la 6.0.3); los siguientes, las cuatro esperadas (398 barridos seguidos en la noche de abajo). Es sólo el barrido de diagnóstico, no las lecturas. Por mirar.
 
@@ -283,6 +283,40 @@ No sale nada nuevo. La memoria no baja con las horas: ni la libre, ni el mínimo
 
 Es una noche en reposo: no sustituye a la prueba larga con terapia.
 
-**Sin probar todavía con la 6.0.3:** un arranque en frío y el cargador de arranque nuevo (piden grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el PWM de calefactor, ventilador, lámpara y zumbador, las alarmas, el informe tras un fallo provocado, los envíos por 2G y la prueba larga con terapia.
+**El arreglo de H-140 en el banco (2026-12-29, pantalla 0.3.2).** La gráfica de peso se abre desde MENU, REGISTERED BABIES, tocando la tarjeta de un bebé; esa pantalla no actúa sobre la terapia. Con toques simulados y dos bebés de prueba (uno con una pesada, otro con dos):
+
+- 90 aperturas por la mañana: la gráfica se dibuja igual en la 2.ª y en la 30.ª, y hay 30 aperturas seguidas sin que cambie la PSRAM libre de la pantalla. En toda esa sesión (menús, desbloqueos, capturas y unas 450 peticiones al servidor de banco) la PSRAM libre quedó 304 bytes por debajo, en escalones sueltos.
+- Prueba de control por la noche, en una sola tanda: 60 aperturas del menú, 30 de la lista de bebés sin gráfica, 30 con gráfica y otras 30 sin ella. La PSRAM libre en la pantalla principal fue 4 665 496 bytes antes, entre tanda y tanda y al final: 0 bytes de diferencia.
+
+El arreglo funciona: abrir la gráfica no gasta memoria. Los 304 bytes de la mañana no son de la gráfica, ni de la lista, ni del menú; no se ha buscado de qué son, y no se repitieron en la prueba de control. Durante la noche en reposo esa cifra tampoco bajó.
+
+**El test de hardware completo con la 6.0.3 (2026-12-29).** Lanzado desde la pantalla (SETTINGS, MAINTENANCE, HARDWARE TEST), con la placa alimentada por J9 a 12,06 V. Resultado: 20 pasos bien, 0 fallos, 2 avisos y 7 saltados, en 84 s (60 s de ellos esperando la respuesta a la pregunta del zumbador).
+
+| Paso | Resultado |
+| --- | --- |
+| Información del sistema | Bien: 47 kB de memoria interna libre (pide 40 kB; ver H-146 abajo) |
+| Medida de corriente (INA3221) y cargador (BQ25730) | Bien: contestan |
+| Sonda de piel y sensor de ambiente | Bien: 27,5 °C; 23,8 °C y 46 % |
+| Enlace con la pantalla | Bien |
+| Módem 2G, SIM y red 2G | Bien: SIM lista, con datos |
+| Activación de la SIM | Bien: ya estaba activa (la consulta contesta 200 y no se cambia nada) |
+| Señal 2G | Saltado: hay WiFi |
+| WiFi | Bien: −34 dBm |
+| ThingsBoard | Bien: con credenciales, conectando (el puerto cifrado sigue sin contestar, H-109) |
+| Hora, NVS y LittleFS | Bien: 264 de 630 entradas; 28 kB de 2688 kB |
+| Consumo en reposo | Bien: 0,28 A |
+| Actuadores | Bien: ventilador 0,07 A; calefactor 2,43 A a ciclo 102 de 255 (40 %) durante 4 s; lámpara 0,12 A a ciclo 26 de 255 durante 3 s |
+| Vueltas del ventilador | Bien: 3715 rpm |
+| Humidificador | Bien: 0,16 A más durante 3 s |
+| Zumbador | Aviso: nadie contestó en 60 s a la pregunta de la pantalla; sin confirmar que sonase |
+| AFE4490 por SPI | Bien: 26 muestras en 0,5 s |
+| Sonda de pulsioximetría | Aviso: sin dedo o sin sonda |
+| Fuente de alimentación y SensorBoard (estado, puerta, cámara, ambiente, luz) | Saltados: no están en DC |
+
+Visto desde el PC, con una lectura del estado cada 0,6 s: pico de 2,46 A en el calefactor y de 2,78 A en la entrada, ninguna alarma, ningún reinicio, y todo a 0,0 A al acabar. La memoria interna libre bajó hasta 37,5 kB durante el test (su tarea ocupa 8 kB de pila, y coincidió un intento de conexión cifrada), el mayor bloque libre a 23,6 kB, y el mínimo que cuenta la 6.0.3 pasó de 39,8 kB a 31,6 kB; al acabar, memoria libre y mayor bloque volvieron a 56,8 kB y 31,7 kB.
+
+**H-146: el paso de memoria falla si coincide con una conexión cifrada.** El paso «información del sistema» lee la memoria interna libre con la tarea del test ya creada (8 kB de pila) y pide 40 kB. Mientras la placa negocia una conexión cifrada la memoria libre en reposo es de 46 kB, y el paso lee 36 kB: repetido tres veces en ese momento (el paso solo, que no enciende nada), falló las tres. Hoy eso pasa más o menos la cuarta parte del tiempo, porque ThingsBoard no contesta (H-109) y la placa lo reintenta cada 41 s con un intento de 11 s. Sin comprobar: qué pasa con ThingsBoard conectado por el puerto cifrado, que es el estado normal de un equipo y mantiene esa memoria ocupada. Propuesta: leer la memoria antes de crear la tarea del test, que es consumo del propio test; da 46 kB en el peor momento medido.
+
+**Sin probar todavía con la 6.0.3:** un arranque en frío y el cargador de arranque nuevo (piden grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el calefactor por encima del ciclo 102 de 255, el zumbador (sin confirmar que suene), las alarmas, el informe tras un fallo provocado, los envíos por 2G y la prueba larga con terapia.
 
 **Límites.** No se ha comparado el código de Mbed TLS ni el de lwIP (son repositorios aparte), ni se puede comparar el de las bibliotecas de WiFi. La comparación de los demás componentes es una lectura resumida, no una revisión línea a línea. El cargador de arranque de una placa sólo cambia si se graba por cable.
