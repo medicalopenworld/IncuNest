@@ -1,4 +1,4 @@
-# The wall clock kept across a restart of the motherBoard (finding H-80): what
+# The wall clock kept across a restart of the motherBoard (finding PRB-80): what
 # is written to memory that a restart does not clear, and whether it can give
 # the time back after the restart. Pure logic: it also builds and is tested on
 # a PC (host_tests). Reading the RTC counter and the memory itself is done by

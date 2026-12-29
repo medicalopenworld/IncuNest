@@ -50,7 +50,7 @@ void test_reset_line(void)
   TEST_ASSERT_EQUAL(ALARM_COUNT - 1, id);
   TEST_ASSERT_TRUE(hmiParseAlmReset("HMI,ALM_RESET,12", &id));
   TEST_ASSERT_EQUAL(ALARM_HEATER_FAULT, id);
-  // Finding H-135: no line resets every latched alarm at once.
+  // Finding PRB-135: no line resets every latched alarm at once.
   const char *all[] = {"HMI,ALM_RESET", "HMI,ALM_RESET,0"};
   for (const char *line : all) {
     id = ALARM_HEATER_FAULT;

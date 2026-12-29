@@ -22,7 +22,7 @@
 bool systemClockSet(uint32_t epoch_utc, Proto_TimeSource source);
 
 // The time typed by the operator, with the time zone picked with it (finding
-// H-93): the epoch is real UTC and the zone becomes tz_quarters, MANUAL. No
+// PRB-93): the epoch is real UTC and the zone becomes tz_quarters, MANUAL. No
 // automatic source moves either of them until the next restart. In the
 // current firmware the epoch is the local time typed, with zone 0. false,
 // and nothing changes, for a zone out of range or a time out of the window.
@@ -33,7 +33,7 @@ Proto_TimeSource systemClockSource(void);
 // Unix time, UTC; 0 while nothing has set the clock.
 uint32_t systemClockNowEpoch(void);
 
-// The clock kept across a restart (finding H-80, component incunest_dc_clock).
+// The clock kept across a restart (finding PRB-80, component incunest_dc_clock).
 //
 // systemClockKeepRestore() runs once at start-up, before anything reads or
 // sets the clock: after a restart that is not a loss of power it gives back

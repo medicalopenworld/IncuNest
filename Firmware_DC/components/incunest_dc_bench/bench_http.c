@@ -271,7 +271,7 @@ static size_t receive(httpd_req_t *req, char *buf, size_t want)
  * Every flash operation stops both cores of the ESP32-S3, and an image that
  * arrives as fast as the network gives it keeps this task writing for some
  * 20 s without ever waiting: the link with the display was declared lost and
- * the task watchdog restarted the board (finding H-137; read in the code,
+ * the task watchdog restarted the board (finding PRB-137; read in the code,
  * not yet measured: the idle task of the core of this task never runs).
  * After each block the task waits as long as the block took to write: the
  * flash never takes more than half of the time, whatever the pace of the

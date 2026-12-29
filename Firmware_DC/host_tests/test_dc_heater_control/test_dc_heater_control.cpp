@@ -212,7 +212,7 @@ void test_control_off_stops_at_once_and_a_new_start_ramps_again(void)
   HeaterOutputs out = rig.step();
   TEST_ASSERT_EQUAL_UINT32(0, out.duty);
   TEST_ASSERT_FALSE(out.regulating);
-  // H-58: the loop output keeps its last value while stopped.
+  // PRB-58: the loop output keeps its last value while stopped.
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 255.0, out.pid_output);
   out = rig.run(5000);
   TEST_ASSERT_EQUAL_UINT32(0, out.duty);
@@ -281,7 +281,7 @@ void test_skin_loop_integral_works_only_near_the_set_point(void)
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 60.0, out.pid_output);
 
   // 3 degC above, outside the band, for 5 computations: as the air loop
-  // (finding H-56), the gain is taken away and what had built up stays. With
+  // (finding PRB-56), the gain is taken away and what had built up stays. With
   // the gain left on, as in the current firmware, it would be worked down, 6
   // per computation, to zero.
   rig.in.skin_c = rig.in.setpoint_c + 3.0;
@@ -301,7 +301,7 @@ void test_skin_loop_integral_works_only_near_the_set_point(void)
 
 void test_change_of_mode_leaves_one_loop_and_starts_it_softly(void)
 {
-  // H-54, decided 2026-12-14: one loop at a time.
+  // PRB-54, decided 2026-12-14: one loop at a time.
   Rig rig;
   rig.in.control_on = true;
   rig.run(30000);

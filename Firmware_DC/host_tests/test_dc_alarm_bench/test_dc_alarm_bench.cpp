@@ -150,7 +150,7 @@ void test_made_up_air_failure(void)
   for (uint32_t t = 10000; t <= 15000; t += 100) {
     AlarmInputs in = alarmInputsAllWell(t);
     TEST_ASSERT_TRUE(sim.apply(&in, t));
-    TEST_ASSERT_EQUAL_FLOAT(25.0f, in.air_c); // the last good reading stays (H-87)
+    TEST_ASSERT_EQUAL_FLOAT(25.0f, in.air_c); // the last good reading stays (PRB-87)
     TEST_ASSERT_EQUAL_FLOAT(0.0f, in.humidity_pct);
     engine.cycle(in, t, 0, 127);
     TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
@@ -169,7 +169,7 @@ void test_made_up_air_failure(void)
   TEST_ASSERT_FALSE(present(ALARM_AIR_SENSOR_FAULT));
 }
 
-// Finding H-87 on the bench: `air=41.5`, then `air=fail`. The sensor that
+// Finding PRB-87 on the bench: `air=41.5`, then `air=fail`. The sensor that
 // fails keeps the made-up 41.5, so the cut-out must stay.
 void test_a_made_up_failure_keeps_the_made_up_value(void)
 {
@@ -294,7 +294,7 @@ void test_made_up_voltage_and_clear(void)
 }
 
 // The bench cannot unplug the current monitor of the heater: `hmon=fail` is
-// the way to walk its check (finding H-41).
+// the way to walk its check (finding PRB-41).
 void test_made_up_heater_monitor(void)
 {
   TEST_ASSERT_TRUE(parse("hmon=fail for=30"));

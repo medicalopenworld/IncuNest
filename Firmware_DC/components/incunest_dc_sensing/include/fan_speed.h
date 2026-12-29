@@ -8,7 +8,7 @@
  *     edge after the fan was stopped with the last one before;
  *   - every accepted period goes through the 6th-order Butterworth of the
  *     current firmware, fn = 0.02 (designed as 10 Hz at 1 kHz; it is called
- *     once per period, so its real cut-off follows the speed: finding H-39);
+ *     once per period, so its real cut-off follows the speed: finding PRB-39);
  *   - rpm = 2 * FAN_RPM_CONVERSION / filtered period;
  *   - no accepted period for 1 s: 0 rpm.
  *

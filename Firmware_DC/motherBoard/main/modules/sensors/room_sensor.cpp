@@ -34,7 +34,7 @@ bool inRange(float celsius)
 }
 
 // A sensor that did not answer at start-up is looked for again, every
-// kLookAgainEvery readings (finding H-127). The current firmware looks again
+// kLookAgainEvery readings (finding PRB-127). The current firmware looks again
 // after every failed reading; here, until 2026-12-26, a sensor missed at
 // start-up (a slow power-up, a bad contact) was never read in that run: an
 // STS35 not seen left the air cut-out without its second sensor, and nobody

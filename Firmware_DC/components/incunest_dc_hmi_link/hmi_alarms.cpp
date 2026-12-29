@@ -60,7 +60,7 @@ bool hmiParseAlmSilence(const char *line, AlarmId *id, bool *on)
 
 bool hmiParseAlmReset(const char *line, AlarmId *id)
 {
-  // One alarm, named (finding H-135): a line cut short after its name, or
+  // One alarm, named (finding PRB-135): a line cut short after its name, or
   // with id 0, reset every latched alarm at once.
   const char *p = after(line, "HMI,ALM_RESET,");
   int a = 0;

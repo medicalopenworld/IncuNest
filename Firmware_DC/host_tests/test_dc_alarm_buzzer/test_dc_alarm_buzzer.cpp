@@ -48,7 +48,7 @@ void test_same_pattern_as_the_shared_one(void)
 
 void test_pulse_positions_of_a_high_burst(void)
 {
-  // 3 + 2, a pause, 3 + 2 pulses of 150 ms (Table 3, finding H-90): 100 ms
+  // 3 + 2, a pause, 3 + 2 pulses of 150 ms (Table 3, finding PRB-90): 100 ms
   // apart, 350 ms after the third and the eighth, 700 ms between the halves.
   TEST_ASSERT_EQUAL_INT32(0, alarmPulseElapsedMs(0, ALARM_PRIORITY_HIGH));
   TEST_ASSERT_EQUAL_INT32(149, alarmPulseElapsedMs(149, ALARM_PRIORITY_HIGH));

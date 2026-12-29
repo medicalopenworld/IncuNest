@@ -76,7 +76,7 @@ constexpr UBaseType_t kStoreQueueLen = 4;
 constexpr uint32_t kLampReadingMaxAgeMs = 1000;
 
 QueueHandle_t s_store        = nullptr; // StoreRequest waiting to be stored
-FanSetup s_stored            = {};      // read at start-up; has_feedback is always true (H-51)
+FanSetup s_stored            = {};      // read at start-up; has_feedback is always true (PRB-51)
 bool s_nvs_says_tach         = false;   // what is stored, for the current firmware to read
 bool s_cold_start            = false;
 bool s_readback              = false;   // set once at start-up
@@ -93,7 +93,7 @@ HeaterSelfTest s_heater_test;
 HeaterStuckDetector s_stuck;
 HeaterLock s_lock; // begun at start-up, before the control task exists
 HeaterColdTest s_cold_heater_test; // the same
-// The lamp was off for too much current before this start (finding H-133).
+// The lamp was off for too much current before this start (finding PRB-133).
 // Read at start-up, given to the control of the lamp with the first order.
 bool s_lamp_over_kept = false;
 HumidifierControl s_humidifier;
@@ -380,7 +380,7 @@ void controlTask(void *)
     if (was_testing && !testing) {
       const FanTestReport &r = s_test.report();
       reportTest(r);
-      // The unit is never taken as "without tachometer" (finding H-51): no
+      // The unit is never taken as "without tachometer" (finding PRB-51): no
       // speed is a fan failure, declared below. Only a tachometer seen is
       // stored, where the current firmware keeps its own answer.
       if (r.feedback_decided && r.has_feedback && !s_nvs_says_tach) {
@@ -400,7 +400,7 @@ void controlTask(void *)
       if (fan_test_is_cold) {
         // The heater is only tested with a fan that has just shown it works.
         if (r.fanFailure() || r.outlet_blocked) {
-          // It stays owed (finding H-125, heater_cold_test.h): no heat until
+          // It stays owed (finding PRB-125, heater_cold_test.h): no heat until
           // the fan is seen turning well and the heater has been tested.
           say(ESP_LOG_ERROR, "heater test NOT DONE: the fan did not pass its test. It stays owed, "
                              "and the control gives no heat until it is done");
@@ -512,11 +512,11 @@ void controlTask(void *)
       reportHeaterTest(r);
       if (heater_cold_running) {
         // Only this lifts a fault of the heater kept from before: the test
-        // of a cold start, passed (findings H-42 and H-88).
+        // of a cold start, passed (findings PRB-42 and PRB-88).
         heater_cold_running = false;
         s_lock.onColdTestEnded(r.passed());
         // A test that was stopped (an alarm cut the heater, the enable went
-        // down) judged nothing: it stays owed (finding H-125).
+        // down) judged nothing: it stays owed (finding PRB-125).
         if (r.stopped) {
           say(ESP_LOG_ERROR, "heater test stopped before it judged the heater: it stays owed, "
                              "and the control gives no heat until it is done");
@@ -534,7 +534,7 @@ void controlTask(void *)
       }
     }
     was_heater_testing = heater_testing;
-    // A heater that takes current with duty 0 written to it (finding H-86):
+    // A heater that takes current with duty 0 written to it (finding PRB-86):
     // its switch failed short, and only the common enable can stop it. Looked
     // at in the total current of the board, in every cycle and whatever the
     // unit is doing. Kept until the unit is switched off and on.
@@ -600,7 +600,7 @@ void controlTask(void *)
 
     // The test of the heater that the cold start still owes: asked for again
     // once nothing cuts the heater and the fan has shown that it turns
-    // (finding H-125, heater_cold_test.h). Started in the next cycle.
+    // (finding PRB-125, heater_cold_test.h). Started in the next cycle.
     // The speed is the one below which the fan failure is declared: a fan
     // between that and the speed that withdraws the alarm raises nothing, and
     // would leave the unit without heat and without a word.
@@ -619,8 +619,8 @@ void controlTask(void *)
     const bool heater_pin_stuck = heater_zero_cycles >= 2 && heaterPwmPinLevel() != 0;
     const bool lamp_pin_stuck   = lamp_zero_cycles >= 2 && lampPwmPinLevel() != 0;
     // The decision is in common_enable.h, with its own tests: the stuck
-    // heater (RS-01), the stored lock (RS-06) and the alarms that cut the fan
-    // (RS-02, finding H-47) all end there.
+    // heater (SWR-01), the stored lock (SWR-06) and the alarms that cut the fan
+    // (SWR-02, finding PRB-47) all end there.
     CommonEnableInputs en = {};
     en.fan_commanded      = fan.commanded;
     en.fan_testing        = testing;
@@ -650,7 +650,7 @@ void controlTask(void *)
       // The control never goes past the cap of the supply, whatever it says.
       heater_duty = (heater.duty > supply_cap) ? supply_cap : heater.duty;
     }
-    // A second barrier for H-01: the heater gets power only while the fan
+    // A second barrier for PRB-01: the heater gets power only while the fan
     // does (IEC 60601-2-19, 201.12.3.101). The alarms already cut it whenever
     // they cut the fan; this holds even if that list changes.
     const bool heater_may_run = enable && enabled && !testing && heaterPwmReady() && fan.energised;
@@ -1089,7 +1089,7 @@ void actuatorsStart(const DeviceSettings &settings, bool restore_state)
       }
     }
   }
-  // The tachometer is mandatory (finding H-51): what the current firmware
+  // The tachometer is mandatory (finding PRB-51): what the current firmware
   // stored about it no longer decides anything here.
   s_nvs_says_tach       = (settings.fanHasSpeedFeedback != 0);
   s_stored.has_feedback = true;

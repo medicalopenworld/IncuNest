@@ -1,5 +1,5 @@
 /*
- * The wall clock kept across a restart of the motherBoard (finding H-80).
+ * The wall clock kept across a restart of the motherBoard (finding PRB-80).
  *
  * The motherBoard is the only authority on the time of the device, and with
  * no network its only source after a restart is the RTC of the display, which
@@ -76,7 +76,7 @@ struct ClockKeepRestore {
 // the rank of the RTC of the display: by the protocol a manual time rules only
 // until the next restart (PROTOCOL.md, HMI,SET_TIME), and the time zone stays
 // as it was, MANUAL: the one the operator picked with that time (finding
-// H-93; before it, 0, with the local time typed kept as the epoch).
+// PRB-93; before it, 0, with the local time typed kept as the epoch).
 ClockKeepRestore clockKeepRestore(const ClockKeepRecord &record, uint64_t rtc_now_us,
                                   bool rtc_kept);
 

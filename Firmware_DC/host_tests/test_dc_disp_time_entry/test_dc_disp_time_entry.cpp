@@ -88,7 +88,7 @@ void test_the_order_is_what_the_board_reads(void)
   DispTimeFields f = {};
   TEST_ASSERT_EQUAL(DispTimeCheck::Ok, dispTimeEntryCheck("0501270907", &f, nullptr));
   char line[48];
-  // Finding H-93: 09:07 typed in UTC+02:00 is 07:07 UTC for the board.
+  // Finding PRB-93: 09:07 typed in UTC+02:00 is 07:07 UTC for the board.
   const int n = dispBuildSetTime(f, 8, line, sizeof(line));
   TEST_ASSERT_EQUAL_STRING("HMI,SET_TIME,2027,01,05,09,07,8\n", line);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(strlen(line)), n);
@@ -118,7 +118,7 @@ void test_the_order_is_what_the_board_reads(void)
   TEST_ASSERT_EQUAL_INT(0, dispBuildSetTime(f, 0, nullptr, 0));
 }
 
-// Finding H-93: no zone until the operator touches the selector, and the
+// Finding PRB-93: no zone until the operator touches the selector, and the
 // first touch is UTC+00:00 whichever key it is.
 void test_no_time_zone_is_proposed(void)
 {

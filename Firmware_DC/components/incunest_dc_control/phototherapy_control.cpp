@@ -45,7 +45,7 @@ bool PhototherapyControl::takeNewSample(const PhototherapyInputs &in)
 
 PhototherapyOutputs PhototherapyControl::update(const PhototherapyInputs &in, uint32_t now_ms)
 {
-  // --- too much current (finding H-71) ----------------------------------------
+  // --- too much current (finding PRB-71) ----------------------------------------
   // Judged on the lamp as it was lit in the cycle before, with each new
   // reading once. Ordering the phototherapy off is what allows a new try.
   if (!in.ordered_on) {

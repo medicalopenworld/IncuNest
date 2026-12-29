@@ -10,7 +10,7 @@
  *                   flyback diode (hardware CHANGELOG): the stored duty is
  *                   255, always on, and should stay there with a motor.
  *
- * 400 Hz and 8 bits, as the current firmware (FAN_PWM_FREQUENCY; finding H-48
+ * 400 Hz and 8 bits, as the current firmware (FAN_PWM_FREQUENCY; finding PRB-48
  * on the 25 kHz its comment mentions). LEDC timer 3, channels 6 and 7: the
  * ones the Arduino core gives to FAN_CTL_PWM_CHANNEL and FAN_PWM_CHANNEL.
  *

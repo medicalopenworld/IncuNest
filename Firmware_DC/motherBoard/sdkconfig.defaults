@@ -38,7 +38,7 @@ CONFIG_FREERTOS_HZ=1000
 # with the heater on would leave its duty and its enable as they were, and an
 # alarm task stuck would cut nothing. The current firmware restarts too
 # (esp_task_wdt_init(timeout, true)). After the restart the outputs start off
-# and the temperature control resumes (README, H-63). Timeout: the ESP-IDF
+# and the temperature control resumes (README, PRB-63). Timeout: the ESP-IDF
 # default, 5 s; the control and alarm tasks feed it every 10 and 5 ms.
 CONFIG_ESP_TASK_WDT_PANIC=y
 

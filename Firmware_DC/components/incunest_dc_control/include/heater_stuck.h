@@ -1,5 +1,5 @@
 /*
- * A heater that takes current while it is ordered off (finding H-86), as pure
+ * A heater that takes current while it is ordered off (finding PRB-86), as pure
  * logic: no hardware and no RTOS. New in IncuNest-DC: the current firmware has
  * nothing like it.
  *
@@ -13,7 +13,7 @@
  *
  * What is looked at is the TOTAL current of the board (the system rail), not
  * the current monitor of the heater, which is not to be trusted (finding
- * H-61). Measured on a V19 in an incubator on 2026-12-20, 12 V supply:
+ * PRB-61). Measured on a V19 in an incubator on 2026-12-20, 12 V supply:
  *   - fan on, heater off:                 0.32 to 0.34 A;
  *   - heater at 80 % of its duty:         6.7 to 7.0 A.
  * The other loads of the rail (lamp 0.7 A at most, the 5 V of the humidifier

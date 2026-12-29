@@ -30,7 +30,7 @@ extern "C" {
 //       x, x, 2x + td, x, [0.35 s .. 1.30 s], x, x, 2x + td, x
 //   (td = the length of the pulse): the ten pulses sound 3 + 2, a pause, and
 //   3 + 2 again. That rhythm is what tells the HIGH priority pattern from any
-//   other equipment in the room. Until finding H-90 only the pause in the
+//   other equipment in the room. Until finding PRB-90 only the pause in the
 //   middle was there, and each half was an even train of five.
 //   In MEDIUM the spacing is y.
 //

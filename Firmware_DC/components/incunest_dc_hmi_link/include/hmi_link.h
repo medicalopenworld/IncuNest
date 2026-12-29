@@ -76,7 +76,7 @@ bool hmiParseHeartbeat(const char *line, uint32_t *n);
 // when its loop count has moved since the last one.
 //
 // And once the display beats, nothing but its heartbeat counts (finding
-// H-124). Its communication task sends other lines by itself, whatever its
+// PRB-124). Its communication task sends other lines by itself, whatever its
 // interface does: HMI,REQ,STATE every second while it has no state of the
 // board, the language, the requests of the service hours. Counted as life,
 // they hid from the board a display that could show nothing. A display that
@@ -123,8 +123,8 @@ class HmiAliveWatch {
 // Parses a command line. false, and *out untouched, unless the line holds
 // exactly the ten fields the display sends, each one a plain number in its
 // range: act 0..3, skinE and mode 0/1, the three set points 0..100, photo
-// 0/1, mute 0, language 0..255 and photoMin 0..600 (findings H-122, H-123
-// and H-136). The current firmware takes nine fields or more with sscanf,
+// 0/1, mute 0, language 0..255 and photoMin 0..600 (findings PRB-122, PRB-123
+// and PRB-136). The current firmware takes nine fields or more with sscanf,
 // whatever comes after and whatever their value.
 bool hmiParseCommand(const char *line, HmiCommand *out);
 
@@ -133,7 +133,7 @@ bool hmiParseBoot(const char *line, int *last_reset, int *boot_count);
 
 // HMI,SET_TIME,y,mo,d,h,mi,tzq: the local time the operator typed and the
 // time zone picked with it, in quarters of an hour east of UTC (finding
-// H-93). *epoch_utc is the real UTC instant: the local time less the zone.
+// PRB-93). *epoch_utc is the real UTC instant: the local time less the zone.
 // The current firmware has no zone in this order and keeps the local time as
 // if it were UTC. Six fields and nothing else, each a plain number; the line
 // of five fields of before is refused.
@@ -151,7 +151,7 @@ struct HmiPersisted {
   int actuation = -1;
   int phototherapy = -1;
   // A write of one of them failed: what is stored is not what was ordered
-  // (finding H-128). hmiStorePending() tries again.
+  // (finding PRB-128). hmiStorePending() tries again.
   bool retry = false;
 };
 
@@ -182,12 +182,12 @@ struct HmiApplyResult {
 HmiApplyResult hmiApplyCommand(const HmiCommand &cmd, bool temperature_blocked, DeviceSettings *s,
                                HmiPersisted *persisted, KvStore &kv);
 
-// Tries again the writes of the orders that failed (finding H-128), from the
+// Tries again the writes of the orders that failed (finding PRB-128), from the
 // applied state. Nothing is written unless a write of this session failed.
 // true when nothing is left to store. Called once a second by the link task.
 bool hmiStorePending(const DeviceSettings &s, HmiPersisted *persisted, KvStore &kv);
 
-// Whether this start left a therapy interrupted (finding H-78): a cold start
+// Whether this start left a therapy interrupted (finding PRB-78): a cold start
 // (power-on or brown-out), which resumes nothing, with a control or the
 // phototherapy stored as ordered. The unit then tells it with
 // ALARM_THERAPY_INTERRUPTED. photo_dropped: SettingsLoadReport's
@@ -219,11 +219,11 @@ bool hmiReviewTemperatureBlock(const HmiCommand &last, bool temperature_blocked,
 
 // What the board echoes in CTRL,STATE before the first command of the
 // display when nothing is resumed: everything off, in the stored control mode
-// (finding H-89). The current firmware, and this one until block 2, echoed air
+// (finding PRB-89). The current firmware, and this one until block 2, echoed air
 // mode whatever was stored: the display builds each of its commands from the
 // state the board reports, so its first command came back in air mode and the
 // board stored air over a stored skin mode.
-// It also carries the stored set points (finding H-139): the display of
+// It also carries the stored set points (finding PRB-139): the display of
 // IncuNest-DC keeps none, and proposes what the board reports. Without them
 // it proposed its minimum after every power-up, where the current firmware
 // proposes the set point last used.

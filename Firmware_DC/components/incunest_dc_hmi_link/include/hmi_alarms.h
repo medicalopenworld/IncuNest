@@ -23,7 +23,7 @@ bool hmiParseAlmSilence(const char *line, AlarmId *id, bool *on);
 
 // HMI,ALM_RESET,<id>: manual reset of one latched alarm, id 1..ALARM_COUNT-1.
 // The current firmware also takes the line without an id, or with id 0, as
-// "every latched alarm"; here that line is refused (finding H-135): the
+// "every latched alarm"; here that line is refused (finding PRB-135): the
 // display never sends it, and a line cut short must not reset them all.
 bool hmiParseAlmReset(const char *line, AlarmId *id);
 

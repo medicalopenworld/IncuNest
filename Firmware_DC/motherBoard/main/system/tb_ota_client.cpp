@@ -200,7 +200,7 @@ void onAttributes(esp_mqtt_client_handle_t c, const char *json, uint32_t now)
     return;
   case TbFwDecision::Update:
     if (s_therapy) {
-      // Finding H-129: the flash is not erased and written, for minutes, under
+      // Finding PRB-129: the flash is not erased and written, for minutes, under
       // a baby in therapy. Asked for again when the therapy ends.
       ESP_LOGW(TAG, "%s assigned: it waits for the therapy to end", info.version);
       s_waits_therapy = true;

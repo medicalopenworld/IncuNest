@@ -324,7 +324,7 @@ bool startClient(Mode mode)
   cfg.broker.address.hostname  = kHost;
   cfg.broker.address.port      = kPort;
 #if CONFIG_INCUNEST_DC_TB_PLAIN_BENCH
-  // Bench test only (finding H-109): plain MQTT, as the current firmware.
+  // Bench test only (finding PRB-109): plain MQTT, as the current firmware.
   cfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;
 #else
   cfg.broker.address.transport = MQTT_TRANSPORT_OVER_SSL;
@@ -831,7 +831,7 @@ void tbTask(void *)
            static_cast<unsigned>(kPort), s_has_token ? "token stored" : "no token",
            kSecrets ? "built in" : "not built in");
 #if CONFIG_INCUNEST_DC_TB_PLAIN_BENCH
-  ESP_LOGW(TAG, "PLAIN MQTT WITHOUT TLS: bench test only (H-109), never for a unit in use");
+  ESP_LOGW(TAG, "PLAIN MQTT WITHOUT TLS: bench test only (PRB-109), never for a unit in use");
 #endif
 
   for (;;) {

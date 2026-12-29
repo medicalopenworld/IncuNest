@@ -6,6 +6,8 @@ Responde a lo que la IEC 62304 pide para la arquitectura (apartado 5.3: elemento
 
 Qué falta para que deje de ser un borrador está en el apartado 9.
 
+**Identificadores.** Desde el 2026-12-29 los identificadores de trazabilidad llevan siglas tomadas del nombre inglés y conservan su número: HAZ-nn es un peligro (*hazard*; antes P-nn), SWR-nn un requisito de seguridad del software (*software requirement*; antes RS-nn) y PRB-nnn un hallazgo (*problem report*; antes H-nnn). El historial de git, los PR ya fusionados y los documentos anteriores a esa fecha usan las siglas antiguas.
+
 ## 1. Vista general
 
 El producto lleva dos microcontroladores ESP32-S3, cada uno con su imagen:
@@ -35,7 +37,7 @@ Las dos se hablan por una línea serie con mensajes de texto. El código que no 
 
 ## 2. Elementos de software
 
-Clase de seguridad del sistema de software: la que fija [seguridad_software.md](seguridad_software.md) en su apartado 1. La columna «Seguridad» dice si el elemento participa en un requisito de seguridad (RS) de ese documento; no es todavía una clasificación por elemento (apartado 9).
+Clase de seguridad del sistema de software: la que fija [seguridad_software.md](seguridad_software.md) en su apartado 1. La columna «Seguridad» dice si el elemento participa en un requisito de seguridad (SWR) de ese documento; no es todavía una clasificación por elemento (apartado 9).
 
 ### 2.1 Componentes compartidos (`components/`)
 
@@ -51,7 +53,7 @@ Todos llevan el prefijo `incunest_dc_`. «PC» quiere decir que el componente no
 | `settings` | Las dos | Configuración guardada, horas de uso, servicio, sobre un almacén de clave y valor | `logic` | Sí | Sí |
 | `nvs_kv` | Las dos | El almacén de clave y valor sobre NVS | `settings` | No | Sí |
 | `hmi_link` | Placa | Lee las líneas de la pantalla, aplica las órdenes y compone el estado | `settings`, `logic` | Sí | Sí |
-| `baby` | Placa | Almacén de perfiles e historial; sesión del bebé | `logic`, `settings` | Sí | Sí (RS-12) |
+| `baby` | Placa | Almacén de perfiles e historial; sesión del bebé | `logic`, `settings` | Sí | Sí (SWR-12) |
 | `power` | Placa | Configuración y supervisión del cargador, estado de la batería | `logic`, `sensing` | Sí | No |
 | `clock` | Placa | Conserva el reloj en un reinicio en caliente | `logic` | Sí | No |
 | `spo2` | Placa | Compone las líneas de pulso, oxígeno y onda | `logic` | Sí | No |
@@ -92,7 +94,7 @@ Está en [lista_soup.md](lista_soup.md).
 | `rrestart` | 6 | 4096 | Una orden de reinicio remoto | Reinicia la pantalla y luego la placa | No |
 | `comm` | 5 | 8192 | 10 ms de espera de la UART | Enlace con la pantalla, aplica las órdenes, temporizador de fototerapia, módulo del bebé, reloj | **Sí** |
 | `net_verify` | 5 | 3072 | Primer arranque de una imagen nueva | Acepta la imagen o vuelve a la anterior | No |
-| `sensors` | 4 | 6144 | 200 ms (el sensor de aire, cada 1 s) | Lee todos los sensores | **No** (H-142) |
+| `sensors` | 4 | 6144 | 200 ms (el sensor de aire, cada 1 s) | Lee todos los sensores | **No** (PRB-142) |
 | `net` | 4 | 8192 | Cola, 500 ms | WiFi, hora por SNTP, zona horaria | No |
 | `modem` | 4 | 6144 | Bucle por pasos | SIM800C y PPP | No |
 | `hw_test` | 4 | 8192 | A petición | Prueba de hardware | No |
@@ -194,7 +196,7 @@ Servidor HTTP con contraseña para las pruebas: estado, registro, captura de pan
 
 ### 6.1 Del sensor a la salida
 
-1. **`sensors`** lee cada sensor y publica el valor con la hora de la lectura. Una lectura que falla no se publica como 0 °C: se marca como no válida (RS-05).
+1. **`sensors`** lee cada sensor y publica el valor con la hora de la lectura. Una lectura que falla no se publica como 0 °C: se marca como no válida (SWR-05).
 2. **`alarms`** toma las lecturas y el estado de los actuadores y pasa los detectores (cortes térmicos, desviaciones, sensores, alimentación, corriente del calefactor, enlace, ventilador, lámpara). De las alarmas activas salen cuatro banderas de corte:
    - cortar el ventilador: tensión baja, calefactor que no se apaga, o fallo del calefactor sin confirmación del ventilador;
    - cortar el calefactor: cualquier alarma de las que lo cortan según la política, o que haya que cortar el ventilador;
@@ -213,11 +215,11 @@ Los cálculos de los pasos 2 y 3 están en los componentes `alarms` y `control`,
 | Banderas de corte de las alarmas | Las cuatro salidas | `alarm_engine.cpp` |
 | La tarea de alarmas no está en marcha | Calefactor, humidificador y lámpara | `actuators_module.cpp` |
 | Lectura demasiado vieja: aire, piel y humedad a los 5 s; corriente de la lámpara a 1 s | La salida que depende de ella | `control` |
-| Habilitación común: se abre si no hay orden de ventilador, si el calefactor o la lámpara no obedecen, si el calefactor no se apaga (RS-01), con el bloqueo del calefactor, si hay que cortar el ventilador, o al apagar | Todas las salidas de potencia | `common_enable.h` |
-| Bloqueo del calefactor, guardado en NVS: sobrevive al apagado (RS-06) | Calefactor | `heater_lock.h` |
+| Habilitación común: se abre si no hay orden de ventilador, si el calefactor o la lámpara no obedecen, si el calefactor no se apaga (SWR-01), con el bloqueo del calefactor, si hay que cortar el ventilador, o al apagar | Todas las salidas de potencia | `common_enable.h` |
+| Bloqueo del calefactor, guardado en NVS: sobrevive al apagado (SWR-06) | Calefactor | `heater_lock.h` |
 | Pruebas de arranque del ventilador y del calefactor sin pasar | Calefactor | `fan_selftest`, `heater_cold_test.h` |
 | Tope de potencia según la alimentación | Calefactor | `control` |
-| Corriente de la lámpara por encima de 2,0 A (RS-09) | Lámpara | `phototherapy_control` |
+| Corriente de la lámpara por encima de 2,0 A (SWR-09) | Lámpara | `phototherapy_control` |
 | Fallo de la alimentación del humidificador (TPS2553) | Humidificador | `humidifier_control` |
 | Fin del tiempo de fototerapia | Lámpara | Tarea `comm` |
 | Vigilante de tareas: reinicia si se cuelgan `control`, `alarms` o `comm` | Todas | ESP-IDF |
@@ -234,12 +236,12 @@ La IEC 62304 pide decir cómo se separan los elementos que afectan a la segurida
 - **No hay separación física ni de memoria.** Todo el software de la placa corre en el mismo ESP32-S3, en el mismo espacio de memoria y sobre el mismo FreeRTOS. Un fallo de memoria en la red o en la pulsioximetría puede corromper el control. Lo que hay son medidas de reducción: el vigilante de tareas sobre las tres tareas críticas, el reinicio ante un fallo del procesador, y que un reinicio deja las salidas apagadas.
 - **Separación por diseño.** Las tareas de control y alarmas no esperan nunca a la red, al sistema de ficheros ni a la memoria flash; sus escrituras van por colas a tareas auxiliares. Sólo intercambian copias de estado.
 - **Prioridades.** Control y alarmas (6) están por encima del enlace (5), los sensores (4) y la red (3 y 4). Por encima de ellas quedan la copia de la pulsioximetría (8) y la tarea de la biblioteca del AFE4490 (11), que no son de seguridad; y a su misma altura, el reinicio remoto (6).
-- **La pantalla no decide.** Un fallo de la pantalla no puede encender una salida por sí solo, pero sus órdenes sí encienden: lo que la placa acepta de ella está acotado por RS-04 (rangos de consigna).
+- **La pantalla no decide.** Un fallo de la pantalla no puede encender una salida por sí solo, pero sus órdenes sí encienden: lo que la placa acepta de ella está acotado por SWR-04 (rangos de consigna).
 
 Dependencias de la cadena de seguridad sobre elementos que no son sólo de seguridad:
 
 - Las órdenes del usuario y el fin del tiempo de fototerapia pasan por la tarea `comm`, que también atiende los perfiles de bebé (con escrituras en ficheros), el reloj y la prueba de hardware. Está bajo el vigilante.
-- La tarea `sensors` no está bajo el vigilante (H-142).
+- La tarea `sensors` no está bajo el vigilante (PRB-142).
 - Una orden remota puede reiniciar el equipo. Antes comprueba que no haya terapia en marcha.
 - La prueba de hardware manda sobre los actuadores por la misma cola que el servidor de banco: ese camino forma parte del producto aunque el servidor no entre.
 
@@ -261,7 +263,7 @@ Dependencias de la cadena de seguridad sobre elementos que no son sólo de segur
 La regla es una: se reanuda sólo si el reinicio **no** fue un encendido ni una caída de tensión.
 
 - **Reinicio en caliente** (vigilante, fallo, actualización): se reanuda el control de temperatura y la fototerapia con su tiempo. La humedad no. No se repiten las pruebas de arranque.
-- **Arranque en frío**: no se reanuda nada, se hacen las pruebas de arranque del ventilador y del calefactor, y si había una terapia guardada se anuncia (RS-11). El bloqueo del calefactor se mantiene siempre (RS-06).
+- **Arranque en frío**: no se reanuda nada, se hacen las pruebas de arranque del ventilador y del calefactor, y si había una terapia guardada se anuncia (SWR-11). El bloqueo del calefactor se mantiene siempre (SWR-06).
 
 ### 7.3 Orden de arranque
 
@@ -273,18 +275,18 @@ Pantalla: I2C → STC8 (zumbador apagado, luz de fondo) → configuración → i
 
 | Requisito | Elementos | Pruebas en el PC |
 | --- | --- | --- |
-| RS-01 | `control` (`heater_stuck`), `actuators_module.cpp`, política de alarmas | `test_dc_heater_stuck`, `test_dc_alarm_engine`, `test_alarm_policy` |
-| RS-02 | `alarms` (alimentación), `control` (habilitación común) | `test_dc_alarm_detectors`, `test_dc_heater_lock` |
-| RS-03 | `settings` | `test_dc_settings` |
-| RS-04 | `hmi_link`, `settings` | `test_dc_hmi_link`, `test_dc_settings` |
-| RS-05 | `alarms` (lecturas retenidas) | `test_dc_alarm_detectors`, `test_dc_alarm_bench` |
-| RS-06 | `control` (`heater_lock.h`), `actuators_module.cpp` | `test_dc_heater_lock`, `test_dc_fan_control` |
-| RS-07 | `alarms` (monitor del calefactor), `sensors_module.cpp` | `test_dc_alarm_detectors`, `test_dc_alarm_engine`, `test_dc_alarm_bench` |
-| RS-08 | `control` (`fan_selftest`), `alarms` (velocidad del ventilador) | `test_dc_fan_selftest`, `test_dc_alarm_engine` |
-| RS-09 | `control` (`phototherapy_control`) | `test_dc_phototherapy_control` |
-| RS-10 | `hmi_link`, tarea `comm` | `test_dc_hmi_link` |
-| RS-11 | `hmi_link`, tarea `comm`, política de alarmas | `test_alarm_policy`, `test_dc_alarm_engine`, `test_dc_hmi_link` |
-| RS-12 | `baby` (sesión), tarea `comm` | `test_dc_baby_session`, `test_alarm_policy`, `test_dc_alarm_engine` |
+| SWR-01 | `control` (`heater_stuck`), `actuators_module.cpp`, política de alarmas | `test_dc_heater_stuck`, `test_dc_alarm_engine`, `test_alarm_policy` |
+| SWR-02 | `alarms` (alimentación), `control` (habilitación común) | `test_dc_alarm_detectors`, `test_dc_heater_lock` |
+| SWR-03 | `settings` | `test_dc_settings` |
+| SWR-04 | `hmi_link`, `settings` | `test_dc_hmi_link`, `test_dc_settings` |
+| SWR-05 | `alarms` (lecturas retenidas) | `test_dc_alarm_detectors`, `test_dc_alarm_bench` |
+| SWR-06 | `control` (`heater_lock.h`), `actuators_module.cpp` | `test_dc_heater_lock`, `test_dc_fan_control` |
+| SWR-07 | `alarms` (monitor del calefactor), `sensors_module.cpp` | `test_dc_alarm_detectors`, `test_dc_alarm_engine`, `test_dc_alarm_bench` |
+| SWR-08 | `control` (`fan_selftest`), `alarms` (velocidad del ventilador) | `test_dc_fan_selftest`, `test_dc_alarm_engine` |
+| SWR-09 | `control` (`phototherapy_control`) | `test_dc_phototherapy_control` |
+| SWR-10 | `hmi_link`, tarea `comm` | `test_dc_hmi_link` |
+| SWR-11 | `hmi_link`, tarea `comm`, política de alarmas | `test_alarm_policy`, `test_dc_alarm_engine`, `test_dc_hmi_link` |
+| SWR-12 | `baby` (sesión), tarea `comm` | `test_dc_baby_session`, `test_alarm_policy`, `test_dc_alarm_engine` |
 
 Las pruebas del PC cubren la lógica. La unión con el hardware de cada requisito se comprueba en el banco; lo que ya se ha comprobado y lo que no está en [seguridad_software.md](seguridad_software.md) y en [liberacion_primera_version.md](liberacion_primera_version.md).
 
@@ -293,7 +295,7 @@ Las pruebas del PC cubren la lógica. La unión con el hardware de cada requisit
 1. **Revisión** por alguien que no lo haya escrito, contra el código.
 2. **Clasificar cada elemento** (apartado 4.3 de la norma, citado de memoria). Hoy todo el software hereda la clase del sistema, porque no hay separación que permita rebajar ningún elemento (apartado 6.3).
 3. **Decidir sobre lo que ha salido al escribirlo:**
-   - la tarea de sensores fuera del vigilante de tareas (H-142);
+   - la tarea de sensores fuera del vigilante de tareas (PRB-142);
    - que el ventilador sea la única salida que no se corta cuando la tarea de alarmas no está en marcha. Parece querido (mejor aire moviéndose que parado junto a un calefactor caliente), pero no está escrito en ningún sitio;
    - las prioridades por encima de control y alarmas (pulsioximetría) y a su misma altura (reinicio remoto);
    - los tiempos que están definidos dos veces, una en cada lado del enlace (enlace perdido, lectura vieja, margen de arranque);

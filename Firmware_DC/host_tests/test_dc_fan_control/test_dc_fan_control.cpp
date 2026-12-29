@@ -213,7 +213,7 @@ void test_alarm_cut_during_the_spin_up(void)
     o = fan.update(setup, inputs(true, 2000.0), t);
   }
   // Cut: the supply output goes to 0; FAN_CTL stays at the stored duty (as the
-  // current firmware, finding H-47) and the fan no longer counts as energised.
+  // current firmware, finding PRB-47) and the fan no longer counts as energised.
   for (; t < 20000; t += kTick) {
     o = fan.update(setup, inputs(true, 2000.0, true), t);
     TEST_ASSERT_TRUE(o.commanded);

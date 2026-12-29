@@ -1,5 +1,5 @@
 /*
- * The faults of the heater that outlive a restart (findings H-42 and H-88).
+ * The faults of the heater that outlive a restart (findings PRB-42 and PRB-88).
  *
  * A heater fault asks for one thing: switch the unit off, check the wiring,
  * switch it on again. In the current firmware, and here until 2026-12-26, a
@@ -43,7 +43,7 @@ inline constexpr uint8_t kHeaterLockAll   = kHeaterLockFault | kHeaterLockStuck;
 
 // The bit an alarm sets, 0 for an alarm that sets none. The fault of the
 // current sensor (ALARM_HEATER_SENSOR_FAULT) is not one: it goes by itself
-// when the sensor answers again (finding H-41).
+// when the sensor answers again (finding PRB-41).
 inline uint8_t heaterLockBitOf(AlarmId id)
 {
   switch (id) {

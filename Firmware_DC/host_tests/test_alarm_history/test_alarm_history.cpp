@@ -159,7 +159,7 @@ void test_serialize_round_trip(void) {
   TEST_ASSERT_EQUAL_INT16(20, alarm_history_get(1)->valueCenti);
 }
 
-// Finding H-46: what a restart left open is closed at start-up, without
+// Finding PRB-46: what a restart left open is closed at start-up, without
 // inventing when it ended; a condition still there gets a new entry.
 void test_entries_left_open_by_a_restart_are_closed(void) {
   alarm_history_record_raise(ALARM_FAN_FAILURE, ALARM_PRIORITY_HIGH, 1000, 0, 0);

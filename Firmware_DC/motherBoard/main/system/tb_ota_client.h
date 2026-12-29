@@ -37,7 +37,7 @@ void tbOtaConnected(esp_mqtt_client_handle_t c);
 void tbOtaDisconnected(void);
 // may_download false (over the 2G): an image assigned is noted, state
 // "waits_wifi", and downloaded on the next connection over WiFi.
-// therapy_ordered (finding H-129): the display orders a control or the
+// therapy_ordered (finding PRB-129): the display orders a control or the
 // phototherapy on. Nothing is downloaded or written to the flash meanwhile:
 // an image assigned is noted, state "waits_therapy", a download in course is
 // dropped, and it is all asked for again when the therapy ends. An image

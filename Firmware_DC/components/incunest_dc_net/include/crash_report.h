@@ -32,7 +32,7 @@ size_t crashFullLog(const char *text, size_t n, bool cut_first, char *out, size_
 size_t crashTelemetryJson(const char *reason, uint32_t reboots, const char *tail, const char *task,
                           const char *bt, const char *wdt, const char *full, char *out, size_t len);
 
-// What the task watchdog blames (finding H-137): the tasks that did not feed
+// What the task watchdog blames (finding PRB-137): the tasks that did not feed
 // it in time and the task each core was running, as
 // "IDLE0 (CPU 0), comm (CPU 0/1); running: httpd, ipc1". The core dump names
 // only the task the panic interrupted, and ESP-IDF prints the blamed ones

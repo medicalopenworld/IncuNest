@@ -63,7 +63,7 @@ DeviceSettings s;
 
 } // namespace
 
-// ---- Finding H-132: a store that cannot be read is not a first boot -------
+// ---- Finding PRB-132: a store that cannot be read is not a first boot -------
 
 void test_a_store_that_cannot_be_read_is_not_a_first_boot(void)
 {
@@ -117,7 +117,7 @@ void test_bench_v19_is_read_as_the_current_firmware_left_it(void)
   TEST_ASSERT_EQUAL_UINT8(50, s.desiredControlHumidity);
   TEST_ASSERT_EQUAL_FLOAT(9.5f, s.heaterMaxPowerAmps);
   // The one value that is not read as it was left: the skin cut-out the
-  // current firmware stored, 37.5, is raised to 38 (finding H-12).
+  // current firmware stored, 37.5, is raised to 38 (finding PRB-12).
   TEST_ASSERT_TRUE(r.skinCutoutRaised);
   TEST_ASSERT_FALSE(r.skinCutoutNotAboveSetpointMax);
   TEST_ASSERT_EQUAL_FLOAT(38.0f, s.skinTemperatureSetMax);
@@ -144,7 +144,7 @@ void test_a_normal_boot_writes_nothing(void)
   TEST_ASSERT_EQUAL_INT(2, kv.writes);
 }
 
-// The periods live in mb_cfg on that unit but are read from mb_gprs (H-34):
+// The periods live in mb_cfg on that unit but are read from mb_gprs (PRB-34):
 // both firmwares end up on the defaults.
 void test_a_stored_language_that_is_not_one_gives_the_default(void)
 {
@@ -161,7 +161,7 @@ void test_a_stored_language_that_is_not_one_gives_the_default(void)
   TEST_ASSERT_EQUAL_INT(0, kv.writes); // the stored value is left alone
 }
 
-// Finding H-35: a stored control mode or humidity set point that cannot be
+// Finding PRB-35: a stored control mode or humidity set point that cannot be
 // one gives the default, and the load says so.
 void test_a_stored_mode_or_humidity_that_cannot_be_gives_the_default(void)
 {
@@ -237,7 +237,7 @@ void test_first_boot_writes_the_types_of_the_current_firmware(void)
       continue;
     }
     if (e.first.first == NS_CFG && e.first.second == KEY_SKIN_T_MAX_REV) {
-      continue; // the one key the current firmware does not have (finding H-12)
+      continue; // the one key the current firmware does not have (finding PRB-12)
     }
     auto it = reference.entries.find(e.first);
     if (it == reference.entries.end()) {
@@ -391,7 +391,7 @@ void test_corrupt_setpoint_falls_back_to_32(void)
   TEST_ASSERT_EQUAL_FLOAT(39.0f, s.desiredControlTemperature);
 }
 
-// Findings H-03 and H-57: a unit left in skin mode is checked against the skin
+// Findings PRB-03 and PRB-57: a unit left in skin mode is checked against the skin
 // window, 35 to 37.5, and falls back to the skin set point.
 void test_setpoint_is_checked_against_the_window_of_the_stored_mode(void)
 {
@@ -432,7 +432,7 @@ void test_setpoint_is_checked_against_the_window_of_the_stored_mode(void)
   TEST_ASSERT_EQUAL_FLOAT(36.5f, settingsDefaultSetpoint(0));
 }
 
-// ---- (S) finding H-12: the skin cut-out is above the highest skin set point ----
+// ---- (S) finding PRB-12: the skin cut-out is above the highest skin set point ----
 
 void test_the_default_cutouts_are_above_the_highest_set_points(void)
 {

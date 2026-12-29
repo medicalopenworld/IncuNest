@@ -76,7 +76,7 @@ void test_phototherapy_counts_the_lamp_only_when_lit(void)
   TEST_ASSERT_EQUAL_UINT32(1000, u.pendingMs(USAGE_PHOTO));
 }
 
-// Finding H-50: the fan runs with the phototherapy alone, lamp lit or not,
+// Finding PRB-50: the fan runs with the phototherapy alone, lamp lit or not,
 // and its hours count; once, whatever else is on.
 void test_the_fan_counts_with_the_phototherapy_alone(void)
 {

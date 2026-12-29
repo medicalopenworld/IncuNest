@@ -6,6 +6,8 @@ SOUP (*Software Of Unknown Provenance*) es, en la IEC 62304, todo el software qu
 
 Este documento cubre lo primero, la identificación. El apartado 5 dice qué falta.
 
+**Identificadores.** Desde el 2026-12-29 los identificadores de trazabilidad llevan siglas tomadas del nombre inglés y conservan su número: HAZ-nn es un peligro (*hazard*; antes P-nn), SWR-nn un requisito de seguridad del software (*software requirement*; antes RS-nn) y PRB-nnn un hallazgo (*problem report*; antes H-nnn). El historial de git, los PR ya fusionados y los documentos anteriores a esa fecha usan las siglas antiguas.
+
 Los números de apartado citados son los de la IEC 62304:2006 con su modificación 1 de 2015. Están citados de memoria: hay que contrastarlos con el texto de la norma antes de aprobar el documento.
 
 ## 1. Cómo se fija cada versión
@@ -122,13 +124,13 @@ Qué falta en este apartado:
 
 Primera pasada del 2026-12-27, sin revisar. Qué se ha hecho: buscar en las fuentes públicas de cada elemento (lista de versiones, registro de cambios, incidencias abiertas, avisos de seguridad y erratas del ESP32-S3) y contrastar cada fallo con lo que DC usa de verdad, leyendo el código y la configuración. Qué **no** es: ni una lista completa ni una valoración de riesgo. Los límites están al final del apartado.
 
-Los fallos que son de seguridad de la información (avisos con CVE y correcciones de memoria en código que recibe datos de fuera) no se detallan aquí porque el repositorio es público: están en el hallazgo H-141 del registro de hallazgos.
+Los fallos que son de seguridad de la información (avisos con CVE y correcciones de memoria en código que recibe datos de fuera) no se detallan aquí porque el repositorio es público: están en el hallazgo PRB-141 del registro de hallazgos.
 
 ### 7.1 Versiones: qué hay más nuevo
 
 | Elemento | La que usa DC | La más nueva publicada el 2026-12-27 | Qué significa |
 | --- | --- | --- | --- |
-| ESP-IDF | 6.0.1 (2026-04-27) | 6.0.3 (2026-09-02) en la misma línea; 6.1.1 en la siguiente | Hay dos versiones de corrección por delante, con arreglos en partes que DC usa (apartado 7.2) y arreglos de seguridad (H-141). Es el punto más importante de este apartado |
+| ESP-IDF | 6.0.1 (2026-04-27) | 6.0.3 (2026-09-02) en la misma línea; 6.1.1 en la siguiente | Hay dos versiones de corrección por delante, con arreglos en partes que DC usa (apartado 7.2) y arreglos de seguridad (PRB-141). Es el punto más importante de este apartado |
 | `espressif/mqtt` | 1.1.0 (2026-07-30) | 1.2.0 (2026-12-15) | Una versión por delante, con arreglos |
 | `espressif/esp_modem` | 2.1.0 (2026-07-31) | 2.1.0 | Al día. Hay arreglos en la rama principal sin publicar |
 | `joltwallet/littlefs` | 1.23.4 (2026-12-01), con littlefs 2.11.3 | 1.23.4 y 2.11.3 | Al día. Los fallos abiertos no tienen versión que los arregle |
@@ -140,7 +142,7 @@ Los fallos que son de seguridad de la información (avisos con CVE y correccione
 
 | Elemento | Fallo publicado | Arreglado en | Qué usa DC que le toca | Estado |
 | --- | --- | --- | --- | --- |
-| LVGL 8.4.0 | La gráfica de dispersión no libera la tabla de las X al destruirse (arreglo `acc3006` de la rama `release/v8.4`) | Sin publicar | La gráfica de peso del bebé es la única de dispersión (`baby_screen.cpp`). Comprobado en la copia local de LVGL: el destructor libera las Y y no las X. Se pierden 2 bytes por punto (100 bytes como mucho) de la PSRAM cada vez que se dibuja | Hallazgo H-140. Se arregla desde el código propio, sin tocar LVGL |
+| LVGL 8.4.0 | La gráfica de dispersión no libera la tabla de las X al destruirse (arreglo `acc3006` de la rama `release/v8.4`) | Sin publicar | La gráfica de peso del bebé es la única de dispersión (`baby_screen.cpp`). Comprobado en la copia local de LVGL: el destructor libera las Y y no las X. Se pierden 2 bytes por punto (100 bytes como mucho) de la PSRAM cada vez que se dibuja | Hallazgo PRB-140. Se arregla desde el código propio, sin tocar LVGL |
 | LVGL 8.4.0 | La última línea visible de una etiqueta con puntos suspensivos (`LV_LABEL_LONG_DOT`) se dibuja mal (incidencia 8335 de LVGL, arreglo `8382874`). La incidencia no describe el efecto con palabras | Sin publicar | 29 etiquetas usan ese modo, 13 de ellas en la capa de alarmas y 2 en el aviso de enlace perdido. Comprobado | **Por valorar con prioridad**: comprobar en el banco, en los cuatro idiomas, que ningún texto de alarma llega a cortarse; si cabe entero, el modo no actúa |
 | LVGL 8.4.0 | Al buscar un carácter en un tipo de letra, el que va justo después del final de un rango se da por presente (`rcp > range_length` donde debía ser `>=`; arreglo `5de4903`) | Sin publicar | Todos los textos. Comprobado que la copia local tiene la comparación antigua (`lv_font_fmt_txt.c`) | Efecto bajo: sólo cambia qué se dibuja para un carácter que el tipo de letra no tiene (otro signo en lugar del hueco). Los textos fijos sólo usan caracteres que existen |
 | LVGL 8.4.0 | Sin memoria, la disposición flexible fallaba sin control (arreglo `6e65b96`) | Sin publicar | 7 usos. En DC la memoria de LVGL sale de la PSRAM y una reserva fallida aborta y reinicia la pantalla (`LV_ASSERT_HANDLER`) | Sin efecto esperado: el reinicio ya es la respuesta elegida |
@@ -154,7 +156,7 @@ Los fallos que son de seguridad de la información (avisos con CVE y correccione
 | `espressif/esp_modem` 2.1.0 | Doble liberación al cambiar de modo con ruido en la UART (incidencia 1116, vista con ESP-IDF 6.0.1 en un ESP32-S3) | Se cree arreglado en 2.1.0; sin confirmar para el modo multiplexado | DC usa el modo multiplexado (CMUX) y cambia de modo en cada conexión (`modem_manager.cpp`). Comprobado | Por valorar en la prueba por 2G |
 | `espressif/esp_modem` 2.1.0 | Puntero nulo al recuperar el enlace en modo multiplexado (arreglo `69194e4`) | Sin publicar | Modo multiplexado | Por valorar: ver si DC llega a esa función |
 | `espressif/esp_modem` 2.1.0 | Tras perder la conexión no vuelve a conectar sin reiniciar el módem (incidencias 723 y 910) | Abierto | DC lleva su propia máquina de estados del módem y lo reinicia | Por valorar en la prueba por 2G |
-| ESP-IDF 6.0.1 | El almacén de certificados pierde memoria en cada conexión TLS y rechaza algunas cadenas válidas (informe de un tercero, no de Espressif) | 6.0.3 | DC usa el almacén de certificados en todas sus conexiones cifradas. Comprobado. Los dos fallos dependen de opciones de configuración que DC tiene apagadas | Probablemente no le toca. Por confirmar leyendo el cambio de ESP-IDF, y al probar la conexión cifrada con ThingsBoard (H-109) |
+| ESP-IDF 6.0.1 | El almacén de certificados pierde memoria en cada conexión TLS y rechaza algunas cadenas válidas (informe de un tercero, no de Espressif) | 6.0.3 | DC usa el almacén de certificados en todas sus conexiones cifradas. Comprobado. Los dos fallos dependen de opciones de configuración que DC tiene apagadas | Probablemente no le toca. Por confirmar leyendo el cambio de ESP-IDF, y al probar la conexión cifrada con ThingsBoard (PRB-109) |
 | ESP-IDF 6.0.1 | Fallos de envío por WiFi con los búferes en la PSRAM | 6.0.3 | Las dos placas ponen esos búferes en la PSRAM (`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`). Comprobado | Por valorar |
 | ESP-IDF 6.0.1 | Panel RGB: un cambio de enlace del DMA que no hacía efecto y una comprobación de límites | 6.0.3 | La pantalla. Tiene relación con el desplazamiento de la imagen que ya obligó a reiniciar el panel desde el código propio | Por valorar |
 | ESP-IDF 6.0.1 | Panel RGB: recuperación del búfer intermedio y resincronización al reiniciar el DMA | Sin publicar (rama `release/v6.0`) | La pantalla, por lo mismo | Por valorar |
@@ -172,16 +174,16 @@ Fallos publicados que **no** le tocan, con el motivo comprobado en la configurac
 
 ### 7.3 Qué se desprende
 
-1. **ESP-IDF 6.0.3.** DC está dos versiones de corrección por detrás, y varias correcciones caen en lo que DC usa: actualización, TLS, NVS, I2C, WiFi con PSRAM y el panel RGB. Pasar a la 6.0.3 cambia las dos imágenes enteras y obliga a repetir las pruebas del banco. Es una decisión, no una corrección: queda apuntada como H-141.
+1. **ESP-IDF 6.0.3.** DC está dos versiones de corrección por detrás, y varias correcciones caen en lo que DC usa: actualización, TLS, NVS, I2C, WiFi con PSRAM y el panel RGB. Pasar a la 6.0.3 cambia las dos imágenes enteras y obliga a repetir las pruebas del banco. Es una decisión, no una corrección: queda apuntada como PRB-141.
 2. **`espressif/mqtt` 1.2.0.** Mismo caso, de menor tamaño.
-3. **LVGL 8.4.0.** La serie no recibe versiones. Los arreglos pendientes hay que valorarlos uno a uno y, si alguno importa, evitarlo desde el código propio, como H-140.
+3. **LVGL 8.4.0.** La serie no recibe versiones. Los arreglos pendientes hay que valorarlos uno a uno y, si alguno importa, evitarlo desde el código propio, como PRB-140.
 4. **Lo que se prueba poco coincide con lo que más fallos abiertos tiene**: el envío por 2G y la conexión cifrada. Las dos pruebas están pendientes.
 
 ### 7.4 Límites de esta pasada
 
 - Las páginas se leyeron a través de un resumen automático y varias listas largas salieron cortadas. Antes de apoyarse en una fila hay que abrir su fuente.
 - Las notas oficiales de las versiones 6.0.1, 6.0.2 y 6.0.3 de ESP-IDF no se pudieron leer: las filas de ESP-IDF salen de los títulos de los cambios por componente, no del registro oficial.
-- En casi ningún fallo abierto se ha comprobado que la versión exacta de DC lo tenga: se da lo que dice quien lo comunicó. La excepción es H-140.
+- En casi ningún fallo abierto se ha comprobado que la versión exacta de DC lo tenga: se da lo que dice quien lo comunicó. La excepción es PRB-140.
 - No se han mirado las bases de datos NVD y OSV elemento por elemento, ni FreeRTOS, picolibc y las bibliotecas del compilador.
 - No se ha mirado `incunest_afe4490`: sus fallos conocidos están en su propio repositorio.
 - Falta lo que pide el apartado 7.1.3 de verdad: decidir, fallo a fallo, si puede contribuir a una situación peligrosa, y dejarlo en el expediente de riesgos, que no existe todavía.

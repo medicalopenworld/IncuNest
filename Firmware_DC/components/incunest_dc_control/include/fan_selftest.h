@@ -12,7 +12,7 @@
  *               Either way the fan failure is declared and the test ends.
  *   3. Tach     fan on for 2 s more. A speed below the minimum declares the
  *               fan failure, and so does no speed at all: the tachometer is
- *               mandatory (finding H-51, see below).
+ *               mandatory (finding PRB-51, see below).
  *   4. Loop     only with tachometer, the loop enabled and enough speed: the
  *               speed loop is closed for 2 s and the duty it needs is noted.
  *               Too much duty declares the blocked air outlet.
@@ -28,7 +28,7 @@
  *   - There, no speed at all means "a unit without tachometer": it is stored
  *     and, from then on, that unit has no speed loop and neither of the two
  *     fan alarms. A tachometer that breaks, or its wire, switches the
- *     watch of the fan off without a word (finding H-51). Every V19 board
+ *     watch of the fan off without a word (finding PRB-51). Every V19 board
  *     has a fan with tachometer, so here no speed is a fan failure and the
  *     unit is never taken as "without" (Pablo, 2026-12-22).
  *   - No current sample at all (the monitor does not answer) ends the test
@@ -79,7 +79,7 @@ struct FanTestReport {
   bool current_high;
   bool feedback_decided; // step 3 was reached: the speed was looked at
   bool has_feedback;     // the tachometer gave a speed above zero
-  bool rpm_low;          // below the minimum, or no speed at all (finding H-51)
+  bool rpm_low;          // below the minimum, or no speed at all (finding PRB-51)
   bool loop_checked;
   bool outlet_blocked;
   float offset_a;

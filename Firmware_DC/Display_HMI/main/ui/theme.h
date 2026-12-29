@@ -11,7 +11,7 @@
  * invalidates the object and makes LVGL redraw it, even when the new value is
  * the old one. The screens are refreshed from a timer several times a second;
  * redrawing what did not change keeps the PSRAM busy and makes the image
- * shake (finding H-85). Each helper reads the current value first (a read
+ * shake (finding PRB-85). Each helper reads the current value first (a read
  * does not invalidate) and writes only on a difference.
  */
 #pragma once

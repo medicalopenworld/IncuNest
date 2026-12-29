@@ -182,7 +182,7 @@ bool cmdFieldDouble(const CmdField &f, double lo, double hi, double *out)
 } // namespace
 
 // Every field is checked, and the line must hold the ten fields and nothing
-// else (findings H-122, H-123 and H-136). The line has no checksum: a damaged
+// else (findings PRB-122, PRB-123 and PRB-136). The line has no checksum: a damaged
 // character must not become an order. And the display of IncuNest-DC builds
 // its next order on the echo of this one and does not repeat it (DIF-24), so
 // a wrong value taken here would stay, and one outside what the display reads
@@ -348,7 +348,7 @@ HmiCommand hmiColdStartCommand(const DeviceSettings &s)
   // controlMode 1 = air, 0 = skin, as it is stored.
   c.controlMode = s.controlMode != 0 ? 1 : 0;
   // The set points last used, for the display to propose them (finding
-  // H-139). They switch nothing on: the actuation stays off, and the board
+  // PRB-139). They switch nothing on: the actuation stays off, and the board
   // takes a set point only from an order that runs the control.
   storedSetpoints(s, &c);
   // The language of CTRL,STATE is the applied one, not this echo: 1 as in
@@ -381,7 +381,7 @@ int hmiResumedActuation(const DeviceSettings &s)
 
 // One of the two orders that a reset resumes (mb_state/actuation and
 // mb_state/photo_active), written when it differs from what is stored. A
-// write that fails leaves it marked as not stored (finding H-128): taken as
+// write that fails leaves it marked as not stored (finding PRB-128): taken as
 // stored, an order to switch off whose write failed would be resumed as ON
 // by the next reset that restores.
 static void storeOrder(KvStore &kv, const char *key, int value, int *stored, HmiPersisted *persisted)
@@ -436,7 +436,7 @@ static void adoptTemperatureSetpoint(const HmiCommand &cmd, DeviceSettings *s, K
   float setpoint = s->desiredControlTemperature;
   if (s->temperatureControl) {
     // controlMode 1 = air, 0 = skin (main.cpp:1295). Each mode has its own
-    // window (finding H-03/H-57): 30 to 39 in air, 35 to 37.5 in skin.
+    // window (finding PRB-03/PRB-57): 30 to 39 in air, 35 to 37.5 in skin.
     const double requested = s->controlMode ? cmd.desiredAirTemperature
                                             : cmd.desiredSkinTemperature;
     if (settingsSetpointInRange(s->controlMode, requested)) {

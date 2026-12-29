@@ -184,12 +184,12 @@
 #define ALARM_PHOTO_LAMP_FAULT_KEY "photo_lamp_alarm"
 #define ALARM_BATTERY_LOW_KEY "battery_low_alarm"
 #define ALARM_NOISE_HIGH_KEY "noise_alarm"
-// IncuNest-DC only (finding H-86): the heater takes current while ordered off.
+// IncuNest-DC only (finding PRB-86): the heater takes current while ordered off.
 #define ALARM_HEATER_STUCK_ON_KEY "heater_stuck_alarm"
-// IncuNest-DC only (findings H-07 and H-66): two technical notices.
+// IncuNest-DC only (findings PRB-07 and PRB-66): two technical notices.
 #define ALARM_CHARGER_FAULT_KEY "charger_alarm"
 #define ALARM_HUMIDIFIER_OVERLOAD_KEY "humidifier_overload_alarm"
-// IncuNest-DC only (finding H-78): the unit came back off with a therapy stored as running.
+// IncuNest-DC only (finding PRB-78): the unit came back off with a therapy stored as running.
 #define ALARM_THERAPY_INTERRUPTED_KEY "therapy_interrupted_alarm"
 // IncuNest-DC only: the temperature control off for a registered baby (decision of 2026-12-22).
 #define ALARM_BABY_CONTROL_OFF_KEY "baby_control_off_alarm"

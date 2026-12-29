@@ -27,7 +27,7 @@ typedef enum {
 //
 //   ALARM_PULSE_MS = 150, espaciado x = 100 (ALTA) e y = 200 (MEDIA).
 //   ALTA:  media rafaga = 5 pulsos -> 5*150 + 3*100 + 350 = 1400 ms
-//          (finding H-90: the gap after the third pulse is 2x + td, not x).
+//          (finding PRB-90: the gap after the third pulse is 2x + td, not x).
 //   MEDIA: rafaga entera = 3 pulsos -> 3*150 + 2*200 =  850 ms.
 //
 // Los valores de abajo cubren esas duraciones con margen. Ya divergieron una

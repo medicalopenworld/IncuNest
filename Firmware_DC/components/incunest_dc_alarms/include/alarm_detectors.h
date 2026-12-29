@@ -30,7 +30,7 @@
 
 // What the checks look at. The temperatures are the last good reading of each
 // sensor, however old, and 0 only while it has never read
-// (alarmHeldTemperature(), finding H-87). In the current firmware, and here
+// (alarmHeldTemperature(), finding PRB-87). In the current firmware, and here
 // until 2026-12-26, a sensor whose last reading failed read 0.
 struct AlarmInputs {
   float air_c;
@@ -87,10 +87,10 @@ struct AlarmInputs {
   uint32_t heater_monitor_fails;
 
   // The charger gives no valid reading of the mains for 30 s, or cannot be
-  // configured (sensors task; finding H-07).
+  // configured (sensors task; finding PRB-07).
   bool charger_fault;
   // The humidity control has stopped the humidifier for an overload of its
-  // connector, until it is switched off (humidifier_control.h; finding H-66).
+  // connector, until it is switched off (humidifier_control.h; finding PRB-66).
   bool humidifier_tripped;
 };
 
@@ -128,7 +128,7 @@ inline constexpr float kSupplyUndervoltageMinV      = 0.0f;
 inline constexpr float kSupplyUndervoltageMaxV      = 8.0f;
 inline constexpr uint32_t kSupplyCheckPeriodMs      = 2000;
 // Once found, the undervoltage stays until the rail has been at or above
-// kSupplyRecoverV for kSupplyRecoverHoldMs without a break (finding H-47).
+// kSupplyRecoverV for kSupplyRecoverHoldMs without a break (finding PRB-47).
 // The alarm sheds every load, and a supply that sagged under the load comes
 // back up as soon as the load is gone: without this the unit would connect
 // and shed again and again. 10 V is 2 V above the limit and well under the
@@ -138,7 +138,7 @@ inline constexpr float kSupplyRecoverV              = 10.0f;
 inline constexpr uint32_t kSupplyRecoverHoldMs      = 60000;
 // The fault of the current monitor of the heater cuts the heater for as long
 // as the monitor does not answer, and ends by itself once it has answered for
-// kHeaterMonitorRecoverHoldMs without one failed reading (finding H-41;
+// kHeaterMonitorRecoverHoldMs without one failed reading (finding PRB-41;
 // in the current firmware it lasts until the unit is switched off). The same
 // minute as the undervoltage: an alarm that cuts the heater does not come and
 // go with a loose connection.
@@ -172,7 +172,7 @@ inline constexpr uint32_t kAlarmStampAheadMaxMs     = 10000;
 // up to kAlarmStampAheadMaxMs after now_ms.
 uint32_t alarmStampAgeMs(uint32_t stamp_ms, uint32_t now_ms);
 
-// A stamp kept from growing too old (finding H-134). The 32-bit clock wraps
+// A stamp kept from growing too old (finding PRB-134). The 32-bit clock wraps
 // every 49.7 days: the stamp of something that stopped for good (a sensor
 // that died, a display that went silent) is "just now" again one wrap later,
 // for as long as the limit of whoever judges it. The owner of a stamp passes
@@ -184,7 +184,7 @@ inline constexpr uint32_t kAlarmStampOldMs          = 0x40000000u; // 12.4 days
 inline constexpr uint32_t kAlarmStampKeptMs         = 0x20000000u; // 6.2 days
 uint32_t alarmStampKeptPast(uint32_t stamp_ms, uint32_t now_ms);
 
-// What the alarm checks judge from a temperature sensor (finding H-87): its
+// What the alarm checks judge from a temperature sensor (finding PRB-87): its
 // last good reading, however old; 0 only while it has never read. A reading
 // that fails is not a cold reading: passed as 0 it withdrew a thermal cut-out
 // and the high deviation for as long as it lasted, and the heater came back.
@@ -212,7 +212,7 @@ class AlarmDetectors {
 
   // A start-up test found the fan failure (AlarmEngine::declare). The check
   // of the fan speed then leaves it alone while the fan is off, and
-  // withdraws it only once it has seen the fan turn well (finding H-52).
+  // withdraws it only once it has seen the fan turn well (finding PRB-52).
   void testFoundFanFailure() { fan_test_failure_ = true; }
 
   // The therapy starts: the low side of the temperature deviation and the
@@ -221,14 +221,14 @@ class AlarmDetectors {
   // window (30 min) when actuation is switched on and 0 when it resumes a
   // therapy after a restart.
   //
-  // The humidity has a window of its own (finding H-81): it also starts,
+  // The humidity has a window of its own (finding PRB-81): it also starts,
   // whole, every time the humidity control is switched on, whatever else was
   // running. In the current firmware the only window starts when the unit
   // goes from all off to something on, so switching the humidity on with the
   // temperature control already running raises the humidity alarm at once.
   // This call sets both, so that the bench can close them (`window=0`).
   //
-  // A window that is over stays over (finding H-117): the 32-bit clock wraps
+  // A window that is over stays over (finding PRB-117): the 32-bit clock wraps
   // every 49.7 days, and a window told only by its start would open again
   // for 30 min then.
   void startStabilization(uint32_t now_ms, uint32_t remaining_min = kAlarmStabilizationMin);
@@ -291,7 +291,7 @@ class AlarmDetectors {
   bool skin_probe_ever_read_  = false;
   StaleWatch air_watch_;
   StaleWatch skin_watch_;
-  // The link with the display (finding H-134): once lost it stays lost until
+  // The link with the display (finding PRB-134): once lost it stays lost until
   // a NEW line arrives, and the wait of a board that never saw a display
   // ends once. Told only by the age of a stamp, both came back for some
   // seconds every time the 32-bit clock wrapped.

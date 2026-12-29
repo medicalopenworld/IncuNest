@@ -532,7 +532,7 @@ void test_after_a_wipe_the_session_forgets_its_babies(void)
   TEST_ASSERT_EQUAL_UINT32(0, r.st().activeSeq());
 }
 
-// Finding H-82: the baby of the assistant, discharged before any therapy
+// Finding PRB-82: the baby of the assistant, discharged before any therapy
 // started, does not take charge of the next one.
 void test_a_discharged_baby_of_the_assistant_never_takes_charge(void)
 {

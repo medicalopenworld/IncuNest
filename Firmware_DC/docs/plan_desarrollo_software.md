@@ -4,6 +4,8 @@
 
 Responde al apartado 5.1 de la IEC 62304 (planificación del desarrollo). El texto completo de la norma no está disponible en el proyecto: los apartados se citan de memoria y hay que comprobarlos antes de una auditoría.
 
+**Identificadores.** Desde el 2026-12-29 los identificadores de trazabilidad llevan siglas tomadas del nombre inglés y conservan su número: HAZ-nn es un peligro (*hazard*; antes P-nn), SWR-nn un requisito de seguridad del software (*software requirement*; antes RS-nn) y PRB-nnn un hallazgo (*problem report*; antes H-nnn). El historial de git, los PR ya fusionados y los documentos anteriores a esa fecha usan las siglas antiguas.
+
 ## 1. Alcance
 
 - **Qué cubre.** El firmware de `Firmware_DC/`: la imagen de la placa base (`motherBoard/`), la de la pantalla (`Display_HMI/`) y el código compartido (`components/`), con sus pruebas (`host_tests/`) y herramientas (`tools/`).
@@ -42,7 +44,7 @@ Este reparto tiene una consecuencia que hay que resolver antes de una auditoría
 | Actividad (IEC 62304) | Entregable | Dónde | Estado |
 | --- | --- | --- | --- |
 | 5.1 Planificación | Este plan | `docs/plan_desarrollo_software.md` | Borrador |
-| 5.2 Requisitos | Requisitos de seguridad RS-01 a RS-12 | [seguridad_software.md](seguridad_software.md) | Borrador |
+| 5.2 Requisitos | Requisitos de seguridad SWR-01 a SWR-12 | [seguridad_software.md](seguridad_software.md) | Borrador |
 | 5.2 Requisitos | Requisitos funcionales | No hay documento propio. Hoy son: el comportamiento del firmware anterior, más [diferencias_ard_dc.md](diferencias_ard_dc.md), más las listas de comprobaciones `e1_*_lista_de_comprobaciones.md` | **Falta** |
 | 5.3 Arquitectura | Descripción de la arquitectura | [arquitectura_software.md](arquitectura_software.md) | Borrador |
 | 5.4 Diseño detallado | Comentarios de cabecera de cada unidad y sus pruebas | El código | Sin documento |
@@ -104,7 +106,7 @@ Cada petición de fusión la revisa otra sesión sin el contexto de la primera, 
 
 ## 8. Resolución de problemas
 
-Todo problema que aparece (al escribir, al revisar, en el banco o leyendo documentación) se apunta como hallazgo con un identificador `H-nnn`, y lleva: qué pasa, la evidencia, dónde está, la propuesta y el estado. Los de seguridad se arreglan en el momento; los demás se priorizan.
+Todo problema que aparece (al escribir, al revisar, en el banco o leyendo documentación) se apunta como hallazgo con un identificador `PRB-nnn`, y lleva: qué pasa, la evidencia, dónde está, la propuesta y el estado. Los de seguridad se arreglan en el momento; los demás se priorizan.
 
 El registro de hallazgos se lleva fuera del repositorio. En el repositorio sólo se cita el identificador; los hallazgos de seguridad de la información no se detallan en él porque es público.
 

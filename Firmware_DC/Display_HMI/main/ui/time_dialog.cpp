@@ -26,7 +26,7 @@ lv_obj_t *s_hint   = nullptr;
 lv_obj_t *s_clear  = nullptr;
 lv_obj_t *s_apply  = nullptr;
 lv_obj_t *s_result = nullptr;
-// The time zone of the time typed (finding H-93): its heading, the zone
+// The time zone of the time typed (finding PRB-93): its heading, the zone
 // picked and the keys that move it.
 lv_obj_t *s_tz_title = nullptr;
 lv_obj_t *s_tz_value = nullptr;
@@ -114,7 +114,7 @@ void apply_cb(lv_event_t *)
   case DispTimeCheck::Ok:
     break;
   }
-  // No zone is proposed and none is assumed (finding H-93): the operator
+  // No zone is proposed and none is assumed (finding PRB-93): the operator
   // picks it, or the time does not go.
   if (!s_tz.chosen()) {
     UiRoot_Toast(UiRoot_Text(STR_PICK_TIME_ZONE), 2500);
@@ -212,7 +212,7 @@ void TimeDialog_Open(void)
   // The alarm list is on the top layer and would cover the card.
   AlarmLayer_CloseList();
   // Always empty, as the current display: the time in force is in the
-  // heading of the main screen, not here. And no zone picked (finding H-93).
+  // heading of the main screen, not here. And no zone picked (finding PRB-93).
   clear_digits();
   s_tz.reset();
   render_zone();

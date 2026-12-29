@@ -104,8 +104,8 @@ void AlarmDetectors::update(const AlarmInputs &in, uint32_t now_ms)
 
 // Two technical notices of low priority, each decided elsewhere and only told
 // here. In the current firmware neither shows anything on the screen: a
-// silent charger is only published to the server (finding H-07), and an
-// overloaded humidifier connector is only written to the log (finding H-66).
+// silent charger is only published to the server (finding PRB-07), and an
+// overloaded humidifier connector is only written to the log (finding PRB-66).
 void AlarmDetectors::checkNotices(const AlarmInputs &in, uint32_t now_ms)
 {
   declare(ALARM_CHARGER_FAULT, in.charger_fault, now_ms);
@@ -159,7 +159,7 @@ void AlarmDetectors::checkThermalCutouts(const AlarmInputs &in, uint32_t now_ms)
 // its announcement waits for the stabilisation window; the LOW side and the
 // humidity govern nothing, so they are not evaluated at all during the window.
 // The humidity waits for its own window, which starts again every time its
-// control is switched on (finding H-81).
+// control is switched on (finding PRB-81).
 void AlarmDetectors::checkDeviations(const AlarmInputs &in, uint32_t now_ms)
 {
   if (in.humidity_control && !humidity_control_was_) {
@@ -331,7 +331,7 @@ void AlarmDetectors::checkSupply(const AlarmInputs &in, uint32_t now_ms)
     supply_recovering_ = false;
   } else if (supply_low_) {
     // Found before: it ends only after the rail has been back for a while
-    // without a break (finding H-47).
+    // without a break (finding PRB-47).
     if (!readable || in.system_voltage < kSupplyRecoverV) {
       supply_recovering_ = false;
     } else if (!supply_recovering_) {
@@ -345,7 +345,7 @@ void AlarmDetectors::checkSupply(const AlarmInputs &in, uint32_t now_ms)
   declare(ALARM_SUPPLY_UNDERVOLTAGE, supply_low_, now_ms);
 }
 
-// The current monitor of the heater (finding H-41). Present while it is lost.
+// The current monitor of the heater (finding PRB-41). Present while it is lost.
 // Once it answers again the alarm waits for kHeaterMonitorRecoverHoldMs of
 // readings with none failed: each failed one starts the wait again.
 void AlarmDetectors::checkHeaterMonitor(const AlarmInputs &in, uint32_t now_ms)
@@ -372,14 +372,14 @@ void AlarmDetectors::checkHmiLink(const AlarmInputs &in, uint32_t now_ms)
   if (!in.hmi_ever_seen) {
     // The board starts before the display: no link to lose yet. But the wait
     // ends: a board left without a display has to say so.
-    // Once: `now_ms` is small again every time the clock wraps (H-134).
+    // Once: `now_ms` is small again every time the clock wraps (PRB-134).
     if (now_ms > kHmiLinkBootGraceMs) {
       hmi_boot_grace_over_ = true;
     }
     declare(ALARM_HMI_LINK_LOST, hmi_boot_grace_over_, now_ms);
     return;
   }
-  // A lost link stays lost until a new line arrives (finding H-134): after
+  // A lost link stays lost until a new line arrives (finding PRB-134): after
   // 49.7 days of silence the age of the last line is small again.
   if (hmi_lost_ && in.hmi_last_line_ms != hmi_lost_stamp_) {
     hmi_lost_ = false;
@@ -408,7 +408,7 @@ void AlarmDetectors::checkFanSpeed(const AlarmInputs &in, uint32_t now_ms)
     case FAN_GUARD_ABSENT:
       // The guard withdraws the failure of a fan that is off, so that an old
       // one of its own does not stay for ever. What a start-up test found is
-      // another matter (finding H-52): the fan is off as soon as that test
+      // another matter (finding PRB-52): the fan is off as soon as that test
       // ends, and withdrawing here threw its result away in one cycle. That
       // one goes only when the fan, energised and past its spin-up, turns
       // well.

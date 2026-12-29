@@ -91,7 +91,7 @@ int wait_analog_rail()
 }
 
 // The restarts the bench can cause on purpose ("crash=..." below), to check
-// what survives them (the kept clock, H-80) and that the watchdogs restart.
+// what survives them (the kept clock, PRB-80) and that the watchdogs restart.
 // Run 200 ms later from an esp_timer, so that the HTTP answer goes out first.
 void benchCrashAbort(void *)
 {
@@ -258,7 +258,7 @@ extern "C" void app_main(void)
     ESP_LOGI(TAG, "supply monitors ready");
   }
   // Before anything reads the clock: the baby profiles and the alarm log
-  // stamp with it from their start (finding H-80).
+  // stamp with it from their start (finding PRB-80).
   systemClockKeepRestore();
   const DeviceSettings &settings = storedSettingsLoad();
   sensorsStart(settings);

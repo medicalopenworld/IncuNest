@@ -202,7 +202,7 @@ void wdtPiece(void *opaque, const char *msg)
 } // namespace
 
 // Called by ESP-IDF in the interrupt of the task watchdog, after it printed
-// the blamed tasks and before the panic (finding H-137). The list is read
+// the blamed tasks and before the panic (finding PRB-137). The list is read
 // without the lock of the watchdog, which ESP-IDF has just released: the
 // unit restarts right after, whatever is read here.
 extern "C" void esp_task_wdt_isr_user_handler(void)

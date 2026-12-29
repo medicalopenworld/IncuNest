@@ -660,7 +660,7 @@ void build_chart()
   // LVGL 8.4.0 frees the Y table of a series when the chart is deleted and
   // forgets the X table of a scatter chart (fixed in its release/v8.4 branch,
   // never released): every drawing of this chart would leave 2 bytes a point
-  // behind (finding H-140). With a table of our own LVGL has nothing to free.
+  // behind (finding PRB-140). With a table of our own LVGL has nothing to free.
   // One chart at a time: the previous one is deleted before this one is built.
   static lv_coord_t s_x_points[kDispWeightPointsMax];
   lv_chart_set_ext_x_array(chart, ser, s_x_points);

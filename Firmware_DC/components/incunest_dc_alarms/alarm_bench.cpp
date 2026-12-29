@@ -206,7 +206,7 @@ void AlarmSim::set(SimChannel channel, SimMode mode, float value, uint32_t now_m
   }
   // A failure that is asked for again keeps counting from where it began.
   const bool same_failure = (mode == SimMode::Fail && s.mode == SimMode::Fail);
-  // A sensor that fails keeps its last good reading (finding H-87): after a
+  // A sensor that fails keeps its last good reading (finding PRB-87): after a
   // made-up value that is the made-up value, otherwise the real one.
   const bool held = (mode == SimMode::Fail) && (s.mode == SimMode::Value || (same_failure && s.held));
   s.mode    = mode;
@@ -259,7 +259,7 @@ bool AlarmSim::apply(AlarmInputs *in, uint32_t now_ms)
         } else {
           // As a real failure of every source of air temperature: the
           // temperature keeps its last good reading, and that reading is the
-          // one from before (finding H-87). The humidity reads 0, as a real
+          // one from before (finding PRB-87). The humidity reads 0, as a real
           // one does once it is stale.
           if (s.held) {
             in->air_c = s.value;

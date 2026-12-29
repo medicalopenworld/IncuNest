@@ -59,7 +59,7 @@ void UI_BenchFreeze(uint32_t ms);
 void UI_BenchMarks(bool on);
 // Bench: writes `kb` kB to a file of the filesystem in blocks of 4 kB, one
 // every `gap_ms`, renames it into place and removes it (the cost of the
-// writes of the trend to the picture of the panel, H-97). In the log.
+// writes of the trend to the picture of the panel, PRB-97). In the log.
 void UI_BenchFsWrite(uint32_t kb, uint32_t gap_ms);
 
 void LVGL_Lock(void);

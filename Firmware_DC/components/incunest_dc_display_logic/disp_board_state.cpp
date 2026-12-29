@@ -295,7 +295,7 @@ bool dispParseTime(const char *line, DispTime *out)
 
 bool dispParseState(const char *line, DispState *out)
 {
-  // Every field, no fewer (finding H-135): the board of this firmware always
+  // Every field, no fewer (finding PRB-135): the board of this firmware always
   // writes the 24. A line cut short at a comma used to be taken, with
   // defaults for what was missing ("no alarm known", "nobody in charge").
   constexpr int kFields = 24;

@@ -1,5 +1,5 @@
 // A heater that takes current while ordered off, as pure logic
-// (heater_stuck.h, finding H-86).
+// (heater_stuck.h, finding PRB-86).
 #include <cmath>
 
 #include <unity.h>

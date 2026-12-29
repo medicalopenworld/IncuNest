@@ -62,7 +62,7 @@ void logReport(const DeviceSettings &s, const SettingsLoadReport &r, int writes)
              static_cast<double>(settings_defaults::kSkinSetpointMax));
   }
   if (s.calibrationError) {
-    // Not a warning (finding H-36): no unit is calibrated one by one.
+    // Not a warning (finding PRB-36): no unit is calibrated one by one.
     ESP_LOGI(TAG, "no two-point calibration stored for the skin probe (cal_ref_rng = 0): read with "
                   "its nominal curve");
   }

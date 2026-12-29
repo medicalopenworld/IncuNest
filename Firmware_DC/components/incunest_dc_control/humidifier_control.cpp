@@ -47,7 +47,7 @@ HumidifierOutputs HumidifierControl::update(const HumidifierInputs &in, uint32_t
   if (pid_.automatic()) {
     if (reading) {
       // The integral gain only inside the band, on either side (finding
-      // H-68), as the air loop of the heater.
+      // PRB-68), as the air loop of the heater.
       const bool near = std::fabs(in.humidity_pct - in.setpoint_pct) < kHumidifierIntegralBand;
       if (near && !ki_on_) {
         pid_.setTunings(kHumidifierKp, kHumidifierKi, kHumidifierKd);

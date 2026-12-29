@@ -70,7 +70,7 @@ void writeDefaults(KvStore &kv)
   kv.setU8(NS_CFG, KEY_SKIN_T_MAX_REV, d::kSkinCutoutRev);
   setFloat(kv, NS_CFG, KEY_AIR_T_MAX, d::kAirCutout);
   // The current firmware writes the telemetry periods to mb_cfg but reads
-  // them from mb_gprs (finding H-34): kept, so that the NVS of a unit
+  // them from mb_gprs (finding PRB-34): kept, so that the NVS of a unit
   // initialised by either firmware is the same.
   kv.setI32(NS_CFG, KEY_ACT_PERIOD, d::kActuatingPeriodS);
   kv.setI32(NS_CFG, KEY_PHOTO_PERIOD, d::kPhototherapyPeriodS);
@@ -218,14 +218,14 @@ void readConfig(KvStore &kv, DeviceSettings *s, SettingsLoadReport *r)
   s->serialNumber = getI32Or(kv, NS_CFG, KEY_SERIAL, 0);
   s->controlMode  = getU8Or(kv, NS_CFG, KEY_CTRL_MODE, d::kControlMode);
   if (s->controlMode > 1) {
-    // Neither skin (0) nor air (1): the default (finding H-35). The current
+    // Neither skin (0) nor air (1): the default (finding PRB-35). The current
     // firmware keeps the value, and whatever is not 0 counts as air.
     s->controlMode = d::kControlMode;
     r->corrected |= FIELD_CTRL_MODE;
   }
 
   // The setpoint is checked against the range of the stored mode (finding
-  // H-03/H-57). The current firmware checks the air range whatever the mode
+  // PRB-03/PRB-57). The current firmware checks the air range whatever the mode
   // and falls back to 32 (EEPROM.cpp:318-322), so a unit left in skin mode
   // with an air setpoint would resume skin control at it.
   const float fallback         = settingsDefaultSetpoint(s->controlMode);
@@ -236,7 +236,7 @@ void readConfig(KvStore &kv, DeviceSettings *s, SettingsLoadReport *r)
   }
   s->desiredControlHumidity = getU8Or(kv, NS_CFG, KEY_CTRL_HUM, d::kHumiditySetpoint);
   if (s->desiredControlHumidity > 100) {
-    // Not a relative humidity (finding H-35): the default. The same window as
+    // Not a relative humidity (finding PRB-35): the default. The same window as
     // an order of the display, 0 to 100. The current firmware keeps it.
     s->desiredControlHumidity = d::kHumiditySetpoint;
     r->corrected |= FIELD_CTRL_HUM;
@@ -401,7 +401,7 @@ void readState(KvStore &kv, bool restore_state, DeviceSettings *s, SettingsLoadR
   }
 }
 
-// Finding H-12. Every unit initialised before 2026-12-26, by either firmware,
+// Finding PRB-12. Every unit initialised before 2026-12-26, by either firmware,
 // stored a skin cut-out of 37.5, the highest skin set point itself. It is
 // raised to the new default once; KEY_SKIN_T_MAX_REV says it was looked at, so
 // that a 37.5 written on purpose afterwards stays. Any other stored value was
@@ -410,7 +410,7 @@ void raiseLegacySkinCutout(KvStore &kv, SettingsLoadReport *r)
 {
   // Only on what was read for sure: with a read that failed, the mark of
   // "already looked at" would be written over a cut-out never looked at, and
-  // the old 37.5 C would stay for good (found with finding H-132).
+  // the old 37.5 C would stay for good (found with finding PRB-132).
   uint8_t rev          = 0;
   const KvStatus got   = kv.getU8(NS_CFG, KEY_SKIN_T_MAX_REV, &rev);
   if (got == KvStatus::Error || (got == KvStatus::Ok && rev >= d::kSkinCutoutRev)) {
@@ -461,7 +461,7 @@ SettingsLoadReport settingsLoad(KvStore &kv, bool restore_state, DeviceSettings 
     // hasKey() answers false to any failure of the store, not only to a key
     // that is not there. Taken as a first boot, a read that failed would
     // erase the calibration, the configuration and the stored state, the
-    // lock of the heater with them (finding H-132). Asked again as a value,
+    // lock of the heater with them (finding PRB-132). Asked again as a value,
     // the store tells the two apart: only a key that is missing is a first
     // boot. On an error nothing is erased or written, and what cannot be read
     // takes its default in memory.

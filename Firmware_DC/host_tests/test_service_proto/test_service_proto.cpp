@@ -81,7 +81,7 @@ void test_parse_report_rejects_malformed(void) {
   // n dice 4 pero solo hay tres entradas
   TEST_ASSERT_FALSE(service_proto_parse_report(
       "CTRL,SERVICE,4,0,12,5000,12,1,30,10000,30,2,2001,2000,2001", &r));
-  // entrada a medias (tambien la linea de tres campos de antes de H-95)
+  // entrada a medias (tambien la linea de tres campos de antes de PRB-95)
   TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,12", &r));
   TEST_ASSERT_FALSE(service_proto_parse_report("CTRL,SERVICE,1,0,12,5000", &r));
   // campos de mas
