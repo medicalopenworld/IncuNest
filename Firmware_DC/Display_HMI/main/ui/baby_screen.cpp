@@ -657,6 +657,13 @@ void build_chart()
   lv_chart_set_axis_tick(chart, LV_CHART_AXIS_PRIMARY_Y, 6, 3, 5, 2, true, 60);
   lv_chart_set_axis_tick(chart, LV_CHART_AXIS_PRIMARY_X, 6, 3, ax.x_ticks, 1, true, 30);
   lv_chart_series_t *ser = lv_chart_add_series(chart, blue(), LV_CHART_AXIS_PRIMARY_Y);
+  // LVGL 8.4.0 frees the Y table of a series when the chart is deleted and
+  // forgets the X table of a scatter chart (fixed in its release/v8.4 branch,
+  // never released): every drawing of this chart would leave 2 bytes a point
+  // behind (finding H-140). With a table of our own LVGL has nothing to free.
+  // One chart at a time: the previous one is deleted before this one is built.
+  static lv_coord_t s_x_points[kDispWeightPointsMax];
+  lv_chart_set_ext_x_array(chart, ser, s_x_points);
   for (int i = 0; i < s_weight.n; i++) {
     const int x = ax.by_day ? s_weight.p[i].day : i;
     lv_chart_set_next_value2(chart, ser, x, s_weight.p[i].grams);

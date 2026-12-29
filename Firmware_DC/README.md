@@ -727,6 +727,7 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 | 0.3.0 | 0.3.0 | Bloques 2 y 3, hallazgos de la auditoría, H-137 y arreglos de la revisión del bloque 1 (PR #90, #91 y #92). Los PR #91 y #92 no subieron el número: ver `docs/liberacion_primera_version.md` |
 | 0.4.0 | 0.3.0 | Sin la biblioteca ArduinoJson: el JSON se lee y se escribe con código propio (DIF-227 a DIF-229). La pantalla no cambia: no usa nada de eso |
 | 0.4.1 | 0.3.0 | Al encender con el control apagado, la placa le cuenta a la pantalla las últimas consignas usadas, y la pantalla las propone en vez de su mínimo (H-139) |
+| 0.4.1 | 0.3.1 | La gráfica de peso del bebé deja de perder memoria cada vez que se dibuja: un fallo de LVGL 8.4.0 que se evita desde el código propio (H-140). La placa base no cambia |
 ## Estructura
 
 | Carpeta | Contenido |
