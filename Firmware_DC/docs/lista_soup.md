@@ -226,4 +226,34 @@ Opciones nuevas de la 6.0.3 que entran con su valor por defecto: `CONFIG_ESP_HTT
 
 **Qué pruebas del banco hay que repetir.** Todas las que dependen de lo anterior: arranque en frío y reinicios, enlace entre placa y pantalla, sensores, PWM de calefactor, ventilador, lámpara y zumbador, alarmas, WiFi, conexión con ThingsBoard, actualización firmada con vuelta atrás, informe de fallos, y la estabilidad de la imagen de la pantalla. La prueba larga se repite con la 6.0.3.
 
+**Primeras medidas en el banco (2026-12-29).** Placa V19 del banco y su pantalla, actualizadas por WiFi de la 6.0.1 a la 6.0.3 (placa base 0.4.2, pantalla 0.3.2). Sólo cambia la aplicación: el cargador de arranque de las dos sigue siendo el de la 6.0.1. Todo apagado, sin terapia.
+
+| Qué | Con la 6.0.1 | Con la 6.0.3 |
+| --- | --- | --- |
+| Actualización firmada por WiFi | — | Aceptada dos veces: hecha por el código de la 6.0.1 y, después, por el de la 6.0.3. La imagen nueva se da por buena entre 4,3 s y 4,5 s después de arrancar, al llegar a la red |
+| Imagen sin firmar, e imagen firmada con un bit cambiado | — | Rechazadas las dos; la placa sigue con la que tenía |
+| Configuración guardada (NVS) y perfiles | — | Conservados en las dos placas tras las dos actualizaciones: número de serie, idioma, modo, consignas, cortes, horas de uso, perfiles de bebé, y el histórico de la pantalla |
+| Placa base, memoria interna libre | 46,9 kB a 58,0 kB (7,5 h) | 46,3 kB a 57,2 kB (15 min) |
+| Placa base, mayor bloque libre | 23,6 kB a 27,6 kB | 31,7 kB |
+| Placa base, mínimo de memoria interna | 45,3 kB a 46,4 kB | 39,8 kB a 40,1 kB. **No se pueden comparar:** ver abajo |
+| Memoria interna que gasta una petición cifrada (TLS) | 8,0 kB | 16,2 kB |
+| Pantalla, memoria interna libre | 49,1 kB a 49,3 kB | 48,2 kB a 48,6 kB |
+| Pantalla, interrupciones de imagen que llegan tarde | 0,29 % (6,4 h) | 0,32 % (15 min) |
+| Pantalla, imagen desplazada o transferencia rehecha desde cero | 0 | 0 |
+| Enlace entre placa y pantalla, líneas mal formadas | 0 nuevas | 0 |
+| Lecturas fallidas de la sonda de piel y del sensor de aire | 0 y 1 (3 min) | 0 y 1 (15 min) |
+| WiFi (WPA2), hora por red, huso horario por HTTPS, módem 2G en línea | Bien | Bien |
+| ThingsBoard por el puerto cifrado | No contesta (H-109) | Igual |
+| Servidor de banco sin credenciales o con credenciales malas | — | Rechazado (401) en las dos placas |
+
+Tres cosas que salen de estas medidas:
+
+- **El mínimo de memoria interna ya no significa lo mismo.** En la 6.0.3 la reserva de 32 kB no entra en la cuenta del mínimo (`heap_caps_init.c` pone a cero el mínimo de las regiones que se añaden después del arranque): nada más arrancar, el mínimo es 32 031 bytes menor que la memoria libre en las dos placas, y con la 6.0.1 era igual a ella. La cifra de la 6.0.3 es una cota inferior del mínimo real. Toca a `min_free_heap` de la telemetría y a cualquier umbral que se ponga sobre él. La memoria libre sí se cuenta igual en las dos versiones, y da lo mismo.
+- **Una conexión cifrada gasta el doble de memoria interna** (16,2 kB frente a 8,0 kB, medido en la petición del huso horario). Cabe, pero es margen que se pierde mientras dura la negociación.
+- **El paso «memoria» del test de hardware pide 40 kB libres.** En reposo hay de 46 kB a 57 kB. Durante la subida de una imagen por WiFi la memoria libre bajó a 42,0 kB. No hay cifra de la 6.0.1 en esa misma situación. Por mirar antes de dar por bueno el umbral.
+
+El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos versiones (0x0C con la 6.0.1; 0x19 y 0x69 con la 6.0.3); los siguientes, las cuatro esperadas. Es sólo el barrido de diagnóstico, no las lecturas. Por mirar.
+
+**Sin probar todavía con la 6.0.3:** un arranque en frío y el cargador de arranque nuevo (piden grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el PWM de calefactor, ventilador, lámpara y zumbador, las alarmas, el informe tras un fallo provocado, los envíos por 2G y la prueba larga.
+
 **Límites.** No se ha comparado el código de Mbed TLS ni el de lwIP (son repositorios aparte), ni se puede comparar el de las bibliotecas de WiFi. La comparación de los demás componentes es una lectura resumida, no una revisión línea a línea. El cargador de arranque de una placa sólo cambia si se graba por cable.
