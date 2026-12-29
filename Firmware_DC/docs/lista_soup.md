@@ -252,8 +252,37 @@ Tres cosas que salen de estas medidas (H-145):
 - **Una conexión cifrada gasta el doble de memoria interna** (16,2 kB frente a 8,0 kB, medido en la petición del huso horario). Cabe, pero es margen que se pierde mientras dura la negociación.
 - **El paso «memoria» del test de hardware pide 40 kB libres.** En reposo hay de 46 kB a 57 kB. Durante la subida de una imagen por WiFi la memoria libre bajó a 42,0 kB. No hay cifra de la 6.0.1 en esa misma situación. Por mirar antes de dar por bueno el umbral.
 
-El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos versiones (0x0C con la 6.0.1; 0x19 y 0x69 con la 6.0.3); los siguientes, las cuatro esperadas. Es sólo el barrido de diagnóstico, no las lecturas. Por mirar.
+El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos versiones (0x0C con la 6.0.1; 0x19 y 0x69, y en otro arranque 0x3C, con la 6.0.3); los siguientes, las cuatro esperadas (398 barridos seguidos en la noche de abajo). Es sólo el barrido de diagnóstico, no las lecturas. Por mirar.
 
-**Sin probar todavía con la 6.0.3:** un arranque en frío y el cargador de arranque nuevo (piden grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el PWM de calefactor, ventilador, lámpara y zumbador, las alarmas, el informe tras un fallo provocado, los envíos por 2G y la prueba larga.
+**Una noche en reposo con la 6.0.3 (2026-12-29, 6 h 47 min).** Las mismas dos placas, todo apagado, sin tocar nada: una lectura del estado de cada placa por minuto, 400 lecturas. La noche equivalente con la 6.0.1 es la del 2026-12-27 (449 lecturas, 7,5 h).
+
+| Qué | Con la 6.0.1 (7,5 h) | Con la 6.0.3 (6 h 47 min) |
+| --- | --- | --- |
+| Reinicios, alarmas, informes de fallo | 0, 0, 0 | 0, 0, 0 |
+| Lecturas sin respuesta | 0 | 0 de la pantalla; 1 de la placa base, que no es de la placa: el PC no encontró su dirección en esa lectura, y el tiempo de marcha de la placa siguió sin salto |
+| Placa base, memoria interna libre | 46,9 kB a 58,0 kB | 46,0 kB a 56,9 kB |
+| Placa base, mayor bloque libre | 27,6 kB al empezar, 26,6 kB al acabar | 31,7 kB toda la noche |
+| Placa base, mínimo de memoria interna | 46,4 kB al empezar, 45,7 kB al acabar | 39,8 kB toda la noche (no comparable, ver arriba) |
+| Placa base, mínimo de PSRAM | — | 1 924 452 bytes toda la noche |
+| Memoria interna de una petición cifrada (TLS) | 8,0 kB | 16,0 kB, sin crecer |
+| Pila libre de la tarea de ThingsBoard | 3668 bytes | De 3704 bytes a 3448 bytes en los primeros 48 min; sin cambio después |
+| Pantalla, memoria interna libre y su mínimo | — | 48,2 kB y 31,6 kB toda la noche |
+| Pantalla, interrupciones de imagen que llegan tarde | 0,29 % (6,4 h) | 0,26 % (3077 de 1 172 599 cuadros); la peor, 400 µs tarde |
+| Pantalla, imagen desplazada o transferencia rehecha desde cero | 0 | 0 |
+| Enlace, líneas mal formadas o demasiado largas, desbordamientos | 0 nuevas | 0 en 110 235 líneas recibidas por la pantalla; 0 en la placa base |
+| Lecturas fallidas de la sonda de piel | — | 1 de 122 832 |
+| Lecturas fallidas del sensor de aire | — | 0 de 24 567 |
+| Corrientes de calefactor, ventilador y lámpara | 0,0 A | 0,0 A |
+| Alimentación | — | 12,06 V; 0,26 A a 0,28 A |
+| WiFi | — | 1 asociación, 0 caídas, de −33 dBm a −32 dBm |
+| Módem 2G | — | En línea toda la noche, 0 caídas |
+| ThingsBoard por el puerto cifrado | No contesta (H-109) | Igual: un intento cada 41 s, toda la noche |
+| Estado de la sonda de pulsioximetría | Cambió 7 veces entre 4 y 1 | 4 toda la noche |
+
+No sale nada nuevo. La memoria no baja con las horas: ni la libre, ni el mínimo, ni el mayor bloque, y la pila de la tarea de ThingsBoard se queda quieta tras la primera hora. El fallo suelto de la sonda de piel (hacia las 02:30) no dejó rastro: el registro de la placa ya no lo guardaba por la mañana. Que la sonda de pulsioximetría no cambiase de estado esta noche y sí la del 2026-12-27 no se puede achacar a la versión: no se ha buscado la causa de aquellos cambios ni se sabe si la sonda estaba colocada igual las dos noches. Las 24 peticiones de reinicio de la transferencia de imagen que cuenta la pantalla son las que hace ella misma al escribir su histórico en la flash.
+
+Es una noche en reposo: no sustituye a la prueba larga con terapia.
+
+**Sin probar todavía con la 6.0.3:** un arranque en frío y el cargador de arranque nuevo (piden grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el PWM de calefactor, ventilador, lámpara y zumbador, las alarmas, el informe tras un fallo provocado, los envíos por 2G y la prueba larga con terapia.
 
 **Límites.** No se ha comparado el código de Mbed TLS ni el de lwIP (son repositorios aparte), ni se puede comparar el de las bibliotecas de WiFi. La comparación de los demás componentes es una lectura resumida, no una revisión línea a línea. El cargador de arranque de una placa sólo cambia si se graba por cable.
