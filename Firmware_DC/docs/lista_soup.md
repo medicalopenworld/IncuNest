@@ -246,7 +246,7 @@ Opciones nuevas de la 6.0.3 que entran con su valor por defecto: `CONFIG_ESP_HTT
 | ThingsBoard por el puerto cifrado | No contesta (H-109) | Igual |
 | Servidor de banco sin credenciales o con credenciales malas | — | Rechazado (401) en las dos placas |
 
-Tres cosas que salen de estas medidas:
+Tres cosas que salen de estas medidas (H-145):
 
 - **El mínimo de memoria interna ya no significa lo mismo.** En la 6.0.3 la reserva de 32 kB no entra en la cuenta del mínimo (`heap_caps_init.c` pone a cero el mínimo de las regiones que se añaden después del arranque): nada más arrancar, el mínimo es 32 031 bytes menor que la memoria libre en las dos placas, y con la 6.0.1 era igual a ella. La cifra de la 6.0.3 es una cota inferior del mínimo real. Toca a `min_free_heap` de la telemetría y a cualquier umbral que se ponga sobre él. La memoria libre sí se cuenta igual en las dos versiones, y da lo mismo.
 - **Una conexión cifrada gasta el doble de memoria interna** (16,2 kB frente a 8,0 kB, medido en la petición del huso horario). Cabe, pero es margen que se pierde mientras dura la negociación.

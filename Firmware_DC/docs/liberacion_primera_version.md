@@ -146,7 +146,7 @@ Nada de lo siguiente está hecho. Casi todo pide a una persona delante del equip
 
 ## 5. Fallos y límites conocidos
 
-La lista completa está en el registro interno de hallazgos del proyecto (144 a fecha del 2026-12-29) y, para lo que toca a la seguridad, en los «Límites conocidos de cada requisito» de [seguridad_software.md](seguridad_software.md). Aquí van los que siguen abiertos en el firmware de DC y pesan en la decisión de liberar. Los asuntos de seguridad de la información no se detallan en este documento porque el repositorio es público.
+La lista completa está en el registro interno de hallazgos del proyecto (145 a fecha del 2026-12-29) y, para lo que toca a la seguridad, en los «Límites conocidos de cada requisito» de [seguridad_software.md](seguridad_software.md). Aquí van los que siguen abiertos en el firmware de DC y pesan en la decisión de liberar. Los asuntos de seguridad de la información no se detallan en este documento porque el repositorio es público.
 
 | Asunto | Estado |
 | --- | --- |
@@ -161,7 +161,7 @@ La lista completa está en el registro interno de hallazgos del proyecto (144 a 
 | Varios umbrales y plazos son elecciones provisionales sin medida que las respalde (2,0 A de la lámpara, 60 s del medidor del calefactor, entre otros) | A confirmar |
 | Actualización remota con una terapia en marcha (H-137) | Arreglada la grabación por WiFi de banco; sin medir por ThingsBoard |
 
-Otros hallazgos abiertos, en el registro interno: H-13, H-115, H-119, H-120, H-121, H-123 (una parte), H-124 (una parte), H-129 (una parte), H-130, H-131, H-142, H-143 y H-144.
+Otros hallazgos abiertos, en el registro interno: H-13, H-115, H-119, H-120, H-121, H-123 (una parte), H-124 (una parte), H-129 (una parte), H-130, H-131, H-142, H-143, H-144 y H-145.
 
 La norma pide además valorar cada fallo conocido y dejar escrito que no supone un riesgo inaceptable (5.8.3). Esa valoración no está hecha: necesita el expediente de riesgos, que todavía no existe.
 
