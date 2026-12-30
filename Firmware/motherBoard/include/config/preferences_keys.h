@@ -100,3 +100,5 @@ constexpr char KEY_FTEST_RUN[]   = "run";
 constexpr char KEY_FTEST_FW[]    = "fw";
 constexpr char KEY_FTEST_SB_FW[] = "sb_fw";
 constexpr char KEY_FTEST_PROBE[] = "probe";
+// ICCID de la SIM que consta activada (modules/factory_test/sim_active_store.h).
+constexpr char KEY_FTEST_SIM_OK[] = "sim_ok";
