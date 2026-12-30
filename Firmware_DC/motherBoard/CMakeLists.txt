@@ -10,7 +10,7 @@ set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../components")
 
 # Version of this board, major.minor.patch (Firmware_DC/README.md, "Versiones").
 # It goes up in the same pull request that changes what this image does.
-set(PROJECT_VER "0.4.5")
+set(PROJECT_VER "0.4.6")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 

@@ -1,6 +1,6 @@
 # IncuNest-DC: especificación de requisitos del software
 
-**Estado: borrador del 2026-12-30, sin revisar ni aprobar.** Es la primera redacción de los requisitos del software de DC. No se ha escrito antes que el código: se ha deducido del código tal como está, con la placa base 0.4.5 y la pantalla 0.3.2 (rama `incunest-dc-release-prep`, sobre el commit `ea46d299` de `incunest-dc`). Dice, por tanto, lo que el software hace hoy, no lo que debería hacer; lo que se sabe que falta o que no cumple una norma está en los apartados 5 y 7.
+**Estado: borrador del 2026-12-30, sin revisar ni aprobar.** Es la primera redacción de los requisitos del software de DC. No se ha escrito antes que el código: se ha deducido del código tal como está, con la placa base 0.4.6 y la pantalla 0.3.2 (rama `incunest-dc-release-prep`, sobre el commit `ea46d299` de `incunest-dc`). Dice, por tanto, lo que el software hace hoy, no lo que debería hacer; lo que se sabe que falta o que no cumple una norma está en los apartados 5 y 7.
 
 Responde al apartado 5.2 de la IEC 62304 (análisis de los requisitos del software). El texto completo de esa norma no está disponible en el proyecto: sus apartados se citan de memoria y hay que comprobarlos antes de una auditoría. Las cláusulas de la IEC 60601-2-19 sí se han leído en la norma.
 
@@ -261,9 +261,9 @@ Además, sin norma que lo pida pero con efecto en el uso: la alarma de batería 
 5. **Lo que no cumple** del apartado 5.
 6. **Numeración.** La serie SWR-nn tiene dos cifras y este documento llega a SWR-97. Para caber, varios requisitos juntan más de un comportamiento, y lo correcto es uno por requisito. Hay que decidir si la serie pasa a tres cifras antes de partirlos.
 7. **Hallazgos que han salido al escribirlo** (en el registro de hallazgos):
-   - PRB-148: la alarma de fallo del cargador (anexo A, alarma 24) no salta si el BQ25730 deja de contestar pero su patilla CHRG_OK sigue dando lectura, que es lo normal: no hace lo que dice DIF-201.
+   - PRB-148: la alarma de fallo del cargador (anexo A, alarma 24) no saltaba si el BQ25730 dejaba de contestar mientras su patilla CHRG_OK seguía dando lectura, que es lo normal: no hacía lo que dice DIF-201. **Arreglado en la placa base 0.4.6**, con su prueba de PC (`test_dc_charger_silence`); sin probar en el banco.
    - PRB-149: la orden remota de cambiar la red WiFi no pasa las mismas comprobaciones que la que llega por el enlace.
-   - PRB-150: el calor que pide el test de hardware o el banco no espera a la prueba de arranque del calefactor cuando está pendiente (SWR-31); el control sí.
+   - PRB-150: el calor que pide el test de hardware o el banco no espera a la prueba de arranque del calefactor cuando está pendiente (SWR-31) ni pasa por el tope de la alimentación (SWR-27); el control sí. El test usa el 40 %, por debajo de cualquier tope, así que el tope sólo se salta desde el servidor de banco.
 8. **Comentarios y documentos atrasados** que esta lectura ha encontrado y que hay que poner al día: el apartado 5.1 de la arquitectura (longitud de la línea y qué cuenta como señal de vida), su apartado 5.2 (cuál es el sensor redundante), el README de `incunest_dc_control` (parte integral del modo piel; duración de la prueba del calefactor) y el apartado «Funciones de ARD que DC todavía no tiene» de las diferencias (el test de hardware ya está).
 
 ## Anexo A. Alarmas
@@ -292,7 +292,7 @@ Prioridades: alta, media y baja. «Enclavada»: sigue señalada, aunque su causa
 | 20 | Fallo de la lámpara | Media | Lámpara ordenada con menos de 0,05 A o sin medida durante 5 s; o exceso de corriente (SWR-09) | 0,08 A o más, o se apaga la fototerapia | No | Nada (el exceso apaga la lámpara) | SWR-09, SWR-41 |
 | 21 | Batería baja | Alta | **Desactivada en esta versión.** Batería descargándose con el 10 % o menos | — | No | Nada | SWR-45 |
 | 23 | Calefactor que no se apaga | Alta | Calefactor mandado a cero y más de 3,0 A de corriente total (SWR-01), o guardada de antes de un reinicio | No se retira hasta apagar y encender | Sí | C, V, H, L, B | SWR-01, SWR-06 |
-| 24 | Fallo del cargador | Baja | Más de 30 s sin una lectura válida de la red, o falla la configuración del cargador al volver la red (ver PRB-148) | Deja de cumplirse | No | Nada | DIF-201 |
+| 24 | Fallo del cargador | Baja | El cargador lleva 30 s sin contestar, o pasan 30 s sin ninguna lectura válida de la red, o falla la configuración del cargador al volver la red | Deja de cumplirse | No | Nada | DIF-201 |
 | 25 | Sobrecarga del humidificador | Baja | El conector del humidificador señala sobrecarga con el humidificador encendido | Se apaga el control de humedad | No | Nada (el control ya lo apaga) | SWR-38 |
 | 26 | Terapia interrumpida | Media | Arranque en frío con una terapia guardada como en marcha | El operador la rearma o enciende una terapia | Sí | Nada | SWR-11 |
 | 27 | Control apagado con bebé | Media | Control de temperatura apagado 15 min con un bebé registrado y sin salida anotada | Se enciende el control, se anota la salida o el operador la rearma | Sí | Nada | SWR-12 |
