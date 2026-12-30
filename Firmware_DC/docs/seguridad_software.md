@@ -10,7 +10,7 @@ Este documento reúne las tres piezas mínimas de documentación que acompañan 
 2. la lista inicial de peligros, que es el arranque del expediente de riesgos (ISO 14971);
 3. los requisitos de seguridad del software, cada uno con su prueba.
 
-No sustituye al plan de desarrollo, a la especificación de requisitos completa ni al expediente de riesgos. Esos documentos no existen todavía.
+No sustituye al plan de desarrollo ([plan_desarrollo_software.md](plan_desarrollo_software.md)), a la especificación de requisitos completa ([especificacion_requisitos_software.md](especificacion_requisitos_software.md), que sigue la numeración desde SWR-13) ni al expediente de riesgos, que no existe todavía.
 
 ## 1. Clase de seguridad del software
 

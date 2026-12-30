@@ -45,7 +45,7 @@ Este reparto tiene una consecuencia que hay que resolver antes de una auditoría
 | --- | --- | --- | --- |
 | 5.1 Planificación | Este plan | `docs/plan_desarrollo_software.md` | Borrador |
 | 5.2 Requisitos | Requisitos de seguridad SWR-01 a SWR-12 | [seguridad_software.md](seguridad_software.md) | Borrador |
-| 5.2 Requisitos | Requisitos funcionales | No hay documento propio. Hoy son: el comportamiento del firmware anterior, más [diferencias_ard_dc.md](diferencias_ard_dc.md), más las listas de comprobaciones `e1_*_lista_de_comprobaciones.md` | **Falta** |
+| 5.2 Requisitos | Requisitos del resto del software, SWR-13 a SWR-97 | [especificacion_requisitos_software.md](especificacion_requisitos_software.md), deducida del código el 2026-12-30 | Borrador, sin revisar |
 | 5.3 Arquitectura | Descripción de la arquitectura | [arquitectura_software.md](arquitectura_software.md) | Borrador |
 | 5.4 Diseño detallado | Comentarios de cabecera de cada unidad y sus pruebas | El código | Sin documento |
 | 5.5 Implementación y verificación de unidades | Código y pruebas de PC | `components/`, `host_tests/` | En marcha |
@@ -114,7 +114,7 @@ Las diferencias de comportamiento con el firmware anterior no son problemas: tie
 
 ## 9. Trazabilidad
 
-Hoy existe en un sentido: de cada requisito de seguridad a los elementos que lo cumplen y a las pruebas que lo verifican (apartado 8 de [arquitectura_software.md](arquitectura_software.md)), y de cada peligro a sus requisitos ([seguridad_software.md](seguridad_software.md)). Falta la de los requisitos funcionales, porque no hay documento de requisitos funcionales.
+Hoy existe en un sentido: de cada requisito de seguridad a los elementos que lo cumplen y a las pruebas que lo verifican (apartado 8 de [arquitectura_software.md](arquitectura_software.md)), y de cada peligro a sus requisitos ([seguridad_software.md](seguridad_software.md)). Desde el 2026-12-30 hay además una especificación de requisitos del resto del software ([especificacion_requisitos_software.md](especificacion_requisitos_software.md)), con la prueba de PC de cada uno; le falta la trazabilidad hacia los peligros, hacia las pruebas del banco y hacia el código.
 
 ## 10. Qué le falta al proceso
 
@@ -122,7 +122,7 @@ Por orden de importancia para poder defender una primera versión:
 
 1. **Una persona que revise.** La verificación independiente no puede descansar sólo en sesiones de un asistente. Hace falta decidir quién revisa y firma, y con qué alcance.
 2. **Expediente de riesgos (ISO 14971).** Sólo hay una lista inicial de peligros. Sin él no se puede cerrar la valoración de los fallos del software de terceros ni justificar la clase de seguridad.
-3. **Requisitos funcionales escritos.** Hoy se deducen del firmware anterior y de las diferencias.
+3. **Requisitos funcionales revisados.** Hay un primer borrador ([especificacion_requisitos_software.md](especificacion_requisitos_software.md)), deducido del código: falta que lo revise una persona y que cuelgue de unos requisitos del sistema.
 4. **Prueba del sistema** en una incubadora real, con un protocolo escrito antes.
 5. **Plan de mantenimiento** (apartado 6 de la norma): cómo se reciben los problemas del campo, cómo se decide una corrección y cómo se sigue el software de terceros.
 6. **Norma de codificación y análisis estático.** No hay ninguno de los dos.

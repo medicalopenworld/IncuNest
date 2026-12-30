@@ -188,7 +188,7 @@ La norma pide además valorar cada fallo conocido y dejar escrito que no supone 
 4. Clave de firma de liberación y procedimiento de compilación (apartado 2).
 5. Lo que falta de la lista SOUP ([lista_soup.md](lista_soup.md), apartado 5).
 6. Hecho: biblioteca ArduinoJson retirada (PR #94, 2026-12-26; [lista_soup.md](lista_soup.md), apartado 5).
-7. Documentos que no existen: especificación de requisitos completa y expediente de riesgos (ISO 14971). Del plan de desarrollo y de la arquitectura hay borradores sin revisar: [plan_desarrollo_software.md](plan_desarrollo_software.md) y [arquitectura_software.md](arquitectura_software.md).
+7. Documento que no existe: el expediente de riesgos (ISO 14971). Del plan de desarrollo, de la arquitectura y, desde el 2026-12-30, de la especificación de requisitos hay borradores sin revisar: [plan_desarrollo_software.md](plan_desarrollo_software.md), [arquitectura_software.md](arquitectura_software.md) y [especificacion_requisitos_software.md](especificacion_requisitos_software.md).
 8. Fijar la versión 1.0.0 en las dos placas, etiquetar el commit y archivar las imágenes con sus huellas.
 
 Los puntos 1 a 4 son los que hacen falta para una primera versión de uso en pruebas. Los puntos 5 a 7 son los que pide además un producto certificable.
