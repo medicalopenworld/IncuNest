@@ -26,8 +26,17 @@ esp_err_t i2cBusInit(I2cBus bus);
 // Removes the AirSensor bus and gives its pads back to the USB port.
 void i2cBusReleaseAirSensor(void);
 
-// true if a device answers at this 7-bit address.
+// true if a device answers at this 7-bit address. For start-up and for the
+// bench only, never between the readings of a sensor: the probe of the
+// driver runs at 100 kHz whatever the speed of the bus, takes anything that
+// is not a NACK for an answer, and can leave the transfer that follows it
+// answered as failed (finding H-147).
 bool i2cBusProbe(I2cBus bus, uint8_t address);
+
+// Resets the I2C peripheral of the bus and frees a device left holding the
+// data line (clock pulses and a STOP). Call from the task that owns the bus,
+// between transfers.
+void i2cBusRecover(I2cBus bus);
 
 // Fills found[] with the addresses that answer (0x08..0x77), in ascending
 // order, and returns how many there are (at most max).

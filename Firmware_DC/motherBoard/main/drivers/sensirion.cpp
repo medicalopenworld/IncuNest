@@ -20,21 +20,31 @@ uint8_t crc8(const uint8_t *data)
   return crc;
 }
 
-bool command(I2cBus bus, uint8_t address, uint16_t code)
+SensirionFault s_fault = {};
+
+bool command(I2cBus bus, uint8_t address, uint16_t code, SensirionStep step = SensirionStep::Command)
 {
   const uint8_t out[2] = {static_cast<uint8_t>(code >> 8), static_cast<uint8_t>(code)};
-  return i2cBusWrite(bus, address, out, sizeof(out)) == ESP_OK;
+  const esp_err_t err  = i2cBusWrite(bus, address, out, sizeof(out));
+  if (err != ESP_OK) {
+    s_fault = {step, err, {}};
+  }
+  return err == ESP_OK;
 }
 
 // Reads `words` 16-bit values, each followed by its CRC.
 bool readWords(I2cBus bus, uint8_t address, uint16_t *values, int words)
 {
   uint8_t in[6] = {};
-  if (words > 2 || i2cBusRead(bus, address, in, static_cast<size_t>(words) * 3) != ESP_OK) {
+  const esp_err_t err = (words > 2) ? ESP_ERR_INVALID_ARG
+                                    : i2cBusRead(bus, address, in, static_cast<size_t>(words) * 3);
+  if (err != ESP_OK) {
+    s_fault = {SensirionStep::Read, err, {}};
     return false;
   }
   for (int i = 0; i < words; i++) {
     if (crc8(&in[i * 3]) != in[i * 3 + 2]) {
+      s_fault = {SensirionStep::Crc, 0, {in[0], in[1], in[2], in[3], in[4], in[5]}};
       return false;
     }
     values[i] = static_cast<uint16_t>((in[i * 3] << 8) | in[i * 3 + 1]);
@@ -55,6 +65,8 @@ constexpr TickType_t kShtc3WakeUp  = pdMS_TO_TICKS(1);  // 240 us at most
 constexpr TickType_t kShtc3Convert = pdMS_TO_TICKS(13); // 12.1 ms at most
 
 } // namespace
+
+SensirionFault sensirionLastFault(void) { return s_fault; }
 
 bool sht4xRead(I2cBus bus, uint8_t address, float *celsius, float *humidity_pct)
 {
@@ -105,7 +117,7 @@ bool shtc3Detect(I2cBus bus)
 bool shtc3Read(I2cBus bus, float *celsius, float *humidity_pct)
 {
   uint16_t raw[2] = {0, 0};
-  if (!command(bus, ROOM_SENSOR_SHTC3_I2C_ADDRESS, kShtc3Wake)) {
+  if (!command(bus, ROOM_SENSOR_SHTC3_I2C_ADDRESS, kShtc3Wake, SensirionStep::Wake)) {
     return false;
   }
   vTaskDelay(kShtc3WakeUp + 1);

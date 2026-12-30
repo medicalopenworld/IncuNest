@@ -72,33 +72,37 @@ void addNumber(Writer &out, const char *name, float value, int decimals)
   }
 }
 
-constexpr uint32_t kBusScanPeriodMs = 60000;
+// What answers on each bus, as boardStateScanBuses() found it at start-up.
+// The scan addresses every device with the probe of the I2C driver. Until
+// 2026-12-30 it was done inside the state query, from the HTTP task and once
+// a minute: with the sensors being read from their own task it gave addresses
+// where there is nothing, on both buses, cost readings of the air sensor, of
+// the skin probe ADC and of the charger, and raised the alarm of the air
+// sensor (finding H-147). At start-up nothing else uses the buses.
+uint8_t s_found[16];
+uint8_t s_found_j14[16];
+size_t s_count     = 0;
+size_t s_count_j14 = 0;
+uint32_t s_scan_ms = 0;
+bool s_scanned     = false;
 
 } // namespace
+
+void boardStateScanBuses(void)
+{
+  s_count     = i2cBusScan(I2cBus::Main, s_found, sizeof(s_found));
+  // Empty when J14 is left as USB port (no air sensor found at start-up).
+  s_count_j14 = i2cBusScan(I2cBus::AirSensor, s_found_j14, sizeof(s_found_j14));
+  s_scan_ms   = esp_log_timestamp();
+  s_scanned   = true;
+}
 
 size_t boardStateJson(char *buf, size_t len)
 {
   Writer out = {buf, len, 0};
   out.add(",\"board\":{\"mains_ok\":%d", mainsPresentPin() ? 1 : 0);
 
-  // What answers on each bus. Scanned once a minute at most, not in every
-  // query: a scan addresses every device, and one that lands in the middle of
-  // a conversion of the air sensor or of the skin probe ADC costs that reading
-  // (measured: a state query every 2 s lost about half the air readings).
-  static uint8_t s_found[16];
-  static uint8_t s_found_j14[16];
-  static size_t s_count       = 0;
-  static size_t s_count_j14   = 0;
-  static uint32_t s_scan_ms   = 0;
-  static bool s_scanned       = false;
-  const uint32_t now_ms       = esp_log_timestamp();
-  if (!s_scanned || (now_ms - s_scan_ms) >= kBusScanPeriodMs) {
-    s_count     = i2cBusScan(I2cBus::Main, s_found, sizeof(s_found));
-    // Empty when J14 is left as USB port (no air sensor found at start-up).
-    s_count_j14 = i2cBusScan(I2cBus::AirSensor, s_found_j14, sizeof(s_found_j14));
-    s_scan_ms   = now_ms;
-    s_scanned   = true;
-  }
+  const uint32_t now_ms = esp_log_timestamp();
   out.add(",\"i2c\":[");
   for (size_t i = 0; i < s_count; i++) {
     out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(s_found[i]));
@@ -107,7 +111,7 @@ size_t boardStateJson(char *buf, size_t len)
   for (size_t i = 0; i < s_count_j14; i++) {
     out.add((i == 0) ? "%u" : ",%u", static_cast<unsigned>(s_found_j14[i]));
   }
-  out.add("],\"i2c_scan_age_s\":%u", static_cast<unsigned>((now_ms - s_scan_ms) / 1000u));
+  out.add("],\"i2c_scan_age_s\":%d", s_scanned ? static_cast<int>((now_ms - s_scan_ms) / 1000u) : -1);
 
   addRail(out, "system", Rail::System);
   addRail(out, "heater", Rail::Heater);
