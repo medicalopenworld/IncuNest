@@ -1,11 +1,11 @@
 # Builds and runs the host tests of Firmware_DC on Windows. Run from the
 # repository root:
 #   powershell -File Firmware_DC/host_tests/run_host_tests.ps1
-# Needs ESP-IDF (Unity comes from it; default C:\esp\v6.0.1\esp-idf, or pass
+# Needs ESP-IDF (Unity comes from it; default C:\esp\v6.0.3\esp-idf, or pass
 # -IdfPath) and a host C/C++ compiler with CMake and Ninja (MinGW-w64; default
 # C:\mingw64\bin, or pass -MingwBin).
 param(
-  [string]$IdfPath = "C:\esp\v6.0.1\esp-idf",
+  [string]$IdfPath = "C:\esp\v6.0.3\esp-idf",
   [string]$MingwBin = "C:\mingw64\bin"
 )
 $ErrorActionPreference = "Stop"

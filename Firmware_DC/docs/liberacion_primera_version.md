@@ -12,12 +12,13 @@ La IEC 62304 (apartado 5.8) pide, antes de liberar un software: que la verificac
 | --- | --- |
 | Producto | IncuNest, firmware IncuNest-DC |
 | Repositorio y rama | `medicalopenworld/IncuNest`, rama de integración `incunest-dc`, carpeta `Firmware_DC/` |
-| Commit | `07a5b457` (2026-12-27), con los PR #89 a #92 y #94 fusionados |
+| Commit | `a231e284` (2026-12-28), con los PR #89 a #95 fusionados, más el arreglo de PRB-140 y el paso a ESP-IDF 6.0.3, que van en sus propios PR |
 | Imágenes | `incunest_dc_motherboard.bin` (placa base) e `incunest_dc_display_hmi.bin` (pantalla) |
-| Versión de la placa base | 0.4.0; se anuncia como `DC-0.4.0` |
-| Versión de la pantalla | 0.3.0 |
+| Versión de la placa base | 0.4.2; se anuncia como `DC-0.4.2` |
+| Versión de la pantalla | 0.3.2 |
 | Hardware | Placa base V19 (ESP32-S3-WROOM-1-N8R2) y pantalla CrowPanel 7.0 (ESP32-S3) |
-| Tamaño de la imagen de la placa base | 0x170000 bytes (1,44 MB), el 55 % de su partición de 0x2a0000 bytes |
+| Tamaño de la imagen de la placa base | 0x180000 bytes (1,5 MB), el 57 % de su partición de 0x2a0000 bytes |
+| Tamaño de la imagen de la pantalla | 0x1d1bd0 bytes (1,82 MB), el 36 % de su partición de 0x500000 bytes |
 
 La primera versión liberada será la 1.0.0 (regla del apartado «Versiones» del [README](../README.md)).
 
@@ -25,7 +26,7 @@ La primera versión liberada será la 1.0.0 (regla del apartado «Versiones» de
 
 ## 2. Cómo se construye
 
-- **Entorno.** ESP-IDF 6.0.1 con `idf.py` y CMake. La CI compila en la imagen `espressif/idf` fijada por su huella (`.github/workflows/ci_incunest_dc.yml`). Las versiones de todo el software de terceros y de las herramientas están en [lista_soup.md](lista_soup.md).
+- **Entorno.** ESP-IDF 6.0.3 con `idf.py` y CMake (6.0.1 hasta el 2026-12-28). La CI compila en la imagen `espressif/idf` fijada por su huella (`.github/workflows/ci_incunest_dc.yml`). Las versiones de todo el software de terceros y de las herramientas están en [lista_soup.md](lista_soup.md).
 - **Órdenes.** `idf.py -C Firmware_DC/motherBoard build` e `idf.py -C Firmware_DC/Display_HMI build`.
 - **Configuración.** `sdkconfig` se genera a partir de `sdkconfig.defaults` y no se versiona; la CI comprueba que lo pedido está en vigor.
 - **Firma.** La placa base sólo acepta por actualización remota una imagen firmada con la misma clave que la imagen en marcha (firma de aplicación RSA-3072, sin arranque seguro por hardware). La compilación da imágenes sin firmar; la firma es un paso aparte con una clave que no está en el repositorio.
@@ -55,6 +56,7 @@ Lo que falta para que una liberación se pueda repetir:
 | Revisión independiente del lector de JSON propio (PR #94) | Nada que bloquee: unos 102 millones de textos contra páginas de memoria prohibidas, sin un acceso fuera de sitio; el texto de los números, igual al de la biblioteca retirada para todos los `float`. 1 hallazgo de documentación y 8 menores, arreglados en el mismo PR | Descripción del PR #94 |
 | Prueba del PR #94 en la placa del banco contra ThingsBoard (2026-12-26) | Aviso a la familia leído bien en sus cinco casos reales; instantánea de la onda enviada entera y vista en el servidor. Hecha con MQTT sin cifrar, porque el puerto cifrado no contesta (PRB-109) | Descripción del PR #94 |
 | Prueba de 24 h de la pantalla en el banco | Terminada bien el 2026-12-17 | Registro interno |
+| Paso a ESP-IDF 6.0.3 (2026-12-29) | Las dos placas compilan sin avisos y pasan las 113 pruebas de PC. La configuración que genera cada versión se comparó opción a opción: cambiaban dos valores por defecto y quedan fijados. Primeras pruebas en la placa del banco: actualización firmada, rechazo de una imagen mal firmada, configuración conservada, memoria, enlace, sensores, WiFi y estabilidad de la imagen, bien. Una noche en reposo (6 h 47 min, 400 lecturas): sin reinicios ni alarmas, la memoria no baja con las horas, 0 líneas mal formadas en el enlace y la imagen de la pantalla sin desplazarse. Test de hardware completo: 20 pasos bien, 0 fallos, 2 avisos (sonda de pulsioximetría sin dedo; pregunta del zumbador sin contestar) y 7 saltados; el paso de memoria falla si coincide con una conexión cifrada (PRB-146). Arreglo de PRB-140 probado: abrir la gráfica de peso no gasta memoria. Alarmas de prioridad baja, media y alta: banda, silencio, rearme y sonido, bien. Tres arranques en frío: las pruebas de arranque de ventilador y calefactor pasan (calefactor 6,50 A a 6,58 A durante 2,80 s); tras uno de ellos el barrido de diagnóstico del bus I2C dio direcciones falsas e hizo saltar la alarma del sensor de aire (PRB-147, sin causa confirmada). **Falta repetir el resto de las pruebas de banco** | [lista_soup.md](lista_soup.md), apartado 7.5 |
 
 ### Pruebas de banco del 2026-12-26
 
@@ -128,6 +130,7 @@ Nada de lo siguiente está hecho. Casi todo pide a una persona delante del equip
 
 **En el banco:**
 
+- **Repetir con ESP-IDF 6.0.3 las pruebas de banco ya hechas.** Todo lo anotado en el apartado 3 como probado en el banco se probó con la 6.0.1. La lista de lo que hay que repetir está en [lista_soup.md](lista_soup.md), apartado 7.5.
 - Reinicio por caída de tensión con el bloqueo del calefactor guardado (arreglo del PR #92).
 - Detección de un calefactor que no se apaga con una avería real (sólo está probado lo que pasa después de detectar).
 - Lazo de temperatura de piel y lazo de humedad con carga real.
@@ -145,7 +148,7 @@ Nada de lo siguiente está hecho. Casi todo pide a una persona delante del equip
 
 ## 5. Fallos y límites conocidos
 
-La lista completa está en el registro interno de hallazgos del proyecto (138 a fecha de hoy) y, para lo que toca a la seguridad, en los «Límites conocidos de cada requisito» de [seguridad_software.md](seguridad_software.md). Aquí van los que siguen abiertos en el firmware de DC y pesan en la decisión de liberar. Los asuntos de seguridad de la información no se detallan en este documento porque el repositorio es público.
+La lista completa está en el registro interno de hallazgos del proyecto (145 a fecha del 2026-12-29) y, para lo que toca a la seguridad, en los «Límites conocidos de cada requisito» de [seguridad_software.md](seguridad_software.md). Aquí van los que siguen abiertos en el firmware de DC y pesan en la decisión de liberar. Los asuntos de seguridad de la información no se detallan en este documento porque el repositorio es público.
 
 | Asunto | Estado |
 | --- | --- |
@@ -160,7 +163,7 @@ La lista completa está en el registro interno de hallazgos del proyecto (138 a 
 | Varios umbrales y plazos son elecciones provisionales sin medida que las respalde (2,0 A de la lámpara, 60 s del medidor del calefactor, entre otros) | A confirmar |
 | Actualización remota con una terapia en marcha (PRB-137) | Arreglada la grabación por WiFi de banco; sin medir por ThingsBoard |
 
-Otros hallazgos abiertos, en el registro interno: PRB-13, PRB-115, PRB-119, PRB-120, PRB-121, PRB-123 (una parte), PRB-124 (una parte), PRB-129 (una parte), PRB-130 y PRB-131.
+Otros hallazgos abiertos, en el registro interno: PRB-13, PRB-115, PRB-119, PRB-120, PRB-121, PRB-123 (una parte), PRB-124 (una parte), PRB-129 (una parte), PRB-130, PRB-131, PRB-142, PRB-143, PRB-144 y PRB-145.
 
 La norma pide además valorar cada fallo conocido y dejar escrito que no supone un riesgo inaceptable (5.8.3). Esa valoración no está hecha: necesita el expediente de riesgos, que todavía no existe.
 

@@ -153,7 +153,7 @@ void readCoreDump()
 {
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH // ELF, the only format in ESP-IDF 6
   // esp_core_dump_get_summary checks neither the size nor the checksum and
-  // turns every error into ESP_FAIL (ESP-IDF 6.0.1): the image is checked
+  // turns every error into ESP_FAIL (ESP-IDF 6.0.3): the image is checked
   // first. ESP_ERR_NOT_FOUND: blank partition, no dump.
   const esp_err_t check = esp_core_dump_image_check();
   if (check == ESP_ERR_INVALID_SIZE || check == ESP_ERR_INVALID_CRC) {

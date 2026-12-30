@@ -38,7 +38,7 @@ jobs:
     name: Host tests (Firmware_DC)
     runs-on: ubuntu-latest
     # Same pinned ESP-IDF image as the build: the tests take Unity from it.
-    container: espressif/idf@sha256:efc19fae2f52fc6873630c668da26aa834139a063b5fb73a46ebc0dbd217b587
+    container: espressif/idf@sha256:54278f2c01e6e759502e2f04c9103589c17528923426f4d63193490c7a08f555
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,11 +56,11 @@ jobs:
           sh Firmware_DC/host_tests/run_host_tests.sh
 
   build:
-    name: Build ${{ matrix.board }} (ESP-IDF 6.0.1)
+    name: Build ${{ matrix.board }} (ESP-IDF 6.0.3)
     runs-on: ubuntu-latest
     # Official ESP-IDF image, pinned by digest so that the toolchain cannot
-    # change under the same tag. It is the v6.0.1 tag of 2026-04-27.
-    container: espressif/idf@sha256:efc19fae2f52fc6873630c668da26aa834139a063b5fb73a46ebc0dbd217b587
+    # change under the same tag. It is the v6.0.3 tag of 2026-09-02.
+    container: espressif/idf@sha256:54278f2c01e6e759502e2f04c9103589c17528923426f4d63193490c7a08f555
     strategy:
       fail-fast: false
       matrix:
