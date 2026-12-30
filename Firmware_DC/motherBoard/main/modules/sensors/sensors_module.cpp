@@ -12,6 +12,7 @@
 #include "charger_config.h"
 #include "charger_supervisor.h"
 #include "config/board.h"
+#include "debug/board_state.h"
 #include "drivers/bq25730.h"
 #include "drivers/sensirion.h"
 #include "system/i2c_bus.h"
@@ -137,29 +138,36 @@ void readFanRail(void)
 }
 
 // Once a second. The current firmware looks for the sensor on every reading
-// while it is missing; so does this, so it can be plugged in later. A failed
-// reading publishes nothing (finding H-38: the current firmware publishes
-// whatever was on the stack).
+// while it is missing; this looks for it every ten, so it can be plugged in
+// later, and with a measurement, not with the probe of the I2C driver: a
+// probe of an empty address every second, on the bus of the skin probe and
+// of the supply monitors, is what finding H-147 found behind readings that
+// failed with nothing wrong on the bus. A failed reading publishes nothing
+// (finding H-38: the current firmware publishes whatever was on the stack).
 void readAmbient(void)
 {
-  static bool present = false;
-  static uint8_t fails = 0;
   constexpr uint8_t kFailsToMissing = 5;
+  constexpr uint8_t kLookEvery      = 10;
+  static bool present       = false;
+  static uint8_t fails      = 0;
+  static uint8_t since_look = kLookEvery; // the first reading looks
   if (!present) {
-    if (!i2cBusProbe(I2cBus::Main, AMBIENT_SENSOR_I2C_ADDRESS)) {
+    if (++since_look < kLookEvery) {
       return;
     }
-    present = true;
-    fails   = 0;
-    ESP_LOGI(TAG, "ambient sensor (SHT4x) found");
+    since_look = 0;
   }
   float celsius = 0.0f, rh = 0.0f;
   if (!sht4xRead(I2cBus::Main, AMBIENT_SENSOR_I2C_ADDRESS, &celsius, &rh)) {
-    if (++fails >= kFailsToMissing) {
+    if (present && ++fails >= kFailsToMissing) {
       present = false;
       ESP_LOGW(TAG, "ambient sensor (SHT4x) lost");
     }
     return;
+  }
+  if (!present) {
+    present = true;
+    ESP_LOGI(TAG, "ambient sensor (SHT4x) found");
   }
   fails = 0;
   xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -585,6 +593,11 @@ void sensorsStart(const DeviceSettings &settings)
   // sensor on I2C. With the bus found, a sensor that did not answer now is
   // looked for again while reading (room_sensor.cpp, finding H-127).
   s_room_present = initRoomSensor();
+#ifdef CONFIG_INCUNEST_DC_BENCH_NET
+  // Bench aid: what answers on each bus, noted here, with both buses
+  // installed and nothing reading them yet (finding H-147).
+  boardStateScanBuses();
+#endif
 
   if (s_lock == nullptr ||
       xTaskCreate(sensorsTask, "sensors", kStackBytes, nullptr, kPriority, nullptr) != pdPASS) {

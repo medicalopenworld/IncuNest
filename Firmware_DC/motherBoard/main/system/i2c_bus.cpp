@@ -1,6 +1,7 @@
 #include "system/i2c_bus.h"
 
 #include "driver/i2c_master.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "hal/usb_serial_jtag_ll.h"
@@ -24,7 +25,7 @@ struct Bus {
   gpio_num_t sda;
   gpio_num_t scl;
   i2c_master_bus_handle_t handle;
-  SemaphoreHandle_t lock; // guards devices
+  SemaphoreHandle_t lock; // guards devices, and keeps a probe and a reset of the bus apart
   Device devices[kMaxDevices];
   size_t device_count;
 };
@@ -111,7 +112,33 @@ bool i2cBusProbe(I2cBus id, uint8_t address)
 {
   Bus &bus = busOf(id);
   // The driver probes at 100 kHz whatever the speed of the transfers.
-  return bus.handle != nullptr && i2c_master_probe(bus.handle, address, kProbeTimeoutMs) == ESP_OK;
+  if (bus.handle == nullptr) {
+    return false;
+  }
+  // Under the lock of the bus: a probe and i2cBusRecover() come from
+  // different tasks, and the reset of the driver takes no lock of its own.
+  xSemaphoreTake(bus.lock, portMAX_DELAY);
+  const esp_err_t err =
+      (bus.handle != nullptr) ? i2c_master_probe(bus.handle, address, kProbeTimeoutMs) : ESP_ERR_INVALID_STATE;
+  xSemaphoreGive(bus.lock);
+  if (err != ESP_OK && err != ESP_ERR_NOT_FOUND) {
+    ESP_LOGW("I2CBUS", "probe of 0x%02X on bus %d: %s", address, id == I2cBus::Main ? 0 : 1,
+             esp_err_to_name(err));
+  }
+  return err == ESP_OK;
+}
+
+void i2cBusRecover(I2cBus id)
+{
+  Bus &bus = busOf(id);
+  if (bus.handle == nullptr) {
+    return;
+  }
+  xSemaphoreTake(bus.lock, portMAX_DELAY);
+  if (bus.handle != nullptr) {
+    i2c_master_bus_reset(bus.handle);
+  }
+  xSemaphoreGive(bus.lock);
 }
 
 size_t i2cBusScan(I2cBus id, uint8_t *found, size_t max)
