@@ -1,5 +1,5 @@
 ## Managed dependencies. Every version is exact: an upgrade is a deliberate
-## change to this file and to dependencies.lock, in its own pull request.
+## change to this file and to dependencies.lock, in its own commit.
 dependencies:
   idf:
     version: "==6.0.3"
@@ -13,7 +13,7 @@ dependencies:
   ## ThingsBoard (E1.3). It was part of ESP-IDF up to 5.x and is a managed
   ## component since 6.0.
   espressif/mqtt:
-    version: "==1.1.0"
+    version: "==1.2.0"
   ## esp_modem (Apache-2.0), Espressif's own modem component: the SIM800C of
   ## the board as a PPP link, with the network and TLS in the ESP32-S3 (E1.4).
   ## 2.x is the line that supports ESP-IDF 6.

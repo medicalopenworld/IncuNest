@@ -543,7 +543,7 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
 - **Paso 3, cliente de ThingsBoard (escrito y compilado, SIN PROBAR contra
   el servidor):** lógica pura en `components/incunest_dc_net`
   (`tb_telemetry`, `json_out`; pruebas `test_dc_tb_telemetry`) y cliente en
-  `main/system/tb_client`, sobre esp-mqtt (`espressif/mqtt` 1.1.0, que desde
+  `main/system/tb_client`, sobre esp-mqtt (`espressif/mqtt` 1.2.0, que desde
   ESP-IDF 6.0 es un componente aparte). Siempre con TLS en el 8883 y el
   certificado del servidor comprobado con el paquete de certificados de ESP-IDF
   (el servidor presenta uno de Let's Encrypt, comprobado el 2026-12-14). Alta
@@ -738,6 +738,7 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 | 0.4.2 | 0.3.2 | ESP-IDF 6.0.3 en lugar de la 6.0.1: las dos imágenes se compilan con la versión de corrección más nueva de la misma línea (PRB-141). El código propio no cambia |
 | 0.4.3 | 0.3.2 | El paso «información del sistema» del test de hardware juzga la memoria que la placa tiene libre sin contar la que gasta el propio test; antes fallaba si coincidía con una conexión cifrada (PRB-146). La pantalla no cambia |
 | 0.4.4 | 0.3.2 | El sensor de aire deja de quedarse sin lecturas en rachas de 10 s, que hacían saltar su alarma sin que le pasara nada: en marcha ya no se usa el sondeo del controlador I2C de ESP-IDF, los sensores que faltan se buscan con una medida, y una lectura de aire fallida se repite una vez tras reiniciar el bus. El barrido de diagnóstico del banco se hace una sola vez, al arrancar (PRB-147). La pantalla no cambia |
+| 0.4.5 | 0.3.2 | `espressif/mqtt` 1.2.0 en lugar de la 1.1.0: el cliente MQTT de la conexión con ThingsBoard pasa a su versión más nueva, que arregla una parada del cliente que podía quedarse esperando. El código propio no cambia. La pantalla no cambia |
 ## Estructura
 
 | Carpeta | Contenido |
