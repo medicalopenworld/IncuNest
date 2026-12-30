@@ -317,6 +317,8 @@ Visto desde el PC, con una lectura del estado cada 0,6 s: pico de 2,46 A en el c
 
 **H-146: el paso de memoria falla si coincide con una conexión cifrada.** El paso «información del sistema» lee la memoria interna libre con la tarea del test ya creada (8 kB de pila) y pide 40 kB. Mientras la placa negocia una conexión cifrada la memoria libre en reposo es de 46 kB, y el paso lee 36 kB: repetido tres veces en ese momento (el paso solo, que no enciende nada), falló las tres. Hoy eso pasa más o menos la cuarta parte del tiempo, porque ThingsBoard no contesta (H-109) y la placa lo reintenta cada 41 s con un intento de 11 s. Sin comprobar: qué pasa con ThingsBoard conectado por el puerto cifrado, que es el estado normal de un equipo y mantiene esa memoria ocupada. Propuesta: leer la memoria antes de crear la tarea del test, que es consumo del propio test; da 46 kB en el peor momento medido.
 
+**Arreglado en la placa base 0.4.3 (2026-12-30).** El paso juzga la memoria leída al pedir el test, antes de crear su tarea (DIF-230). En el banco, con el paso lanzado solo en el momento en que la memoria libre baja de 47,5 kB (un intento de conexión cifrada en marcha): con la 0.4.2, 3 de 3 fallan («heap 36KB», con 46,1 kB libres un instante antes); con la 0.4.3, grabada por WiFi, 5 de 5 pasan («heap 44KB» y «heap 45KB») y 2 de 2 en reposo («heap 55KB»). El umbral de 40 kB no cambia. Sigue sin comprobar con ThingsBoard conectado por el puerto cifrado: ahí la memoria queda ocupada todo el tiempo y el margen sobre los 40 kB será de unos 5 kB.
+
 **Alarmas con la 6.0.3 (2026-12-29).** Con todo apagado, la pantalla bloqueada y una persona delante escuchando:
 
 | Alarma | Cómo se provocó | Prioridad | En la pantalla | Al quitar la causa |
