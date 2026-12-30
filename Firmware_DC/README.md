@@ -736,6 +736,8 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 | 0.4.1 | 0.3.0 | Al encender con el control apagado, la placa le cuenta a la pantalla las últimas consignas usadas, y la pantalla las propone en vez de su mínimo (PRB-139) |
 | 0.4.1 | 0.3.1 | La gráfica de peso del bebé deja de perder memoria cada vez que se dibuja: un fallo de LVGL 8.4.0 que se evita desde el código propio (PRB-140). La placa base no cambia |
 | 0.4.2 | 0.3.2 | ESP-IDF 6.0.3 en lugar de la 6.0.1: las dos imágenes se compilan con la versión de corrección más nueva de la misma línea (PRB-141). El código propio no cambia |
+| 0.4.3 | 0.3.2 | El paso «información del sistema» del test de hardware juzga la memoria que la placa tiene libre sin contar la que gasta el propio test; antes fallaba si coincidía con una conexión cifrada (PRB-146). La pantalla no cambia |
+| 0.4.4 | 0.3.2 | El sensor de aire deja de quedarse sin lecturas en rachas de 10 s, que hacían saltar su alarma sin que le pasara nada: en marcha ya no se usa el sondeo del controlador I2C de ESP-IDF, los sensores que faltan se buscan con una medida, y una lectura de aire fallida se repite una vez tras reiniciar el bus. El barrido de diagnóstico del banco se hace una sola vez, al arrancar (PRB-147). La pantalla no cambia |
 ## Estructura
 
 | Carpeta | Contenido |

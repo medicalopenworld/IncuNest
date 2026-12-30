@@ -58,6 +58,9 @@ std::atomic<int> s_confirm{-1}; // -1 none, 0 no, 1 yes
 std::atomic<unsigned> s_confirm_id{FTEST_ID_NONE};
 unsigned s_only = FTEST_ID_NONE; // RUN,<id>; FTEST_ID_NONE: the whole battery
 uint32_t s_started_ms = 0;
+// Internal memory free when the test was asked for, before its own task took
+// its stack out of it: what the step SYSINFO judges (finding PRB-146).
+uint32_t s_heap_at_start = 0;
 const char *s_stop_reason = nullptr;
 
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -303,7 +306,7 @@ HwJudgement passive(unsigned id)
   const SensorsSnapshot s = sensorsSnapshot();
   switch (id) {
   case FTEST_MB_SYSINFO:
-    return hwJudgeHeap(heap_caps_get_free_size(MALLOC_CAP_INTERNAL), s_fw);
+    return hwJudgeHeap(s_heap_at_start, s_fw);
   case FTEST_MB_INA3221:
     if (!s.system_monitor_present) {
       return hwMake(FTEST_FAIL, "system monitor");
@@ -788,6 +791,11 @@ bool hwTestStart(unsigned id, bool control_on, FtestReject *reject)
   s_confirm    = -1;
   s_started_ms = esp_log_timestamp();
   s_running    = true;
+  // Read here and not in the step: the stack of the task of the test comes
+  // out of this same memory, and with it counted the step failed whenever it
+  // met a TLS handshake of the ThingsBoard client (finding PRB-146). The
+  // memory the board has is what it has without the test.
+  s_heap_at_start = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   if (xTaskCreate(task, "hw_test", kStackBytes, nullptr, 4, nullptr) != pdPASS) {
     s_running = false;
     *reject   = FTEST_REJECT_BUSY;
