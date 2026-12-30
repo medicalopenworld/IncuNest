@@ -696,8 +696,8 @@ pruebas en el PC; **sin probar en la pantalla del banco**.
 - Solo ESP-IDF, con `idf.py` y CMake. Sin Arduino, sin PlatformIO y sin una capa
   propia que imite a Arduino (ninguna clase ni función con nombre o forma de
   Arduino). La CI lo comprueba con `tools/check_no_arduino.sh`.
-- Versión de ESP-IDF fijada: **6.0.1**, la misma que `Firmware/SensorBoard_v2`.
-  Está en `main/idf_component.yml` de cada placa y en su `dependencies.lock`;
+- Versión de ESP-IDF fijada: **6.0.3** (`Firmware/SensorBoard_v2`, que no es de
+  DC, sigue en la 6.0.1). Está en `main/idf_component.yml` de cada placa y en su `dependencies.lock`;
   con otra versión la compilación se detiene.
 - El código propio en C++ se compila como C++17 (`cmake/incunest_dc_cxx.cmake`).
 - Comentarios y documentación dentro del código, en inglés.
@@ -728,6 +728,7 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 | 0.4.0 | 0.3.0 | Sin la biblioteca ArduinoJson: el JSON se lee y se escribe con código propio (DIF-227 a DIF-229). La pantalla no cambia: no usa nada de eso |
 | 0.4.1 | 0.3.0 | Al encender con el control apagado, la placa le cuenta a la pantalla las últimas consignas usadas, y la pantalla las propone en vez de su mínimo (H-139) |
 | 0.4.1 | 0.3.1 | La gráfica de peso del bebé deja de perder memoria cada vez que se dibuja: un fallo de LVGL 8.4.0 que se evita desde el código propio (H-140). La placa base no cambia |
+| 0.4.2 | 0.3.2 | ESP-IDF 6.0.3 en lugar de la 6.0.1: las dos imágenes se compilan con la versión de corrección más nueva de la misma línea (H-141). El código propio no cambia |
 ## Estructura
 
 | Carpeta | Contenido |
@@ -744,10 +745,10 @@ placa del banco pueda pasar de un firmware a otro sin perder sus datos.
 
 ## Compilar
 
-En Windows, en PowerShell, con ESP-IDF 6.0.1 instalado en `C:\esp\v6.0.1`:
+En Windows, en PowerShell, con ESP-IDF 6.0.3 instalado en `C:\esp\v6.0.3`:
 
 ```powershell
-. C:\esp\v6.0.1\esp-idf\export.ps1
+. C:\esp\v6.0.3\esp-idf\export.ps1
 idf.py -C Firmware_DC\motherBoard build
 idf.py -C Firmware_DC\Display_HMI build
 ```

@@ -91,6 +91,20 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 # watches the loop count of HMI,HB (IEC 60601-2-19 201.12.2.101).
 CONFIG_ESP_TASK_WDT_PANIC=y
 
+# --- Interrupt watchdog: 300 ms, written down. It was the ESP-IDF default up
+# to 6.0.1; ESP-IDF 6.0.3 makes the default 800 ms for every chip with PSRAM, and
+# a fresh sdkconfig (the CI) would silently take it. 300 ms is the value every
+# bench test of IncuNest-DC ran with. Raising it is a decision of its own
+# (finding H-144), not a side effect of an ESP-IDF upgrade.
+CONFIG_ESP_INT_WDT_TIMEOUT_MS=300
+
+# --- Certificate bundle: cross-signed verification off, written down. Off was
+# the ESP-IDF default up to 6.0.1 and it is on by default in 6.0.3. Off is
+# what every TLS connection of IncuNest-DC was tested with; turning it on is a
+# decision of its own (finding H-144), to take when the encrypted link with
+# ThingsBoard can be tested.
+# CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY is not set
+
 # LittleFS (the 24 h trend, D7b). The version written to disk is fixed at
 # 2.1, the one the current display firmware reads and writes: a display that
 # goes back to it keeps its files instead of having them formatted.

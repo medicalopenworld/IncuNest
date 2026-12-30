@@ -66,13 +66,15 @@ std::atomic<bool> s_bench_hard{false};
 // pixel: it sets its count of refills, which says which buffer is next,
 // back to zero.
 //
-// esp_lcd_panel_init is not declared safe for an interrupt. In ESP-IDF 6.0.1
-// what it does for an RGB panel is write registers of the controller inside
-// short critical sections, fill the two bounce buffers and start the DMA
-// (rgb_panel_init in esp_lcd_panel_rgb.c; no power management lock here,
-// CONFIG_PM_ENABLE is off): nothing that waits. To be read again with every
-// new version of ESP-IDF. It keeps the interrupts of this core off for
-// 1.35 ms (bench), as two refills do: a last resort, not a routine.
+// esp_lcd_panel_init is not declared safe for an interrupt. In ESP-IDF 6.0.3
+// (read again on the move from 6.0.1: rgb_panel_init and the restart path are
+// the same code) what it does for an RGB panel is write registers of the
+// controller inside short critical sections, fill the two bounce buffers and
+// start the DMA (rgb_panel_init in esp_lcd_panel_rgb.c; no power management
+// lock here, CONFIG_PM_ENABLE is off): nothing that waits. To be read again
+// with every new version of ESP-IDF. It keeps the interrupts of this core off
+// for 1.35 ms (bench, with 6.0.1), as two refills do: a last resort, not a
+// routine.
 void hardRestartFromRefill(esp_lcd_panel_handle_t panel)
 {
   esp_lcd_panel_init(panel); // 1.35 ms on the bench: two refills and the registers

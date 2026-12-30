@@ -2,7 +2,7 @@
 ## change to this file and to dependencies.lock, in its own pull request.
 dependencies:
   idf:
-    version: "==6.0.1"
+    version: "==6.0.3"
 
   ## LVGL 8.4.0, the last release of the 8 series, the one the user
   ## interface of the current firmware is written against (it asks for

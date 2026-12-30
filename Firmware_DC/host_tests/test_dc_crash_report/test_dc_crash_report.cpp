@@ -102,7 +102,7 @@ void test_the_telemetry_message_says_what_the_watchdog_blamed(void)
                                                "IDLE0 (CPU 0); running: httpd, ipc1", "a | b", out, n + 1));
 }
 
-// The pieces as esp_task_wdt_print_triggered_tasks of ESP-IDF 6.0.1 gives them.
+// The pieces as esp_task_wdt_print_triggered_tasks of ESP-IDF 6.0.3 gives them.
 void test_the_note_of_the_watchdog(void)
 {
   CrashWdtNote note;
