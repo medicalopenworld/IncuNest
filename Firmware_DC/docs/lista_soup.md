@@ -367,6 +367,8 @@ Banco, reinicios por software (grabando por WiFi), cada uno vigilado 5 min con u
 | Con (1), (2) y (4), y un barrido único a los 90 s | 4 | 3 de 1200, las 3 seguidas y pegadas a un barrido malo; ninguna racha de 10 | Direcciones falsas en 2 de 4 | «charger not answering» en 2; una lectura salvada por el segundo intento; el sondeo del sensor ambiente agotó la espera 9 veces |
 | 0.4.4 (todo) | 5 | 0 de 1500; ningún segundo intento | Limpio las 5 veces: 0x40, 0x41, 0x48 y 0x6B, y 0x70 en J14 | Ninguna línea de error del bus; de la sonda de piel, 1 lectura fallida de unas 7500 |
 
+Vigilancia larga de la 0.4.4 (2026-12-30, de 02:32 a 08:33, un solo arranque por software, una consulta del estado por minuto y la lectura de aire oculta a las alarmas): 0 lecturas de aire fallidas de 21 672, 0 de la sonda de piel de 108 359, 0 alarmas, ninguna línea de error del bus en el registro de la placa, y el mínimo de memoria interna libre quieto en 35 728 bytes desde la primera media hora.
+
 **Sin probar:** un arranque en frío (pide a Alex delante), un STS35 o un sensor ambiente montados, y que la alarma no salte con la lectura a la vista (todo lo de arriba se midió con ella oculta). **Queda abierto:** el mecanismo exacto; y el fallo del controlador sigue ahí para cualquier transferencia que nadie conteste, como la búsqueda de un STS35 que falta, hasta que la línea 6.0 de ESP-IDF publique su arreglo.
 
 **Sin probar todavía con la 6.0.3:** el cargador de arranque nuevo (pide grabar por cable), la pérdida y la vuelta del punto de acceso WiFi, un fallo de I2C provocado, el calefactor por encima del ciclo 102 de 255, las alarmas por su estímulo real, el informe tras un fallo provocado, los envíos por 2G y la prueba larga con terapia.
