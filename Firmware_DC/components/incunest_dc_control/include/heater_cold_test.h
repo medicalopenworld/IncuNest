@@ -1,5 +1,5 @@
 /*
- * The start-up test of the heater that a cold start owes (finding H-125).
+ * The start-up test of the heater that a cold start owes (finding PRB-125).
  *
  * On a cold start the fan is tested first, and the heater only with a fan
  * that has just shown it works. Until 2026-12-26 the test of the heater was

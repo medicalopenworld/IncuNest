@@ -78,7 +78,7 @@ void addNumber(Writer &out, const char *name, float value, int decimals)
 // a minute: with the sensors being read from their own task it gave addresses
 // where there is nothing, on both buses, cost readings of the air sensor, of
 // the skin probe ADC and of the charger, and raised the alarm of the air
-// sensor (finding H-147). At start-up nothing else uses the buses.
+// sensor (finding PRB-147). At start-up nothing else uses the buses.
 uint8_t s_found[16];
 uint8_t s_found_j14[16];
 size_t s_count     = 0;

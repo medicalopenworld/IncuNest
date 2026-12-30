@@ -623,7 +623,7 @@ UI_STR(STR_MINUTE_OUT_OF_RANGE,"Minuto fuera de rango (00-59)",
 UI_STR(STR_SENDING,            "Enviando...",  "Sending...",  "Envoi...",    "A enviar...")
 UI_STR(STR_TIME_SET,           "Hora ajustada","Time set",    "Heure ajustee","Hora acertada")
 UI_STR(STR_TIME_REJECTED,      "Hora rechazada","Time rejected","Heure rejetee","Hora recusada")
-// Finding H-93 of IncuNest-DC (not in the current display): the time zone of
+// Finding PRB-93 of IncuNest-DC (not in the current display): the time zone of
 // a time typed by hand.
 UI_STR(STR_TIME_ZONE_UC,       "HUSO HORARIO", "TIME ZONE",   "FUSEAU HORAIRE","FUSO HORARIO")
 UI_STR(STR_PICK_TIME_ZONE,     "Elige el huso horario",

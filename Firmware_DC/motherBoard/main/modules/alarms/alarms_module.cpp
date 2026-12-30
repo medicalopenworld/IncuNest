@@ -128,7 +128,7 @@ void say(esp_log_level_t level, const char *fmt, ...)
 
 // What the checks look at, taken from the last result of the other tasks. A
 // temperature sensor whose last reading failed keeps its last good value
-// (finding H-87, alarm_detectors.h): the snapshot only takes good readings.
+// (finding PRB-87, alarm_detectors.h): the snapshot only takes good readings.
 AlarmInputs readInputs(uint32_t now)
 {
   const SensorsSnapshot s = sensorsSnapshot();
@@ -317,7 +317,7 @@ void restoreHistory(void)
     }
   }
   s_diag.history_restored = restored;
-  // An alarm that was active when the board restarted (finding H-46): nothing
+  // An alarm that was active when the board restarted (finding PRB-46): nothing
   // would close its entry. Closed here, with no time of end. Not written now:
   // the same is done at every start, and the next change of the history
   // stores it.

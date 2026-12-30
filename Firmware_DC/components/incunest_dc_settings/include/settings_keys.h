@@ -75,11 +75,11 @@ constexpr char KEY_PHOTO_ACTIVE[]  = "photo_active";  // u8
 constexpr char KEY_ACTUATION[]     = "actuation";     // u8
 constexpr char KEY_PHOTO_PWM[]     = "photo_pwm";     // u8
 constexpr char KEY_PHOTO_PWM_TGT[] = "photo_pwm_tgt"; // u16, mA
-// Faults of the heater that outlive a restart (heater_lock.h, findings H-42
-// and H-88). A key the current firmware does not have.
+// Faults of the heater that outlive a restart (heater_lock.h, findings PRB-42
+// and PRB-88). A key the current firmware does not have.
 constexpr char KEY_HEATER_LOCK[]   = "heater_lock";   // u8, bits
 // The lamp was switched off for too much current and has not been ordered off
-// since (phototherapy_control.h, finding H-133). A key the current firmware
+// since (phototherapy_control.h, finding PRB-133). A key the current firmware
 // does not have.
 constexpr char KEY_PHOTO_OVER[]    = "photo_over";    // u8, 0/1
 

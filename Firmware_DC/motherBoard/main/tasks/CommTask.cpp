@@ -243,7 +243,7 @@ void send_tel_to_hmi(void)
   // Heater duty: the one really written to the heater, 0..255, after the
   // supply cap and the alarm cut. The current firmware sends the output of the
   // loop instead, which the supply cap can leave far above what is applied
-  // (finding H-58). Humidifier: its on-time in the window of 5 s, on the same
+  // (finding PRB-58). Humidifier: its on-time in the window of 5 s, on the same
   // 0..255 scale, and 0 whenever it is not allowed to run; the current
   // firmware sends the output of its loop whatever happens.
   const ActuatorsStatus act     = actuatorsStatus();
@@ -351,7 +351,7 @@ void applyPhotoTimerEvents(const PhotoTimerEvents &ev)
 }
 
 // An order whose write to the NVS failed is written again, once a second
-// until it is stored (finding H-128): a reset that restores must not resume
+// until it is stored (finding PRB-128): a reset that restores must not resume
 // what the operator switched off.
 void storePendingOrders(uint32_t now)
 {
@@ -392,7 +392,7 @@ void reviewTemperatureBlock(void)
   }
 }
 
-// The notice of a therapy that a cold start left interrupted (finding H-78):
+// The notice of a therapy that a cold start left interrupted (finding PRB-78):
 // ALARM_THERAPY_INTERRUPTED, declared once, which latches. This task only.
 enum class InterruptedNotice : uint8_t {
   None,      // nothing to tell, or already over
@@ -469,7 +469,7 @@ void photoTimerTick(uint32_t now)
       if (s_kv.setU8(settings_keys::NS_STATE, settings_keys::KEY_PHOTO_ACTIVE, 0) == KvStatus::Ok) {
         s_persisted.phototherapy = 0;
       } else {
-        s_persisted.retry = true; // storePendingOrders() tries again (finding H-128)
+        s_persisted.retry = true; // storePendingOrders() tries again (finding PRB-128)
       }
     }
     publishApplied();
@@ -510,7 +510,7 @@ void handleCommand(const char *line)
     alarmsStartStabilization();
   }
   // A therapy ordered on answers the notice of the interrupted one (finding
-  // H-78). If the request cannot be queued the notice stays, and the
+  // PRB-78). If the request cannot be queued the notice stays, and the
   // operator resets it on the display.
   if (s_interrupted != InterruptedNotice::None &&
       (applied.actuation != actuation::kOff || applied.phototherapyMode != 0)) {
@@ -846,7 +846,7 @@ void parse_line(const char *line)
     break;
   case HmiLine::Wifi: {
     // Network credentials. The line holds a password: nothing of it is logged
-    // (the current firmware logs it: finding H-37), and the only copy goes to
+    // (the current firmware logs it: finding PRB-37), and the only copy goes to
     // the network task, the one that owns the WiFi driver (the current
     // firmware calls the driver from this task).
     WifiCredentials creds;
@@ -1104,7 +1104,7 @@ void Communication_Task(void *)
       }
     }
     if (due(now, &next_time, kTimePeriodMs)) {
-      systemClockKeepSave(); // survives a restart (H-80)
+      systemClockKeepSave(); // survives a restart (PRB-80)
       send_time_to_hmi();
     }
     if (due(now, &next_baby, kBabyPeriodMs)) {
@@ -1144,7 +1144,7 @@ void CommunicationHost_Init(const DeviceSettings &settings)
   hwTestInit(s_fw_version);
 
   // Before the first command of the display: everything off, in the stored
-  // control mode (finding H-89; the current firmware echoes air mode).
+  // control mode (finding PRB-89; the current firmware echoes air mode).
   s_status.last_cmd = hmiColdStartCommand(settings);
   s_status.display_boots        = -1;
   s_status.display_last_reset   = -1;
@@ -1157,7 +1157,7 @@ void CommunicationHost_Init(const DeviceSettings &settings)
              static_cast<double>(settings.desiredControlTemperature));
   }
   // A cold start resumes nothing. If a therapy was stored as running, the
-  // unit says so until somebody answers (finding H-78).
+  // unit says so until somebody answers (finding PRB-78).
   if (hmiTherapyInterrupted(settings, storedSettingsReport().restoreState,
                             storedSettingsReport().photoDroppedOnColdBoot)) {
     s_interrupted = InterruptedNotice::ToDeclare;
@@ -1222,7 +1222,7 @@ HmiLinkStatus CommunicationHost_Status(void)
 {
   const uint32_t now = esp_log_timestamp();
   portENTER_CRITICAL(&s_mux);
-  // Finding H-134: the stamp of a display that went silent for good is not
+  // Finding PRB-134: the stamp of a display that went silent for good is not
   // left to grow until the 32-bit clock wraps and the silence looks short.
   s_last_line_ms       = alarmStampKeptPast(s_last_line_ms, now);
   HmiLinkStatus status = s_status;

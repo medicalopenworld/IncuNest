@@ -98,7 +98,7 @@ enum class DispBuild : uint8_t {
 // fresh state, nor for a language of the display that is not valid.
 bool dispLanguageNeedsSync(const DispState *state, uint32_t state_age_ms, int own_language);
 
-// Therapies to switch off on top of an intent (finding H-135), as bits.
+// Therapies to switch off on top of an intent (finding PRB-135), as bits.
 inline constexpr unsigned kDispAlsoOffTemperature  = 1u << 0;
 inline constexpr unsigned kDispAlsoOffHumidity     = 1u << 1;
 inline constexpr unsigned kDispAlsoOffPhototherapy = 1u << 2;
@@ -124,7 +124,7 @@ bool dispStateMatches(const DispState &state, const DispIntent &intent);
 // decision A6). A line of the same kind sets the same field itself, so it
 // cannot undo the one it replaces.
 //
-// An order to switch a therapy off is never refused (finding H-135: while the
+// An order to switch a therapy off is never refused (finding PRB-135: while the
 // board did not confirm an order, up to kGiveUpMs, nothing else could be
 // switched off). It does not go out alone on the old state, which could undo
 // the pending order (and switch back on what a pending TURN OFF had just

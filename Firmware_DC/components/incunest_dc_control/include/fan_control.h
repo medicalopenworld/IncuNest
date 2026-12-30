@@ -31,7 +31,7 @@
  * and the loop stops computing, but `ctl_duty` keeps its last value. That
  * stops a fan wired to J3 and does NOT stop one wired to J5, so the caller
  * drops the common enable of the actuators as well while `must_cut` is up
- * (finding H-47, decided on 2026-12-22): that stops both.
+ * (finding PRB-47, decided on 2026-12-22): that stops both.
  *
  * One difference with the current firmware: there, the open-loop part runs
  * once per line of the display (about once a second) and the loop every
@@ -59,7 +59,7 @@ inline constexpr uint32_t kFanSpinupGraceMs  = 6000;   // FAN_SPINUP_GRACE_MS
 // What the unit has stored (settings.h), or what the bench puts in its place.
 struct FanSetup {
   bool has_feedback;   // the unit has a tachometer: always, in the product (finding
-                       // H-51); only the bench says otherwise (`tach=no`)
+                       // PRB-51); only the bench says otherwise (`tach=no`)
   bool pid_enabled;
   uint32_t ctl_pwm;    // open-loop duty of FAN_CTL, 1..255
   uint32_t supply_pwm; // duty of FAN, 1..255

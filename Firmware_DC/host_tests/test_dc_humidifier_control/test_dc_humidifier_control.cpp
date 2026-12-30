@@ -116,7 +116,7 @@ void test_an_output_of_zero_does_not_switch_it_on_at_the_start(void)
 
 void test_the_integral_gain_works_only_near_the_set_point(void)
 {
-  // Finding H-68, as the air loop of the heater. 20 %RH below the set point,
+  // Finding PRB-68, as the air loop of the heater. 20 %RH below the set point,
   // outside the band: the output is the proportional term alone, 200 ms per
   // %RH, and nothing builds up in two minutes. In the current firmware the
   // integral term fills up there.
@@ -183,7 +183,7 @@ void test_a_reading_lost_while_regulating_switches_it_off_until_it_comes_back(vo
   rig.in.control_on = true;
   rig.run(12000);
   rig.in.reading_valid = false;
-  // H-65: the current firmware writes 0 %RH here and goes to 95 %.
+  // PRB-65: the current firmware writes 0 %RH here and goes to 95 %.
   rig.in.humidity_pct = 0.0;
   TEST_ASSERT_EQUAL_UINT32(0, rig.onTime(20000));
   HumidifierOutputs out = rig.step();

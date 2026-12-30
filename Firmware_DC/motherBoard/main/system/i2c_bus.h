@@ -30,7 +30,7 @@ void i2cBusReleaseAirSensor(void);
 // bench only, never between the readings of a sensor: the probe of the
 // driver runs at 100 kHz whatever the speed of the bus, takes anything that
 // is not a NACK for an answer, and can leave the transfer that follows it
-// answered as failed (finding H-147).
+// answered as failed (finding PRB-147).
 bool i2cBusProbe(I2cBus bus, uint8_t address);
 
 // Resets the I2C peripheral of the bus and frees a device left holding the

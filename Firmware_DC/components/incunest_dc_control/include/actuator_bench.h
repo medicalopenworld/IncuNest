@@ -22,14 +22,14 @@
  *                     (heater_selftest.h), with the fan on; refused by the
  *                     control task while the heater is in use
  *   stucktest         as if the heater had just been found taking current
- *                     while ordered off (heater_stuck.h, finding H-86): the
+ *                     while ordered off (heater_stuck.h, finding PRB-86): the
  *                     unit opens the common enable of its actuators and
  *                     raises the alarm, until it is switched off and on. To
  *                     see on the bench what follows, with no heat at all.
  *                     It is stored as the real one (heater_lock.h): the
  *                     alarm is back after a restart by software
  *   lockclear         lifts the stored lock of the heater (heater_lock.h,
- *                     findings H-42 and H-88), which in the product only a
+ *                     findings PRB-42 and PRB-88), which in the product only a
  *                     start-up test passed on a cold start lifts. For the
  *                     bench to come back from `stucktest` without cutting
  *                     its supply. The alarms stay until the next restart

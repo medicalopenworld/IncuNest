@@ -54,7 +54,7 @@ bool systemClockSet(uint32_t epoch_utc, Proto_TimeSource source)
   if (settimeofday(&now, nullptr) != 0) {
     return false;
   }
-  // A manual zone of zero may be the manual time of before finding H-93, or
+  // A manual zone of zero may be the manual time of before finding PRB-93, or
   // of the current firmware (the RTC of the display keeps it across an
   // update): local time kept as if it were UTC. Once the network gives the
   // real UTC that zero is not true any more, and it is dropped. A zone the

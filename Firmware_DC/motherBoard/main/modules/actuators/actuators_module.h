@@ -68,12 +68,12 @@ struct ActuatorsStatus {
   bool pwm_ready;
   bool enable;    // level written to ACTUATORS_EN
   bool interlock; // the enable is refused: heater pin or lamp pin not low at duty 0
-  // The heater took current while ordered off (heater_stuck.h, finding H-86):
+  // The heater took current while ordered off (heater_stuck.h, finding PRB-86):
   // the enable is refused until the unit is switched off and on.
   bool heater_stuck;
   float heater_stuck_a; // the total current that gave it away; 0 from the bench
   // Faults of the heater kept for the next restart (heater_lock.h, findings
-  // H-42 and H-88): bit 0 the heater fault, bit 1 the stuck heater.
+  // PRB-42 and PRB-88): bit 0 the heater fault, bit 1 the stuck heater.
   uint8_t heater_lock;
 
   FanSetup fan_setup; // in force: stored, or changed by the bench
@@ -99,7 +99,7 @@ struct ActuatorsStatus {
   uint32_t bench_heat_left_ms;
   HeaterTestPhase heater_test_phase; // of the start-up test of the heater
   HeaterTestReport heater_test;      // its last result
-  bool heater_test_owed;             // the cold start has not had its verdict yet (H-125)
+  bool heater_test_owed;             // the cold start has not had its verdict yet (PRB-125)
 
   HumidifierOutputs humidifier;   // last decision of the humidity control
   bool humidifier_written;        // level written to its supply switch

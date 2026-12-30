@@ -44,7 +44,7 @@ task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
   does not fit, so the secret is not left half written.
 
 - **The password never reaches the log** (the current firmware logs it on
-  `HMI,WIFI`: finding H-37) and is not sent back to the display (the current
+  `HMI,WIFI`: finding PRB-37) and is not sent back to the display (the current
   firmware sends `CTRL,WIFI,<ssid>,<password>` in clear after an RPC
   `setWifi`).
 - **Only the network task touches the WiFi driver.** The current firmware

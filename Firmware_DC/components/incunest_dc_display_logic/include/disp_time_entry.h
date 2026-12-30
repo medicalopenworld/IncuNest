@@ -7,7 +7,7 @@
  * HH MM, no seconds; the board takes them as the local time the operator
  * sees (HMI,SET_TIME, PROTOCOL.md) and answers CTRL,TIME_ACK,0 (accepted) or
  * 1. Unlike the current display, the operator picks the time zone too
- * (finding H-93): the board then knows the real UTC, and the time is not
+ * (finding PRB-93): the board then knows the real UTC, and the time is not
  * shown hours off when another source gives the zone later.
  *
  * Unlike the current display, the wait for the answer has an end: after
@@ -40,7 +40,7 @@ DispTimeCheck dispTimeEntryCheck(const char *digits, DispTimeFields *out, unsign
 // What the field shows: "DD/MM/YY HH:MM" with '_' for what is not typed yet.
 void dispTimeEntryMask(const char *digits, char *out, size_t len);
 
-// The time zone picked with a time typed by hand (finding H-93). None is
+// The time zone picked with a time typed by hand (finding PRB-93). None is
 // proposed: until the operator touches the selector there is no zone, and
 // the time cannot be sent. Whole hours with a touch each; the quarters, for
 // the zones that have them (UTC+05:45), with another key.

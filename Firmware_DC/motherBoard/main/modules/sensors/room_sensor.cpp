@@ -34,7 +34,7 @@ bool inRange(float celsius)
 }
 
 // A sensor that did not answer at start-up is looked for again, every
-// kLookAgainEvery readings (finding H-127). The current firmware looks again
+// kLookAgainEvery readings (finding PRB-127). The current firmware looks again
 // after every failed reading; here, until 2026-12-26, a sensor missed at
 // start-up (a slow power-up, a bad contact) was never read in that run: an
 // STS35 not seen left the air cut-out without its second sensor, and nobody
@@ -44,7 +44,7 @@ bool inRange(float celsius)
 // acknowledges.
 //
 // A sensor is looked for with a measurement, not with the probe of the I2C
-// driver (finding H-147): after a probe of an empty address the reading that
+// driver (finding PRB-147): after a probe of an empty address the reading that
 // followed it failed now and then, and on some starts every reading failed
 // until the next probe, ten readings later: enough for the alarm of the air
 // sensor. A measurement also proves more: the CRC of what was read.
@@ -52,7 +52,7 @@ constexpr int kLookAgainEvery = 10;
 int s_readings_since_look     = 0;
 
 // A run of failed readings leaves in the log why its first one failed and
-// how long it lasted (finding H-147): until 2026-12-30 a reading failed
+// how long it lasted (finding PRB-147): until 2026-12-30 a reading failed
 // without a word.
 uint32_t s_failed_in_a_row = 0;
 uint32_t s_reading_no      = 0;
@@ -216,7 +216,7 @@ bool updateRoomSensor(RoomSensorReading *out)
     return true;
   }
   // A failed reading is tried once more after a reset of the bus (finding
-  // H-147): the I2C driver can be left answering "failed" to transfers the
+  // PRB-147): the I2C driver can be left answering "failed" to transfers the
   // sensor would take, and a sensor cut short in the middle of a read holds
   // the data line. Only when a reading has failed.
   i2cBusRecover(I2cBus::AirSensor);

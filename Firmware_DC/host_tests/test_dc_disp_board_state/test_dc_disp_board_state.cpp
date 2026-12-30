@@ -163,7 +163,7 @@ void test_state_round_trip_at_the_edges(void)
 
 void test_state_needs_every_field(void)
 {
-  // Finding H-135: a line cut short at a comma is refused, whatever it has.
+  // Finding PRB-135: a line cut short at a comma is refused, whatever it has.
   const std::string full = stateLine(benchFields());
   TEST_ASSERT_EQUAL_INT(24, parsed(full).fields);
   for (int n = 1; n <= 23; ++n) {

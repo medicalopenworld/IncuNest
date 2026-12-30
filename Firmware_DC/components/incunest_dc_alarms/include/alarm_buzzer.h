@@ -13,7 +13,7 @@
  * documents of the current firmware state; the buzzer of its motherBoard
  * leaves one period plus one gap after the END of each burst instead (12.8 s,
  * 26.05 s and 30.35 s between starts, for 10 s, 25 s and 30 s documented):
- * finding H-43 of the register. Here both buzzers follow the same rhythm.
+ * finding PRB-43 of the register. Here both buzzers follow the same rhythm.
  */
 #pragma once
 

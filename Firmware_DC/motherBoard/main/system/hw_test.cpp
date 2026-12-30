@@ -59,7 +59,7 @@ std::atomic<unsigned> s_confirm_id{FTEST_ID_NONE};
 unsigned s_only = FTEST_ID_NONE; // RUN,<id>; FTEST_ID_NONE: the whole battery
 uint32_t s_started_ms = 0;
 // Internal memory free when the test was asked for, before its own task took
-// its stack out of it: what the step SYSINFO judges (finding H-146).
+// its stack out of it: what the step SYSINFO judges (finding PRB-146).
 uint32_t s_heap_at_start = 0;
 const char *s_stop_reason = nullptr;
 
@@ -793,7 +793,7 @@ bool hwTestStart(unsigned id, bool control_on, FtestReject *reject)
   s_running    = true;
   // Read here and not in the step: the stack of the task of the test comes
   // out of this same memory, and with it counted the step failed whenever it
-  // met a TLS handshake of the ThingsBoard client (finding H-146). The
+  // met a TLS handshake of the ThingsBoard client (finding PRB-146). The
   // memory the board has is what it has without the test.
   s_heap_at_start = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   if (xTaskCreate(task, "hw_test", kStackBytes, nullptr, 4, nullptr) != pdPASS) {

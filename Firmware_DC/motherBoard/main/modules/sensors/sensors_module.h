@@ -75,7 +75,7 @@ struct SensorsSnapshot {
   // heater_monitor_lost: it was present and then failed
   // kHeaterMonitorFailsToLost readings in a row. Taken back with the first
   // good reading: how long it must answer before its alarm goes is for the
-  // alarm checks to say (alarm_detectors.h, finding H-41).
+  // alarm checks to say (alarm_detectors.h, finding PRB-41).
   // heater_monitor_fails: readings failed since start-up, with it present.
   bool heater_monitor_present;
   bool heater_monitor_lost;
@@ -104,7 +104,7 @@ struct SensorsSnapshot {
   uint16_t charger_config_diff;
   // The charger gives no valid reading of the mains for 30 s, or its
   // configuration at the return of the mains is failing. The alarms tell it
-  // as ALARM_CHARGER_FAULT, of low priority (finding H-07); the current
+  // as ALARM_CHARGER_FAULT, of low priority (finding PRB-07); the current
   // firmware has no alarm for it (known issue 25 there).
   bool charger_comm_fault;
   // Battery gauge of the current firmware, fed by the charger readings. Its

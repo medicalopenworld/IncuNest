@@ -112,7 +112,7 @@ void test_skin_cutout_with_hysteresis(void)
   TEST_ASSERT_TRUE(alarm_machine_is_latched(ALARM_SKIN_THERMAL_CUTOUT));
 }
 
-// ---- (S) finding H-87: a reading that fails is not a cold reading -------------
+// ---- (S) finding PRB-87: a reading that fails is not a cold reading -------------
 
 namespace {
 // The sensors as their task keeps them: the last good reading and when it was.
@@ -563,7 +563,7 @@ void test_humidity_deviation(void)
   TEST_ASSERT_FALSE(present(ALARM_HUMIDITY_DEVIATION));
 }
 
-// Finding H-81: the humidity control switched on with the temperature
+// Finding PRB-81: the humidity control switched on with the temperature
 // control already running, its window long over.
 void test_humidity_switched_on_later_has_its_own_window(void)
 {
@@ -611,7 +611,7 @@ void test_humidity_switched_on_later_has_its_own_window(void)
   TEST_ASSERT_EQUAL_UINT32(30 * kMin, det.humidityStabilizationRemainingMs(t + 100));
 }
 
-// Finding H-117: 49.7 days after the therapy started the 32-bit clock is back
+// Finding PRB-117: 49.7 days after the therapy started the 32-bit clock is back
 // where the window began. A window that is over does not open again.
 void test_a_window_that_is_over_stays_over_when_the_clock_wraps(void)
 {
@@ -642,7 +642,7 @@ void test_a_window_that_is_over_stays_over_when_the_clock_wraps(void)
   TEST_ASSERT_TRUE(present(ALARM_HUMIDITY_DEVIATION));
 }
 
-// Findings H-07 and H-66: two notices decided elsewhere and told here.
+// Findings PRB-07 and PRB-66: two notices decided elsewhere and told here.
 void test_charger_fault_and_humidifier_overload_are_told_while_they_last(void)
 {
   AlarmInputs in = alarmInputsAllWell(2000);
@@ -684,7 +684,7 @@ void test_undervoltage_every_two_seconds(void)
   TEST_ASSERT_TRUE(present(ALARM_SUPPLY_UNDERVOLTAGE));
   in.air_ok_ms = in.hmi_last_line_ms = 4002;
   det.update(in, 4002);
-  // Looked at and back, but it has to stay back for a while (H-47).
+  // Looked at and back, but it has to stay back for a while (PRB-47).
   TEST_ASSERT_TRUE(present(ALARM_SUPPLY_UNDERVOLTAGE));
 }
 
@@ -704,7 +704,7 @@ bool supplyRun(AlarmInputs &in, float volts, uint32_t from, uint32_t to)
 
 void test_undervoltage_ends_after_a_minute_back(void)
 {
-  // Finding H-47: the alarm sheds every load and the supply comes back up at
+  // Finding PRB-47: the alarm sheds every load and the supply comes back up at
   // once. It only counts as back after 60 s without a break.
   AlarmInputs in = alarmInputsAllWell(1000);
   TEST_ASSERT_TRUE(supplyRun(in, 7.5f, 1000, 5000));
@@ -827,7 +827,7 @@ void test_display_line_stamped_just_after_now_is_not_a_lost_link(void)
   TEST_ASSERT_FALSE(present(ALARM_HMI_LINK_LOST));
 }
 
-// Finding H-134: after 49.7 days of silence the age of the last line is small
+// Finding PRB-134: after 49.7 days of silence the age of the last line is small
 // again, and the alarm went away for some 15 s.
 void test_lost_link_stays_lost_when_the_clock_wraps(void)
 {
@@ -864,7 +864,7 @@ void test_board_without_a_display_stays_alarmed_when_the_clock_wraps(void)
   }
 }
 
-// What the owner of a stamp hands out (finding H-134).
+// What the owner of a stamp hands out (finding PRB-134).
 void test_stamp_kept_from_growing_too_old(void)
 {
   TEST_ASSERT_EQUAL_UINT32(0, alarmStampKeptPast(0, 123456)); // never
@@ -910,7 +910,7 @@ void test_conditions_of_later_steps_are_left_alone(void)
   }
 }
 
-// --- the current monitor of the heater (finding H-41) ---------------------------
+// --- the current monitor of the heater (finding PRB-41) ---------------------------
 
 namespace {
 // The check looked at every 10 ms from `from` to `to`, both included. Returns

@@ -568,7 +568,7 @@ void test_sender_refuses_another_kind_while_one_is_pending(void)
                                               DispCommandSender::kGiveUpMs + 100));
 }
 
-// Finding H-135: an order to switch off is never refused, and it never undoes
+// Finding PRB-135: an order to switch off is never refused, and it never undoes
 // the order that is pending.
 void test_sender_always_takes_an_order_to_switch_off(void)
 {

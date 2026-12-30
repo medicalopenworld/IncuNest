@@ -4,13 +4,15 @@
 
 La IEC 62304 (apartado 5.8) pide, antes de liberar un software: que la verificación esté terminada, que los fallos conocidos estén escritos y valorados, y que quede anotado qué se libera, cómo se construyó y dónde se guarda. Los números de apartado son los de la IEC 62304:2006 con su modificación 1 de 2015 y están citados de memoria: hay que contrastarlos con el texto de la norma antes de aprobar el documento.
 
+**Identificadores.** Desde el 2026-12-29 los identificadores de trazabilidad llevan siglas tomadas del nombre inglés y conservan su número: HAZ-nn es un peligro (*hazard*; antes P-nn), SWR-nn un requisito de seguridad del software (*software requirement*; antes RS-nn) y PRB-nnn un hallazgo (*problem report*; antes H-nnn). El historial de git, los PR ya fusionados y los documentos anteriores a esa fecha usan las siglas antiguas.
+
 ## 1. Qué se liberaría
 
 | Dato | Valor hoy |
 | --- | --- |
 | Producto | IncuNest, firmware IncuNest-DC |
 | Repositorio y rama | `medicalopenworld/IncuNest`, rama de integración `incunest-dc`, carpeta `Firmware_DC/` |
-| Commit | `a231e284` (2026-12-28), con los PR #89 a #95 fusionados, más el arreglo de H-140, el paso a ESP-IDF 6.0.3 y los arreglos de H-146 y H-147, que van en sus propios PR |
+| Commit | `a231e284` (2026-12-28), con los PR #89 a #95 fusionados, más el arreglo de PRB-140, el paso a ESP-IDF 6.0.3 y los arreglos de PRB-146 y PRB-147, que van en sus propios PR |
 | Imágenes | `incunest_dc_motherboard.bin` (placa base) e `incunest_dc_display_hmi.bin` (pantalla) |
 | Versión de la placa base | 0.4.4; se anuncia como `DC-0.4.4` |
 | Versión de la pantalla | 0.3.2 |
@@ -47,14 +49,14 @@ Lo que falta para que una liberación se pueda repetir:
 | Compilación de las dos imágenes | Sin avisos | CI, en cada PR |
 | Comprobaciones automáticas de la CI | Sin Arduino ni PlatformIO; `sdkconfig.defaults` en vigor; rutinas de interrupción en memoria segura; `dependencies.lock` sin cambios; tamaño de las imágenes | `.github/workflows/ci_incunest_dc.yml` |
 | Pruebas de banco por bloque (placa V19 del banco) | Anotadas una a una, con fecha | `docs/e1_2_lista_de_comprobaciones.md` y `docs/e1_3_lista_de_comprobaciones.md` |
-| Requisitos de seguridad RS-01 a RS-12 | Cada uno con su prueba de PC; parte con prueba de banco | [seguridad_software.md](seguridad_software.md) |
+| Requisitos de seguridad SWR-01 a SWR-12 | Cada uno con su prueba de PC; parte con prueba de banco | [seguridad_software.md](seguridad_software.md) |
 | Diferencias de comportamiento con el firmware actual | 226 anotadas, cada una con su justificación | [diferencias_ard_dc.md](diferencias_ard_dc.md) |
 | Auditoría independiente del código | Hecha; sus hallazgos, corregidos en su mayoría en el PR #90 | Registro interno de hallazgos |
 | Revisión independiente del bloque 1 de seguridad (PR #89) | Ningún hallazgo crítico ni alto; 2 medios y 5 bajos; lo corregible, en el PR #92 | Registro interno de hallazgos |
 | Revisión independiente del lector de JSON propio (PR #94) | Nada que bloquee: unos 102 millones de textos contra páginas de memoria prohibidas, sin un acceso fuera de sitio; el texto de los números, igual al de la biblioteca retirada para todos los `float`. 1 hallazgo de documentación y 8 menores, arreglados en el mismo PR | Descripción del PR #94 |
-| Prueba del PR #94 en la placa del banco contra ThingsBoard (2026-12-26) | Aviso a la familia leído bien en sus cinco casos reales; instantánea de la onda enviada entera y vista en el servidor. Hecha con MQTT sin cifrar, porque el puerto cifrado no contesta (H-109) | Descripción del PR #94 |
+| Prueba del PR #94 en la placa del banco contra ThingsBoard (2026-12-26) | Aviso a la familia leído bien en sus cinco casos reales; instantánea de la onda enviada entera y vista en el servidor. Hecha con MQTT sin cifrar, porque el puerto cifrado no contesta (PRB-109) | Descripción del PR #94 |
 | Prueba de 24 h de la pantalla en el banco | Terminada bien el 2026-12-17 | Registro interno |
-| Paso a ESP-IDF 6.0.3 (2026-12-29) | Las dos placas compilan sin avisos y pasan las 113 pruebas de PC. La configuración que genera cada versión se comparó opción a opción: cambiaban dos valores por defecto y quedan fijados. Primeras pruebas en la placa del banco: actualización firmada, rechazo de una imagen mal firmada, configuración conservada, memoria, enlace, sensores, WiFi y estabilidad de la imagen, bien. Una noche en reposo (6 h 47 min, 400 lecturas): sin reinicios ni alarmas, la memoria no baja con las horas, 0 líneas mal formadas en el enlace y la imagen de la pantalla sin desplazarse. Test de hardware completo: 20 pasos bien, 0 fallos, 2 avisos (sonda de pulsioximetría sin dedo; pregunta del zumbador sin contestar) y 7 saltados; el paso de memoria fallaba si coincidía con una conexión cifrada (H-146, arreglado en la placa base 0.4.3 y probado en el banco). Arreglo de H-140 probado: abrir la gráfica de peso no gasta memoria. Alarmas de prioridad baja, media y alta: banda, silencio, rearme y sonido, bien. Tres arranques en frío: las pruebas de arranque de ventilador y calefactor pasan (calefactor 6,50 A a 6,58 A durante 2,80 s); tras uno de ellos el barrido de diagnóstico del bus I2C dio direcciones falsas e hizo saltar la alarma del sensor de aire (H-147: eran lecturas del sensor de aire que fallaban tras el sondeo de direcciones del controlador I2C; arreglado en la placa base 0.4.4 y probado con reinicios por software, falta un arranque en frío). **Falta repetir el resto de las pruebas de banco** | [lista_soup.md](lista_soup.md), apartado 7.5 |
+| Paso a ESP-IDF 6.0.3 (2026-12-29) | Las dos placas compilan sin avisos y pasan las 113 pruebas de PC. La configuración que genera cada versión se comparó opción a opción: cambiaban dos valores por defecto y quedan fijados. Primeras pruebas en la placa del banco: actualización firmada, rechazo de una imagen mal firmada, configuración conservada, memoria, enlace, sensores, WiFi y estabilidad de la imagen, bien. Una noche en reposo (6 h 47 min, 400 lecturas): sin reinicios ni alarmas, la memoria no baja con las horas, 0 líneas mal formadas en el enlace y la imagen de la pantalla sin desplazarse. Test de hardware completo: 20 pasos bien, 0 fallos, 2 avisos (sonda de pulsioximetría sin dedo; pregunta del zumbador sin contestar) y 7 saltados; el paso de memoria fallaba si coincidía con una conexión cifrada (PRB-146, arreglado en la placa base 0.4.3 y probado en el banco). Arreglo de PRB-140 probado: abrir la gráfica de peso no gasta memoria. Alarmas de prioridad baja, media y alta: banda, silencio, rearme y sonido, bien. Tres arranques en frío: las pruebas de arranque de ventilador y calefactor pasan (calefactor 6,50 A a 6,58 A durante 2,80 s); tras uno de ellos el barrido de diagnóstico del bus I2C dio direcciones falsas e hizo saltar la alarma del sensor de aire (PRB-147: eran lecturas del sensor de aire que fallaban tras el sondeo de direcciones del controlador I2C; arreglado en la placa base 0.4.4 y probado con reinicios por software, falta un arranque en frío). **Falta repetir el resto de las pruebas de banco** | [lista_soup.md](lista_soup.md), apartado 7.5 |
 
 ### Pruebas de banco del 2026-12-26
 
@@ -73,7 +75,7 @@ Placa V19 del banco con la imagen del commit `53d4e505` (la misma que quedó fus
 | Después | Todo apagado, sin alarmas, sin bloqueo del calefactor, enlace con la pantalla vivo |
 | Corriente leída tras apagar el calefactor | Tarda unos 0,5 s en bajar de 3,0 A y unos 2,5 s en llegar a cero |
 
-El último dato importa para RS-01: la alarma del calefactor que no se apaga pide 1,5 s por encima de 3,0 A, y en un apagado normal la lectura baja de ese límite en unos 0,5 s. No saltó.
+El último dato importa para SWR-01: la alarma del calefactor que no se apaga pide 1,5 s por encima de 3,0 A, y en un apagado normal la lectura baja de ese límite en unos 0,5 s. No saltó.
 
 **Alarmas forzadas desde el banco**, con todo apagado (`force=` en `POST /debug/sim`):
 
@@ -151,17 +153,17 @@ La lista completa está en el registro interno de hallazgos del proyecto (145 a 
 | Asunto | Estado |
 | --- | --- |
 | La placa V19 no tiene un corte térmico independiente del ESP32-S3 que regula (IEC 60601-2-19, 201.15.4.2.1) | Es del hardware. El firmware no lo puede resolver; condiciona el uso clínico de la V19 |
-| Las líneas del enlace entre la placa base y la pantalla no llevan suma de comprobación (segunda parte de H-03) | Abierto |
-| La medida de corriente da un dato nuevo cada 476 ms y se lee cada 200 ms; la tarea de sensores no está bajo el perro guardián (H-126) | Abierto; pide medir en el banco antes de cambiarlo |
+| Las líneas del enlace entre la placa base y la pantalla no llevan suma de comprobación (segunda parte de PRB-03) | Abierto |
+| La medida de corriente da un dato nuevo cada 476 ms y se lee cada 200 ms; la tarea de sensores no está bajo el perro guardián (PRB-126) | Abierto; pide medir en el banco antes de cambiarlo |
 | El fallo de ventilador de la prueba de arranque se retira sólo por la velocidad, aunque la prueba fallase por corriente | Abierto, pendiente de decisión |
-| Una alimentación que se hunde con el calefactor a plena potencia puede dejar la placa reiniciándose sin fin y sin alarma (H-138) | Abierto, pendiente de decisión; arreglado sólo el caso con el bloqueo guardado |
-| No hay alarma de discrepancia entre los dos sensores de aire (segunda mitad de H-127) | Abierto, pendiente de decisión |
-| El lazo de la lámpara de fototerapia persigue el ruido de su medida de corriente (H-76) | Abierto en parte |
-| Tras un corte de alimentación sin batería el equipo vuelve con todo apagado y la alarma de «terapia interrumpida» (RS-11), no con la terapia en marcha (IEC 60601-2-19, 201.11.8) | Decidido así; a confirmar frente a la norma |
+| Una alimentación que se hunde con el calefactor a plena potencia puede dejar la placa reiniciándose sin fin y sin alarma (PRB-138) | Abierto, pendiente de decisión; arreglado sólo el caso con el bloqueo guardado |
+| No hay alarma de discrepancia entre los dos sensores de aire (segunda mitad de PRB-127) | Abierto, pendiente de decisión |
+| El lazo de la lámpara de fototerapia persigue el ruido de su medida de corriente (PRB-76) | Abierto en parte |
+| Tras un corte de alimentación sin batería el equipo vuelve con todo apagado y la alarma de «terapia interrumpida» (SWR-11), no con la terapia en marcha (IEC 60601-2-19, 201.11.8) | Decidido así; a confirmar frente a la norma |
 | Varios umbrales y plazos son elecciones provisionales sin medida que las respalde (2,0 A de la lámpara, 60 s del medidor del calefactor, entre otros) | A confirmar |
-| Actualización remota con una terapia en marcha (H-137) | Arreglada la grabación por WiFi de banco; sin medir por ThingsBoard |
+| Actualización remota con una terapia en marcha (PRB-137) | Arreglada la grabación por WiFi de banco; sin medir por ThingsBoard |
 
-Otros hallazgos abiertos, en el registro interno: H-13, H-115, H-119, H-120, H-121, H-123 (una parte), H-124 (una parte), H-129 (una parte), H-130, H-131, H-142, H-143, H-144 y H-145.
+Otros hallazgos abiertos, en el registro interno: PRB-13, PRB-115, PRB-119, PRB-120, PRB-121, PRB-123 (una parte), PRB-124 (una parte), PRB-129 (una parte), PRB-130, PRB-131, PRB-142, PRB-143, PRB-144 y PRB-145.
 
 La norma pide además valorar cada fallo conocido y dejar escrito que no supone un riesgo inaceptable (5.8.3). Esa valoración no está hecha: necesita el expediente de riesgos, que todavía no existe.
 

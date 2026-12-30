@@ -8,7 +8,7 @@
  * 2026-12-18, plan of E1.5):
  *   - Each run is judged by its own measurements. The current firmware judges
  *     the actuators by the new bits of HW_error, which is never cleared: a
- *     fault that was already there passes (finding H-107).
+ *     fault that was already there passes (finding PRB-107).
  *   - The heater is tested at duty 102 of 255 (40 %) for 4 s, not at full
  *     duty: what the board may take from J9. Its limits scale with the duty:
  *     at least 1.5 A x 102 / 255 = 0.6 A. The top is 6.5 A (13 A of the

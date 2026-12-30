@@ -157,7 +157,7 @@ class Bench:
         fast as the network gives it leaves the rest of the firmware a few
         per cent of the time for some 20 s: the link with the display is
         declared lost and the task watchdog restarts the board (finding
-        H-137). One piece and a pause give the other tasks their time.
+        PRB-137). One piece and a pause give the other tasks their time.
         """
         conn = http.client.HTTPConnection(ip, timeout=timeout)
         try:

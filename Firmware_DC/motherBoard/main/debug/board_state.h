@@ -10,5 +10,5 @@
 size_t boardStateJson(char *buf, size_t len);
 
 // Notes what answers on each I2C bus, for boardStateJson(). Once, at start-up,
-// with both buses installed and before any task uses them (finding H-147).
+// with both buses installed and before any task uses them (finding PRB-147).
 void boardStateScanBuses(void);

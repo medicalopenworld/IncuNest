@@ -27,7 +27,7 @@ default. Checked against the NVS of the bench V19 under firmware 18.65.0.
   `mb_gprs`, `mb_rt`, `mb_state` and `photo`, writes the defaults and puts back
   the serial number the flasher may have left.
 - The defaults write `act_period`, `photo_period`, `stby_period` in `mb_cfg`
-  while they are read from `mb_gprs`: finding H-34. Both end up on 60/180/3600.
+  while they are read from `mb_gprs`: finding PRB-34. Both end up on 60/180/3600.
 - A thermal cutout above 40 °C is clamped; an air cutout below the 39 °C
   setpoint ceiling is only reported (not migrated, as in the current firmware).
 - Values corrected on read are corrected in memory only: a normal boot writes
@@ -36,14 +36,14 @@ default. Checked against the NVS of the bench V19 under firmware 18.65.0.
 ## Changed on purpose
 
 - The default skin cutout is 38 °C, not 37.5 °C, which is the highest skin
-  setpoint itself (finding H-12). A unit that stored 37.5 °C is raised to 38 °C
+  setpoint itself (finding PRB-12). A unit that stored 37.5 °C is raised to 38 °C
   once, on its first boot with this firmware: two writes, the value and
   `mb_cfg:skin_t_max_rev`, a key the current firmware does not have (the other
   ones are `mb_state:heater_lock` and `mb_state:photo_over`, which the control
   writes: `heater_lock.h` and `phototherapy_control.h`). Any
   other stored value stays; one that is not above 37.5 °C is reported.
 - The stored setpoint is checked against the window of the stored mode
-  (findings H-03 and H-57): 30 to 39 °C in air, 35 to 37.5 °C in skin, with 32
+  (findings PRB-03 and PRB-57): 30 to 39 °C in air, 35 to 37.5 °C in skin, with 32
   and 36.5 °C as fallbacks. The current firmware checks the air window in
   both modes.
 - What a reset restores (therapy, phototherapy and its timer) follows the

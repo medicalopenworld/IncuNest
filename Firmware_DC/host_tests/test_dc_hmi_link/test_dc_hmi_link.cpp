@@ -60,14 +60,14 @@ void test_heartbeat_counts_only_when_the_display_loop_moves(void)
   TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,180"));
   TEST_ASSERT_FALSE(w.counts(HmiLine::Heartbeat, "HMI,HB,x"));   // damaged
   TEST_ASSERT_TRUE(w.counts(HmiLine::Heartbeat, "HMI,HB,0"));    // moved (wrapped, restarted)
-  // Once the display beats, no other line counts (finding H-124): its
+  // Once the display beats, no other line counts (finding PRB-124): its
   // communication task sends them with the interface hung.
   TEST_ASSERT_FALSE(w.counts(HmiLine::AlmTest, "HMI,ALM_TEST"));
   TEST_ASSERT_FALSE(w.counts(HmiLine::ReqState, "HMI,REQ,STATE"));
   TEST_ASSERT_FALSE(w.counts(HmiLine::Command, "HMI,0,0,1,32,36,60,0,0,1,0"));
 }
 
-// Finding H-124: a display that has lost the state of the board asks for it
+// Finding PRB-124: a display that has lost the state of the board asks for it
 // every second instead of beating. That is not a display that works.
 void test_asking_for_the_state_is_not_being_alive(void)
 {
@@ -177,7 +177,7 @@ void test_malformed_command_is_dropped_whole(void)
       "HMI,1,0,1,36.5,inf,65,0,0,1,0",
       "HMI,1,0,1,36.5,35,65,0,0",       // 8 fields
       "HMI,1,0,x",
-      // Findings H-122, H-123 and H-136: every field in its range, ten
+      // Findings PRB-122, PRB-123 and PRB-136: every field in its range, ten
       // fields, nothing after them.
       "HMI,1,0,1,36.5,35,65,0,0,1",           // nine fields: the last one was cut off
       "HMI,1,0,1,36.5,35,65,0,0,1,0,7",       // eleven
@@ -228,7 +228,7 @@ void test_set_time(void)
 {
   uint32_t epoch = 0;
   int tzq        = 99;
-  // Finding H-93: the time typed is local, and its zone comes with it.
+  // Finding PRB-93: the time typed is local, and its zone comes with it.
   TEST_ASSERT_TRUE(hmiParseSetTime("HMI,SET_TIME,2026,12,12,10,30,0", &epoch, &tzq));
   TEST_ASSERT_EQUAL_UINT32(1797071400u, epoch); // UTC+00:00: the same instant
   TEST_ASSERT_EQUAL_INT(0, tzq);
@@ -329,7 +329,7 @@ void test_an_out_of_range_setpoint_is_ignored(void)
   const int writes = kv.writes;
 
   // One wrong digit in air mode, and a humidity the cast cannot hold. The
-  // parser no longer lets that humidity through (finding H-123): it is put
+  // parser no longer lets that humidity through (finding PRB-123): it is put
   // in by hand, the rule of hmiApplyCommand() stays as a second barrier.
   HmiCommand wrong      = cmdOf("HMI,3,0,1,96.50,35.00,65,0,0,1,0");
   wrong.desiredHumidity = 300.0;
@@ -388,7 +388,7 @@ void test_skin_mode_takes_the_skin_setpoint_and_stores_the_mode(void)
   TEST_ASSERT_EQUAL_FLOAT(36.2f, s.desiredControlTemperature);
 }
 
-// Findings H-03 and H-57: skin mode has its own window, 35 to 37.5.
+// Findings PRB-03 and PRB-57: skin mode has its own window, 35 to 37.5.
 void test_skin_mode_has_its_own_window(void)
 {
   FakeKvStore kv;
@@ -458,7 +458,7 @@ void test_a_new_mode_never_keeps_a_set_point_outside_its_window(void)
 
   // Skin to air with the control running and an air set point that is
   // refused: the skin set point of before is inside the window of air, so it
-  // stays as the air set point (RS-04, review of 2026-12-26). Not the default
+  // stays as the air set point (SWR-04, review of 2026-12-26). Not the default
   // of air.
   FakeKvStore kv3;
   s                           = benchSettings();
@@ -586,7 +586,7 @@ void test_the_review_of_the_block_only_brings_back_what_was_ordered(void)
   TEST_ASSERT_EQUAL_FLOAT(34.8f, s.desiredControlTemperature);
 }
 
-// Finding H-78: a cold start with a therapy stored as running.
+// Finding PRB-78: a cold start with a therapy stored as running.
 void test_a_cold_start_with_a_therapy_stored_is_an_interrupted_therapy(void)
 {
   DeviceSettings s = benchSettings();
@@ -639,7 +639,7 @@ void test_the_order_of_this_session_stays_when_the_notice_is_over(void)
   TEST_ASSERT_TRUE(s.temperatureControl);
 }
 
-// Finding H-128: an order to switch off whose write fails is not taken as
+// Finding PRB-128: an order to switch off whose write fails is not taken as
 // stored, and is written as soon as the store works again.
 void test_an_order_whose_write_failed_is_stored_later(void)
 {
@@ -721,7 +721,7 @@ void test_first_command_already_on_after_a_cold_start_opens_the_window(void)
   TEST_ASSERT_FALSE(hmiApplyCommand(on, false, &r, &persisted, kv).actuationTurnedOn);
 }
 
-// Finding H-89: the echo before the first command of the display.
+// Finding PRB-89: the echo before the first command of the display.
 void test_cold_start_echo_carries_the_stored_mode(void)
 {
   DeviceSettings s = benchSettings();
@@ -731,7 +731,7 @@ void test_cold_start_echo_carries_the_stored_mode(void)
   TEST_ASSERT_EQUAL_INT(1, c.controlMode);
   TEST_ASSERT_EQUAL_INT(0, c.phototherapyMode);
   TEST_ASSERT_EQUAL_INT(1, c.language);
-  // Finding H-139: the set points last used go with it, for the display to
+  // Finding PRB-139: the set points last used go with it, for the display to
   // propose them. Only the temperature one of the mode in use is stored.
   TEST_ASSERT_EQUAL_FLOAT(34.8f, static_cast<float>(c.desiredAirTemperature));
   TEST_ASSERT_EQUAL_FLOAT(0.0f, static_cast<float>(c.desiredSkinTemperature));
@@ -757,7 +757,7 @@ void test_cold_start_echo_carries_the_stored_mode(void)
   TEST_ASSERT_TRUE(hmiApplyCommand(air, false, &s, &p, kv).modeChanged);
 }
 
-// Finding H-139: the set points of the cold start echo are only a proposal.
+// Finding PRB-139: the set points of the cold start echo are only a proposal.
 // Nothing goes on with them, and an order with the control off stores none.
 void test_cold_start_set_points_switch_nothing_on(void)
 {
@@ -846,7 +846,7 @@ void test_phototherapy_order_and_language(void)
   TEST_ASSERT_FALSE(r.languageChanged);
 
   // A language that is not one is not adopted; the rest of the line is.
-  // (-1 no longer reaches here: the parser takes 0 to 255, finding H-123.)
+  // (-1 no longer reaches here: the parser takes 0 to 255, finding PRB-123.)
   for (const char *line : {"HMI,0,0,1,36,35,70,1,0,4,30", "HMI,0,0,1,36,35,70,1,0,200,30",
                            "HMI,0,0,1,36,35,70,1,0,255,30"}) {
     s.phototherapy = false;
@@ -926,7 +926,7 @@ void test_service_hours(void)
   TEST_ASSERT_EQUAL_UINT8(SVC_COUNT, rep.n);
   TEST_ASSERT_EQUAL_UINT32(250, rep.entry[SVC_HEATER].hours);
   TEST_ASSERT_EQUAL_UINT32(20, rep.entry[SVC_FAN].hours);
-  TEST_ASSERT_EQUAL_UINT32(350, rep.entry[SVC_HEATER].lifeH); // the total (H-95)
+  TEST_ASSERT_EQUAL_UINT32(350, rep.entry[SVC_HEATER].lifeH); // the total (PRB-95)
 
   TEST_ASSERT_TRUE(store.markDone(kv, SVC_HEATER, s, 1797071400u));
   TEST_ASSERT_TRUE(kv.has(NS_RT, KEY_SVC_BASE_HEATER, T::Blob));

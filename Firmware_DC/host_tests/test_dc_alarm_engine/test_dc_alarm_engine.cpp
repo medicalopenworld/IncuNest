@@ -132,7 +132,7 @@ void test_control_off_with_a_baby_is_told_until_it_is_reset(void)
   TEST_ASSERT_EQUAL_INT(0, refused);
 }
 
-// Finding H-78: the notice of an interrupted therapy is declared once and
+// Finding PRB-78: the notice of an interrupted therapy is declared once and
 // stays, with its audio, until it is reset by hand. It cuts nothing.
 void test_an_interrupted_therapy_is_told_until_it_is_reset(void)
 {
@@ -166,7 +166,7 @@ void test_an_interrupted_therapy_is_told_until_it_is_reset(void)
   TEST_ASSERT_EQUAL_HEX32(0, o.bitmask);
 }
 
-// Finding H-136: a magnitude that does not fit in the hundredths of the
+// Finding PRB-136: a magnitude that does not fit in the hundredths of the
 // history is kept at the edge instead of cast out of range.
 void test_history_magnitude_out_of_range_is_kept_at_the_edge(void)
 {
@@ -367,7 +367,7 @@ void test_heater_fault_latches_until_reset(void)
   TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_FAULT), o.bitmask); // still signalled
   TEST_ASSERT_EQUAL_HEX32(bit(ALARM_HEATER_FAULT), o.latched);
   // On a unit without tachometer the fan stays cut while the fault is
-  // signalled, and so does the heater with it (H-01): no heat without air.
+  // signalled, and so does the heater with it (PRB-01): no heat without air.
   TEST_ASSERT_TRUE(o.fan_must_cut);
   TEST_ASSERT_TRUE(o.heater_must_cut);
   TEST_ASSERT_TRUE(o.blocks_control_start);   // the block follows the signal
@@ -392,7 +392,7 @@ void test_heater_fault_with_tachometer_leaves_the_fan(void)
   TEST_ASSERT_FALSE(o.fan_must_cut);
 
   // The condition gone, the fault still latched: with the fan running the
-  // heater cut follows the condition, as before H-01.
+  // heater cut follows the condition, as before PRB-01.
   engine.force(ALARM_HEATER_FAULT, false);
   in                  = alarmInputsAllWell(1010);
   in.fan_has_feedback = true;
@@ -405,7 +405,7 @@ void test_heater_fault_with_tachometer_leaves_the_fan(void)
 void test_undervoltage_cuts_the_fan_and_blocks_the_start(void)
 {
   // Undervoltage takes the fan down and, unlike the current firmware, the
-  // heater with it (finding H-01; IEC 60601-2-19, 201.12.3.101).
+  // heater with it (finding PRB-01; IEC 60601-2-19, 201.12.3.101).
   AlarmInputs in = alarmInputsAllWell(3000);
   in.system_voltage = 7.0f;
   const AlarmOutputs o = engine.cycle(in, 3000, 0, kPeak);
@@ -622,7 +622,7 @@ void test_declared_fan_failure_stays_on_a_unit_without_tachometer(void)
   TEST_ASSERT_TRUE(o.blocks_control_start);
 }
 
-// Finding H-52. In the current firmware the fan check withdraws the condition
+// Finding PRB-52. In the current firmware the fan check withdraws the condition
 // of a fan that is not energised, so what the start-up test declared on a
 // unit with tachometer lasted one cycle. Here it stays until the fan is seen
 // turning well.
@@ -738,7 +738,7 @@ void test_declared_heater_fault_is_announced_latches_and_blocks_the_start(void)
 
 void test_declared_stuck_heater_is_high_at_once_and_stops_everything(void)
 {
-  // Finding H-86: the actuators have opened their common enable. The fan is
+  // Finding PRB-86: the actuators have opened their common enable. The fan is
   // stopped on purpose (no fan-failure alarm on top), and nothing may be
   // ordered on again.
   AlarmInputs in      = alarmInputsAllWell(1000);
@@ -771,7 +771,7 @@ void test_declared_stuck_heater_is_high_at_once_and_stops_everything(void)
   TEST_ASSERT_TRUE(o.blocks_control_start);
 }
 
-// Finding H-41: the heater is cut while its current monitor does not answer,
+// Finding PRB-41: the heater is cut while its current monitor does not answer,
 // and comes back by itself a minute after the monitor does.
 void test_lost_heater_monitor_cuts_the_heater_and_gives_it_back(void)
 {
@@ -808,7 +808,7 @@ void test_only_what_a_start_up_test_can_find_is_declared(void)
 {
   run(1000);
   TEST_ASSERT_FALSE(engine.declare(ALARM_AIR_THERMAL_CUTOUT, 1010));
-  // Its own check declares and withdraws it (finding H-41).
+  // Its own check declares and withdraws it (finding PRB-41).
   TEST_ASSERT_FALSE(engine.declare(ALARM_HEATER_SENSOR_FAULT, 1010));
   TEST_ASSERT_FALSE(engine.declare(ALARM_NONE, 1010));
   const AlarmOutputs o = run(1010);

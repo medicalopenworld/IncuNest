@@ -145,7 +145,7 @@ void refresh_row(int id, const DispServiceData &svc, bool waiting)
   uiSetText(r.head, text);
   // The total of the life, which a service never sets to zero, the hours at
   // which the last one was noted, and those at which the next is due
-  // (finding H-95).
+  // (finding PRB-95).
   const uint32_t life = svc.lifeHours(static_cast<uint8_t>(id));
   const uint32_t at   = svc.servicedAtHours(static_cast<uint8_t>(id));
   if (threshold != 0) {

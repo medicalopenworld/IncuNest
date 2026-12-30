@@ -34,7 +34,7 @@ enum class WifiCredCheck : uint8_t {
 const char *wifiCredCheckName(WifiCredCheck c);
 
 // Checks a pair of credentials. Neither string is logged anywhere by this
-// module (the current firmware logs the password: finding H-37).
+// module (the current firmware logs the password: finding PRB-37).
 WifiCredCheck wifiCredentialsCheck(const char *ssid, const char *password);
 
 // HMI,WIFI,<ssid>,<password> as the display sends it (no escaping): the SSID

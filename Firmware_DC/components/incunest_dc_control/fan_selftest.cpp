@@ -133,7 +133,7 @@ FanTestDrive FanSelfTest::update(const FanTestInputs &in, uint32_t now_ms)
       report_.feedback_decided = true;
       report_.has_feedback     = in.rpm > 0.0;
       // No speed at all is a failure too: the tachometer is mandatory
-      // (finding H-51).
+      // (finding PRB-51).
       report_.rpm_low          = !(in.rpm >= kFanTestMinRpm);
       if (setup_.pid_enabled && !report_.rpm_low) {
         // Seeded at the duty the fan already runs at, so the two seconds

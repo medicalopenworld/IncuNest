@@ -8,6 +8,13 @@ requisitos de software (E10).
 **Estado.** Borrador, pendiente de revisión por Pablo y Alex. Primera
 redacción: 2026-12-11.
 
+**Identificadores.** Desde el 2026-12-29 los identificadores de trazabilidad
+llevan siglas tomadas del nombre inglés y conservan su número: HAZ-nn es un
+peligro (*hazard*; antes P-nn), SWR-nn un requisito de seguridad del software
+(*software requirement*; antes RS-nn) y PRB-nnn un hallazgo (*problem report*;
+antes H-nnn). El historial de git, los PR ya fusionados y los documentos
+anteriores a esa fecha usan las siglas antiguas.
+
 **Leyenda.** ✅ verificado · 🟡 verificado solo con una medida fingida o una
 alarma forzada desde el banco (`POST /debug/sim`), y falta el estímulo real; o
 verificado solo en parte, y la fila dice qué falta ·
@@ -47,7 +54,7 @@ error activos (anexo B, duda 15).
 | E12-A2-07 | (S) Consigna corrupta en NVS | Escribir `ctrl_temp`=NaN y 45 | Se sustituye por 32 °C (preset de aire) | `EEPROM.cpp:318-322`, `src/main.cpp:182` | Escritura de NVS | ⬜ |
 | E12-A2-08 | (S) Arranque en frío: nada encendido | Con terapia en marcha, quitar y poner la alimentación | Tras POWERON o BROWNOUT no se restaura nada: actuadores apagados | `src/system/initHardware.cpp:989-990`, `docs/state_management.md` §3 | Fuente | ⬜ |
 | E12-A2-09 | (S) Reinicio por fallo: se restaura la terapia | Con control y fototerapia, forzar un reinicio por software o WDT | `restoreState`=1: se restauran `actuation`, modo, consigna y fototerapia; ventana de estabilización 0 min | `initHardware.cpp:989-1000`, `include/main.h:145-146`, `docs/alarms.md` §5 | Comando de crash de banco | ⬜ |
-| E12-A2-10 | (S) Temporizador de fototerapia tras un fallo | Sesión con temporizador; reiniciar a los 30 s, y otra vez tras cancelar a mano | Vuelve con su cuenta atrás; una sesión cancelada no resucita | `docs/known_issues.md` #15, `src/tasks/CommTask.cpp:316-350` | Lámpara | ⬜ parcial 2026-12-13: reinicio a los 70 s de una sesión de 2 min, vuelve con 1 min (redondeo al minuto); una sesión apagada no resucita; la cancelación a mano no se puede probar (H-77) |
+| E12-A2-10 | (S) Temporizador de fototerapia tras un fallo | Sesión con temporizador; reiniciar a los 30 s, y otra vez tras cancelar a mano | Vuelve con su cuenta atrás; una sesión cancelada no resucita | `docs/known_issues.md` #15, `src/tasks/CommTask.cpp:316-350` | Lámpara | ⬜ parcial 2026-12-13: reinicio a los 70 s de una sesión de 2 min, vuelve con 1 min (redondeo al minuto); una sesión apagada no resucita; la cancelación a mano no se puede probar (PRB-77) |
 | E12-A2-11 | Registro de alarmas persistido | Provocar y resolver una alarma; reiniciar | El registro sobrevive (10 entradas, blob v2) | banco §12, `src/modules/control/alarm_history.h:26` | — | ⬜ |
 | E12-A2-12 | Contadores de vida y de servicio | Anotar `heater_t`, `fan_t`, `hum_t`, `photo_t` y `svc_b_*`; usar DC una hora | Siguen sumando desde el valor guardado; nunca se reinician solos | `PROTOCOL.md` CTRL,SERVICE, `preferences_keys.h` | — | 🟡 2026-12-13: escrito (`UsageHours`, `components/incunest_dc_settings`, aprobado por Alex), 10 pruebas en el PC; cuenta cada segundo y escribe cada 15 min solo lo que creció. Diferencias con el firmware actual en el README del componente. En la V19 el mismo día, con el sí de Alex: el reposo cuenta cada segundo desde el valor que dejó el firmware actual (104,25 h); a los 15 min, una escritura (104,50 h) que sigue ahí tras un reinicio. Con terapias, en las lecciones 4 y 5 de formación: con la humedad suben control, ventilador y humidificador; con la lámpara, control y fototerapia (0,011 h tras unos 40 s encendida), y el reposo se para. Sin probar el calefactor |
 | E12-A2-13 | Ajustes de la pantalla | Idioma, humedad habilitada, formación, recordatorios | Se conservan en `hmi_cfg` y `hmi_train` | `Display_HMI` (namespaces `HMI_NS_*`), `Display_HMI/test/test_hum_en_policy` | — | ⬜ |
@@ -96,7 +103,7 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
 | E12-A5-01 | (S) id 1 `AIR_THERMAL_CUTOUT` | Calentar el sensor de aire por encima de `air_t_max` | ALTA, anuncio inmediato; se retira solo al bajar de umbral − 0,5 °C; corta calefactor | `security.cpp:268, 385-412`, `alarm_policy.cpp:99` | Secador | 🟡 2026-12-12 |
-| E12-A5-02 | (S) id 2 `SKIN_THERMAL_CUTOUT` | Calentar la sonda de piel por encima de `skin_t_max` (38,0 °C desde el 2026-12-26, H-12; antes 37,5 °C) | ALTA inmediata; retira bajo umbral − 0,2 °C; corta calefactor | `security.cpp:269, 385-412`, `main.h:375` | Agua caliente | 🟡 2026-12-12 |
+| E12-A5-02 | (S) id 2 `SKIN_THERMAL_CUTOUT` | Calentar la sonda de piel por encima de `skin_t_max` (38,0 °C desde el 2026-12-26, PRB-12; antes 37,5 °C) | ALTA inmediata; retira bajo umbral − 0,2 °C; corta calefactor | `security.cpp:269, 385-412`, `main.h:375` | Agua caliente | 🟡 2026-12-12 |
 | E12-A5-03 | (S) id 3 `AIR_SENSOR_FAULT` | Desconectar el sensor de aire en marcha; arrancar sin él | ALTA a los 5 s; no salta en un arranque normal con el sensor bien | `security.cpp:285, 414-466` | — | 🟡 2026-12-12 |
 | E12-A5-04 | (S) id 4 `SKIN_SENSOR_FAULT_SKIN_MODE` | Modo piel con control, quitar o puentear la sonda | ALTA a los 5 s; corta calefactor | `security.cpp:286, 478-483` | Sonda de piel | ⬜ |
 | E12-A5-05 | (S) id 5 `FAN_FAILURE` | Ver B1-03 y B1-04 | ALTA; corta calefactor; no corta el ventilador | `security.cpp:881-918`, `board.h:293-306` | Ventilador | 🟡 2026-12-13: declarada por la prueba de arranque sin ventilador (B1-04) y, en marcha, por velocidad (B1-03), ALTA; la habilitación del ventilador no se corta. Falta el corte real del calefactor (B2) |
@@ -146,12 +153,12 @@ Prioridad de `shared/src/alarm_policy.cpp:3`, corte de calefactor de
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
 | E12-B1-01 | Encendido del ventilador | Activar control, o solo fototerapia | Gira con cualquiera de las dos; para con las dos apagadas | `src/system/Actuators.cpp` `turnFans()` | Ventilador | 🟡 2026-12-13: con el control, arranca con la orden y para al retirarla (10,4 s, nota 2). 2026-12-14: con B2 gira mientras el control está encendido y para al apagarlo. Falta con solo fototerapia |
-| E12-B1-02 | Lazo de velocidad | Ventilador en lazo cerrado con y sin calefactor a tope | 4000 rpm; duty de trabajo por debajo de 200 (medido 187 con calefactor a 255) | `board.h:328-331, 399-407`, `docs/alarms.md` §9 | Ventilador de cuatro hilos en J5, calefactor | 🟡 2026-12-13: sin calefactor, 4000 ± 15 rpm con duty 147 (nota 5). Falta con el calefactor a tope (B2) 2026-12-14: con el calefactor regulando al tope de esta fuente (duty 102), 4000 rpm con duty 136-137. Con el calefactor a 255 no se ha sostenido (H-62) |
-| E12-B1-03 | (S) Fallo de ventilador por tacómetro | Desconectar el tacómetro en marcha | Tras 6 s de arranque y 5 s seguidos < 3000 rpm: id 5 ALTA, corta calefactor, el ventilador sigue alimentado; se retira solo por encima de 3300 rpm | `board.h:293-306, 342`, `security.cpp:597-636, 881-918` | Ventilador de cuatro hilos en J5 | 🟡 2026-12-13: desenchufando J5 en marcha (el conector no deja soltar solo el tacómetro): id 5 ALTA a los 5 s de quedarse sin vueltas, la habilitación sigue arriba, y se retira sola 1 s después de volver a enchufar, al pasar de 3300 rpm. Falta el corte real del calefactor (B2) 2026-12-14: ✅ el corte real: ventilador parado con el calefactor regulando, id 5 a los 5 s y calefactor a 0 en 11 ms; al soltarlo se retira sola y el control vuelve con la rampa desde 1 (H-55) |
+| E12-B1-02 | Lazo de velocidad | Ventilador en lazo cerrado con y sin calefactor a tope | 4000 rpm; duty de trabajo por debajo de 200 (medido 187 con calefactor a 255) | `board.h:328-331, 399-407`, `docs/alarms.md` §9 | Ventilador de cuatro hilos en J5, calefactor | 🟡 2026-12-13: sin calefactor, 4000 ± 15 rpm con duty 147 (nota 5). Falta con el calefactor a tope (B2) 2026-12-14: con el calefactor regulando al tope de esta fuente (duty 102), 4000 rpm con duty 136-137. Con el calefactor a 255 no se ha sostenido (PRB-62) |
+| E12-B1-03 | (S) Fallo de ventilador por tacómetro | Desconectar el tacómetro en marcha | Tras 6 s de arranque y 5 s seguidos < 3000 rpm: id 5 ALTA, corta calefactor, el ventilador sigue alimentado; se retira solo por encima de 3300 rpm | `board.h:293-306, 342`, `security.cpp:597-636, 881-918` | Ventilador de cuatro hilos en J5 | 🟡 2026-12-13: desenchufando J5 en marcha (el conector no deja soltar solo el tacómetro): id 5 ALTA a los 5 s de quedarse sin vueltas, la habilitación sigue arriba, y se retira sola 1 s después de volver a enchufar, al pasar de 3300 rpm. Falta el corte real del calefactor (B2) 2026-12-14: ✅ el corte real: ventilador parado con el calefactor regulando, id 5 a los 5 s y calefactor a 0 en 11 ms; al soltarlo se retira sola y el control vuelve con la rampa desde 1 (PRB-55) |
 | E12-B1-04 | (S) Ventilador desconectado entero | Quitar el ventilador en marcha y antes de arrancar | En marcha: id 5 y corte; en el arranque: autotest con corriente < 0,03 A declara id 5 | banco §16, `initHardware.cpp:177-182, 808-812` | Ventilador | 🟡 2026-12-13: en el arranque, ✅ (0,000 A, id 5 a los 9,5 s, «!!! FAN FAILURE» y ráfagas de 10 pitidos; desaparece al arrancar en frío con el ventilador puesto). En marcha, ✅ la alarma (como B1-03). Falta el corte real del calefactor (B2) 2026-12-14: ✅ el corte real en marcha (ver B1-03) |
 | E12-B1-05 | (S) Salida de aire obstruida | Tapar la salida con el calefactor encendido | Duty > 220 sostenido 5 s: id 6 ALTA y corte; se retira al bajar de 200 | banco §5, `board.h:399-423`, `security.cpp:997-1019` | Ventilador de cuatro hilos en J5, calefactor, tapa | 🟡 2026-12-14: con la alarma forzada, id 6 corta el calefactor. Con estímulo real no puede saltar en este banco: tapando la salida el duty del ventilador sube de 136 a 152-155 y el umbral es 220. Pendiente en la incubadora completa |
 | E12-B1-06 | (S) Arranque con la salida obstruida | Tapar y encender | El autotest declara id 6 y el primer ciclo de vigilancia no la borra | banco §8, `initHardware.cpp:876-882`, `security.cpp:926-960` | Ventilador de cuatro hilos en J5, tapa | ⬜ (en la incubadora completa; ver B1-05) |
-| E12-B1-07 | (S) Sin ciclos de alarma al arrancar el calefactor | Activar el control con el ventilador en lazo y mirar 10 min | Sin `FAN_FAILURE` por la caída de tensión al entrar el calefactor; reentrada en rampa tras un corte | `known_issues.md` #31, `src/system/PID.cpp:203-242` | Ventilador de cuatro hilos en J5, calefactor | 🟡 2026-12-13 y -14: en todas las sesiones de regulación (hasta duty 102, varias de más de 4 min) no apareció `FAN_FAILURE` al entrar el calefactor; reentrada en rampa desde 1 tras un corte, vista con las alarmas 5 y 8. Sin hacer con el calefactor a 255 sostenido (H-62) ni los 10 min seguidos |
+| E12-B1-07 | (S) Sin ciclos de alarma al arrancar el calefactor | Activar el control con el ventilador en lazo y mirar 10 min | Sin `FAN_FAILURE` por la caída de tensión al entrar el calefactor; reentrada en rampa tras un corte | `known_issues.md` #31, `src/system/PID.cpp:203-242` | Ventilador de cuatro hilos en J5, calefactor | 🟡 2026-12-13 y -14: en todas las sesiones de regulación (hasta duty 102, varias de más de 4 min) no apareció `FAN_FAILURE` al entrar el calefactor; reentrada en rampa desde 1 tras un corte, vista con las alarmas 5 y 8. Sin hacer con el calefactor a 255 sostenido (PRB-62) ni los 10 min seguidos |
 | E12-B1-08 | (S) PID del ventilador deshabilitado | Con obstrucción declarada, deshabilitar el PID del ventilador | La condición se retira (deja de ser observable) | `security.cpp:944-959` | Ventilador de cuatro hilos en J5; comando de depuración (anexo B, duda 37) | ⬜ (necesita la obstrucción declarada, ver B1-05, y el comando de `/config`, que llega con el WiFi) |
 
 **B1 cerrado por Alex el 2026-12-13.** Lo que queda en blanco o a medias en
@@ -178,12 +185,12 @@ B1-01 con solo fototerapia, con B4.
    de arranque en un arranque en frío (0,136 A, 4,6 s, sin alarmas); y el corte
    por subtensión fingida (`volt=7.5` en `/debug/sim`): el ventilador se queda
    sin corriente 2 ms después de la alarma 13 y vuelve al retirarse. Con el
-   ventilador en J5 ese corte no lo pararía (hallazgo H-47).
+   ventilador en J5 ese corte no lo pararía (hallazgo PRB-47).
 4. Dos comportamientos del firmware actual que DC reproduce y que están en el
    registro de hallazgos: un tacómetro averiado en un arranque en frío deja la
-   unidad como «sin tacómetro», sin lazo y sin alarmas de ventilador (H-51); y
+   unidad como «sin tacómetro», sin lazo y sin alarmas de ventilador (PRB-51); y
    con tacómetro, el fallo que declara la prueba de arranque lo retira el
-   primer ciclo de alarmas (H-52). No se han provocado en el banco.
+   primer ciclo de alarmas (PRB-52). No se han provocado en el banco.
    **Corregidos en DC el 2026-12-26** (DIF-195 y DIF-196): sin lectura de
    velocidad la prueba declara el fallo de ventilador, y ese fallo no se
    retira con el ventilador parado.
@@ -197,7 +204,7 @@ B1-01 con solo fototerapia, con B4.
      1 → parado, 0,007 A.
    - Subtensión fingida: la placa anuncia el corte del ventilador y el
      ventilador sigue a 4000 rpm, con la habilitación arriba. Es el hallazgo
-     H-47, ahora con medida.
+     PRB-47, ahora con medida.
    - Con el ventilador sin vueltas el lazo sube el duty a 255 y la alarma de
      salida de aire obstruida (id 6) no aparece mientras dura la de fallo de
      ventilador.
@@ -217,19 +224,19 @@ Primero límites, enclavamientos y cortes; la regulación, después.
 | E12-B2-01 | (S) Calefactor apagado sin orden | Arrancar, con y sin terapia guardada; modo espera | PWM del calefactor a 0 sin control activo | `src/main.cpp:1300-1307` | Calefactor, osciloscopio | 🟡 2026-12-13 y -14: sin orden, duty 0 y pin del calefactor leído a 0, en arranques en frío, en caliente y con el control apagado. Sin osciloscopio. Tras un reinicio en caliente con terapia guardada el control se reanuda (B2-16) |
 | E12-B2-02 | (S) Autotest de corriente del calefactor | Arrancar con el calefactor quitado, y con una resistencia que pase de 13 A | Fuera de 1,5–13 A: `FALLO CALENTADOR` (id 12), no `FALLO SENSOR CALENTADOR`; latching | banco §16, `initHardware.cpp:176-181, 731-748` | Calefactor | 🟡 2026-12-14: con el calefactor quitado (J3 desconectado), ✅: «0,00 A below 1.5 A» a los 16 s, id 12 MEDIA, enclavada, corta y bloquea el arranque; desaparece al arrancar en frío con el calefactor puesto (7,04 A). Con el calefactor, la prueba pasa (7,2-7,5 A, 3 s a 255). Sin hacer: una carga que pase de 13 A |
 | E12-B2-03 | (S) Límite de corriente del calefactor | Calefactor a tope con el control activo | La rampa sube 3 cuentas cada 3 muestras hasta que la corriente de sistema pasa de 9,5 A, y entonces baja | `PID.cpp:132-170`, `main.h:114-126`, `board.h:449-452` | Pinza amperimétrica | 🟡 2026-12-13 y -14: la subida, vista (3 cuentas cada 3 muestras de 200 ms: 51 s de 1 a 255, frente a 28 s en el FW actual, nota 4). La bajada por encima de 9,5 A, solo en las pruebas del PC: con esta fuente el tope es duty 102 (2,6-3,9 A) y no se llega. Sin pinza: corrientes del INA3221 |
-| E12-B2-04 | (S) Tope por fuente (V19) | Calefactor a tope con 24 V, con fuente < 16 V y solo con batería | Duty máximo 255, 127 y 102 | `src/modules/control/heater_supply_limit.h:28-30`, `docs/hw19.md` banco 2026-11-19 | 24 V, fuente, batería | 🟡 2026-12-13: solo el caso «batería» (12 V por J9, que es también como se alimenta la incubadora completa, H-53): duty máximo 102, visto regulando. Sin hacer: 24 V por J11 y fuente < 16 V |
+| E12-B2-04 | (S) Tope por fuente (V19) | Calefactor a tope con 24 V, con fuente < 16 V y solo con batería | Duty máximo 255, 127 y 102 | `src/modules/control/heater_supply_limit.h:28-30`, `docs/hw19.md` banco 2026-11-19 | 24 V, fuente, batería | 🟡 2026-12-13: solo el caso «batería» (12 V por J9, que es también como se alimenta la incubadora completa, PRB-53): duty máximo 102, visto regulando. Sin hacer: 24 V por J11 y fuente < 16 V |
 | E12-B2-05 | (S) Corte térmico de aire corta el calefactor | Secador sobre el sensor de aire con el control activo | Calefactor a 0 en el mismo ciclo; vuelve en rampa al bajar de 39,5 °C | `security.cpp:385-412`, `PID.cpp:203-242, 267` | Calefactor, secador | 🟡 2026-12-13 y -14: con la alarma forzada y una orden de banco, id 1 corta y al soltar vuelve el duty. Con estímulo real (aire a 42,5 °C tras la prueba a plena potencia) la id 1 saltó y se retiró sola, pero sin el control regulando. La vuelta en rampa, vista con las alarmas 5 y 8 |
-| E12-B2-06 | (S) Corte térmico de piel corta el calefactor | Sonda a más de 38,0 °C en modo piel (37,5 °C hasta el 2026-12-26, H-12) | Corte inmediato; vuelve al bajar de 37,8 °C (antes 37,3 °C) | `security.cpp:269`, `PID.cpp:278` | Agua caliente | 🟡 2026-12-14: como B2-05: forzada corta; la id 2 real saltó y se retiró sola en la misma ocasión, sin el control regulando en modo piel |
-| E12-B2-07 | (S) Fallos de sensor cortan el calefactor | Quitar el sensor de aire; en modo piel quitar la sonda; desconectar el INA del calefactor | Cada uno corta a los 5 s (aire, piel) o a los 10 sondeos (INA) | `alarm_policy.cpp:108-128` | Calefactor | 🟡 2026-12-14: sonda de piel desenchufada regulando en modo piel, ✅: id 4 a los 4,8 s y corte (y 80 ms después la pantalla pasa sola a modo aire: H-60). Sensor de aire e INA del calefactor: solo con la alarma forzada (ids 3 y 17 cortan). Además, sin lectura válida del sensor del modo en curso el duty es 0 sin esperar a la alarma (nota 3) |
+| E12-B2-06 | (S) Corte térmico de piel corta el calefactor | Sonda a más de 38,0 °C en modo piel (37,5 °C hasta el 2026-12-26, PRB-12) | Corte inmediato; vuelve al bajar de 37,8 °C (antes 37,3 °C) | `security.cpp:269`, `PID.cpp:278` | Agua caliente | 🟡 2026-12-14: como B2-05: forzada corta; la id 2 real saltó y se retiró sola en la misma ocasión, sin el control regulando en modo piel |
+| E12-B2-07 | (S) Fallos de sensor cortan el calefactor | Quitar el sensor de aire; en modo piel quitar la sonda; desconectar el INA del calefactor | Cada uno corta a los 5 s (aire, piel) o a los 10 sondeos (INA) | `alarm_policy.cpp:108-128` | Calefactor | 🟡 2026-12-14: sonda de piel desenchufada regulando en modo piel, ✅: id 4 a los 4,8 s y corte (y 80 ms después la pantalla pasa sola a modo aire: PRB-60). Sensor de aire e INA del calefactor: solo con la alarma forzada (ids 3 y 17 cortan). Además, sin lectura válida del sensor del modo en curso el duty es 0 sin esperar a la alarma (nota 3) |
 | E12-B2-08 | (S) Silenciar no restaura el calefactor | Con un corte activo, silenciar la alarma | El calefactor sigue cortado; el corte sigue a la condición física | `docs/alarms.md` §3 | Calefactor | 🟡 2026-12-14: con la id 12 real silenciada desde la pantalla (10 min), sigue cortando y bloqueando el arranque. Sin hacer con un corte por temperatura en plena regulación |
 | E12-B2-09 | (S) No se reactiva el control con fallo de cableado | Con id 12, 5 o 13 señalizando, activar el control | `temperatureControl` no se enciende | `security.cpp:590-595`, `src/main.cpp:1268-1281` | — | 🟡 2026-12-14: con la id 12 real, ✅: la orden de encender deja `temperatureControl` a 0 (el ventilador sí arranca, como en el FW actual). La pantalla además retira el botón de temperatura. Con las ids 5 y 13, sin hacer |
 | E12-B2-10 | Regulación en modo aire | Consignas 32, 36 y 39 °C desde 22 °C | Alcanza y mantiene la consigna; comparar con el FW actual (Kp 150, Ki 0,75, Kd 250, muestreo 4 s) | `include/tasks/PID.h:11-16` | Calefactor, 2 h | 🟡 2026-12-13: una consigna: 34,8 °C desde 22 °C en unos 4 min con el duty al tope (102) y después ±0,15 °C con duty 76-100. Sensor a 5 cm de la salida del calefactor, en el banco, no dentro de una incubadora. Sin hacer: 32, 36 y 39 °C, las 2 h y la comparación con el FW actual |
-| E12-B2-11 | Regulación en modo piel | Consigna fija del asistente | Consigna 36,5 °C; mantiene; comparar con el FW actual (Kp 100, Ki 0,5, Kd 250) | `Display_HMI/include/main.h:160`, `PID.h:19-21` | Calefactor, sonda sobre maniquí | 🟡 2026-12-14: consigna 36,5 °C con la sonda en el chorro de aire: oscila entre 36,0 y 36,6 °C, duty 56-102, periodo de unos 50 s, sin alarmas. Sin maniquí y sin comparar con el FW actual. La integral de piel se reproduce tal cual (H-56) |
+| E12-B2-11 | Regulación en modo piel | Consigna fija del asistente | Consigna 36,5 °C; mantiene; comparar con el FW actual (Kp 100, Ki 0,5, Kd 250) | `Display_HMI/include/main.h:160`, `PID.h:19-21` | Calefactor, sonda sobre maniquí | 🟡 2026-12-14: consigna 36,5 °C con la sonda en el chorro de aire: oscila entre 36,0 y 36,6 °C, duty 56-102, periodo de unos 50 s, sin alarmas. Sin maniquí y sin comparar con el FW actual. La integral de piel se reproduce tal cual (PRB-56) |
 | E12-B2-12 | (S) Desviación caliente en aire | Secador hasta consigna + 1 °C, dentro y fuera de los primeros 30 min | Corte desde el primer instante; dentro de la ventana el audio se retrasa hasta su fin, la señal visual no | banco §7, `security.cpp:208, 351-368`, `main.h:145` | Calefactor, secador | 🟡 2026-12-13: con estímulo real (bajar la consigna a 30 °C con el aire a 34,8 °C): id 8, corte del calefactor, se retira sola al enfriarse y la rampa vuelve desde 1. Sin comprobar el retraso del audio dentro de la ventana |
 | E12-B2-13 | Desviación fría en aire | Consigna − 1 °C (abrir la puerta) | Antes de 30 min no se declara; después, alarma MEDIA y el calefactor sigue encendido | banco §7, `security.cpp:826, 844-846` | Calefactor | 🟡 2026-12-14: dentro de la ventana no se declara (visto en cada encendido con el aire 6 °C por debajo); con la ventana cerrada (control reanudado tras un reinicio) la id 9 salta MEDIA y el calefactor sigue calentando. Sin medir el paso por los 30 min |
 | E12-B2-14 | (S) Desviaciones en modo piel | ±1 °C sobre la consigna de piel | Igual que en aire: caliente corta, fría no | banco §7, `security.cpp:209, 847-852` | Sonda | 🟡 2026-12-13: solo con la alarma forzada: la id 10 corta, la id 11 no |
 | E12-B2-15 | Ventana de estabilización | Apagar y volver a activar el control; activar 40 min después de encender | La ventana se reinicia en cada paso de apagado a encendido, contada desde ese momento | `security.cpp:521-552`, `src/main.cpp:1262-1266` | — | ⬜ (sin medir; solo visto que tras un reinicio que reanuda la ventana está cerrada) |
-| E12-B2-16 | (S) Pánico de la placa con terapia en marcha | Control y fototerapia temporizada; forzar un pánico | Se reanuda el control; se conserva la cuenta atrás; ningún `HMI,...` de la pantalla recién arrancada apaga nada ni cambia consignas | `docs/hw19.md` §Caso de banco OBLIGATORIO | Lámpara, calefactor | 🟡 2026-12-14: con un reinicio por software (`POST /restart`, y el de una actualización por WiFi) y el control de temperatura en marcha: vuelve a regular 1,2 s después, en su modo y con su consigna, y la pantalla lo mantiene encendido. Diferencia a propósito con el FW actual (H-63, nota 6). Sin hacer: un pánico forzado y la fototerapia temporizada (B4) |
+| E12-B2-16 | (S) Pánico de la placa con terapia en marcha | Control y fototerapia temporizada; forzar un pánico | Se reanuda el control; se conserva la cuenta atrás; ningún `HMI,...` de la pantalla recién arrancada apaga nada ni cambia consignas | `docs/hw19.md` §Caso de banco OBLIGATORIO | Lámpara, calefactor | 🟡 2026-12-14: con un reinicio por software (`POST /restart`, y el de una actualización por WiFi) y el control de temperatura en marcha: vuelve a regular 1,2 s después, en su modo y con su consigna, y la pantalla lo mantiene encendido. Diferencia a propósito con el FW actual (PRB-63, nota 6). Sin hacer: un pánico forzado y la fototerapia temporizada (B4) |
 | E12-B2-17 | Control tras el asistente | Activar control y fototerapia por el asistente | No se apagan solos tras el asistente | `known_issues.md` #10 y #11 | — | 🟡 2026-12-13: el control de temperatura encendido desde la pantalla sigue encendido (sesiones de más de 4 min). Fototerapia, con B4 |
 
 **B2 cerrado por Alex el 2026-12-14.** Lo que queda a medias en la tabla está
@@ -243,7 +250,7 @@ calefactor, pantalla con el Display_HMI actual. No es una incubadora.
 1. **Corriente del calefactor** en lazo abierto (orden de banco, 5 s,
    ventilador a 4000 rpm): duty 10 → 0,22 A; 25 → 0,54 A; 60 → 1,40 A;
    102 → 2,6 A; 180 → 4,9 A; 255 → 7,9 A. A duty 255 sostenido la corriente
-   sube al calentarse: de 7,5 A a 12 A en 30 s y seguía subiendo (H-62). No se
+   sube al calentarse: de 7,5 A a 12 A en 30 s y seguía subiendo (PRB-62). No se
    ha repetido la plena potencia sostenida.
 2. **Cortes con la alarma forzada** (`/debug/sim force=<id>`) y una orden de
    banco: cortan el calefactor las ids 1, 2, 3, 4, 5, 6, 8, 10, 12 y 17; no lo
@@ -253,11 +260,11 @@ calefactor, pantalla con el Display_HMI actual. No es una incubadora.
    5 s, lo que tarda su alarma); un lazo no arranca hasta tener una lectura que
    sea un número; sin tarea de alarmas no hay calor; la prueba de arranque del
    calefactor solo corre si el ventilador pasó la suya; antes de un reinicio
-   por software se bajan el calefactor y la habilitación (H-59).
+   por software se bajan el calefactor y la habilitación (PRB-59).
 4. **Diferencias a propósito** con el firmware actual: la rampa de corriente
    tarda 51 s (la corriente se muestrea cada 200 ms); `CTRL,DUTY` lleva el duty
-   realmente escrito (H-58); un solo lazo de temperatura activo, decisión de
-   Alex del 2026-12-14 (H-54): al cambiar de modo con el control encendido el
+   realmente escrito (PRB-58); un solo lazo de temperatura activo, decisión de
+   Alex del 2026-12-14 (PRB-54): al cambiar de modo con el control encendido el
    otro lazo se para y el nuevo entra con la rampa desde 1, visto en el banco
    (aire → piel → aire).
 5. **Dos defectos propios encontrados y arreglados** en estas pruebas: la
@@ -269,19 +276,19 @@ calefactor, pantalla con el Display_HMI actual. No es una incubadora.
 6. **Reanudar tras un reinicio** (3cec6160): en el firmware actual el eco a la
    pantalla es «apagado» hasta su primera orden, y la pantalla adopta cada eco;
    con DC reproduciéndolo, la pantalla apagó la terapia. DC devuelve la orden
-   reanudada desde el primer `CTRL,STATE` (H-63). La humedad no se reanuda
+   reanudada desde el primer `CTRL,STATE` (PRB-63). La humedad no se reanuda
    todavía (B3); la fototerapia sí, desde B4. Como el firmware actual, un reinicio en caliente
    no repite la prueba de arranque y olvida un fallo de calefactor anterior.
 7. **Hardware:** tras unos 43 s seguidos de calefactor a duty 102, el INA3221
    secundario (calefactor y humidificador) da lecturas imposibles hasta 2-3 s
-   después de parar (H-61); afectará a B3. La clave `KEY_HEATER_TEST` del
+   después de parar (PRB-61); afectará a B3. La clave `KEY_HEATER_TEST` del
    firmware actual («la prueba pasó alguna vez») no se reproduce: solo sirve
    para usar el equipo sin sensor de corriente.
 8. **Sin verificar en B2:** la salida de aire obstruida con estímulo real
    (B1-05, -06, -08: en la incubadora completa), el calefactor a 255 sostenido
    y la bajada de la rampa por corriente, las fuentes de 24 V y < 16 V, la
    regulación larga y su comparación con el firmware actual, un pánico
-   forzado, y los hallazgos H-60 a H-63 en el firmware actual (medidos solo
+   forzado, y los hallazgos PRB-60 a PRB-63 en el firmware actual (medidos solo
    en DC).
 
 ## B3. Humidificador
@@ -292,11 +299,11 @@ firmware actual, **aprobados por Alex el 2026-12-13** con el plan de B3; las
 filas E12-B3-04 y E12-B3-05 dicen ya lo que hace DC:
 
 - E12-B3-04: tras la sobrecarga el control queda parado hasta apagarlo y
-  encenderlo (H-66); en el firmware actual se reintenta cada segundo.
+  encenderlo (PRB-66); en el firmware actual se reintenta cada segundo.
 - E12-B3-05: el humidificador se para con un corte térmico, con el fallo de
-  ventilador y con todo lo que corta el ventilador (H-05); en el firmware
+  ventilador y con todo lo que corta el ventilador (PRB-05); en el firmware
   actual nada lo para.
-- Sin lectura reciente de humedad, el humidificador se apaga (H-65). Visto en
+- Sin lectura reciente de humedad, el humidificador se apaga (PRB-65). Visto en
   el banco el 2026-12-13 (nota 6).
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
@@ -304,8 +311,8 @@ filas E12-B3-04 y E12-B3-05 dicen ya lo que hace DC:
 | E12-B3-01 | (S) Humidificador apagado al arrancar | Osciloscopio en `USB_EN` y en 5 V | `USB_EN` en bajo antes de levantar los 5 V | `docs/hw19.md` §Secuencia de arranque | Osciloscopio | 🟡 2026-12-13: sin osciloscopio. En cada arranque el registro dice que el interruptor lee 0 y que la línea de sobrecarga está en reposo; conector a 4,99 V y 0 A |
 | E12-B3-02 | Control de humedad | Consignas 40, 60 y 80 %RH | Ventana de 5 s, duty de 0 a 95 %; consigna de 20 a 90 % en pasos de 5 | `PID.cpp:40, 288-300, 405-409`, `main.h:362-371` | Humidificador | 🟡 2026-12-13: desde la pantalla, con 52-54 %RH en el banco abierto: consigna 50, apagado; 55, encendido el 13 % del tiempo (621-703 ms por ventana); 60, el 37 % (1703-2027 ms); seis encendidos en 30 s. La humedad no sigue a la consigna en el banco abierto: la regulación hasta la consigna, las consignas 40 y 80 y el tope del 95 % quedan sin hacer (nota 2) |
 | E12-B3-03 | Alarma de desviación de humedad | Tras 30 min, desviar más de 10 %RH | BAJA; se retira por debajo de 5 %RH de desviación | `security.cpp:210-214, 864-874` | Humidificador | ⬜ |
-| E12-B3-04 | (S) Cortocircuito del humidificador | Provocar `USB_FAULT` (sobrecarga en J13) | Humidificador apagado y control de humedad parado hasta apagarlo y encenderlo, sin `AlarmId` (H-66; el FW actual lo reintenta cada segundo) | `security.cpp:1042-1055`, `docs/alarms.md` §3 | Carga de prueba | ⬜ Solo en las pruebas del PC |
-| E12-B3-05 | Humidificador frente a alarmas | Corte térmico con humidificador en marcha | Se para y vuelve solo al retirarse la alarma (H-05; en el FW actual sigue funcionando) | `docs/alarms.md` §3 | Humidificador | 🟡 2026-12-13: con la id 5 forzada y el lazo al 37 %, apagado los 12 s que duró y vuelve al soltarla. Sin hacer con las ids 1 y 2 ni con el estímulo real |
+| E12-B3-04 | (S) Cortocircuito del humidificador | Provocar `USB_FAULT` (sobrecarga en J13) | Humidificador apagado y control de humedad parado hasta apagarlo y encenderlo, sin `AlarmId` (PRB-66; el FW actual lo reintenta cada segundo) | `security.cpp:1042-1055`, `docs/alarms.md` §3 | Carga de prueba | ⬜ Solo en las pruebas del PC |
+| E12-B3-05 | Humidificador frente a alarmas | Corte térmico con humidificador en marcha | Se para y vuelve solo al retirarse la alarma (PRB-05; en el FW actual sigue funcionando) | `docs/alarms.md` §3 | Humidificador | 🟡 2026-12-13: con la id 5 forzada y el lazo al 37 %, apagado los 12 s que duró y vuelve al soltarla. Sin hacer con las ids 1 y 2 ni con el estímulo real |
 
 **Notas del banco de B3** (2026-12-13; humidificador USB de 5 V en J13, con
 agua; ventilador de cuatro hilos en J5):
@@ -323,11 +330,11 @@ agua; ventilador de cuatro hilos en J5):
    control de temperatura, y la pantalla retira a los 10 s una orden que no se
    le confirma. El control de humedad se apagaba solo a los 10 s de encenderlo.
    Ahora se confirma también el bit de humedad.
-4. **La integral (H-68), vista:** al bajar la consigna de 60 a 50 con 53,8 %RH
+4. **La integral (PRB-68), vista:** al bajar la consigna de 60 a 50 con 53,8 %RH
    medidos, el lazo siguió pidiendo 876 ms por ventana. Es el comportamiento
    del firmware actual, reproducido a propósito.
-5. **Sin hacer:** sobrecarga real, depósito vacío (H-69), prueba de arranque
-   de 100 ms (H-67), alarma de desviación de humedad y reanudar la humedad
+5. **Sin hacer:** sobrecarga real, depósito vacío (PRB-69), prueba de arranque
+   de 100 ms (PRB-67), alarma de desviación de humedad y reanudar la humedad
    tras un reinicio.
 6. **Sensor de aire desenchufado de J14 con el lazo en marcha** (consigna 60,
    Alex): a los 4 s del primer fallo de lectura el humidificador se apaga
@@ -336,19 +343,19 @@ agua; ventilador de cuatro hilos en J5):
 7. **Humidificador desenchufado de J13 con el lazo en marcha** (por error, 90
    s): la salida sigue conmutando y la corriente del conector lee 0,000 A,
    frente a 0,34 A con el módulo puesto. Nada lo detecta, ni aquí ni en el
-   firmware actual; la corriente lo permitiría (H-69).
+   firmware actual; la corriente lo permitiría (PRB-69).
 
 **B3 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
 
 1. **Sin probar en el banco:** sobrecarga real del conector, depósito vacío
-   (H-69), prueba de arranque de 100 ms (H-67), alarma de desviación de
+   (PRB-69), prueba de arranque de 100 ms (PRB-67), alarma de desviación de
    humedad, reanudar la humedad tras un reinicio y los cortes por las ids 1 y
    2 (E12-B3-05).
 2. **Necesita un recinto cerrado o la incubadora completa:** la regulación
    hasta la consigna (el banco es abierto y la niebla no llega al sensor).
 3. **Por decidir con Pablo:** la integral que sigue pidiendo humedad tras
-   bajar la consigna (H-68) y detectar el humidificador desenchufado por su
-   corriente (H-69).
+   bajar la consigna (PRB-68) y detectar el humidificador desenchufado por su
+   corriente (PRB-69).
 
 ## B4. Fototerapia y su temporizador
 
@@ -402,7 +409,7 @@ encontró **flojo el conector de la lámpara** y lo apretó. Tercera orden,
 del sistema sube de 0,32 a 0,44 A; 5,0 s y apagado solo, sin enclavamiento
 ni alarmas. Es la primera vez que la lámpara conduce con IncuNest-DC.
 
-De paso queda visto el caso del mal contacto (decisión 4, H-71): con el
+De paso queda visto el caso del mal contacto (decisión 4, PRB-71): con el
 conector flojo la corriente es 0,00 A exactos, por debajo de los 0,05 A en
 los que el lazo deja de subir el PWM. Con el lazo en marcha eso habría dado
 la alarma 20 a los pocos segundos; falta verlo (fila E12-B4-05).
@@ -484,7 +491,7 @@ mitad), con Alex desconectando la lámpara encendida en una sesión de 4 min.
 Falta la segunda mitad de la fila (sin medida de corriente: desconectar el
 sensor principal), que no se puede hacer sin soldador.
 
-**Lazo y ruido de la medida (hallazgo H-76).** En las cuatro sesiones el PWM
+**Lazo y ruido de la medida (hallazgo PRB-76).** En las cuatro sesiones el PWM
 hace un diente de sierra entre 82 y 94: la corriente leída salta ±0,05 A con
 el PWM quieto, la banda del lazo es de ±0,02 A, y el lazo sube 1 cuenta con
 cada lectura baja y baja 7 u 8 con dos altas seguidas. La resolución de la
@@ -505,7 +512,7 @@ Alex delante; los toques se dieron con la orden de banco de la pantalla
   20 en 20 min (4:00, 3:40, 4:20). Al pulsar START la placa arma el
   temporizador con esos minutos («phototherapy timer: 260 min») y la
   pantalla pasa a «RUNNING».
-- **La X de cancelar no hace nada** (hallazgo H-77): tras dos toques la
+- **La X de cancelar no hace nada** (hallazgo PRB-77): tras dos toques la
   pantalla sigue en «RUNNING» y la placa sigue descontando. La pantalla
   manda `photo=1` con 0 minutos, que la placa trata como ambiguo y no para
   un temporizador en marcha; es lo mismo que hace el firmware actual.
@@ -532,9 +539,9 @@ Dos diferencias con lo que dicen las filas, a propósito:
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-B4-01 | Lazo de intensidad | Encender la lámpara y medir la corriente | Objetivo 0,45 A ± 0,02; sube 1 cuenta por segundo como mucho, baja hasta 20; PWM mínimo 10; empieza a regular a los 3 s | `include/config/task_config.h:81-92`, `known_issues.md` #17 y #21 | Lámpara, pinza | ⬜ parcial 2026-12-13: regula con media 0,44 A, sube 1 cuenta/s, empieza a los 3 s; la corriente leída salta ±0,05 A y el PWM hace diente de sierra (H-76); falta medir con pinza |
+| E12-B4-01 | Lazo de intensidad | Encender la lámpara y medir la corriente | Objetivo 0,45 A ± 0,02; sube 1 cuenta por segundo como mucho, baja hasta 20; PWM mínimo 10; empieza a regular a los 3 s | `include/config/task_config.h:81-92`, `known_issues.md` #17 y #21 | Lámpara, pinza | ⬜ parcial 2026-12-13: regula con media 0,44 A, sube 1 cuenta/s, empieza a los 3 s; la corriente leída salta ±0,05 A y el PWM hace diente de sierra (PRB-76); falta medir con pinza |
 | E12-B4-02 | (S) Sin destello al arrancar | Arranque en frío tras una sesión | Ningún destello de 1 s | `known_issues.md` #17a | Lámpara | ⬜ arranque en frío sin probar; 2026-12-13: tras un reinicio por software con la fototerapia apagada, el pin se queda a 0 |
-| E12-B4-03 | Temporizador | `+`/`−`, iniciar, cancelar, dejar caducar | Pasos de 20 min, de 120 a 600 min; al caducar, la lámpara se apaga | banco §18, `Display_HMI/include/main.h:206-210` | Lámpara | ❌ 2026-12-13: la X de cancelar no hace nada (H-77). Bien: pasos de 20 min, START arma el temporizador, caducidad a 60,0 y 120,0 s (línea inyectada), TURN OFF. Sin probar: extremos 120 y 600 min |
+| E12-B4-03 | Temporizador | `+`/`−`, iniciar, cancelar, dejar caducar | Pasos de 20 min, de 120 a 600 min; al caducar, la lámpara se apaga | banco §18, `Display_HMI/include/main.h:206-210` | Lámpara | ❌ 2026-12-13: la X de cancelar no hace nada (PRB-77). Bien: pasos de 20 min, START arma el temporizador, caducidad a 60,0 y 120,0 s (línea inyectada), TURN OFF. Sin probar: extremos 120 y 600 min |
 | E12-B4-04 | (S) Trama rezagada tras caducar | Dejar caducar con la pantalla mandando `photo=1` sin minutos | Se ignora hasta ver `photo=0`; una sesión nueva con minutos sí se acepta | `photo_expiry_latch.h`, `known_issues.md` #4 | Lámpara | ⬜ no se dio en el banco: la pantalla retiró la orden en el segundo siguiente a caducar |
 | E12-B4-05 | Fallo de lámpara | Desconectar la lámpara encendida; desconectar el INA principal | Tras 3 s y 5 ciclos de 1 s < 0,05 A, id 20 MEDIA; se retira a 0,08 A; sin medida, igual tras 5 ciclos | `docs/alarms.md` §1, `photo_fault.h:36-47` | Lámpara | ⬜ parcial 2026-12-13: lámpara desconectada, id 20 MEDIA a los 4-5 s, se retira sola al reconectar, PWM quieto; sin hacer el caso sin medida (sensor desconectado) |
 | E12-B4-06 | Minutos por bebé | Sesión de fototerapia con bebé | Suman en `phototherapyMin` del bebé solo con lámpara aplicada y sin fallo | `CommTask.cpp:1201-1215` | Lámpara | ✅ 2026-12-13: sesión desde la pantalla con bebé, lámpara encendida 137 s (0,42-0,44 A): 2 minutos en `phototherapyMin` del bebé, escritos al apagar; la lista muestra «Photo 2m». Sin hacer: con fallo de lámpara declarado (probado en el PC) |
@@ -548,18 +555,18 @@ Dos diferencias con lo que dicen las filas, a propósito:
    caducidad de un temporizador armado desde la pantalla, y el caso sin
    medida de corriente (E12-B4-05, segunda mitad).
 2. **Sin medir:** la corriente real de la lámpara con una pinza o un
-   osciloscopio, para saber cuánto del salto de ±0,05 A es ruido (H-76).
+   osciloscopio, para saber cuánto del salto de ±0,05 A es ruido (PRB-76).
 3. **Sin escribir:** minutos de fototerapia por bebé (E12-B4-06), la
    indicación de las horas de lámpara (el contador ya existe, E12-A2-12). El límite de corriente con la lámpara
-   encendida (H-71) se escribió el 2026-12-26: corte a 2,0 A (DIF-197), sin probar en el banco.
-4. **Por decidir con Pablo:** promediar la corriente antes del lazo (H-76),
-   la orden de cancelar el temporizador (H-77), las tres cláusulas de la
-   IEC 60601-2-50 (H-75) y qué hace la lámpara si se pierde la pantalla en
-   una sesión sin temporizador (H-70).
+   encendida (PRB-71) se escribió el 2026-12-26: corte a 2,0 A (DIF-197), sin probar en el banco.
+4. **Por decidir con Pablo:** promediar la corriente antes del lazo (PRB-76),
+   la orden de cancelar el temporizador (PRB-77), las tres cláusulas de la
+   IEC 60601-2-50 (PRB-75) y qué hace la lámpara si se pierde la pantalla en
+   una sesión sin temporizador (PRB-70).
 5. **Provocado en la placa el 2026-12-13** (orden de banco
    `crash=task_wdt 1234`): la tarea de control deja de alimentar el
    watchdog de tareas y la placa se reinicia a los 5 s (motivo 6), con
-   `restoreState=1` (reanuda, H-63). Corrección de la revisión del PR #62.
+   `restoreState=1` (reanuda, PRB-63). Corrección de la revisión del PR #62.
 ## B5. Alimentación y batería
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
@@ -640,7 +647,7 @@ comprobaciones que piden adaptador o batería (E12-B5-01 con 24 V, -02, -03,
 quedan aplazadas hasta entonces, no olvidadas. Con la alimentación por J9 y
 sin batería, el equipo se comporta como este banco: el detector de red no se
 arma nunca, el calefactor queda con el tope de «batería» y un corte de
-alimentación apaga el equipo (registro de hallazgos, H-53 y H-78).
+alimentación apaga el equipo (registro de hallazgos, PRB-53 y PRB-78).
 
 **B5 cerrado por Alex el 2026-12-13**, con estos pendientes anotados:
 
@@ -660,8 +667,8 @@ alimentación apaga el equipo (registro de hallazgos, H-53 y H-78).
    (`CTRL,BATT`) y alarma de batería baja (21). Se encienden con
    `PROTO_BATT_ENABLED` en la placa y en la pantalla a la vez.
 4. **Por decidir con Pablo:** qué hace el equipo tras un corte de
-   alimentación sin batería (H-78), el tope del calefactor con la fuente en
-   J9 (H-53) y la corrección de la flotación en el firmware actual (H-79).
+   alimentación sin batería (PRB-78), el tope del calefactor con la fuente en
+   J9 (PRB-53) y la corrección de la flotación en el firmware actual (PRB-79).
 
 ## C1. Pulsioximetría (`incunest_afe4490`)
 
@@ -744,7 +751,7 @@ tras un arranque en frío (E12-C1-07) y la sonda bajo la lámpara.
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
 | E12-C2-01 | Alta por el asistente | Nombre, semanas, sexo, peso | `PROFILE_NEW` persiste al instante (nombre ≤ 23); `PROFILE_SEX`; `PROFILE_RANGE` con el rango NTE | `PROTOCOL.md` PROFILE_NEW, PROFILE_SEX, PROFILE_RANGE | — | 🟡 2026-12-13: alta desde la pantalla Bebés (nombre, sexo, semanas y peso con sus teclados), ✅: la placa guarda el perfil, el sexo y el peso y la lista lo muestra. Asistente al encender humedad y fototerapia eligiendo un bebé existente, ✅: `PROFILE_SELECT`, la terapia arranca y la pantalla muestra el nombre. Sin hacer: alta nueva dentro del asistente y el rango de temperatura que aplica (pide el calefactor) |
-| E12-C2-02 | Sin peso o sin edad | Peso SKIP; arrancar sin hora | SKIP: aire en manual y piel bloqueada; `ageKnown=0`: pide la edad a mano | `PROTOCOL.md` CTRL,PROFILE_RANGE | — | 🟡 2026-12-13, con Alex delante: peso omitido → modo aire con la consigna a mano. Con la placa sin hora (H-80) el asistente pide la edad a mano (0-365 días) y la placa la guarda (`age, seq 7: done`); con peso y edad propone el rango (1400 g y 5 días: 33,5 °C, rango 33,0-34,0). Sin comprobar: que el modo piel quede bloqueado sin peso |
+| E12-C2-02 | Sin peso o sin edad | Peso SKIP; arrancar sin hora | SKIP: aire en manual y piel bloqueada; `ageKnown=0`: pide la edad a mano | `PROTOCOL.md` CTRL,PROFILE_RANGE | — | 🟡 2026-12-13, con Alex delante: peso omitido → modo aire con la consigna a mano. Con la placa sin hora (PRB-80) el asistente pide la edad a mano (0-365 días) y la placa la guarda (`age, seq 7: done`); con peso y edad propone el rango (1400 g y 5 días: 33,5 °C, rango 33,0-34,0). Sin comprobar: que el modo piel quede bloqueado sin peso |
 | E12-C2-03 | Tres plazas y desalojo | Crear un cuarto bebé con uno controlando | Desaloja por FIFO el que no controla; si no hay elegible, `seq=0` | `PROTOCOL.md` PROFILE_NEW, `baby_profile_core.h:12` | — | ⬜ |
 | E12-C2-04 | Alta clínica y canguro | Dar de alta con resultado y causa; canguro | Archiva y libera la plaza sin apagar el control; canguro suma sin alta; línea de 4 campos se descarta | `PROTOCOL.md` PROFILE_DISCHARGE, PROFILE_KANGAROO | — | 🟡 2026-12-13: alta clínica desde la pantalla (dos bebés de prueba, con resultado), ✅: libera la plaza, el historial pasa de 7 a 8 y su curva de peso pasa al archivo. Canguro por línea de banco, ✅ (la pantalla muestra «Kangaroo 1»). Línea malformada, ✅: descartada y contada. Sin hacer: con el control en marcha |
 | E12-C2-05 | Historial y peso | Abrir Bebés, paginar, gráfica de peso | 10 por página; curva de ≤ 50 puntos | `PROTOCOL.md` PROFILE_HISTORY, WEIGHT_HISTORY | Bebés de prueba | 🟡 2026-12-13: la pantalla Bebés muestra los activos y el historial que dejó el FW actual, y la curva de peso de un bebé archivado (dos puntos), ✅. Sin hacer: paginar (hay menos de 10) y una curva larga |
@@ -907,10 +914,10 @@ Completa filas de C2 que pedían el calefactor:
   alarma crítica (`BabyExitDialog.cpp:310`). Causa leída, no demostrada.
 - Calefactor: rampa hasta el tope de duty 102 (2,7 A), nunca a plena
   potencia. Una lectura de corriente imposible (−30,7 A) durante un instante:
-  es el H-61.
+  es el PRB-61.
 
 Dos comportamientos que DC hereda del firmware actual, anotados en el
-registro de hallazgos con el sí de Alex (2026-12-13) como H-80 y H-81:
+registro de hallazgos con el sí de Alex (2026-12-13) como PRB-80 y PRB-81:
 
 1. **La placa se queda sin hora tras reiniciarse ella sola.** La pantalla le
    ofrece su hora solo hasta que la placa la ha tenido una vez; después no
@@ -949,7 +956,7 @@ registro de hallazgos con el sí de Alex (2026-12-13) como H-80 y H-81:
 bebé con peso (ZOE, 1400 g, 5 días con la edad a mano), apagar la última
 terapia sin alarma (sale la pregunta de salida, cerrada con la X sin
 registrar nada) y la lección 3 de enfermería. El calefactor no pasó del tope
-de 2,7 A; el H-61 dio otra vez lecturas de corriente imposibles (−36 A).
+de 2,7 A; el PRB-61 dio otra vez lecturas de corriente imposibles (−36 A).
 
 **En la lección**, la placa apuntó el minuto de práctica al último bebé real
 elegido en el asistente (seq 7, que la placa recuerda en `wizard_seq`), y el
@@ -958,11 +965,11 @@ plaza). La pantalla avisa de que puede pasar; lo que no coincide es el bebé.
 
 | ID | Qué se comprueba | Cómo | Esperado | Fuente | Necesita | Estado |
 |---|---|---|---|---|---|---|
-| E12-C3-01 | Arranque (`ui_ScreenIntro`, `ElementsCreation.cpp`) | Encender | Splash y paso a la principal; el botón de test de hardware queda para E1.5 | `ElementsCreation.cpp:828` | — | 🟡 2026-12-13: pantalla reiniciada (pánico forzado): vuelve sola a la de bloqueo con las medidas. Arranque en frío el mismo día (corte de los 12 V de J9 por Alex, prueba del H-80): placa y pantalla vuelven solas, la pantalla a la de bloqueo con las medidas y la placa toma la hora de su reloj a los 1,6 s. Sin capturar el splash |
+| E12-C3-01 | Arranque (`ui_ScreenIntro`, `ElementsCreation.cpp`) | Encender | Splash y paso a la principal; el botón de test de hardware queda para E1.5 | `ElementsCreation.cpp:828` | — | 🟡 2026-12-13: pantalla reiniciada (pánico forzado): vuelve sola a la de bloqueo con las medidas. Arranque en frío el mismo día (corte de los 12 V de J9 por Alex, prueba del PRB-80): placa y pantalla vuelven solas, la pantalla a la de bloqueo con las medidas y la placa toma la hora de su reloj a los 1,6 s. Sin capturar el splash |
 | E12-C3-02 | Principal (`ui_ScreenMain`) | Ver medidas, consignas, interruptores, heading | Aire, piel y humedad con sus consignas; activar control, humedad y fototerapia; icono de batería solo con corte de red | banco §18 y §19, `ElementsCreation.cpp:1115` | — | 🟡 2026-12-13: principal con todo apagado, con humedad y con fototerapia (C2), cabecera con hora y bebé. Sin hacer: control de temperatura (pide a Alex) e icono de batería (J11 aplazado) |
 | E12-C3-03 | Bloqueo (`ui_ScreenLock`) | Esperar el autobloqueo; deslizar | Bloquea a los 20 s sin toques; banner de alarma solo aquí | `Display_HMI/include/ui/MaintenanceDialog.h:24-28`, banco §14 | — | ✅ 2026-12-13: se bloquea sola a los 20 s; se desbloquea con la pulsación larga; el panel de pulsioximetría solo aparece con la sonda aplicada. El banner de alarma no se repitió aquí (A5) |
 | E12-C3-04 | Ajustes (`ui_ScreenSettings`) | Abrir y cambiar idioma; ver Información | Idioma aplicado en todo; versión con marca de compilación | banco «Antes de empezar», `ElementsCreation.cpp:2753` | — | 🟡 2026-12-13: INFO (pantalla 4.15.2 con fecha de compilación, placa `DC-0.1.0`, S/N 0, conectividad DISCONNECTED hasta E1.3), WIFI (la placa no aplica las credenciales hasta E1.3), MODES y MAINTENANCE abren. Idioma: español e inglés; la placa recibe `lang` 0 y 1 y sus textos de alarma cambian. Francés y portugués el mismo día: Ajustes, principal, menú y ayuda traducidos (sin tildes ni cedillas, como en el firmware actual: la fuente no las lleva) y la placa recibe `lang` 2 y 3. El idioma no se guarda en la placa: lo guarda la pantalla, igual que hoy (en el firmware actual `KEY_LANG` solo se escribe con los valores por defecto). Vuelta a inglés al acabar. HARDWARE TEST sin abrir (E1.5) |
-| E12-C3-05 | Gráficas (`ui_ScreenCharts`, `TelemetryHistory.cpp`) | Abrir tendencias 4, 12 y 24 h | Aire, piel y humedad con «ahora» a la derecha; hora local o «-h:mm» | `Display_HMI/include/ui/TelemetryHistory.h` | — | 🟡 2026-12-13: `ui_ScreenCharts` no se puede abrir (su botón nace oculto y nadie lo muestra). Las tendencias son `TelemetryHistory`, botón TREND del centro de alarmas: 4 h visto, con hora local, marcas de alarma y consigna de humedad. 12 y 24 h vistos el mismo día, con sus marcas de alarma; en las tres se ve el hueco de unos 30 min en que la placa estuvo sin hora tras un reinicio (H-80). Vuelta a 4 h al acabar |
+| E12-C3-05 | Gráficas (`ui_ScreenCharts`, `TelemetryHistory.cpp`) | Abrir tendencias 4, 12 y 24 h | Aire, piel y humedad con «ahora» a la derecha; hora local o «-h:mm» | `Display_HMI/include/ui/TelemetryHistory.h` | — | 🟡 2026-12-13: `ui_ScreenCharts` no se puede abrir (su botón nace oculto y nadie lo muestra). Las tendencias son `TelemetryHistory`, botón TREND del centro de alarmas: 4 h visto, con hora local, marcas de alarma y consigna de humedad. 12 y 24 h vistos el mismo día, con sus marcas de alarma; en las tres se ve el hueco de unos 30 min en que la placa estuvo sin hora tras un reinicio (PRB-80). Vuelta a 4 h al acabar |
 | E12-C3-06 | Pulsioxímetro (`ui_ScreenPulseOxi`) | Sonda aplicada | Onda de 5 s a 25 mm/s, PR, SpO2, PI | `PROTOCOL.md` CTRL,PPG, `ElementsCreation.cpp:2661` | Sonda SpO2 | 🟡 2026-12-13: `ui_ScreenPulseOxi` no se puede abrir (`UITask.cpp:5084` oculta su botón). La pulsioximetría es el panel de la pantalla de bloqueo: onda, PR, SpO2 y PI vistos (C1). Sin medir la velocidad de barrido |
 | E12-C3-07 | Centro de alarmas (`AlarmCenter.cpp`) | Abrir desde la barra y desde el check | Activas y Registro; SILENCIAR/REANUDAR por fila; PROBAR | banco §11 a §14 | — | 🟡 2026-12-13: abre desde la barra; Activas, Registro (10), TEST y TREND, en inglés y en español. SILENCIAR, REANUDAR y PROBAR: A5, sin repetir |
 | E12-C3-08 | Pantalla de alarmas antigua (`ui_ScreenAlarms`) | Buscar cómo se llega | ⚠ sin fuente (anexo B, duda 12) | `ElementsCreation.cpp:2207`, `UITask.cpp:3364-3376` | — | 🟡 2026-12-13, leído: solo se llega tocando el aviso de error de calefactor o ventilador (`UITask.cpp:3785`), con esa alarma activa. Sin probar |
@@ -990,7 +997,7 @@ plaza). La pantalla avisa de que puede pasar; lo que no coincide es el bebé.
 4. **Fuera de E1.2:** WiFi (E1.3), test de hardware y de fábrica (E1.5,
    E12-C3-17 y 18) y el splash sin capturar (E12-C3-01).
 5. **Decidido por Pablo (2026-12-22):** en formación no se apuntan minutos a
-   ningún bebé real (H-82). Requisito para cuando las lecciones (D9) entren en
+   ningún bebé real (PRB-82). Requisito para cuando las lecciones (D9) entren en
    DC; la placa ya olvida al bebé del asistente al darle el alta (DIF-217).
 
 ---
@@ -1020,7 +1027,7 @@ Lo que el firmware actual hace y se deja a propósito para otra etapa.
     bien conectada, 12,06 V y 0,10 a 0,13 A; al revés, 12,07 V y 0,000 A. Basta
     con exigir una corriente mínima (ARD usa unos 0,049 A a ese PWM). La tensión
     no distingue los dos casos.
-  - Por qué ARD no lo detecta (leído, sin reproducir; H-107): su test sólo
+  - Por qué ARD no lo detecta (leído, sin reproducir; PRB-107): su test sólo
     cuenta los errores nuevos de `HW_error`, que no se borra nunca. Si la
     lámpara ya estaba al revés al arrancar, el test da PASS.
   - Para DC: cada ejecución se juzga por sus propias medidas. El aviso debe decir
@@ -1174,7 +1181,7 @@ Ninguna se ha resuelto aquí. Las tablas usan el valor del código.
    `fanEnergised` = false y no declara la id 5 (`security.cpp:902`). No he
    encontrado qué impide que el calefactor siga calentando sin ventilador
    durante una subtensión. Hay que confirmarlo en banco o en el código.
-   **Revisado en el código el 2026-12-11 (sesión E1 firmware), sin probar en banco:** el hueco existe. La puerta del calefactor durante el control es `ongoingCriticalAlarm()` (`security.cpp:588`, `PID.cpp:267, 278`), que usa `alarm_cuts_heater()` (`shared/src/alarm_policy.cpp:108-126`), y esa lista no incluye `ALARM_SUPPLY_UNDERVOLTAGE`. La subtensión solo pesa en `ongoingCriticalWiringAlarm()`, que se consulta únicamente al recibir una orden de la pantalla (`src/main.cpp:1273`): impide empezar a calentar, pero no para un calefactor que ya calentaba. Mientras tanto la subtensión sí corta el ventilador (`ongoingFanCriticalAlarm()`, `security.cpp:632-636`) y, como el ventilador ya no está alimentado, `fan_guard` no declara el fallo de ventilador. El comentario de `security.cpp:597` («used for heater/humidifier gating») no describe lo que hace el código. Umbral de la subtensión: entre 0 y 8 V (`board.h:462-463`). **Decidido por Alex el 2026-12-13** (segunda revisión del PR #62): en DC lo que corta el ventilador corta también el calefactor (IEC 60601-2-19, 201.12.3.101), en el motor de alarmas y, como segunda barrera, en los actuadores: el calefactor solo recibe potencia con el ventilador alimentado. Ya está en el registro de hallazgos (H-01) para el firmware actual. **Probado en la V19 el mismo día**, con Alex delante: calefactor por orden de banco a duty 40 (0,98 A) con el ventilador; con `volt=7.5` en `/debug/sim` salta la id 13, el calefactor pasa a duty 0 (0 A a los 3 s, el promediado del INA3221) y el ventilador queda sin alimentar; con `volt=real` vuelven los dos. El ventilador de cuatro hilos de J5 siguió girando sin alimentación (H-47).
+   **Revisado en el código el 2026-12-11 (sesión E1 firmware), sin probar en banco:** el hueco existe. La puerta del calefactor durante el control es `ongoingCriticalAlarm()` (`security.cpp:588`, `PID.cpp:267, 278`), que usa `alarm_cuts_heater()` (`shared/src/alarm_policy.cpp:108-126`), y esa lista no incluye `ALARM_SUPPLY_UNDERVOLTAGE`. La subtensión solo pesa en `ongoingCriticalWiringAlarm()`, que se consulta únicamente al recibir una orden de la pantalla (`src/main.cpp:1273`): impide empezar a calentar, pero no para un calefactor que ya calentaba. Mientras tanto la subtensión sí corta el ventilador (`ongoingFanCriticalAlarm()`, `security.cpp:632-636`) y, como el ventilador ya no está alimentado, `fan_guard` no declara el fallo de ventilador. El comentario de `security.cpp:597` («used for heater/humidifier gating») no describe lo que hace el código. Umbral de la subtensión: entre 0 y 8 V (`board.h:462-463`). **Decidido por Alex el 2026-12-13** (segunda revisión del PR #62): en DC lo que corta el ventilador corta también el calefactor (IEC 60601-2-19, 201.12.3.101), en el motor de alarmas y, como segunda barrera, en los actuadores: el calefactor solo recibe potencia con el ventilador alimentado. Ya está en el registro de hallazgos (PRB-01) para el firmware actual. **Probado en la V19 el mismo día**, con Alex delante: calefactor por orden de banco a duty 40 (0,98 A) con el ventilador; con `volt=7.5` en `/debug/sim` salta la id 13, el calefactor pasa a duty 0 (0 A a los 3 s, el promediado del INA3221) y el ventilador queda sin alimentar; con `volt=real` vuelven los dos. El ventilador de cuatro hilos de J5 siguió girando sin alimentación (PRB-47).
 10. **`HEATER_SENSOR_FAULT` no se retira nunca.** Solo hay un camino que la
     declara y ninguno que la retire (`sensors_module.cpp:169-185`); es
     no latching por política pero queda hasta reiniciar. El comentario de

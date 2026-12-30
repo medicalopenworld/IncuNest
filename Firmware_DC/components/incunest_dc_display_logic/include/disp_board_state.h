@@ -55,7 +55,7 @@ bool dispParseTime(const char *line, DispTime *out);
 // CTRL,STATE: the 24 fields of HmiStateFields (hmi_link.h), same order, every
 // one of them. The current display takes a line of 12 to 24 fields and gives
 // the missing ones a default; here a line that is not whole is refused
-// (finding H-135): the board of this firmware always writes them all.
+// (finding PRB-135): the board of this firmware always writes them all.
 struct DispState {
   int actuation;            // actuation::k* of hmi_link.h, 0..3
   int controlMode;          // 0 skin, 1 air

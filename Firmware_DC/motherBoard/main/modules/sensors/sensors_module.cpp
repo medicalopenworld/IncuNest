@@ -141,9 +141,9 @@ void readFanRail(void)
 // while it is missing; this looks for it every ten, so it can be plugged in
 // later, and with a measurement, not with the probe of the I2C driver: a
 // probe of an empty address every second, on the bus of the skin probe and
-// of the supply monitors, is what finding H-147 found behind readings that
+// of the supply monitors, is what finding PRB-147 found behind readings that
 // failed with nothing wrong on the bus. A failed reading publishes nothing
-// (finding H-38: the current firmware publishes whatever was on the stack).
+// (finding PRB-38: the current firmware publishes whatever was on the stack).
 void readAmbient(void)
 {
   constexpr uint8_t kFailsToMissing = 5;
@@ -212,7 +212,7 @@ void readLampRail(void)
 // Every cycle (200 ms): voltage and current of the heater. A monitor that
 // was there at start-up and stops answering is told to the alarm system,
 // which also sees every failed reading: its alarm goes only after a while
-// without any (finding H-41).
+// without any (finding PRB-41).
 void readHeaterRail(void)
 {
   static uint32_t fails = 0;
@@ -591,11 +591,11 @@ void sensorsStart(const DeviceSettings &settings)
   // The bus is looked for only here. Looking again later would take the pads
   // of J14 away from the USB port every time, on a board that has no air
   // sensor on I2C. With the bus found, a sensor that did not answer now is
-  // looked for again while reading (room_sensor.cpp, finding H-127).
+  // looked for again while reading (room_sensor.cpp, finding PRB-127).
   s_room_present = initRoomSensor();
 #ifdef CONFIG_INCUNEST_DC_BENCH_NET
   // Bench aid: what answers on each bus, noted here, with both buses
-  // installed and nothing reading them yet (finding H-147).
+  // installed and nothing reading them yet (finding PRB-147).
   boardStateScanBuses();
 #endif
 
@@ -611,7 +611,7 @@ SensorsSnapshot sensorsSnapshot(void)
   if (s_lock != nullptr) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     // No stamp is handed out old enough to look new again when the 32-bit
-    // clock wraps (finding H-134): the control and the alarms judge a reading
+    // clock wraps (finding PRB-134): the control and the alarms judge a reading
     // by the age of its stamp, and one that stopped 49.7 days ago passed for
     // fresh for some seconds. Here, and not where the readings are taken, so
     // that it also holds with the sensors task stopped.

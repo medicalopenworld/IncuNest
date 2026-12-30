@@ -73,7 +73,7 @@ typedef enum {
   // encima de 65 dB durante 10 s (motherBoard, modules/control/noise_detector).
   // BAJA. Solo aviso.
   ALARM_NOISE_HIGH = 22,
-  // The heater takes current while it is ordered off (finding H-86): its
+  // The heater takes current while it is ordered off (finding PRB-86): its
   // switch (Q2 of the V19 board) failed short, or its gate is held high. The
   // control task of the actuators finds it in the total current of the board
   // (incunest_dc_control, heater_stuck.h) and opens the common enable of the
@@ -82,7 +82,7 @@ typedef enum {
   // and on. IncuNest-DC only: the current firmware does not have it.
   ALARM_HEATER_STUCK_ON = 23,
   // The charger (BQ25730) gives no valid reading of the mains for 30 s, or
-  // its configuration at the return of the mains is failing (finding H-07).
+  // its configuration at the return of the mains is failing (finding PRB-07).
   // The battery may not be charging, and the detector of the mains is blind:
   // an interruption of the mains would not be seen, and one already declared
   // stays as it is. LOW: a technical notice, it cuts nothing and it ends by
@@ -90,13 +90,13 @@ typedef enum {
   // firmware a silent charger shows nothing on the screen.
   ALARM_CHARGER_FAULT = 24,
   // The overload line of the humidifier connector spoke while the humidifier
-  // was on, and the humidity control has stopped it (finding H-66). LOW: the
+  // was on, and the humidity control has stopped it (finding PRB-66). LOW: the
   // operator sees the humidity ordered on and it is not working. It stays
   // until the humidity control is switched off. IncuNest-DC only.
   ALARM_HUMIDIFIER_OVERLOAD = 25,
   // The unit was switched off, or lost its supply, with a therapy running,
   // and it has come back with everything off (a cold start resumes nothing;
-  // finding H-78). MEDIUM, and it latches: it is a past event, told until
+  // finding PRB-78). MEDIUM, and it latches: it is a past event, told until
   // somebody resets it on the display or orders a therapy on. It cuts
   // nothing. IncuNest-DC only: the current firmware comes back off and says
   // nothing.

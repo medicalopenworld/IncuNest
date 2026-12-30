@@ -113,7 +113,7 @@ void test_fan_with_tachometer_passes_and_checks_the_loop(void)
   TEST_ASSERT_UINT32_WITHIN(600, 6800, r.took_ms);
 }
 
-// Finding H-51: the current firmware takes this unit as "without tachometer"
+// Finding PRB-51: the current firmware takes this unit as "without tachometer"
 // and never watches its fan again. Here the tachometer is mandatory.
 void test_no_speed_reading_is_a_fan_failure(void)
 {

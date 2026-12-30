@@ -39,7 +39,7 @@ void test_medium_burst_is_silent_until_the_period_closes(void) {
 }
 
 // Table 3, HIGH: ten pulses with the gaps x, x, 2x + td, x, a pause, x, x,
-// 2x + td, x (finding H-90). With x = 100 ms and td = 150 ms: 100 and 350 ms
+// 2x + td, x (finding PRB-90). With x = 100 ms and td = 150 ms: 100 and 350 ms
 // inside each half and 700 ms between the two.
 void test_high_burst_follows_the_rhythm_of_table_3(void) {
   TEST_ASSERT_EQUAL_UINT32(350u, ALARM_TRIPLET_GAP_MS);

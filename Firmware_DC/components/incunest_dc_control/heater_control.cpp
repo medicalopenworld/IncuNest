@@ -89,7 +89,7 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
 {
   // --- main loop: what every line of the display does -----------------------
   if (in.control_on) {
-    // One loop at a time: the loop of the other mode is stopped (H-54). The
+    // One loop at a time: the loop of the other mode is stopped (PRB-54). The
     // loop of the mode in force then starts as after switching the control on,
     // from the bottom of the ramp.
     (in.air_mode ? skin_ : air_).setAutomatic(false, in.air_mode ? in.skin_c : in.air_c);
@@ -140,7 +140,7 @@ HeaterOutputs HeaterControl::update(const HeaterInputs &in, uint32_t now_ms)
   }
   if (skin_.automatic()) {
     if (std::isfinite(in.skin_c) && std::isfinite(in.setpoint_c)) {
-      // As the air loop (finding H-56): the integral gain only inside the
+      // As the air loop (finding PRB-56): the integral gain only inside the
       // band. The current firmware never takes it away from the skin loop.
       const bool near = std::fabs(in.skin_c - in.setpoint_c) < kHeaterIntegralBandC;
       if (near && !skin_ki_on_) {

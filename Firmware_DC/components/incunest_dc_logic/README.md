@@ -39,7 +39,7 @@ be compared with their origin. Changes, all of them on purpose:
 | File | Change | Why |
 | --- | --- | --- |
 | `modules/util/tz_source.h` | `TzSource` is no longer defined here; the header includes `protocol.h` | `TzSource` is the `tzsrc` field of `CTRL,TIME` and `incunest_dc_protocol` already defines it, with the same values. Two definitions do not compile together. |
-| `modules/config/runtime_config_rules.cpp` | Four literal NUL bytes written as `'\0'` | Finding H-32 of the findings register. |
+| `modules/config/runtime_config_rules.cpp` | Four literal NUL bytes written as `'\0'` | Finding PRB-32 of the findings register. |
 
 ## Rules
 
@@ -63,5 +63,5 @@ the current firmware. Here they do not: the JSON is read with
 
 `modules/control/pid_wrapper` of the current firmware is NOT here: it is tested
 there, but its four loops regulate with Arduino-PID-Library (`PID_v1`), finding
-H-33. IncuNest-DC regulates with `PidV1` (`components/incunest_dc_control`),
+PRB-33. IncuNest-DC regulates with `PidV1` (`components/incunest_dc_control`),
 which reproduces the arithmetic of that library and is the one under test.

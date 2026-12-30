@@ -182,7 +182,7 @@ void test_the_next_session_starts_where_the_last_one_ended(void)
 void test_it_never_goes_below_the_minimum_pwm(void)
 {
   // Too much current for the loop at any PWM, and never enough to be
-  // switched off (finding H-71): 1.2 A at the stored PWM, 0.6 A at the lowest.
+  // switched off (finding PRB-71): 1.2 A at the stored PWM, 0.6 A at the lowest.
   Rig rig;
   rig.gain = 0.06f;
   rig.photo.setStoredSeed(20);
@@ -386,7 +386,7 @@ void test_a_stored_seed_that_still_holds_is_not_stored_again(void)
   TEST_ASSERT_EQUAL_INT(0, rig.seeds_saved);
 }
 
-// --- too much current (finding H-71) --------------------------------------------
+// --- too much current (finding PRB-71) --------------------------------------------
 
 // A lamp that takes 2.5 A at the PWM it is switched on with.
 constexpr float kGainShort = 2.5f / static_cast<float>(kPhotoInitialPwm);
@@ -426,7 +426,7 @@ void test_too_much_current_switches_the_lamp_off_and_keeps_it_off(void)
   TEST_ASSERT_TRUE(rig.out.overcurrent);
 }
 
-// Finding H-133: the cut is sent to the store when it is made and when it is
+// Finding PRB-133: the cut is sent to the store when it is made and when it is
 // lifted, and a restart that resumes the phototherapy keeps the lamp off.
 void test_the_cut_for_too_much_current_outlives_a_restart(void)
 {

@@ -16,7 +16,7 @@ bool signalling(AlarmId id) { return alarm_machine_state(id) != ALARM_STATE_INAC
 bool presentNow(AlarmId id) { return signalling(id) && !alarm_machine_is_latched(id); }
 
 // Hundredths in 16 bits, kept inside what they hold: a float outside the
-// range of the integer is undefined behaviour in the cast (finding H-136). A
+// range of the integer is undefined behaviour in the cast (finding PRB-136). A
 // value that is not a number gives 0, which the display shows empty.
 int16_t centi(float value)
 {
@@ -86,11 +86,11 @@ bool AlarmEngine::declare(AlarmId id, uint32_t now_ms)
 {
   // The fan test finds the first two; the heater test, a heater that takes
   // no current (or too much). The control task of the actuators finds a
-  // heater that takes current while it is ordered off (finding H-86).
+  // heater that takes current while it is ordered off (finding PRB-86).
   // The current monitor that stopped answering is not declared any more: it
-  // has its own check, which also withdraws it (finding H-41).
+  // has its own check, which also withdraws it (finding PRB-41).
   if (id == ALARM_THERAPY_INTERRUPTED || id == ALARM_BABY_CONTROL_OFF) {
-    // A notice told once, not a condition that lasts (finding H-78, and the
+    // A notice told once, not a condition that lasts (finding PRB-78, and the
     // temperature control off with a registered baby): declared and
     // withdrawn at once, it stays signalled because it latches, and the
     // manual reset of the display takes it away.
@@ -250,13 +250,13 @@ AlarmOutputs AlarmEngine::cycle(const AlarmInputs &in, uint32_t now_ms, uint32_t
   out.silence_left_ms = alarm_machine_silence_remaining_ms(now_ms);
 
   // A heater on by itself has made the actuators open their common enable
-  // (finding H-86): the fan is stopped on purpose, with everything else.
+  // (finding PRB-86): the fan is stopped on purpose, with everything else.
   out.fan_must_cut    = signalling(ALARM_SUPPLY_UNDERVOLTAGE) ||
                         signalling(ALARM_HEATER_STUCK_ON) ||
                         (signalling(ALARM_HEATER_FAULT) && !in.fan_has_feedback);
   // Whatever takes the fan down takes the heater down too: no heat without
   // air moving (IEC 60601-2-19, 201.12.3.101). The current firmware cuts the
-  // fan on undervoltage and leaves the heater on (finding H-01); with the
+  // fan on undervoltage and leaves the heater on (finding PRB-01); with the
   // fan cut on purpose, the fan-failure alarm does not come either.
   out.heater_must_cut = alarm_machine_heater_must_cut() || out.fan_must_cut;
   out.humidifier_must_cut = out.fan_must_cut || signalling(ALARM_FAN_FAILURE) ||

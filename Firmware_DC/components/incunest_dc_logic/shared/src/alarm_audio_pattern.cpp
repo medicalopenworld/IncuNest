@@ -46,7 +46,7 @@ bool alarm_audio_pulse_on(uint32_t elapsed_ms, int priority) {
   }
 
   // The burst is walked pulse by pulse instead of with a closed formula: the
-  // HIGH burst is not periodic (finding H-90: its gaps are x, x, 2x + td, x,
+  // HIGH burst is not periodic (finding PRB-90: its gaps are x, x, 2x + td, x,
   // a longer pause, and the same again). Ten iterations at most, no division.
   uint32_t cursor = 0u;
   for (uint32_t i = 0u; i < pulses; ++i) {

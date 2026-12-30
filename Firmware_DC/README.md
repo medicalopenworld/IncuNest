@@ -6,6 +6,13 @@ llamándose IncuNest.
 
 El firmware actual vive en `Firmware/` y no se toca desde aquí.
 
+**Identificadores.** Desde el 2026-12-29 los identificadores de trazabilidad
+llevan siglas tomadas del nombre inglés y conservan su número: HAZ-nn es un
+peligro (*hazard*; antes P-nn), SWR-nn un requisito de seguridad del software
+(*software requirement*; antes RS-nn) y PRB-nnn un hallazgo (*problem report*;
+antes H-nnn). El historial de git, los PR ya fusionados y los documentos
+anteriores a esa fecha usan las siglas antiguas.
+
 ## Estado
 
 Este apartado es un diario por etapas: cada párrafo dice lo que había al
@@ -160,12 +167,12 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   - Dos lazos PID con las ganancias del firmware actual (aire y piel), el del
     aire con la integral solo cerca de la consigna, y una sola salida.
     **Solo funciona el lazo del modo en vigor** (decisión de Alex del
-    2026-12-14, hallazgo H-54): al cambiar de modo con el control encendido el
+    2026-12-14, hallazgo PRB-54): al cambiar de modo con el control encendido el
     otro lazo se para y el nuevo entra como al encender.
   - Límites, por este orden: rampa de corriente (entra en 1 y sube 3 cuentas
     cada 3 muestras mientras la corriente del sistema esté 1 A por debajo del
     límite guardado, 9,5 A), tope por fuente (100 %, 50 % u 80 %; con 12 V por
-    J9 la V19 se clasifica como «batería»: 80 %, H-53) y corte por alarma.
+    J9 la V19 se clasifica como «batería»: 80 %, PRB-53) y corte por alarma.
   - Los cortes los decide el sistema de alarmas (corte térmico de aire y de
     piel, fallo de sensor, fallo de ventilador, salida obstruida, desviación
     caliente, fallo de calefactor y de su sensor). Al acabar un corte la rampa
@@ -175,16 +182,16 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
     corriente entre 1,5 y 13 A. Si falla, alarma de fallo de calefactor
     (media, enclavada), que impide encender el control.
   - Con la pantalla: `CTRL,STATE` devuelve la orden de temperatura aplicada y
-    `CTRL,DUTY` el duty realmente escrito (H-58). Tras un reinicio que
+    `CTRL,DUTY` el duty realmente escrito (PRB-58). Tras un reinicio que
     recupera (software, pánico, watchdog) el control de temperatura se reanuda
     en su modo y con su consigna, y la pantalla lo ve encendido desde el
-    primer mensaje (H-63). La humedad no se reanuda todavía; la fototerapia
+    primer mensaje (PRB-63). La humedad no se reanuda todavía; la fototerapia
     sí, desde B4.
   - Protecciones propias, que el firmware actual no tiene: sin lectura válida
     del sensor del modo en curso no se calienta; un lazo no arranca sin una
     lectura que sea un número; lo que no es un número nunca llega a la salida;
     la tarea no escribe más que el tope de la fuente; antes de un reinicio por
-    software se bajan el calefactor y la habilitación (H-59).
+    software se bajan el calefactor y la habilitación (PRB-59).
 
   Probado en el banco con el calefactor de los kits nuevos (unos 8 A a 12 V):
   primera activación, cortes con alarma forzada y con estímulo real (sonda de
@@ -195,10 +202,10 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   un reinicio. **Sin verificar:** la salida de aire obstruida con estímulo
   real (en este banco el duty del ventilador sube de 136 a 154 y el umbral es
   220: se hará en la incubadora completa), el calefactor a plena potencia
-  sostenida (su corriente sube al calentarse, H-62), las fuentes de 24 V y de
+  sostenida (su corriente sube al calentarse, PRB-62), las fuentes de 24 V y de
   menos de 16 V, y la regulación larga comparada con el firmware actual. Dos
-  hallazgos de hardware abiertos: H-61 (el INA3221 del calefactor y del
-  humidificador da lecturas imposibles tras 43 s al 40 %) y H-62. El detalle,
+  hallazgos de hardware abiertos: PRB-61 (el INA3221 del calefactor y del
+  humidificador da lecturas imposibles tras 43 s al 40 %) y PRB-62. El detalle,
   fila por fila, en la lista de comprobaciones.
 - **B3 (cerrado el 2026-12-13, con pendientes; en el banco desde ese día):** el humidificador
   (`humidifier_control` en `components/incunest_dc_control`, lógica pura con
@@ -212,20 +219,20 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
     (o sea, con el ventilador ordenado), la tarea de alarmas en marcha y sin
     corte de alarma, y nunca durante la prueba de arranque del ventilador.
   - Distinto del firmware actual a propósito, las tres cosas **aprobadas por
-    Alex el 2026-12-13**: sin lectura reciente de humedad, apagado (H-65);
+    Alex el 2026-12-13**: sin lectura reciente de humedad, apagado (PRB-65);
     se para con el fallo de ventilador, con un corte térmico y con todo lo que
-    corta el ventilador (H-05); tras una sobrecarga de su conector
-    (`USB_FAULT`) el control queda parado hasta apagarlo y encenderlo (H-66).
+    corta el ventilador (PRB-05); tras una sobrecarga de su conector
+    (`USB_FAULT`) el control queda parado hasta apagarlo y encenderlo (PRB-66).
   - Reproducido tal cual: la integral del lazo, que se activa por un solo lado
-    y no se quita (H-68).
+    y no se quita (PRB-68).
   - Orden de banco `hum=on` (`POST /debug/act`): 5 s por defecto, 60 s como
     máximo, con el ventilador encendido. Corta a propósito: nada detecta el
-    depósito vacío (H-69).
+    depósito vacío (PRB-69).
   - `CTRL,DUTY` lleva el tiempo de encendido del humidificador en la escala
     0..255, y 0 cuando no puede funcionar. `CTRL,STATE` confirma a la pantalla
     el control de humedad (bit 1 de `act`); sin esa confirmación la pantalla
     retira la orden a los 10 s.
-  - Sin hacer: la prueba de arranque de 100 ms del firmware actual (H-67),
+  - Sin hacer: la prueba de arranque de 100 ms del firmware actual (PRB-67),
     reanudar el control de humedad tras un reinicio, la sobrecarga real y la
     regulación en un recinto cerrado.
 - **B4 (cerrado el 2026-12-13, con pendientes; el detalle y la lista, en
@@ -251,7 +258,7 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
     1. La apagan las mismas alarmas que al humidificador: fallo de
        ventilador, corte térmico de aire o de piel, y lo que corta el
        ventilador (subtensión). Vuelve sola al retirarse la alarma. El
-       firmware actual no la apaga con ninguna (H-70).
+       firmware actual no la apaga con ninguna (PRB-70).
     2. Si se pierde la pantalla, la lámpara sigue y suena la alarma de enlace
        perdido; con temporizador, la placa la apaga al caducar.
     3. No se enciende en el arranque: no se hace la prueba del firmware
@@ -284,7 +291,7 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
     que también faltan en el firmware actual: apagado automático si la salida
     se excede más de 30 s con un fallo (201.13.2.101), indicación de las
     horas de lámpara (201.15.4.4.101) y qué hacer tras un corte de
-    alimentación de hasta 10 min (201.11.8). Registro de hallazgos, H-75.
+    alimentación de hasta 10 min (201.11.8). Registro de hallazgos, PRB-75.
 - **B5 (cerrado el 2026-12-13, con pendientes; el detalle y la lista, en
   `docs/e1_2_lista_de_comprobaciones.md`; en la V19 del banco desde ese
   día, sin adaptador ni batería):** alimentación y batería. Lo que pide
@@ -333,7 +340,7 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
     alimentación durante 10 min) depende de la reserva de energía, que es
     hardware; 201.11.8 (un corte de hasta 10 min no cambia la consigna) no
     se cumple sin batería: el equipo vuelve con la terapia apagada (registro
-    de hallazgos, H-78).
+    de hallazgos, PRB-78).
 - **Bloque C (plan aprobado por Alex el 2026-12-13; orden C2, C1, C3). C2,
   C1 y C3 cerrados por Alex ese día, con pendientes anotados en la lista de
   comprobaciones.**
@@ -389,7 +396,7 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   - Ninguna alarma de SpO2 ni de pulso, y los valores se muestran y se
     ocultan como hoy (decisiones de Alex, 2026-12-13).
   - Banco: `/debug/state` → `board.spo2`.
-  **Hora conservada tras un reinicio (hallazgo H-80, aprobado por Alex el
+  **Hora conservada tras un reinicio (hallazgo PRB-80, aprobado por Alex el
   2026-12-13): en la V19 del banco desde el 2026-12-13 y probado con
   reinicios (software, fallo grave y los dos watchdogs) y con un corte de
   alimentación.** Una
@@ -454,7 +461,7 @@ anotados en `docs/e1_2_lista_de_comprobaciones.md`:
   La pantalla, que se alimenta de la placa, también vuelve apagada, así que
   el caso del arreglo (una pantalla que sigue encendida tras el arranque en
   frío de la placa) no se da en este banco: queda cubierto solo en el PC. Sin
-  alarmas al volver (lo de no reanudar tras un corte es el H-78).
+  alarmas al volver (lo de no reanudar tras un corte es el PRB-78).
 - **Perfiles de bebés ante un corte y ficheros dañados** (puntos que la
   segunda revisión del PR #62 dejó sin comprobar). Se comprobaron uno a uno:
   - un reinicio a mitad de un alta o de un desalojo dejaba el perfil en su
@@ -523,7 +530,7 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   125,3 kB (131,9 kB antes). Red desde el teclado de la pantalla, probada con
   Alex el mismo día: la placa recibe la línea, se une en 1,1 s y la guarda en
   `mb_wifi`, sin la contraseña en el registro. La pantalla actual solo la manda
-  con «Connect», que desaparece a los 5 s de «Disconnect» (hallazgo H-84).
+  con «Connect», que desaparece a los 5 s de «Disconnect» (hallazgo PRB-84).
   Sin probar: una caída larga de la zona WiFi.
 - **Paso 2, huso horario por IP (hecho y probado en la V19 el
   2026-12-13):** por HTTPS con el certificado del servidor validado; el
@@ -555,7 +562,7 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   secreto, ni el token van al registro. Estado en `/debug/state` (`tb`). Sin
   probar en placa: falta el número de serie de pruebas (el S/N 1 ya existe en el
   servidor) y el sí de Alex para crear un equipo en el servidor.
-  Probado después en el banco (2026-12-18), sólo con MQTT sin cifrar por H-109
+  Probado después en el banco (2026-12-18), sólo con MQTT sin cifrar por PRB-109
   (el 8883 del servidor no contesta a MQTT): alta como IncuNest-386 y
   telemetría aceptada.
 - **Paso 4, RPC (probado en el banco el 2026-12-18):** `restart` con la guarda
@@ -594,7 +601,7 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   firmada descargada, comprobada y arrancada (`fw_state` UPDATED en
   ThingsBoard); sin firmar o con otra clave, rechazada. Falta: la clave de
   liberación (con Pablo) y la vuelta atrás si la imagen nueva no llega a
-  ThingsBoard (hoy basta con tener red), que espera a H-109.
+  ThingsBoard (hoy basta con tener red), que espera a PRB-109.
 - **Paso 6, informe de fallos (probado en el banco el 2026-12-18, salvo el
   envío):** como el firmware actual, una copia del registro en memoria RTC
   sobrevive a un pánico o a un perro guardián; al arrancar, el motivo, los
@@ -609,10 +616,10 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   `crash=task_wdt`, y con un reinicio remoto después del fallo (el informe
   sigue pendiente). Envío y confirmación probados sin cifrar el 2026-12-18
   (confirmado a los 0,4 s de conectar; también tras el reinicio de una
-  actualización); con TLS espera a H-109.
+  actualización); con TLS espera a PRB-109.
 - **Siguientes:** la tarjeta del aviso a la familia en la pantalla (interfaz),
-  `mb_rcfg` con E1.4, y probar contra el servidor lo que espera a H-109.
-- **H-109, 2026-12-22, sigue abierto:** el 8883 del servidor acepta TLS 1.3 con
+  `mb_rcfg` con E1.4, y probar contra el servidor lo que espera a PRB-109.
+- **PRB-109, 2026-12-22, sigue abierto:** el 8883 del servidor acepta TLS 1.3 con
   un certificado válido, pero detrás contesta un servidor web (HTTP 404), no
   MQTT. Con un token inventado, el 1883 contesta a MQTT en 0,3 s y el 8883 no
   contesta en 12 s (medido desde el PC).
@@ -626,7 +633,7 @@ Etapa E1.3 «Conectividad por WiFi», en curso (plan aprobado por Alex el
   En el banco (2026-12-22, WiFi cortada 150 s): relevo a los 30 s justos, TLS
   por el módem en unos 4 s, reintento a los 30 s del primer fallo y vuelta a la
   WiFi sola; memoria interna mínima, 42,7 kB. Ningún dato llegó al servidor, ni
-  por WiFi ni por 2G: el 8883 no habla MQTT (H-109).
+  por WiFi ni por 2G: el 8883 no habla MQTT (PRB-109).
   Repetido el mismo día sin cifrar, con el sí de Alex (modo de banco, puerto
   1883, WiFi cortada 100 s): el servidor acepta la conexión por 2G en 2,1 s, salen
   la configuración y una telemetría, la sesión se mantiene 69 s y vuelve a la
@@ -724,13 +731,13 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 |---|---|---|
 | 0.1.0 | 0.1.0 | E1.1 a E1.5: todo lo anterior al 2026-12-26 |
 | 0.2.0 | 0.2.0 | Bloque 1 de seguridad (PR #89). La pantalla cambia por la alarma 23, que comparte con la placa base |
-| 0.3.0 | 0.3.0 | Bloques 2 y 3, hallazgos de la auditoría, H-137 y arreglos de la revisión del bloque 1 (PR #90, #91 y #92). Los PR #91 y #92 no subieron el número: ver `docs/liberacion_primera_version.md` |
+| 0.3.0 | 0.3.0 | Bloques 2 y 3, hallazgos de la auditoría, PRB-137 y arreglos de la revisión del bloque 1 (PR #90, #91 y #92). Los PR #91 y #92 no subieron el número: ver `docs/liberacion_primera_version.md` |
 | 0.4.0 | 0.3.0 | Sin la biblioteca ArduinoJson: el JSON se lee y se escribe con código propio (DIF-227 a DIF-229). La pantalla no cambia: no usa nada de eso |
-| 0.4.1 | 0.3.0 | Al encender con el control apagado, la placa le cuenta a la pantalla las últimas consignas usadas, y la pantalla las propone en vez de su mínimo (H-139) |
-| 0.4.1 | 0.3.1 | La gráfica de peso del bebé deja de perder memoria cada vez que se dibuja: un fallo de LVGL 8.4.0 que se evita desde el código propio (H-140). La placa base no cambia |
-| 0.4.2 | 0.3.2 | ESP-IDF 6.0.3 en lugar de la 6.0.1: las dos imágenes se compilan con la versión de corrección más nueva de la misma línea (H-141). El código propio no cambia |
-| 0.4.3 | 0.3.2 | El paso «información del sistema» del test de hardware juzga la memoria que la placa tiene libre sin contar la que gasta el propio test; antes fallaba si coincidía con una conexión cifrada (H-146). La pantalla no cambia |
-| 0.4.4 | 0.3.2 | El sensor de aire deja de quedarse sin lecturas en rachas de 10 s, que hacían saltar su alarma sin que le pasara nada: en marcha ya no se usa el sondeo del controlador I2C de ESP-IDF, los sensores que faltan se buscan con una medida, y una lectura de aire fallida se repite una vez tras reiniciar el bus. El barrido de diagnóstico del banco se hace una sola vez, al arrancar (H-147). La pantalla no cambia |
+| 0.4.1 | 0.3.0 | Al encender con el control apagado, la placa le cuenta a la pantalla las últimas consignas usadas, y la pantalla las propone en vez de su mínimo (PRB-139) |
+| 0.4.1 | 0.3.1 | La gráfica de peso del bebé deja de perder memoria cada vez que se dibuja: un fallo de LVGL 8.4.0 que se evita desde el código propio (PRB-140). La placa base no cambia |
+| 0.4.2 | 0.3.2 | ESP-IDF 6.0.3 en lugar de la 6.0.1: las dos imágenes se compilan con la versión de corrección más nueva de la misma línea (PRB-141). El código propio no cambia |
+| 0.4.3 | 0.3.2 | El paso «información del sistema» del test de hardware juzga la memoria que la placa tiene libre sin contar la que gasta el propio test; antes fallaba si coincidía con una conexión cifrada (PRB-146). La pantalla no cambia |
+| 0.4.4 | 0.3.2 | El sensor de aire deja de quedarse sin lecturas en rachas de 10 s, que hacían saltar su alarma sin que le pasara nada: en marcha ya no se usa el sondeo del controlador I2C de ESP-IDF, los sensores que faltan se buscan con una medida, y una lectura de aire fallida se repite una vez tras reiniciar el bus. El barrido de diagnóstico del banco se hace una sola vez, al arrancar (PRB-147). La pantalla no cambia |
 ## Estructura
 
 | Carpeta | Contenido |

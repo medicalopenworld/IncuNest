@@ -59,7 +59,7 @@ void test_faults_give_no_temperature(void)
   TEST_ASSERT_TRUE(r.reading == SkinProbeReading::Open);
 }
 
-// H-114: every resistance between the short and the open thresholds gives a
+// PRB-114: every resistance between the short and the open thresholds gives a
 // temperature. Before, a probe between 42 degC and ~50 degC gave neither a
 // temperature nor a fault, and the alarms saw 0 degC: the skin thermal
 // cut-out was withdrawn while the probe was hotter than ever.

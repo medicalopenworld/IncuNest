@@ -24,7 +24,7 @@
  *     next start.
  *
  * Differences with the current firmware, on purpose:
- *   - The integral gain (finding H-68): there its condition has one side only
+ *   - The integral gain (finding PRB-68): there its condition has one side only
  *     (below the set point it is always true) and the gain is never taken off
  *     again, so the integral term is at its top long before the set point is
  *     reached. Here it is as in the air loop of the heater (see 2). The gains
@@ -32,9 +32,9 @@
  *   - `reading_valid`: without a recent reading of the humidity the humidifier
  *     is off and the loop neither starts nor computes. There, a failed reading
  *     of the air sensor writes 0 %RH and the humidifier goes to 95 % (finding
- *     H-65). The caller says what "recent" is.
+ *     PRB-65). The caller says what "recent" is.
  *   - `must_cut`: the humidifier is off while an alarm says so; the loop keeps
- *     computing. There no alarm stops the humidifier (finding H-05). Which
+ *     computing. There no alarm stops the humidifier (finding PRB-05). Which
  *     alarms cut is the caller's business; with `must_cut` always false this
  *     is the current behaviour.
  *   - Numbers that are not numbers never reach the loop, and an output that is

@@ -1,4 +1,4 @@
-// The wall clock kept across a restart of the motherBoard (finding H-80).
+// The wall clock kept across a restart of the motherBoard (finding PRB-80).
 #include <cstring>
 #include <unity.h>
 

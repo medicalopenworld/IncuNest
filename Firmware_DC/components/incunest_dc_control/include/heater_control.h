@@ -17,7 +17,7 @@
  *      loop takes its integral gain away again when its temperature leaves
  *      the band, and what had built up stays. In the current firmware only
  *      the air loop does; the skin loop, once it has the gain, keeps it
- *      (finding H-56, corrected here).
+ *      (finding PRB-56, corrected here).
  *   3. Current ramp: the top of the loop output (`ramp_max`) starts at 1 when
  *      the control starts and moves 3 counts for every 3 new samples of the
  *      reference current: up while the current is more than 1 A under the
@@ -36,7 +36,7 @@
  * With the control off both loops are stopped and the duty is 0.
  *
  * Reproduced on purpose, each with its finding:
- *   - H-58: the loop output keeps its last value when the control stops. It is
+ *   - PRB-58: the loop output keeps its last value when the control stops. It is
  *     not written anywhere while stopped; it only seeds the next start, which
  *     the ramp clips to 1.
  *
@@ -49,7 +49,7 @@
  *     failed sensor cuts the heater as well; this does not wait for it.) A
  *     loop is not started on such a reading either: it waits for the first
  *     one that is a number.
- *   - H-54, decided by Alex on 2026-12-14: only the loop of the mode in force
+ *   - PRB-54, decided by Alex on 2026-12-14: only the loop of the mode in force
  *     runs. There, a change of mode with the control on starts the loop of the
  *     new mode and does NOT stop the other one: both compute, each with its
  *     own temperature and towards the same set point, and the heater gets the

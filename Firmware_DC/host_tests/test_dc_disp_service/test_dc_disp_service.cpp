@@ -110,7 +110,7 @@ void test_a_report_line_reaches_the_state(void)
   TEST_ASSERT_TRUE(d.isDue(SVC_HEATER));
   TEST_ASSERT_FALSE(d.isDue(SVC_PHOTO));
   TEST_ASSERT_FALSE(d.get(SVC_FAN, nullptr, nullptr));
-  // Finding H-95: the total of the life and the hours of the last service.
+  // Finding PRB-95: the total of the life and the hours of the last service.
   TEST_ASSERT_EQUAL_UINT32(7301, d.lifeHours(SVC_HEATER));
   TEST_ASSERT_EQUAL_UINT32(2300, d.servicedAtHours(SVC_HEATER));
   TEST_ASSERT_EQUAL_UINT32(12, d.lifeHours(SVC_PHOTO));
@@ -118,7 +118,7 @@ void test_a_report_line_reaches_the_state(void)
   TEST_ASSERT_EQUAL_UINT32(0, d.lifeHours(SVC_FAN));
 }
 
-// Finding H-95: a service noted does not set the total to zero. The hours
+// Finding PRB-95: a service noted does not set the total to zero. The hours
 // since the service go to zero, and the total stays.
 void test_a_service_noted_keeps_the_total(void)
 {

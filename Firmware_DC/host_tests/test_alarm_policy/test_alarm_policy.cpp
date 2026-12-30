@@ -71,7 +71,7 @@ void test_battery_low_and_noise_are_appended_notify_only(void) {
   }
 }
 
-// A heater that takes current while ordered off (finding H-86, IncuNest-DC
+// A heater that takes current while ordered off (finding PRB-86, IncuNest-DC
 // only): at the end of the enum, HIGH, announced at once, latched, and
 // nothing may order heat while it is on.
 void test_heater_stuck_on_is_appended_high_immediate_and_latched(void) {
@@ -96,7 +96,7 @@ void test_heater_stuck_on_is_appended_high_immediate_and_latched(void) {
 //
 // El corte de red bajo de ALTA a MEDIA el 2026-10-26 (onset diferido: en
 // bateria el equipo sigue calentando; ver alarm_priority()).
-// The two technical notices of IncuNest-DC (findings H-07 and H-66): at the
+// The two technical notices of IncuNest-DC (findings PRB-07 and PRB-66): at the
 // end of the enum, LOW, and they cut nothing, latch nothing and wait their
 // turn to be announced.
 void test_charger_and_humidifier_notices_are_appended_low_notify_only(void) {
@@ -112,7 +112,7 @@ void test_charger_and_humidifier_notices_are_appended_low_notify_only(void) {
   }
 }
 
-// The notice of an interrupted therapy (finding H-78): at the end of the
+// The notice of an interrupted therapy (finding PRB-78): at the end of the
 // enum, MEDIUM, and it latches because it tells a past event. It cuts nothing.
 void test_therapy_interrupted_is_appended_medium_and_latched(void) {
   TEST_ASSERT_EQUAL_INT(26, ALARM_THERAPY_INTERRUPTED);
@@ -142,10 +142,10 @@ void test_priority_distribution(void) {
     counts[alarm_priority((AlarmId)id)]++;
   }
   // 2026-10-27: +1 ALTA (bateria baja) y +1 BAJA (ruido elevado).
-  // 2026-12-26: +1 HIGH (heater stuck on, finding H-86).
-  // 2026-12-26: +2 LOW (charger fault and humidifier overload, H-07, H-66).
+  // 2026-12-26: +1 HIGH (heater stuck on, finding PRB-86).
+  // 2026-12-26: +2 LOW (charger fault and humidifier overload, PRB-07, PRB-66).
   TEST_ASSERT_EQUAL_INT(6, counts[ALARM_PRIORITY_LOW]);
-  // 2026-12-26: +1 MEDIUM (therapy interrupted, H-78).
+  // 2026-12-26: +1 MEDIUM (therapy interrupted, PRB-78).
   // 2026-12-26: +1 MEDIUM (temperature control off with a registered baby).
   TEST_ASSERT_EQUAL_INT(13, counts[ALARM_PRIORITY_MEDIUM]);
   TEST_ASSERT_EQUAL_INT(8, counts[ALARM_PRIORITY_HIGH]);
@@ -174,9 +174,9 @@ void test_out_of_range_defaults_to_high(void) {
 // Latching: the heater current fault (its wiring is checked with the unit
 // OFF) and the two thermal cut-outs, whose alarm goes on until it is reset by
 // hand while the heater comes back by itself (201.15.4.2.1 aa)/bb), DIF-159).
-// And the heater that takes current while ordered off (finding H-86): a
+// And the heater that takes current while ordered off (finding PRB-86): a
 // repair, with the unit off. And the notice of an interrupted therapy (finding
-// H-78): a past event, told until somebody has seen it.
+// PRB-78): a past event, told until somebody has seen it.
 void test_only_the_heater_fault_and_the_cutouts_latch(void) {
   for (int id = ALARM_NONE + 1; id < ALARM_COUNT; ++id) {
     const bool expected = id == ALARM_HEATER_FAULT ||
@@ -204,7 +204,7 @@ void test_latching_and_immediate_announcement_are_independent(void) {
   TEST_ASSERT_FALSE(alarm_announces_immediately(ALARM_HEATER_FAULT));
 
   // Y solo los cortes termicos se anuncian sin esperar, with the heater that
-  // takes current while ordered off (finding H-86).
+  // takes current while ordered off (finding PRB-86).
   for (int id = ALARM_NONE + 1; id < ALARM_COUNT; ++id) {
     if (id == ALARM_AIR_THERMAL_CUTOUT || id == ALARM_SKIN_THERMAL_CUTOUT ||
         id == ALARM_HEATER_STUCK_ON) {

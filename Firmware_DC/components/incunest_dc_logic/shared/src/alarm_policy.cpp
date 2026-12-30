@@ -14,7 +14,7 @@ AlarmPriority alarm_priority(AlarmId id) {
     // ya no habra aviso del enfriamiento. Es la unica ALTA que NO corta el
     // calefactor (alarm_cuts_heater): cortarlo adelantaria ese enfriamiento.
     case ALARM_BATTERY_LOW:
-    // A heater at full power that no duty can stop (finding H-86): the harm
+    // A heater at full power that no duty can stop (finding PRB-86): the harm
     // is serious and it starts at once.
     case ALARM_HEATER_STUCK_ON:
       return ALARM_PRIORITY_HIGH;
@@ -43,7 +43,7 @@ AlarmPriority alarm_priority(AlarmId id) {
     // aqui no vale: la fototerapia es terapia, no telemetria. No corta nada:
     // una lampara sin corriente no hace dano por si misma.
     case ALARM_PHOTO_LAMP_FAULT:
-    // The baby may be without heat since the unit came back (finding H-78):
+    // The baby may be without heat since the unit came back (finding PRB-78):
     // somebody has to come soon, and nothing gets worse by the second.
     case ALARM_THERAPY_INTERRUPTED:
     // A baby that may be in the unit without heat (decision of 2026-12-22).
@@ -56,7 +56,7 @@ AlarmPriority alarm_priority(AlarmId id) {
     // Ruido ambiental sostenido: estres y alteracion del sueno del bebe, sin
     // lesion inmediata. Un aviso para bajar el ruido de la sala.
     case ALARM_NOISE_HIGH:
-    // Technical notices of IncuNest-DC (findings H-07 and H-66): an auxiliary
+    // Technical notices of IncuNest-DC (findings PRB-07 and PRB-66): an auxiliary
     // function is not working and somebody has to know, with no harm that
     // starts soon. The humidifier is already stopped by its own control.
     case ALARM_CHARGER_FAULT:
@@ -92,13 +92,13 @@ AlarmPriority alarm_priority(AlarmId id) {
 // the unit stays on, so the manual reset refuses it by itself: no button can
 // make it disappear, which is what is wanted.
 //
-// **ALARM_HEATER_STUCK_ON latches** for the same reason (finding H-86): a
+// **ALARM_HEATER_STUCK_ON latches** for the same reason (finding PRB-86): a
 // heater switch that failed short is a repair, and the unit has opened the
 // common enable of its actuators, so the current that gave it away is gone.
 // Nothing measured from then on says that the heater is safe again.
 bool alarm_is_latching(AlarmId id) {
   // ALARM_THERAPY_INTERRUPTED latches because it tells a past event (finding
-  // H-78): there is no condition that lasts, only somebody who has to see it.
+  // PRB-78): there is no condition that lasts, only somebody who has to see it.
   return id == ALARM_HEATER_FAULT || id == ALARM_AIR_THERMAL_CUTOUT ||
          id == ALARM_SKIN_THERMAL_CUTOUT || id == ALARM_HEATER_STUCK_ON ||
          id == ALARM_THERAPY_INTERRUPTED ||

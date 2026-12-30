@@ -23,7 +23,7 @@
  *      and not more often than once a minute, the caller is told to store the
  *      PWM as the seed of the next sessions.
  *
- *   5. Too much current (finding H-71): a lit lamp that takes more than 2.0 A
+ *   5. Too much current (finding PRB-71): a lit lamp that takes more than 2.0 A
  *      in 3 readings in a row is switched off, and stays off, with
  *      ALARM_PHOTO_LAMP_FAULT present, until the phototherapy is ordered off.
  *      The next switch-on starts no higher than the 40 % of a first session,
@@ -76,7 +76,7 @@ inline constexpr int kPhotoMinPwm               = 10;    // PHOTO_MIN_PWM
 inline constexpr int kPhotoMaxPwm               = 255;   // PWM_MAX_VALUE
 // PWM_MAX_VALUE * PHOTOTHERAPY_INITIAL_PWM_PCT / 100, with 40 %.
 inline constexpr uint8_t kPhotoInitialPwm       = 102;
-// Too much current (finding H-71): above kPhotoOvercurrentA in
+// Too much current (finding PRB-71): above kPhotoOvercurrentA in
 // kPhotoOvercurrentReadings new readings in a row (0.6 s with a reading every
 // 200 ms), with the lamp lit. Well above the 1.2 A the lamp takes at its
 // peak and at half the 4 A it stands.
@@ -115,7 +115,7 @@ class PhototherapyControl {
   void setStoredSeed(uint8_t stored_seed);
 
   // The lamp was off for too much current when the unit restarted (finding
-  // H-133): a restart that resumes the phototherapy must not light it again.
+  // PRB-133): a restart that resumes the phototherapy must not light it again.
   // It stays off, with its fault, until the phototherapy is ordered off, and
   // the next try starts no higher than a first session. Call it when the
   // order of this session is known, before the update() that carries it: an

@@ -301,7 +301,7 @@ DispBuild dispBuildCommand(const DispState *state, uint32_t state_age_ms, const 
     return DispBuild::OutOfRange;
   }
 
-  // What is switched off on top of the intent (finding H-135).
+  // What is switched off on top of the intent (finding PRB-135).
   if ((also_off & kDispAlsoOffTemperature) != 0) {
     act &= ~kActTemperature;
   }

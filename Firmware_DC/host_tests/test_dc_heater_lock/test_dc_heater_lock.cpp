@@ -1,5 +1,5 @@
 // The heater faults that outlive a restart, as pure logic (heater_lock.h,
-// findings H-42 and H-88).
+// findings PRB-42 and PRB-88).
 #include <cstdio>
 #include <initializer_list>
 
@@ -65,11 +65,11 @@ void test_other_alarms_set_no_lock(void)
     lock.onAlarm(static_cast<AlarmId>(id));
     TEST_ASSERT_FALSE_MESSAGE(lock.active(), "an alarm that is not of the heater set the lock");
   }
-  // The fault of the current sensor goes by itself (finding H-41).
+  // The fault of the current sensor goes by itself (finding PRB-41).
   TEST_ASSERT_EQUAL_UINT8(0, heaterLockBitOf(ALARM_HEATER_SENSOR_FAULT));
 }
 
-// Finding H-88: after a restart that resumes, the alarm is there again.
+// Finding PRB-88: after a restart that resumes, the alarm is there again.
 void test_a_restart_that_resumes_declares_the_alarms_again(void)
 {
   HeaterLock lock;
@@ -94,7 +94,7 @@ void test_a_restart_that_resumes_declares_the_alarms_again(void)
   }
 }
 
-// Finding H-42: switched off, checked, switched on, and the test passes.
+// Finding PRB-42: switched off, checked, switched on, and the test passes.
 void test_a_cold_start_whose_test_passes_lifts_the_lock(void)
 {
   HeaterLock lock;
@@ -123,7 +123,7 @@ void test_a_cold_start_whose_test_does_not_pass_keeps_it_and_says_so(void)
 }
 
 // The common enable of the actuators (common_enable.h): every combination of
-// its ten inputs against the rules of RS-01, RS-02 and RS-06, each written
+// its ten inputs against the rules of SWR-01, SWR-02 and SWR-06, each written
 // here on its own and not as the expression of the code.
 void test_the_common_enable_obeys_each_rule_in_every_combination(void)
 {
@@ -149,12 +149,12 @@ void test_the_common_enable_obeys_each_rule_in_every_combination(void)
       TEST_ASSERT_FALSE_MESSAGE(d.enable, msg);
       TEST_ASSERT_FALSE_MESSAGE(d.interlock, msg);
     }
-    // RS-01 and RS-06: nothing brings it up, the start-up test of the fan
+    // SWR-01 and SWR-06: nothing brings it up, the start-up test of the fan
     // included.
     if (in.heater_stuck || in.lock_holds) {
       TEST_ASSERT_FALSE_MESSAGE(d.enable, msg);
     }
-    // RS-02: an alarm that cuts the fan brings it down, except for the
+    // SWR-02: an alarm that cuts the fan brings it down, except for the
     // start-up test of the fan.
     if (in.fan_must_cut && !in.fan_testing) {
       TEST_ASSERT_FALSE_MESSAGE(d.enable, msg);
@@ -350,7 +350,7 @@ void test_from_the_fault_to_the_cold_start_that_clears_it(void)
   TEST_ASSERT_EQUAL_UINT32(0, e.takeAlarmsToDeclare());
 }
 
-// ---- The test of the heater that a cold start owes (finding H-125) ----------
+// ---- The test of the heater that a cold start owes (finding PRB-125) ----------
 
 void test_a_restart_that_resumes_owes_no_test(void)
 {

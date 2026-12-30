@@ -6,6 +6,8 @@ SOUP (*Software Of Unknown Provenance*) es, en la IEC 62304, todo el software qu
 
 Este documento cubre lo primero, la identificación. El apartado 5 dice qué falta.
 
+**Identificadores.** Desde el 2026-12-29 los identificadores de trazabilidad llevan siglas tomadas del nombre inglés y conservan su número: HAZ-nn es un peligro (*hazard*; antes P-nn), SWR-nn un requisito de seguridad del software (*software requirement*; antes RS-nn) y PRB-nnn un hallazgo (*problem report*; antes H-nnn). El historial de git, los PR ya fusionados y los documentos anteriores a esa fecha usan las siglas antiguas.
+
 Los números de apartado citados son los de la IEC 62304:2006 con su modificación 1 de 2015. Están citados de memoria: hay que contrastarlos con el texto de la norma antes de aprobar el documento.
 
 ## 1. Cómo se fija cada versión
@@ -122,13 +124,13 @@ Qué falta en este apartado:
 
 Primera pasada del 2026-12-27, sin revisar. Qué se ha hecho: buscar en las fuentes públicas de cada elemento (lista de versiones, registro de cambios, incidencias abiertas, avisos de seguridad y erratas del ESP32-S3) y contrastar cada fallo con lo que DC usa de verdad, leyendo el código y la configuración. Qué **no** es: ni una lista completa ni una valoración de riesgo. Los límites están al final del apartado.
 
-Los fallos que son de seguridad de la información (avisos con CVE y correcciones de memoria en código que recibe datos de fuera) no se detallan aquí porque el repositorio es público: están en el hallazgo H-141 del registro de hallazgos.
+Los fallos que son de seguridad de la información (avisos con CVE y correcciones de memoria en código que recibe datos de fuera) no se detallan aquí porque el repositorio es público: están en el hallazgo PRB-141 del registro de hallazgos.
 
 ### 7.1 Versiones: qué hay más nuevo
 
 | Elemento | La que usa DC | La más nueva publicada el 2026-12-27 | Qué significa |
 | --- | --- | --- | --- |
-| ESP-IDF | 6.0.3 (2026-09-02) | 6.0.3 en la misma línea; 6.1.1 en la siguiente | Al día en su línea desde el 2026-12-29. Hasta entonces DC usaba la 6.0.1 (2026-04-27), dos versiones de corrección por detrás (H-141; apartado 7.5) |
+| ESP-IDF | 6.0.3 (2026-09-02) | 6.0.3 en la misma línea; 6.1.1 en la siguiente | Al día en su línea desde el 2026-12-29. Hasta entonces DC usaba la 6.0.1 (2026-04-27), dos versiones de corrección por detrás (PRB-141; apartado 7.5) |
 | `espressif/mqtt` | 1.1.0 (2026-07-30) | 1.2.0 (2026-12-15) | Una versión por delante, con arreglos |
 | `espressif/esp_modem` | 2.1.0 (2026-07-31) | 2.1.0 | Al día. Hay arreglos en la rama principal sin publicar |
 | `joltwallet/littlefs` | 1.23.4 (2026-12-01), con littlefs 2.11.3 | 1.23.4 y 2.11.3 | Al día. Los fallos abiertos no tienen versión que los arregle |
@@ -140,7 +142,7 @@ Los fallos que son de seguridad de la información (avisos con CVE y correccione
 
 | Elemento | Fallo publicado | Arreglado en | Qué usa DC que le toca | Estado |
 | --- | --- | --- | --- | --- |
-| LVGL 8.4.0 | La gráfica de dispersión no libera la tabla de las X al destruirse (arreglo `acc3006` de la rama `release/v8.4`) | Sin publicar | La gráfica de peso del bebé es la única de dispersión (`baby_screen.cpp`). Comprobado en la copia local de LVGL: el destructor libera las Y y no las X. Se pierden 2 bytes por punto (100 bytes como mucho) de la PSRAM cada vez que se dibuja | Hallazgo H-140. Se arregla desde el código propio, sin tocar LVGL |
+| LVGL 8.4.0 | La gráfica de dispersión no libera la tabla de las X al destruirse (arreglo `acc3006` de la rama `release/v8.4`) | Sin publicar | La gráfica de peso del bebé es la única de dispersión (`baby_screen.cpp`). Comprobado en la copia local de LVGL: el destructor libera las Y y no las X. Se pierden 2 bytes por punto (100 bytes como mucho) de la PSRAM cada vez que se dibuja | Hallazgo PRB-140. Se arregla desde el código propio, sin tocar LVGL |
 | LVGL 8.4.0 | La última línea visible de una etiqueta con puntos suspensivos (`LV_LABEL_LONG_DOT`) se dibuja mal (incidencia 8335 de LVGL, arreglo `8382874`). La incidencia no describe el efecto con palabras | Sin publicar | 29 etiquetas usan ese modo, 13 de ellas en la capa de alarmas y 2 en el aviso de enlace perdido. Comprobado | **Por valorar con prioridad**: comprobar en el banco, en los cuatro idiomas, que ningún texto de alarma llega a cortarse; si cabe entero, el modo no actúa |
 | LVGL 8.4.0 | Al buscar un carácter en un tipo de letra, el que va justo después del final de un rango se da por presente (`rcp > range_length` donde debía ser `>=`; arreglo `5de4903`) | Sin publicar | Todos los textos. Comprobado que la copia local tiene la comparación antigua (`lv_font_fmt_txt.c`) | Efecto bajo: sólo cambia qué se dibuja para un carácter que el tipo de letra no tiene (otro signo en lugar del hueco). Los textos fijos sólo usan caracteres que existen |
 | LVGL 8.4.0 | Sin memoria, la disposición flexible fallaba sin control (arreglo `6e65b96`) | Sin publicar | 7 usos. En DC la memoria de LVGL sale de la PSRAM y una reserva fallida aborta y reinicia la pantalla (`LV_ASSERT_HANDLER`) | Sin efecto esperado: el reinicio ya es la respuesta elegida |
@@ -154,7 +156,7 @@ Los fallos que son de seguridad de la información (avisos con CVE y correccione
 | `espressif/esp_modem` 2.1.0 | Doble liberación al cambiar de modo con ruido en la UART (incidencia 1116, vista con ESP-IDF 6.0.1 en un ESP32-S3) | Se cree arreglado en 2.1.0; sin confirmar para el modo multiplexado | DC usa el modo multiplexado (CMUX) y cambia de modo en cada conexión (`modem_manager.cpp`). Comprobado | Por valorar en la prueba por 2G |
 | `espressif/esp_modem` 2.1.0 | Puntero nulo al recuperar el enlace en modo multiplexado (arreglo `69194e4`) | Sin publicar | Modo multiplexado | Por valorar: ver si DC llega a esa función |
 | `espressif/esp_modem` 2.1.0 | Tras perder la conexión no vuelve a conectar sin reiniciar el módem (incidencias 723 y 910) | Abierto | DC lleva su propia máquina de estados del módem y lo reinicia | Por valorar en la prueba por 2G |
-| ESP-IDF 6.0.1 | El almacén de certificados pierde memoria en cada conexión TLS y rechaza algunas cadenas válidas (informe de un tercero, no de Espressif) | 6.0.3 | DC usa el almacén de certificados en todas sus conexiones cifradas. Comprobado. Los dos fallos dependen de opciones de configuración que DC tiene apagadas | No le toca, y entra con la 6.0.3. Leído el cambio: lo que cambia en la comprobación sólo actúa con la verificación de firma cruzada, que DC tiene apagada; la lista de certificados raíz es la misma. Ojo: la 6.0.3 enciende esa opción por defecto y DC la deja apagada por escrito (H-144) |
+| ESP-IDF 6.0.1 | El almacén de certificados pierde memoria en cada conexión TLS y rechaza algunas cadenas válidas (informe de un tercero, no de Espressif) | 6.0.3 | DC usa el almacén de certificados en todas sus conexiones cifradas. Comprobado. Los dos fallos dependen de opciones de configuración que DC tiene apagadas | No le toca, y entra con la 6.0.3. Leído el cambio: lo que cambia en la comprobación sólo actúa con la verificación de firma cruzada, que DC tiene apagada; la lista de certificados raíz es la misma. Ojo: la 6.0.3 enciende esa opción por defecto y DC la deja apagada por escrito (PRB-144) |
 | ESP-IDF 6.0.1 | Fallos de envío por WiFi con los búferes en la PSRAM | 6.0.3 | Las dos placas ponen esos búferes en la PSRAM (`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`). Comprobado | Entra con la 6.0.3. El arreglo está en las bibliotecas de WiFi, que no tienen código fuente: no se puede leer. Por comprobar en el banco |
 | ESP-IDF 6.0.1 | Panel RGB: un cambio de enlace del DMA que no hacía efecto y una comprobación de límites | 6.0.3 | La pantalla | No le toca. Leído el cambio: el aviso de cambio de enlace sólo existe en chips con otro tipo de DMA, no en el ESP32-S3. Las funciones que arrancan y reinician el panel son las mismas en las dos versiones, así que el desplazamiento de la imagen ni mejora ni empeora por esto |
 | ESP-IDF 6.0.3 | Panel RGB: recuperación del búfer intermedio y resincronización al reiniciar el DMA | Sin publicar (rama `release/v6.0`) | La pantalla, por lo mismo | Por valorar |
@@ -164,7 +166,7 @@ Los fallos que son de seguridad de la información (avisos con CVE y correccione
 | ESP-IDF 6.0.1 | NVS: limpieza de un dato binario cuando no queda sitio | 6.0.3 | DC guarda como dato binario los valores con decimales de la configuración (consignas, calibración), el historial de alarmas y datos de los perfiles de bebé (`setBlob` en `nvs_kv_store.cpp`). Comprobado | Entra con la 6.0.3. Leído el cambio: al fallar la escritura de un dato binario ya sólo se borran los trozos de la versión nueva; antes podía borrar el valor anterior. El formato guardado no cambia: una unidad conserva su configuración al actualizar y al volver atrás |
 | ESP-IDF 6.0.3 | NVS: versión de un dato binario tras una actualización interrumpida | Sin publicar | Lo mismo | Por valorar |
 | ESP-IDF 6.0.1 | La comprobación de una firma RSA puede fallar por un tamaño mal guardado | 6.0.3 | La firma de las imágenes de actualización | Entra con la 6.0.3. El efecto sería rechazar una imagen buena, no aceptar una mala. El formato de la firma no cambia. Por probar en el banco: una actualización firmada de la 6.0.1 a la 6.0.3 y la vuelta, y el rechazo de una firma mala |
-| ESP-IDF 6.0.1 | PSRAM: posible bloqueo en el arranque; vigilante de interrupciones con PSRAM | 6.0.3 | Las dos placas llevan PSRAM | Entra con la 6.0.3: la caché se suspende mientras se cambia la velocidad del bus de la memoria en el arranque. Además la 6.0.3 sube el vigilante de interrupciones por defecto de 300 ms a 800 ms en las placas con PSRAM. DC no lo tenía fijado (esta fila decía lo contrario: era el valor por defecto); ahora lo deja en 300 ms por escrito (H-144). Por probar: arranques repetidos de las dos placas |
+| ESP-IDF 6.0.1 | PSRAM: posible bloqueo en el arranque; vigilante de interrupciones con PSRAM | 6.0.3 | Las dos placas llevan PSRAM | Entra con la 6.0.3: la caché se suspende mientras se cambia la velocidad del bus de la memoria en el arranque. Además la 6.0.3 sube el vigilante de interrupciones por defecto de 300 ms a 800 ms en las placas con PSRAM. DC no lo tenía fijado (esta fila decía lo contrario: era el valor por defecto); ahora lo deja en 300 ms por escrito (PRB-144). Por probar: arranques repetidos de las dos placas |
 | ESP32-S3 (errata LCD-239) | Con el reloj de píxel igual al reloj de origen (divisor 1) la salida RGB falla | Se evita no usando ese divisor | La pantalla pide 20 MHz de reloj de píxel (`DISPLAY_FREQ_WRITE`) a la fuente por defecto, mucho más rápida: el divisor no es 1 | No le toca. Por confirmar en el controlador de ESP-IDF qué divisor programa |
 | ESP32-S3 (errata CACHE-126) | Dato erróneo al volcar la caché | ESP-IDF lo evita solo | Las dos placas | Sin acción |
 
@@ -172,16 +174,16 @@ Fallos publicados que **no** le tocan, con el motivo comprobado en la configurac
 
 ### 7.3 Qué se desprende
 
-1. **ESP-IDF 6.0.3.** DC estaba dos versiones de corrección por detrás, y varias correcciones caen en lo que DC usa: TLS, NVS, I2C, WiFi con PSRAM y el arranque con PSRAM. Decidido el 2026-12-28 (H-141): DC pasa a la 6.0.3 antes de las pruebas de banco que quedan. Cambia las dos imágenes enteras; lo que hay que repetir está en el apartado 7.5.
+1. **ESP-IDF 6.0.3.** DC estaba dos versiones de corrección por detrás, y varias correcciones caen en lo que DC usa: TLS, NVS, I2C, WiFi con PSRAM y el arranque con PSRAM. Decidido el 2026-12-28 (PRB-141): DC pasa a la 6.0.3 antes de las pruebas de banco que quedan. Cambia las dos imágenes enteras; lo que hay que repetir está en el apartado 7.5.
 2. **`espressif/mqtt` 1.2.0.** Mismo caso, de menor tamaño.
-3. **LVGL 8.4.0.** La serie no recibe versiones. Los arreglos pendientes hay que valorarlos uno a uno y, si alguno importa, evitarlo desde el código propio, como H-140.
+3. **LVGL 8.4.0.** La serie no recibe versiones. Los arreglos pendientes hay que valorarlos uno a uno y, si alguno importa, evitarlo desde el código propio, como PRB-140.
 4. **Lo que se prueba poco coincide con lo que más fallos abiertos tiene**: el envío por 2G y la conexión cifrada. Las dos pruebas están pendientes.
 
 ### 7.4 Límites de esta pasada
 
 - Las páginas se leyeron a través de un resumen automático y varias listas largas salieron cortadas. Antes de apoyarse en una fila hay que abrir su fuente.
 - Las notas oficiales de las versiones 6.0.1, 6.0.2 y 6.0.3 de ESP-IDF no se pudieron leer: las filas de ESP-IDF salieron de los títulos de los cambios por componente, no del registro oficial. El 2026-12-29 se comparó además el código de la 6.0.1 con el de la 6.0.3 en los componentes que DC usa (apartado 7.5); lo que esa comparación confirma o corrige está anotado en cada fila.
-- En casi ningún fallo abierto se ha comprobado que la versión exacta de DC lo tenga: se da lo que dice quien lo comunicó. La excepción es H-140.
+- En casi ningún fallo abierto se ha comprobado que la versión exacta de DC lo tenga: se da lo que dice quien lo comunicó. La excepción es PRB-140.
 - No se han mirado las bases de datos NVD y OSV elemento por elemento, ni FreeRTOS, picolibc y las bibliotecas del compilador.
 - No se ha mirado `incunest_afe4490`: sus fallos conocidos están en su propio repositorio.
 - Falta lo que pide el apartado 7.1.3 de verdad: decidir, fallo a fallo, si puede contribuir a una situación peligrosa, y dejarlo en el expediente de riesgos, que no existe todavía.
@@ -201,7 +203,7 @@ Qué se hizo: instalar la 6.0.3 junto a la 6.0.1, compilar las dos placas desde 
 
 **Lo que cambia y se ha fijado para que no cambie sin decidirlo**
 
-Kconfig no avisa cuando una versión nueva cambia un valor por defecto. Se generó la configuración de las dos placas con cada versión, partiendo sólo de `sdkconfig.defaults`, y se compararon: cambiaban dos valores, y un equipo de desarrollo con un `sdkconfig` antiguo habría conservado los viejos mientras la CI tomaba los nuevos. Los dos quedan escritos en `sdkconfig.defaults` de las dos placas, con el valor con el que se ha probado todo hasta hoy. Cambiarlos es una decisión aparte (H-144).
+Kconfig no avisa cuando una versión nueva cambia un valor por defecto. Se generó la configuración de las dos placas con cada versión, partiendo sólo de `sdkconfig.defaults`, y se compararon: cambiaban dos valores, y un equipo de desarrollo con un `sdkconfig` antiguo habría conservado los viejos mientras la CI tomaba los nuevos. Los dos quedan escritos en `sdkconfig.defaults` de las dos placas, con el valor con el que se ha probado todo hasta hoy. Cambiarlos es una decisión aparte (PRB-144).
 
 | Opción | Hasta la 6.0.1 | Por defecto en la 6.0.3 | En DC |
 | --- | --- | --- | --- |
@@ -215,7 +217,7 @@ Opciones nuevas de la 6.0.3 que entran con su valor por defecto: `CONFIG_ESP_HTT
 | Parte | Qué cambia | Qué hay que mirar |
 | --- | --- | --- |
 | Mbed TLS | De la 4.0.0 a la 4.1.1 (TF-PSA-Crypto, de la 1.0.0 a la 1.1.1). No se ha comparado su código | Todas las conexiones cifradas y la comprobación de la firma de una imagen |
-| Aceleración de cifrado por hardware (AES, SHA, RSA) | Comprobaciones de tamaños y de estado, y limpieza de memoria. Ver H-141 | Lo mismo: está en cada mensaje cifrado |
+| Aceleración de cifrado por hardware (AES, SHA, RSA) | Comprobaciones de tamaños y de estado, y limpieza de memoria. Ver PRB-141 | Lo mismo: está en cada mensaje cifrado |
 | Bibliotecas de WiFi y de radio | Todas cambian, sin código fuente. La autenticación WPA2 usa otro cálculo de la clave | Asociación WiFi, reconexiones y pérdida del punto de acceso |
 | Reserva de memoria interna (32 kB, `CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL`) | Las reservas normales pueden usarla cuando se acaba el resto de la memoria interna; antes era sólo para quien la pedía expresamente | La memoria interna libre y su mínimo en las dos placas. Las cifras de memoria que se envían a ThingsBoard (`free_heap`, `min_free_heap`) pueden dar otro valor con el mismo uso real |
 | lwIP (adaptación de Espressif) | Sus colas y semáforos pasan a memoria interna reservada de antemano | Lo mismo |
@@ -243,16 +245,16 @@ Opciones nuevas de la 6.0.3 que entran con su valor por defecto: `CONFIG_ESP_HTT
 | Enlace entre placa y pantalla, líneas mal formadas | 0 nuevas | 0 |
 | Lecturas fallidas de la sonda de piel y del sensor de aire | 0 y 1 (3 min) | 0 y 1 (15 min) |
 | WiFi (WPA2), hora por red, huso horario por HTTPS, módem 2G en línea | Bien | Bien |
-| ThingsBoard por el puerto cifrado | No contesta (H-109) | Igual |
+| ThingsBoard por el puerto cifrado | No contesta (PRB-109) | Igual |
 | Servidor de banco sin credenciales o con credenciales malas | — | Rechazado (401) en las dos placas |
 
-Tres cosas que salen de estas medidas (H-145):
+Tres cosas que salen de estas medidas (PRB-145):
 
 - **El mínimo de memoria interna ya no significa lo mismo.** En la 6.0.3 la reserva de 32 kB no entra en la cuenta del mínimo (`heap_caps_init.c` pone a cero el mínimo de las regiones que se añaden después del arranque): nada más arrancar, el mínimo es 32 031 bytes menor que la memoria libre en las dos placas, y con la 6.0.1 era igual a ella. La cifra de la 6.0.3 es una cota inferior del mínimo real. Toca a `min_free_heap` de la telemetría y a cualquier umbral que se ponga sobre él. La memoria libre sí se cuenta igual en las dos versiones, y da lo mismo.
 - **Una conexión cifrada gasta el doble de memoria interna** (16,2 kB frente a 8,0 kB, medido en la petición del huso horario). Cabe, pero es margen que se pierde mientras dura la negociación.
-- **El paso «memoria» del test de hardware pide 40 kB libres.** En reposo hay de 46 kB a 57 kB. Durante la subida de una imagen por WiFi la memoria libre bajó a 42,0 kB. No hay cifra de la 6.0.1 en esa misma situación. Medido después en el test completo (más abajo): el paso leyó 47 kB y pasó, pero repetido tres veces mientras la placa intentaba la conexión cifrada con ThingsBoard falló las tres («heap 36KB»). Es el hallazgo H-146, y no parece de la 6.0.3: la noche en reposo con la 6.0.1 la memoria libre iba de 46,9 kB a 58,0 kB, casi lo mismo que ahora; con la 6.0.1 no se ha repetido el paso.
+- **El paso «memoria» del test de hardware pide 40 kB libres.** En reposo hay de 46 kB a 57 kB. Durante la subida de una imagen por WiFi la memoria libre bajó a 42,0 kB. No hay cifra de la 6.0.1 en esa misma situación. Medido después en el test completo (más abajo): el paso leyó 47 kB y pasó, pero repetido tres veces mientras la placa intentaba la conexión cifrada con ThingsBoard falló las tres («heap 36KB»). Es el hallazgo PRB-146, y no parece de la 6.0.3: la noche en reposo con la 6.0.1 la memoria libre iba de 46,9 kB a 58,0 kB, casi lo mismo que ahora; con la 6.0.1 no se ha repetido el paso.
 
-El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos versiones (0x0C con la 6.0.1; 0x19 y 0x69, y en otro arranque 0x3C, con la 6.0.3); los siguientes, las cuatro esperadas (398 barridos seguidos en la noche de abajo). Es sólo el barrido de diagnóstico, no las lecturas. Por mirar, junto con H-147 (más abajo).
+El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos versiones (0x0C con la 6.0.1; 0x19 y 0x69, y en otro arranque 0x3C, con la 6.0.3); los siguientes, las cuatro esperadas (398 barridos seguidos en la noche de abajo). Es sólo el barrido de diagnóstico, no las lecturas. Por mirar, junto con PRB-147 (más abajo).
 
 **Una noche en reposo con la 6.0.3 (2026-12-29, 6 h 47 min).** Las mismas dos placas, todo apagado, sin tocar nada: una lectura del estado de cada placa por minuto, 400 lecturas. La noche equivalente con la 6.0.1 es la del 2026-12-27 (449 lecturas, 7,5 h).
 
@@ -276,14 +278,14 @@ El primer barrido del bus I2C tras arrancar dio direcciones de más en las dos v
 | Alimentación | — | 12,06 V; 0,26 A a 0,28 A |
 | WiFi | — | 1 asociación, 0 caídas, de −33 dBm a −32 dBm |
 | Módem 2G | — | En línea toda la noche, 0 caídas |
-| ThingsBoard por el puerto cifrado | No contesta (H-109) | Igual: un intento cada 41 s, toda la noche |
+| ThingsBoard por el puerto cifrado | No contesta (PRB-109) | Igual: un intento cada 41 s, toda la noche |
 | Estado de la sonda de pulsioximetría | Cambió 7 veces entre 4 y 1 | 4 toda la noche |
 
 No sale nada nuevo. La memoria no baja con las horas: ni la libre, ni el mínimo, ni el mayor bloque, y la pila de la tarea de ThingsBoard se queda quieta tras la primera hora. El fallo suelto de la sonda de piel (hacia las 02:30) no dejó rastro: el registro de la placa ya no lo guardaba por la mañana. Que la sonda de pulsioximetría no cambiase de estado esta noche y sí la del 2026-12-27 no se puede achacar a la versión: no se ha buscado la causa de aquellos cambios ni se sabe si la sonda estaba colocada igual las dos noches. Las 24 peticiones de reinicio de la transferencia de imagen que cuenta la pantalla son las que hace ella misma al escribir su histórico en la flash.
 
 Es una noche en reposo: no sustituye a la prueba larga con terapia.
 
-**El arreglo de H-140 en el banco (2026-12-29, pantalla 0.3.2).** La gráfica de peso se abre desde MENU, REGISTERED BABIES, tocando la tarjeta de un bebé; esa pantalla no actúa sobre la terapia. Con toques simulados y dos bebés de prueba (uno con una pesada, otro con dos):
+**El arreglo de PRB-140 en el banco (2026-12-29, pantalla 0.3.2).** La gráfica de peso se abre desde MENU, REGISTERED BABIES, tocando la tarjeta de un bebé; esa pantalla no actúa sobre la terapia. Con toques simulados y dos bebés de prueba (uno con una pesada, otro con dos):
 
 - 90 aperturas por la mañana: la gráfica se dibuja igual en la 2.ª y en la 30.ª, y hay 30 aperturas seguidas sin que cambie la PSRAM libre de la pantalla. En toda esa sesión (menús, desbloqueos, capturas y unas 450 peticiones al servidor de banco) la PSRAM libre quedó 304 bytes por debajo, en escalones sueltos.
 - Prueba de control por la noche, en una sola tanda: 60 aperturas del menú, 30 de la lista de bebés sin gráfica, 30 con gráfica y otras 30 sin ella. La PSRAM libre en la pantalla principal fue 4 665 496 bytes antes, entre tanda y tanda y al final: 0 bytes de diferencia.
@@ -294,7 +296,7 @@ El arreglo funciona: abrir la gráfica no gasta memoria. Los 304 bytes de la ma�
 
 | Paso | Resultado |
 | --- | --- |
-| Información del sistema | Bien: 47 kB de memoria interna libre (pide 40 kB; ver H-146 abajo) |
+| Información del sistema | Bien: 47 kB de memoria interna libre (pide 40 kB; ver PRB-146 abajo) |
 | Medida de corriente (INA3221) y cargador (BQ25730) | Bien: contestan |
 | Sonda de piel y sensor de ambiente | Bien: 27,5 °C; 23,8 °C y 46 % |
 | Enlace con la pantalla | Bien |
@@ -302,7 +304,7 @@ El arreglo funciona: abrir la gráfica no gasta memoria. Los 304 bytes de la ma�
 | Activación de la SIM | Bien: ya estaba activa (la consulta contesta 200 y no se cambia nada) |
 | Señal 2G | Saltado: hay WiFi |
 | WiFi | Bien: −34 dBm |
-| ThingsBoard | Bien: con credenciales, conectando (el puerto cifrado sigue sin contestar, H-109) |
+| ThingsBoard | Bien: con credenciales, conectando (el puerto cifrado sigue sin contestar, PRB-109) |
 | Hora, NVS y LittleFS | Bien: 264 de 630 entradas; 28 kB de 2688 kB |
 | Consumo en reposo | Bien: 0,28 A |
 | Actuadores | Bien: ventilador 0,07 A; calefactor 2,43 A a ciclo 102 de 255 (40 %) durante 4 s; lámpara 0,12 A a ciclo 26 de 255 durante 3 s |
@@ -315,7 +317,7 @@ El arreglo funciona: abrir la gráfica no gasta memoria. Los 304 bytes de la ma�
 
 Visto desde el PC, con una lectura del estado cada 0,6 s: pico de 2,46 A en el calefactor y de 2,78 A en la entrada, ninguna alarma, ningún reinicio, y todo a 0,0 A al acabar. La memoria interna libre bajó hasta 37,5 kB durante el test (su tarea ocupa 8 kB de pila, y coincidió un intento de conexión cifrada), el mayor bloque libre a 23,6 kB, y el mínimo que cuenta la 6.0.3 pasó de 39,8 kB a 31,6 kB; al acabar, memoria libre y mayor bloque volvieron a 56,8 kB y 31,7 kB.
 
-**H-146: el paso de memoria falla si coincide con una conexión cifrada.** El paso «información del sistema» lee la memoria interna libre con la tarea del test ya creada (8 kB de pila) y pide 40 kB. Mientras la placa negocia una conexión cifrada la memoria libre en reposo es de 46 kB, y el paso lee 36 kB: repetido tres veces en ese momento (el paso solo, que no enciende nada), falló las tres. Hoy eso pasa más o menos la cuarta parte del tiempo, porque ThingsBoard no contesta (H-109) y la placa lo reintenta cada 41 s con un intento de 11 s. Sin comprobar: qué pasa con ThingsBoard conectado por el puerto cifrado, que es el estado normal de un equipo y mantiene esa memoria ocupada. Propuesta: leer la memoria antes de crear la tarea del test, que es consumo del propio test; da 46 kB en el peor momento medido.
+**PRB-146: el paso de memoria falla si coincide con una conexión cifrada.** El paso «información del sistema» lee la memoria interna libre con la tarea del test ya creada (8 kB de pila) y pide 40 kB. Mientras la placa negocia una conexión cifrada la memoria libre en reposo es de 46 kB, y el paso lee 36 kB: repetido tres veces en ese momento (el paso solo, que no enciende nada), falló las tres. Hoy eso pasa más o menos la cuarta parte del tiempo, porque ThingsBoard no contesta (PRB-109) y la placa lo reintenta cada 41 s con un intento de 11 s. Sin comprobar: qué pasa con ThingsBoard conectado por el puerto cifrado, que es el estado normal de un equipo y mantiene esa memoria ocupada. Propuesta: leer la memoria antes de crear la tarea del test, que es consumo del propio test; da 46 kB en el peor momento medido.
 
 **Arreglado en la placa base 0.4.3 (2026-12-30).** El paso juzga la memoria leída al pedir el test, antes de crear su tarea (DIF-230). En el banco, con el paso lanzado solo en el momento en que la memoria libre baja de 47,5 kB (un intento de conexión cifrada en marcha): con la 0.4.2, 3 de 3 fallan («heap 36KB», con 46,1 kB libres un instante antes); con la 0.4.3, grabada por WiFi, 5 de 5 pasan («heap 44KB» y «heap 45KB») y 2 de 2 en reposo («heap 55KB»). El umbral de 40 kB no cambia. Sigue sin comprobar con ThingsBoard conectado por el puerto cifrado: ahí la memoria queda ocupada todo el tiempo y el margen sobre los 40 kB será de unos 5 kB.
 
@@ -347,11 +349,11 @@ Visto desde el PC, con una lectura del estado cada 0,6 s: pico de 2,46 A en el c
 
 Sólo del primero hay corrientes leídas por WiFi durante las pruebas (una lectura cada 0,5 s): la tensión bajó de 12,06 V a 11,80 V, la corriente total llegó a 6,68 A, y tras apagar el calefactor la lectura bajó de 3,0 A en unos 0,5 s y llegó a cero en unos 2,5 s, como el 2026-12-26. Después, en los tres: todo apagado, sin bloqueo del calefactor y el enlace con la pantalla vivo. La pantalla también arranca de cero (se alimenta de la placa) y deja 1 línea mal formada al empezar.
 
-**H-147: tras el primer arranque el bus I2C quedó mal mientras duró ese arranque.** El barrido de diagnóstico, que sólo existe con el servidor de banco y se hace al pedir el estado (uno por minuto como mucho), daba direcciones falsas en los dos buses, distintas cada vez, y el registro anotaba esperas agotadas («probe device timeout»). Cada barrido dejaba el bus ocupado unos segundos, el sensor de aire se quedaba sin lecturas y saltaba la alarma 3, de verdad y con sonido; una vez el cargador dejó de contestar medio segundo. Entre barridos las lecturas iban bien. No se sabe la causa. En los otros dos arranques, uno con un corte más largo y otro con uno más corto, no se pidió el estado hasta los 93 s y no pasó nada: lo que queda como sospechoso es el barrido pedido a los 4 s, con la placa todavía arrancando, pero no se ha repetido esa combinación para confirmarlo. Si es eso, no toca al equipo, que no hace barridos; aun así, que una consulta de diagnóstico pueda hacer saltar una alarma real en el banco hay que quitarlo.
+**PRB-147: tras el primer arranque el bus I2C quedó mal mientras duró ese arranque.** El barrido de diagnóstico, que sólo existe con el servidor de banco y se hace al pedir el estado (uno por minuto como mucho), daba direcciones falsas en los dos buses, distintas cada vez, y el registro anotaba esperas agotadas («probe device timeout»). Cada barrido dejaba el bus ocupado unos segundos, el sensor de aire se quedaba sin lecturas y saltaba la alarma 3, de verdad y con sonido; una vez el cargador dejó de contestar medio segundo. Entre barridos las lecturas iban bien. No se sabe la causa. En los otros dos arranques, uno con un corte más largo y otro con uno más corto, no se pidió el estado hasta los 93 s y no pasó nada: lo que queda como sospechoso es el barrido pedido a los 4 s, con la placa todavía arrancando, pero no se ha repetido esa combinación para confirmarlo. Si es eso, no toca al equipo, que no hace barridos; aun así, que una consulta de diagnóstico pueda hacer saltar una alarma real en el banco hay que quitarlo.
 
-**H-147, 2026-12-30: no era el barrido pedido pronto, y sí toca al equipo.** La sospecha de arriba era errónea. Con la placa base 0.4.3 recién grabada por WiFi (reinicio por software, sin arranque en frío) la alarma 3 saltó de verdad cuatro veces en 9 min, la cuarta sin ninguna consulta de diagnóstico en marcha. Lo medido después, con la lectura de aire oculta a las alarmas por el simulador de banco para que no sonara:
+**PRB-147, 2026-12-30: no era el barrido pedido pronto, y sí toca al equipo.** La sospecha de arriba era errónea. Con la placa base 0.4.3 recién grabada por WiFi (reinicio por software, sin arranque en frío) la alarma 3 saltó de verdad cuatro veces en 9 min, la cuarta sin ninguna consulta de diagnóstico en marcha. Lo medido después, con la lectura de aire oculta a las alarmas por el simulador de banco para que no sonara:
 
-- Las lecturas de aire fallaban en rachas de exactamente 10 lecturas (10 s; la alarma salta a los 5 s sin lectura válida): 4 rachas en 240 s. Empezaban y acababan en la lectura en la que la placa vuelve a buscar los STS35 que faltan, cosa que hace cada 10 lecturas desde el 2026-12-26 (H-127). Los barridos de diagnóstico de ese rato no coincidían con ninguna.
+- Las lecturas de aire fallaban en rachas de exactamente 10 lecturas (10 s; la alarma salta a los 5 s sin lectura válida): 4 rachas en 240 s. Empezaban y acababan en la lectura en la que la placa vuelve a buscar los STS35 que faltan, cosa que hace cada 10 lecturas desde el 2026-12-26 (PRB-127). Los barridos de diagnóstico de ese rato no coincidían con ninguna.
 - Con un registro nuevo de por qué falla una lectura: falla el primer paso, despertar el SHTC3, con el error 0x108 del controlador I2C de ESP-IDF («respuesta no válida»), en la lectura que sigue a la búsqueda. En un arranque de los buenos falla sólo esa lectura (1 de 400); en uno de los malos, todas hasta la búsqueda siguiente.
 - La búsqueda se hacía con el sondeo de direcciones del controlador (`i2c_master_probe`). Ese sondeo va siempre a 100 kHz aunque el bus vaya a 10 kHz, y da por presente todo lo que no sea una negativa expresa. Espressif tiene anotado un fallo del controlador (incidencia 19204 de `espressif/esp-idf`) por el que, tras una dirección que nadie contesta, puede quedar un aviso pendiente que la operación siguiente toma por suyo; su arreglo está en la rama `release/v6.0` y no en la 6.0.3. No se ha comprobado en esta placa que el mecanismo sea ése: lo medido es lo de arriba.
 - El barrido de diagnóstico, hecho desde la tarea del servidor de banco mientras la tarea de sensores lee, da direcciones falsas en los dos buses en parte de los arranques, también pedido a los 90 s (2 de 4 reinicios seguidos), con «probe device timeout», «charger not answering» y lecturas de aire fallidas justo después. No es cosa de pedirlo pronto. El de la 6.0.1 del apartado anterior es lo mismo.

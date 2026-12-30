@@ -25,13 +25,13 @@ constexpr float   kAirSetpointMin      = 30.0f; // AIR_TEMPERATURE_SET_MIN, main
 constexpr float   kAirSetpointMax      = 39.0f; // AIR_TEMPERATURE_SET_MAX = ALARM_AIR_SETPOINT_MAX_C
 constexpr int32_t kFanPwrSupplyPwm     = 255;   // FAN_PWR_SUPPLY_PWM, board.h:291 (8-bit PWM)
 constexpr float   kHeaterMaxAmps       = 9.5f;  // HEATER_MAX_POWER_AMPS, main.h:117 (HW >= 17)
-// Skin mode has its own window (finding H-03/H-57): the current firmware
+// Skin mode has its own window (finding PRB-03/PRB-57): the current firmware
 // defines it and never checks it. 36.5 is what the display orders in skin
 // mode (DIF-09); the current firmware presets 36.
 constexpr float   kSkinSetpoint        = 36.5f;
 constexpr float   kSkinSetpointMin     = 35.0f; // SKIN_TEMPERATURE_SET_MIN, main.h:373
 constexpr float   kSkinSetpointMax     = 37.5f; // SKIN_TEMPERATURE_SET_MAX, main.h:375
-// The skin cut-out is 38 since 2026-12-26 (finding H-12). In the current
+// The skin cut-out is 38 since 2026-12-26 (finding PRB-12). In the current
 // firmware it is SKIN_TEMPERATURE_SET_MAX, the highest set point itself, so
 // any overshoot at that set point trips it. IEC 60601-2-19 201.15.4.2.1 bb
 // allows up to 40.
@@ -78,7 +78,7 @@ struct DeviceSettings {
   float fineTuneAir;
   // referenceRange == 0: no two-point calibration of the skin probe is stored.
   // Not an error, whatever the name inherited from the current firmware says
-  // (finding H-36): units are not calibrated one by one, and the probe is
+  // (finding PRB-36): units are not calibrated one by one, and the probe is
   // then read with its nominal curve.
   bool calibrationError;
 
@@ -114,7 +114,7 @@ struct SettingsLoadReport {
   bool serialRestored;   // first boot kept the serial number written by the flasher
   bool restoreState;     // the reset is one after which the therapy is restored
   bool airCutoutBelowSetpointMax; // stored air cutout < max setpoint (38 °C trap)
-  bool skinCutoutRaised;          // stored skin cutout was the old default: now 38 (H-12)
+  bool skinCutoutRaised;          // stored skin cutout was the old default: now 38 (PRB-12)
   bool skinCutoutNotAboveSetpointMax; // skin cutout in use <= max skin setpoint
   bool photoSeedDiscarded;        // stored PWM seed was for another current target
   bool photoDroppedOnColdBoot;    // phototherapy was on, not resumed after a cold boot
@@ -135,8 +135,8 @@ enum SettingsField : uint32_t {
   FIELD_PHOTO_PERIOD    = 1u << 9,
   FIELD_STBY_PERIOD     = 1u << 10,
   FIELD_SKIN_CAL        = 1u << 11, // a coefficient not a number: no calibration
-  FIELD_CTRL_MODE       = 1u << 12, // neither skin nor air (finding H-35)
-  FIELD_CTRL_HUM        = 1u << 13, // above 100 % (finding H-35)
+  FIELD_CTRL_MODE       = 1u << 12, // neither skin nor air (finding PRB-35)
+  FIELD_CTRL_HUM        = 1u << 13, // above 100 % (finding PRB-35)
 };
 
 // The window of the temperature set point in each control mode (1 = air,

@@ -9,7 +9,7 @@
  *
  * What changes is the shape, so that it runs on a PC (host_tests/
  * test_dc_pid_v1) and the regulator under test is the one that regulates
- * (finding H-33):
+ * (finding PRB-33):
  *   - no pointers to the variables of somebody else: the input and the set
  *     point are given to compute(), the output is read with output();
  *   - no millis(): the time is given by the caller.
