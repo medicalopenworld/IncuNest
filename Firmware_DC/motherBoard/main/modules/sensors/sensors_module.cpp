@@ -10,6 +10,7 @@
 #include "alarm_detectors.h"
 #include "battery_persist.h"
 #include "charger_config.h"
+#include "charger_silence.h"
 #include "charger_supervisor.h"
 #include "config/board.h"
 #include "debug/board_state.h"
@@ -45,6 +46,7 @@ BatteryGauge s_gauge       = BATTERY_GAUGE_INITIALIZER; // owned by the sensors 
 int s_gauge_saved_pct      = -1;                        // what is stored, -1 if nothing
 ChargerState s_charger_state = ChargerState::NoPower;   // guarded by s_lock
 ChargerSupervisor s_supervisor;                         // owned by the sensors task
+ChargerSilence s_charger_silence;                       // owned by the sensors task
 uint16_t s_config_diff     = 0;                         // of the last configuration
 
 // A time stamp of 0 means "never": avoid it for a reading taken at 0 ms.
@@ -405,11 +407,18 @@ void persistGauge(void)
 // The bit of the charger counts whenever the chip answers. The current
 // firmware also asks for the charger to be configured; here a charger that
 // answers and could not be configured still says whether it sees its input.
+//
+// The fault of the charger (alarm 24) has three causes: the charger has not
+// answered for 30 s (charger_silence.h, PRB-148), the watch of the mains is
+// blind, or the configuration at the return of the mains fails. The first one
+// is the common case: the CHRG_OK pin goes on giving a reading of the mains
+// when the charger is silent, so the watch is not blind then.
 void sampleMains(void)
 {
   uint16_t status        = 0;
   const bool reg_valid   = bq25730ReadChargerStatus(&status);
   const bool reg_present = reg_valid && (status & BQ25730_STAT_AC_STAT) != 0;
+  const bool silent      = s_charger_silence.update(reg_valid);
   const uint32_t now     = stamp();
   const bool pin_usable  = mains_pin_usable(true, now, bq25730LastWriteMs());
   const bool pin         = mainsPresentPin();
@@ -429,16 +438,18 @@ void sampleMains(void)
   }
   // mains_detector_blind() of the current firmware, on the same time stamp.
   const bool blind = static_cast<uint32_t>(now - s_snapshot.mains_valid_ms) > MAINS_DETECTOR_BLIND_MS;
-  const bool fault = blind || s_supervisor.reconfigFailing();
+  const bool fault = silent || blind || s_supervisor.reconfigFailing();
   s_snapshot.charger_comm_fault = fault;
   xSemaphoreGive(s_lock);
 
   if (fault != was_fault) {
     was_fault = fault;
     if (fault) {
-      ESP_LOGE(TAG, "CHARGER FAULT: no valid reading of the mains for more than %u s, or its "
-                    "configuration at the return of the mains fails; the watch of the mains may "
-                    "be blind",
+      ESP_LOGE(TAG, "CHARGER FAULT: %s; the battery may not be charging and the watch of the "
+                    "mains may be blind (limit %u s)",
+               silent  ? "the charger does not answer"
+               : blind ? "no valid reading of the mains"
+                       : "its configuration at the return of the mains fails",
                static_cast<unsigned>(MAINS_DETECTOR_BLIND_MS / 1000u));
     } else {
       ESP_LOGI(TAG, "charger fault over");

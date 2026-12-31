@@ -12,9 +12,9 @@ La IEC 62304 (apartado 5.8) pide, antes de liberar un software: que la verificac
 | --- | --- |
 | Producto | IncuNest, firmware IncuNest-DC |
 | Repositorio y rama | `medicalopenworld/IncuNest`, rama de integración `incunest-dc`, carpeta `Firmware_DC/` |
-| Commit | `a231e284` (2026-12-28), con los PR #89 a #95 fusionados, más el arreglo de PRB-140, el paso a ESP-IDF 6.0.3 y los arreglos de PRB-146 y PRB-147, que van en sus propios PR |
+| Commit | `ea46d299` (2026-12-30), con los PR #89 a #102 fusionados, más el paso a `espressif/mqtt` 1.2.0 y el arreglo de PRB-148, que van en su propio PR |
 | Imágenes | `incunest_dc_motherboard.bin` (placa base) e `incunest_dc_display_hmi.bin` (pantalla) |
-| Versión de la placa base | 0.4.4; se anuncia como `DC-0.4.4` |
+| Versión de la placa base | 0.4.6; se anuncia como `DC-0.4.6` |
 | Versión de la pantalla | 0.3.2 |
 | Hardware | Placa base V19 (ESP32-S3-WROOM-1-N8R2) y pantalla CrowPanel 7.0 (ESP32-S3) |
 | Tamaño de la imagen de la placa base | 0x180000 bytes (1,5 MB), el 57 % de su partición de 0x2a0000 bytes |
@@ -188,7 +188,7 @@ La norma pide además valorar cada fallo conocido y dejar escrito que no supone 
 4. Clave de firma de liberación y procedimiento de compilación (apartado 2).
 5. Lo que falta de la lista SOUP ([lista_soup.md](lista_soup.md), apartado 5).
 6. Hecho: biblioteca ArduinoJson retirada (PR #94, 2026-12-26; [lista_soup.md](lista_soup.md), apartado 5).
-7. Documentos que no existen: especificación de requisitos completa y expediente de riesgos (ISO 14971). Del plan de desarrollo y de la arquitectura hay borradores sin revisar: [plan_desarrollo_software.md](plan_desarrollo_software.md) y [arquitectura_software.md](arquitectura_software.md).
+7. Documento que no existe: el expediente de riesgos (ISO 14971). Del plan de desarrollo, de la arquitectura y, desde el 2026-12-30, de la especificación de requisitos hay borradores sin revisar: [plan_desarrollo_software.md](plan_desarrollo_software.md), [arquitectura_software.md](arquitectura_software.md) y [especificacion_requisitos_software.md](especificacion_requisitos_software.md).
 8. Fijar la versión 1.0.0 en las dos placas, etiquetar el commit y archivar las imágenes con sus huellas.
 
 Los puntos 1 a 4 son los que hacen falta para una primera versión de uso en pruebas. Los puntos 5 a 7 son los que pide además un producto certificable.
