@@ -1132,14 +1132,14 @@ ningún test de la tabla hace ya I2C directo salvo `actuators`/`standby`
 | 18 | hmi_link | enlace con el display vivo | |
 | 19 | gsm_at | módem ha respondido a algún AT o ya está más adelante en la secuencia (`GPRS.modemResponded`/`simReady`/`connect`/`post`, ≤ 45 s) | |
 | 20 | gsm_sim | SIM lista (`GPRS.simReady`, `+CPIN: READY`, ≤ 15 s); CCID en detail si ya se leyó | |
-| 21 | gsm_signal | CSQ 1..31 (≤ 15 s); agotado el plazo → **WARN** `sin señal` (conectarse a la red celular es opcional) | |
-| 22 | gsm_net | adjunto a red (≤ 30 s); agotado el plazo → **WARN** `sin red` | ✓ |
+| 21 | gsm_signal | CSQ 1..31 (≤ 15 s); con WiFi → SKIP `con wifi`; agotado el plazo → **WARN** `sin señal` (conectarse a la red celular es opcional) | |
+| 22 | gsm_net | adjunto a red (≤ 30 s); con WiFi → SKIP `con wifi`; agotado el plazo → **WARN** `sin red` | ✓ |
 | 23 | wifi | conectado al AP por defecto (≤ 30 s), RSSI en detail; agotado el plazo → **WARN** `sin AP` | ✓ |
 | 24 | tb_provision | sesión ThingsBoard aceptada con el token provisionado (≤ 30 s); `sin serie` → **WARN** inmediato; agotado el plazo → **WARN** `sin servidor` | ✓ |
 | 25 | time | hora sincronizada dentro de 30 s; fuente en detail; agotado el plazo → **WARN** `sin hora` | ✓ |
 | 26 | nvs | escribir y releer `mb_ftest/probe` | |
 | 27 | littlefs | partición montada | |
-| 28 | sim_act | activación de la SIM en la API de Onomondo por WiFi (≤ 80 s). **Solo existe en los entornos `*_factory`** de `platformio.ini`: en el firmware que se distribuye la funcionalidad está compilada fuera (`FTEST_SIM_ACT_ENABLED` a 0, para que `ONOMONDO_API_KEY` —que controla TODAS las SIM de la organización— no viaje en un binario público) y el test da **WARN** `solo fabrica`. Solo con ICCID `894573…`; otra SIM → SKIP `sim no onomondo`. Ya activada o activada ahora → PASS; la API contesta y queda sin activar → **FAIL**; sin WiFi / sin respuesta → **WARN** con el motivo | |
+| 28 | sim_act | activación de la SIM en la API de Onomondo por WiFi (≤ 80 s). **Solo existe en los entornos `*_factory`** de `platformio.ini`: en el firmware que se distribuye la funcionalidad está compilada fuera (`FTEST_SIM_ACT_ENABLED` a 0, para que `ONOMONDO_API_KEY` —que controla TODAS las SIM de la organización— no viaje en un binario público) y el test da PASS solo si esa SIM ya consta activada en la placa (lo confirmó antes la API o abrió una sesión de datos 2G); si no, **WARN** `activacion sin confirmar (sin 2G)`. Solo con ICCID `894573…`; otra SIM → SKIP `sim no onomondo`. Ya activada o activada ahora → PASS; la API contesta y queda sin activar → **FAIL**; sin WiFi / sin respuesta → PASS si ya consta activada, si no **WARN** con el motivo | |
 
 El test `env_sensor` (id 6) fusiona a los antiguos `ext_sht4x` (6) y
 `sensorboard` (7): un equipo lleva SensorBoard O sensor ambiental, no ambos, y
