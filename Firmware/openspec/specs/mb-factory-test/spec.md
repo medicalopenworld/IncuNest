@@ -193,7 +193,11 @@ invocar `testStandByCurrent()` con el mismo criterio de bits nuevos.
 45 s; `GSM_SIM` si `GPRS.simReady` (`+CPIN: READY`) en ≤ 15 s, con el CCID
 solo informativo; `GSM_SIGNAL` (opcional) PASS si `1 <= GPRS.CSQ <= 31` en ≤
 15 s, si no WARN `sin señal`; `GSM_NET` (opcional) PASS si `GPRS.post` en ≤
-`FTEST_CONN_TIMEOUT_MS` (30 s), si no WARN `sin red`. `WIFI` (opcional) SHALL
+`FTEST_CONN_TIMEOUT_MS` (30 s), si no WARN `sin red`. Con la WiFi conectada,
+también si entra a mitad del plazo, `GSM_SIGNAL` y `GSM_NET` SHALL dar SKIP
+`con wifi`: el equipo no depende entonces del 2G. `GSM_AT` y `GSM_SIM` SHALL
+juzgarse igual con WiFi o sin ella, porque no dependen de la cobertura y
+detectan un módem mal soldado o una SIM ausente. `WIFI` (opcional) SHALL
 dar PASS con RSSI si `WIFIIsConnected()` en ≤ 30 s, si no WARN `sin AP`.
 `TB_PROVISION` (opcional) SHALL dar WARN `sin serie` si
 `in3.serialNumber == 0`, PASS si `WIFIIsConnectedToServer() ||
@@ -209,8 +213,14 @@ opcional.
 - **THEN** `GSM_AT` y `GSM_SIM` dan PASS de inmediato, sin esperar los 45 s
 - *(Verificación manual en banco.)*
 
+#### Scenario: Equipo por WiFi
+- **WHEN** hay SIM y `WIFIIsConnected()` es cierto antes de que venza el plazo
+- **THEN** `GSM_SIGNAL` y `GSM_NET` dan SKIP `con wifi`, y `GSM_AT` y `GSM_SIM`
+  siguen dando su resultado
+- *(`GSM_NET`: test nativo `test_sim_act_policy`; el resto, manual en banco.)*
+
 #### Scenario: Sin cobertura
-- **WHEN** hay SIM pero `GPRS.CSQ` no es válido en 15 s
+- **WHEN** no hay WiFi, hay SIM pero `GPRS.CSQ` no es válido en 15 s
 - **THEN** `GSM_SIGNAL` da WARN `sin señal` y `GSM_NET` WARN `sin red`; ningún
   test GSM queda en rojo
 - *(Verificación manual en banco.)*
@@ -386,12 +396,38 @@ pasada). Si la API **contesta** y la SIM queda sin activar (GET distinto de
 200, cuerpo sin `activated`, PATCH rechazado) SHALL dar **FAIL** con el
 motivo. Si **no se pudo consultar** la API (sin TLS/HTTP, 429/5xx
 persistentes, build sin clave, sin tarea) o si en `FTEST_SIM_ACT_TIMEOUT_MS`
-(80 s) no hubo ICCID o WiFi, SHALL dar **WARN** con el motivo (`sin iccid`,
-`sin wifi`, `sin respuesta`, `api N`, `sin key`): no se conoce el estado de la
-SIM y no es un fallo de la placa.
+(80 s) no hubo ICCID o WiFi, SHALL dar PASS `ya activada (comprobada antes)` si
+esa misma SIM ya consta activada, y si no **WARN** con el motivo (`sin iccid`,
+`sin wifi`, `sin respuesta`, `api N`, `activacion sin confirmar (sin 2G)`): no
+se conoce el estado de la SIM y no es un fallo de la placa.
+
+La motherBoard SHALL guardar en NVS (`mb_ftest/sim_ok`) el ICCID de Onomondo
+que consta activado, y SHALL hacerlo solo cuando la API lo confirma o cuando el
+módem abre una sesión de datos con esa SIM (`gprsConnect()` correcto); estar
+registrado en la red no basta. SHALL borrarlo cuando la API contesta que la SIM
+no está activada o rechaza la petición. El recuerdo vale solo para ese ICCID.
+Un build sin clave SHALL esperar esa prueba 30 s antes de dar WARN, y un build
+con clave SHALL preguntar a la API siempre que haya WiFi, aunque la SIM ya
+conste activada.
+
+#### Scenario: Paquete del flasher, SIM ya activada
+- **WHEN** el build no lleva la clave y el ICCID puesto es el guardado en NVS
+- **THEN** `SIM_ACT` da PASS `ya activada (comprobada antes)`, con WiFi o sin ella
+- *(Test nativo `test_sim_act_policy`.)*
+
+#### Scenario: Paquete del flasher, SIM sin comprobar
+- **WHEN** el build no lleva la clave, el ICCID puesto no consta activado y el
+  módem no abre una sesión de datos en 30 s
+- **THEN** `SIM_ACT` da WARN `activacion sin confirmar (sin 2G)`, nunca PASS
+- *(Test nativo `test_sim_act_policy`.)*
+
+#### Scenario: La API manda sobre el recuerdo
+- **WHEN** el ICCID consta activado y la API contesta con un 4xx
+- **THEN** `SIM_ACT` da FAIL y el ICCID guardado se borra
+- *(Decisión: test nativo `test_sim_act_policy`; borrado: manual en banco.)*
 
 #### Scenario: Banco sin WiFi con SIM Onomondo
-- **WHEN** hay ICCID `894573…` y `WIFIIsConnected()` es falso durante 80 s
+- **WHEN** el build lleva la clave, hay ICCID `894573…` que no consta activado y `WIFIIsConnected()` es falso durante 80 s
 - **THEN** `SIM_ACT` da WARN `sin wifi` y el veredicto no pasa a HW ERROR por
   ese test
 - *(Verificación manual en banco.)*

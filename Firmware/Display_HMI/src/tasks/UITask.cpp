@@ -211,7 +211,7 @@ static volatile int64_t g_lcd_worst_frame_us = 0; // peor intervalo visto
 // ==========================================
 // Con uno solo LVGL copiaba en el mismo framebuffer que el panel estaba
 // leyendo: un repintado completo dura 200-700 ms y cada fotograma de ese rato
-// mezclaba imagen vieja y nueva (known_issues.md #35). Con dos se pinta en el
+// mezclaba imagen vieja y nueva (known_issues.md #36). Con dos se pinta en el
 // de atras y el panel cambia de uno a otro entre fotogramas. Cuesta 768 KB de
 // PSRAM. LCD_NUM_FBS=1 solo existe para comparar en el banco
 // (env:lcd_probe_1fb).

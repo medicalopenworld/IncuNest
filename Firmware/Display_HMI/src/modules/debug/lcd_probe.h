@@ -1,7 +1,7 @@
 #pragma once
 // Sonda de banco del panel RGB (solo con -D LCD_PROBE=1, env:lcd_probe).
 //
-// Mide las dos causas de una imagen rota (known_issues.md #35), que LCD_DIAG no ve:
+// Mide las dos causas de una imagen rota (known_issues.md #36), que LCD_DIAG no ve:
 //  - TEAR:  un repintado cambia filas mientras el barrido las esta leyendo. Se
 //           anota cada lectura del framebuffer (una por bounce buffer) y cada
 //           copia de LVGL, y se cuentan los fotogramas que mezclan contenido

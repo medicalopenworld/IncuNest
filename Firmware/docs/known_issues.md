@@ -1562,7 +1562,47 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
 *   **Not verified on hardware**: V17 and V18, and a real WiFi update. The
     bench used `ESP.restart()`, the same call the update handler makes.
 
-## 35. Display tearing on every screen change — FIXED (Display_HMI 4.16.1, benched); flash writes still disturb the panel
+## 35. A unit registered over WiFi registers again as `IncuNest-<sn>_1` when it falls back to the SIM — FIXED (motherBoard 18.72.3, not yet benched)
+
+*   **Symptom (field, 2026-12-31, IncuNest-392, V19, 18.72.1)**: the unit
+    registered in ThingsBoard over WiFi at 11:08:48. It lost the WiFi for a
+    moment while changing network and at 11:31:40 `IncuNest-392_1` appeared,
+    created over GPRS. It had not restarted: `boot_count` was 13 in both
+    devices.
+*   **Cause**: `GPRS_TB_Init()` and `WIFI_TB_Init()` read `provisioned` and the
+    token from the same NVS keys (`mb_gprs`) at boot, each into its own copy in
+    RAM (`GPRS`, `Wifi_TB`). A token obtained later was written to NVS and to
+    the copy of the link that asked for it, never to the other one. When the
+    other link took over it asked again, the server refused the existing name
+    and the retry registered `_1`. That second token then overwrote the good
+    one in NVS, so after a restart everything went to `_1`.
+*   **Both directions**: registering over GPRS and then getting WiFi had the
+    same fault. A third path led to the same twin: with WiFi up,
+    `GPRS_Handler()` did not run `tb.loop()`, so the answer to a request sent
+    over GPRS just before the WiFi came back was never read.
+*   **Fix**: the board has one identity, in `modules/comm/tb_identity.*` (pure
+    logic, host tests in `test/test_tb_identity`) with the lock and the NVS in
+    `modules/comm/tb_credentials.*`.
+    *   Each link looks for an existing token before asking for one, on every
+        pass, and uses it.
+    *   Only one link can have a request in flight. The other waits up to 60 s
+        (`TB_IDENTITY_CLAIM_TIMEOUT_MS`) in case the answer was lost.
+    *   The first token wins and is never overwritten.
+    *   With WiFi up, the GPRS task still reads the answer to its own pending
+        request.
+*   **What it does not cover**:
+    *   if the server creates the device and the answer is lost with the link,
+        the next request still ends in `_1`. The board never received the
+        token; only the server can solve that (see #12,
+        `CHECK_PRE_PROVISIONED_DEVICES`);
+    *   units that already have the `_1` token in NVS keep using it.
+*   **Not verified on hardware**: the cause comes from the field timestamps and
+    from reading the code, and the fix is covered by host tests only. Bench
+    check: with `mb_gprs` erased, let the unit register over WiFi, type
+    `WIFI_EN,0` on the console without restarting, and confirm that data over
+    GPRS reaches the same device and that no `_1` is created.
+
+## 36. Display tearing on every screen change — FIXED (Display_HMI 4.16.1, benched); flash writes still disturb the panel
 
 Two different faults were reported as "tear / flicker". Both were measured on
 the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
