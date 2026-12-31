@@ -11,6 +11,7 @@
 #include "main.h"
 #include "ui.h"
 #include "ui/TelemetryHistory.h"
+#include "ui/alarm_log_fetch.h"
 
 extern ui_lang_t g_lang;
 extern Alarm     alarmList[MAX_ALARMS];
@@ -33,7 +34,7 @@ constexpr uint32_t RESP_TIMEOUT_MS = 2000;
 Step     s_step = Step::Closed;
 uint32_t s_deadlineMs = 0;
 int      s_retries = 0;
-bool s_histPending = false; // registro pedido al abrir, sin respuesta aun
+AlarmLogFetch s_log; // lectura del registro que guarda la placa
 uint8_t  s_detailId = 0;
 uint32_t s_activeSig = 0;  // conjunto de alarmas activas
 uint32_t s_viewSig = 0;    // todo lo que se pinta
@@ -190,7 +191,6 @@ lv_obj_t *makeCardLabel(lv_obj_t *card, const char *text, lv_coord_t width) {
   return lbl;
 }
 
-void showLoading();
 void showList();
 void openDetail(uint8_t id, const char *title, const char *desc);
 
@@ -297,8 +297,7 @@ void onMuteClicked(lv_event_t *) {
 
 void requestHistory() {
   Communication_SendAlarmHistoryReq();
-  s_histPending = true;
-  s_deadlineMs = millis() + RESP_TIMEOUT_MS;
+  alarm_log_asked(&s_log, millis());
 }
 
 // ---- Payloads de las tarjetas (estaticos: LVGL exige que el user_data
@@ -543,7 +542,8 @@ void showList() {
   // --- Registro (IEC 60601-1-8 6.12.2) ---
   lv_obj_t *secH = lv_label_create(body);
   char hdr[64];
-  if (s_histPending)
+  // Sin respuesta de la placa no se pone "(0)": no se sabe cuantas hay.
+  if (s_hist.count == 0 && s_log.state != AlarmLogState::Read)
     snprintf(hdr, sizeof(hdr), "%s", TR(STR_LOG));
   else
     snprintf(hdr, sizeof(hdr), "%s (%d)", TR(STR_LOG), s_hist.count);
@@ -553,8 +553,11 @@ void showList() {
 
   if (s_hist.count == 0) {
     lv_obj_t *none = lv_label_create(body);
-    lv_label_set_text(none, s_histPending ? TR(STR_LOADING)
-                                          : TR(STR_NO_ALARMS_RECORDED));
+    lv_label_set_text(none, s_log.state == AlarmLogState::Reading
+                                ? TR(STR_LOADING)
+                            : s_log.state == AlarmLogState::Failed
+                                ? TR(STR_COULD_NOT_READ_LOG)
+                                : TR(STR_NO_ALARMS_RECORDED));
     lv_obj_set_style_text_color(none, lv_color_hex(0x0B2E4F), 0);
   }
 
@@ -703,7 +706,8 @@ void AlarmCenter_Init(void) {
 void AlarmCenter_Open(void) {
   if (!s_overlay || s_step != Step::Closed) return;
   s_hist.count = 0;
-  s_retries = 0;
+  // Una respuesta que llego con el centro ya cerrado no es la de ahora.
+  g_pendingAlarmHistory = false;
 
   // Las alarmas activas ya estan en alarmList: se ensenan desde el primer
   // momento y solo el registro espera a la placa (~0,5 s). Antes se pintaba
@@ -751,22 +755,20 @@ void AlarmCenter_Poll(void) {
       if (g_pendingAlarmHistory) {
         g_pendingAlarmHistory = false;
         s_hist = g_alarmHistory;
-        s_histPending = false;
-        s_retries = 0;
+        alarm_log_received(&s_log);
         showList();
         break;
       }
-      if (s_histPending && millis() > s_deadlineMs) {
-        if (s_retries == 0) {
-          s_retries++;
-          requestHistory();
-        } else {
-          UI_ShowToast(TR(STR_COULD_NOT_READ_LOG), 3000);
-          s_histPending = false;
-          s_retries = 0;
-          showList();
-          break;
-        }
+      const AlarmLogAction act = alarm_log_tick(&s_log, millis());
+      if (act == AlarmLogAction::AskAgain) {
+        Communication_SendAlarmHistoryReq();
+      } else if (act == AlarmLogAction::GiveUp) {
+        // Lo que hubiera de antes ya no vale: podria dar por "sin resolver"
+        // una alarma que se ha ido.
+        s_hist.count = 0;
+        UI_ShowToast(TR(STR_COULD_NOT_READ_LOG), 3000);
+        showList();
+        break;
       }
 
       // La lista se construye una sola vez, asi que sin esto una alarma que
@@ -796,7 +798,7 @@ void AlarmCenter_Poll(void) {
         const uint32_t aSig = activeIdSignature();
         if (aSig != s_activeSig) {
           s_activeSig = aSig;
-          Communication_SendAlarmHistoryReq();
+          requestHistory();
         }
         showList();
       }
