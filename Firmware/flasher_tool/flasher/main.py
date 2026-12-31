@@ -116,8 +116,22 @@ def pick_pio_env_dir(pio_dir: Path, pinned_env: Optional[str] = None,
 
 def get_firmware_base() -> Path:
     if getattr(sys, 'frozen', False):
-        return Path(sys.executable).parent / 'data' / 'firmware'
+        beside = Path(sys.executable).parent / 'data' / 'firmware'
+        bundled = get_asset_path('data', 'firmware')
+        # El .exe INTERNO lleva el firmware dentro (build_interno.py); una
+        # carpeta data/ junto al ejecutable sigue mandando.
+        return bundled if bundled.is_dir() and not beside.is_dir() else beside
     return Path(__file__).parent.parent / 'data' / 'firmware'
+
+
+def firmware_is_bundled() -> bool:
+    """True in the INTERNO .exe, which carries its firmware inside.
+
+    That firmware is built with the real credentials and must never be replaced
+    by the one of the public release, which only has the placeholder ones.
+    """
+    return (getattr(sys, 'frozen', False)
+            and get_firmware_base() == get_asset_path('data', 'firmware'))
 
 
 def get_asset_path(*parts: str) -> Path:
@@ -172,6 +186,8 @@ def apply_window_icon(root: tk.Tk) -> None:
 def load_config() -> dict:
     if getattr(sys, 'frozen', False):
         path = Path(sys.executable).parent / 'flasher_config.json'
+        if not path.exists():
+            path = get_asset_path('flasher_config.json')
     else:
         path = Path(__file__).parent.parent / 'flasher_config.json'
     if not path.exists():
@@ -821,10 +837,11 @@ class FlasherApp:
         self._auto_download: bool = bool(cfg.get(
             'download_latest_firmware',
             cfg.get('force_download_latest_firmware', True),
-        ))
+        )) and not firmware_is_bundled()
         # Tanda solo de motherBoards: no se distingue de la SensorBoard por el
         # tamano de flash (ver detector.identify_native_usb).
         self._solo_motherboard: bool = bool(cfg.get('solo_motherboard', False))
+        self._start_on_wifi: bool = cfg.get('start_tab') == 'wifi'
         self._downloading: bool = False
 
         self._build_ui()
@@ -940,6 +957,7 @@ class FlasherApp:
             font=('', 10, 'bold'), bg='#1565C0', fg='white',
             padx=12, pady=6,
             command=self._on_download_clicked,
+            state='disabled' if firmware_is_bundled() else 'normal',
         )
         self._dl_btn.pack(anchor='center', pady=(4, 6))
         self._latest_tag: Optional[str] = None
@@ -988,6 +1006,8 @@ class FlasherApp:
         notebook.add(wifi_frame, text='  WiFi  ')
         self._wifi_tab = _WifiTab(wifi_frame, self.root, self._log_line, get_firmware_base(),
                                   is_blocked_cb=lambda: self._downloading)
+        if self._start_on_wifi:
+            notebook.select(wifi_frame)
 
     def _on_left_resized(self, event: tk.Event) -> None:
         """Re-wrap every wrapping label of the left column to its new width."""
@@ -1316,6 +1336,10 @@ class FlasherApp:
             return
         if latest == get_local_release(get_firmware_base()):
             self._log_line(f"Firmware al día ({latest}).", 'info')
+            return
+        if firmware_is_bundled():
+            self._log_line("Este flasher lleva su propio firmware dentro: no se "
+                           "descarga la release.", 'info')
             return
         if not self._auto_download:
             self._log_line(

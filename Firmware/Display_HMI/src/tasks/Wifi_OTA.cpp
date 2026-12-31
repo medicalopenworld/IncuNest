@@ -31,6 +31,7 @@
 #include "fw_image_tag.h"
 #include "main.h"
 #include "modules/debug/debug_mode.h"
+#include "modules/debug/lcd_probe.h"
 #include "modules/debug/bmp565.h"
 #include "display_config.h"
 #if HMI_DEBUG_UI_AUTOMATION
@@ -591,6 +592,10 @@ void configWifiServer() {
     if (wifiServer.hasArg("autolock")) {
       UI_DebugSetAutolock(wifiServer.arg("autolock").toInt() != 0);
     }
+#if LCD_PROBE
+    if (wifiServer.hasArg("pattern"))
+      lcd_probe_pattern_start((uint32_t)wifiServer.arg("pattern").toInt());
+#endif
     const int cur = (int)g_lang;
     const char *code =
         (cur >= 0 && cur < (int)(sizeof(kLangCodes) / sizeof(kLangCodes[0])))

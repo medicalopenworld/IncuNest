@@ -1533,3 +1533,126 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
         rebooted. Treatment was switched on with `/debug/inject`.
 *   **Not verified on hardware**: on a V19 with an old display firmware (no
     ACK), the `PWR_5V_EN` rail-cut fallback.
+
+## 34. The humidifier stays off after a WiFi update, a crash or a remote restart, until a power cycle — FIXED (motherBoard 18.72.1, benched on a V19)
+
+*   **Symptom**: after updating the motherBoard over WiFi the humidifier did
+    not turn on. Humidity control looked active and no alarm was raised.
+    Switching the unit off and on brought it back.
+*   **Cause**: `in3_hum.begin(HUMIDIFIER_BINARY, USB_EN)` was called only from
+    `initActuators()`, and `initHardware()` skips `initActuators()` when
+    `restoreState` is set. The driver then kept its zero-initialized
+    `controlPin`, so `turn()` switched IO0 instead of `USB_EN` (IO5).
+*   **Which boots**: every one with `restoreState` = true, i.e. any reset
+    reason except POWERON and BROWNOUT. Since `02985c77` (2026-09-20) that
+    includes every `ESP.restart()`; before it, only crashes and watchdogs
+    (`f0c8fd9a`). Flashing over the serial port ends in an EN reset, which
+    reads as POWERON, so it never showed the fault. The code is shared by V17,
+    V18 and V19.
+*   **Fix**: `begin()` is called in `initHardware()` on every boot, before the
+    self-test decision.
+*   **Benched on a V19.A, 2026-12-24**, with test 14 (`HUMID_USB`):
+
+    | Boot | Firmware | IO5 while commanded on | Humidifier current |
+    |---|---|---|---|
+    | `ESP.restart()` | before the fix | 0 | not measured (none connected) |
+    | EN reset | with the fix | 1 | 266 mA |
+    | `ESP.restart()` | with the fix | 1 | 267 mA |
+
+*   **Real WiFi update, same V19.A, 2026-12-25**: `POST /update` to the running
+    board, with no power cycle between updates. The two images are the same
+    bench build and differ only in this fix. Both booted with `reset=SW`,
+    `restoreState=1`.
+
+    | Image sent over WiFi | Test 14 (`HUMID_USB`) | Humidity control on (output 83-92 %) |
+    |---|---|---|
+    | without the fix | FAIL, 0 mA | 0 mA |
+    | with the fix | PASS, 280 mA | 181-272 mA, off again on command |
+
+*   **V17 and V18**: not tested, and not needed: no V17 or V18 unit carries a
+    humidifier (confirmed by Pablo, 2026-12-25).
+
+## 35. A unit registered over WiFi registers again as `IncuNest-<sn>_1` when it falls back to the SIM — FIXED (motherBoard 18.72.3, not yet benched)
+
+*   **Symptom (field, 2026-12-31, IncuNest-392, V19, 18.72.1)**: the unit
+    registered in ThingsBoard over WiFi at 11:08:48. It lost the WiFi for a
+    moment while changing network and at 11:31:40 `IncuNest-392_1` appeared,
+    created over GPRS. It had not restarted: `boot_count` was 13 in both
+    devices.
+*   **Cause**: `GPRS_TB_Init()` and `WIFI_TB_Init()` read `provisioned` and the
+    token from the same NVS keys (`mb_gprs`) at boot, each into its own copy in
+    RAM (`GPRS`, `Wifi_TB`). A token obtained later was written to NVS and to
+    the copy of the link that asked for it, never to the other one. When the
+    other link took over it asked again, the server refused the existing name
+    and the retry registered `_1`. That second token then overwrote the good
+    one in NVS, so after a restart everything went to `_1`.
+*   **Both directions**: registering over GPRS and then getting WiFi had the
+    same fault. A third path led to the same twin: with WiFi up,
+    `GPRS_Handler()` did not run `tb.loop()`, so the answer to a request sent
+    over GPRS just before the WiFi came back was never read.
+*   **Fix**: the board has one identity, in `modules/comm/tb_identity.*` (pure
+    logic, host tests in `test/test_tb_identity`) with the lock and the NVS in
+    `modules/comm/tb_credentials.*`.
+    *   Each link looks for an existing token before asking for one, on every
+        pass, and uses it.
+    *   Only one link can have a request in flight. The other waits up to 60 s
+        (`TB_IDENTITY_CLAIM_TIMEOUT_MS`) in case the answer was lost.
+    *   The first token wins and is never overwritten.
+    *   With WiFi up, the GPRS task still reads the answer to its own pending
+        request.
+*   **What it does not cover**:
+    *   if the server creates the device and the answer is lost with the link,
+        the next request still ends in `_1`. The board never received the
+        token; only the server can solve that (see #12,
+        `CHECK_PRE_PROVISIONED_DEVICES`);
+    *   units that already have the `_1` token in NVS keep using it.
+*   **Not verified on hardware**: the cause comes from the field timestamps and
+    from reading the code, and the fix is covered by host tests only. Bench
+    check: with `mb_gprs` erased, let the unit register over WiFi, type
+    `WIFI_EN,0` on the console without restarting, and confirm that data over
+    GPRS reaches the same device and that no `_1` is created.
+
+## 36. Display tearing on every screen change — FIXED (Display_HMI 4.16.1, benched); flash writes still disturb the panel
+
+Two different faults were reported as "tear / flicker". Both were measured on
+the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
+`env:lcd_probe`.
+
+### Tearing — fixed
+
+*   **Symptom**: opening or leaving Settings, the menu, the alarm centre or the
+    lock screen shows the new picture wiping over the old one.
+*   **Cause**: the panel had one framebuffer (`num_fbs = 1`) and LVGL copied
+    each 30-line strip into it while the panel was reading it. A full repaint
+    takes 200-700 ms, and up to 31 consecutive frames mixed old and new rows.
+*   **`LCD_DIAG` cannot see it**: it counts frames and late refills, and those
+    were normal. It logged `ok` throughout.
+*   **Fix**: two framebuffers. LVGL paints the back one, the panel switches at
+    the end of a frame, and `lcd_render_start()` waits for that switch and then
+    copies over what the previous repaint changed (`drivers/lcd_fb_sync`).
+*   **Cost**: 768 KB of PSRAM (6.5 MB stay free) and up to one frame (~21 ms)
+    of waiting per repaint.
+*   **Before and after**, same script. The pattern alternates a white and a
+    black screen, and the interrupt reads what is actually sent to the panel:
+
+    | | One framebuffer | Two |
+    |---|---|---|
+    | Pattern frames with both colours | 281 of 374 | 0 of 371 |
+    | Writes into the framebuffer being read | 1039 | 0 |
+
+*   **Not verified**: with treatment running, with alarms on screen, with the
+    PPG trace, and with `DISPLAY_ROTATE_180 = 1` (it only compiles).
+
+### Flash writes — open
+
+*   A flash operation suspends the PSRAM cache, the bounce buffers are not
+    refilled and the DMA repeats old lines. `lcd_recover.h` puts the picture
+    back in place afterwards but does not prevent the disturbed frame.
+*   **Measured during a WiFi update**: 9.4 ms without data for each 4 KB write
+    (almost half a frame) and ~150 ms for each 64 KB erase.
+*   **Small writes caused no gap**: NVS values and appends to the trend
+    journal. The full trend snapshot was not measured.
+*   **What would remove it**: running the code from PSRAM
+    (`CONFIG_SPIRAM_FETCH_INSTRUCTIONS` and `CONFIG_SPIRAM_RODATA`), so the
+    cache stays on. It needs the ESP-IDF libraries rebuilt; see the note in
+    `Display_HMI/platformio.ini`.

@@ -1,6 +1,17 @@
+import os
+
 block_cipher = None
 
 from PyInstaller.utils.hooks import collect_data_files
+
+# Carpeta que prepara build_interno.py: firmware, configuracion y contrasenas
+# que van DENTRO del .exe. Sin ella sale el .exe de siempre, sin nada privado.
+INTERNO = os.environ.get('INCUNEST_FLASHER_INTERNO')
+interno_datas = [
+    (os.path.join(INTERNO, 'data', 'firmware'), os.path.join('data', 'firmware')),
+    (os.path.join(INTERNO, 'flasher_config.json'), '.'),
+    (os.path.join(INTERNO, 'web_credentials.json'), '.'),
+] if INTERNO else []
 
 a = Analysis(
     ['main.py'],
@@ -10,7 +21,7 @@ a = Analysis(
         ('logo/IncuNest_logo.png', 'logo'),
         ('logo/IncuNest_icon.ico', 'logo'),
         ('logo/IncuNest_icon.png', 'logo'),
-    ] + collect_data_files('esptool'),
+    ] + collect_data_files('esptool') + interno_datas,
     hiddenimports=[
         'esptool',
         'esptool.cmds',
@@ -68,13 +79,16 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name='IncuNest_Flasher',
+    # Otro nombre a proposito: el .exe interno no se versiona ni se publica.
+    name='IncuNest_Flasher_INTERNO' if INTERNO else 'IncuNest_Flasher',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
     upx_exclude=[],
-    runtime_tmpdir=None,
+    # Con TEMP=C:\WINDOWS\TEMP (sin permiso para listarla) Tcl no encuentra su
+    # init.tcl y el programa no arranca: se fija la carpeta del usuario.
+    runtime_tmpdir='%LOCALAPPDATA%\\Temp',
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
