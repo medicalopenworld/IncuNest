@@ -32,9 +32,10 @@ struct WifiManagerStatus {
 // IncuNest-<serial> as in the current firmware.
 void wifiManagerStart(int32_t serial_number);
 
-// Credentials from the display, already checked (wifi_policy.h). They are
+// Credentials from the display or from the server (RPC setWifi). They are
 // copied into the queue and tried at once; stored in mb_wifi once they join.
-// Returns false if the queue is full or the task is not running.
+// Returns false if they do not pass wifiCredentialsCheck() (wifi_policy.h),
+// if the queue is full or if the task is not running.
 bool wifiManagerSetCredentials(const char *ssid, const char *password);
 
 // Bench only (HMI,WIFI_EN of the current firmware): leaves the WiFi for this

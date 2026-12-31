@@ -12,9 +12,9 @@ La IEC 62304 (apartado 5.8) pide, antes de liberar un software: que la verificac
 | --- | --- |
 | Producto | IncuNest, firmware IncuNest-DC |
 | Repositorio y rama | `medicalopenworld/IncuNest`, rama de integración `incunest-dc`, carpeta `Firmware_DC/` |
-| Commit | `ea46d299` (2026-12-30), con los PR #89 a #102 fusionados, más el paso a `espressif/mqtt` 1.2.0 y el arreglo de PRB-148, que van en su propio PR |
+| Commit | `ea8b7a12` (2026-12-31), con los PR #89 a #106 fusionados, más el arreglo de PRB-149, que va en su propio PR |
 | Imágenes | `incunest_dc_motherboard.bin` (placa base) e `incunest_dc_display_hmi.bin` (pantalla) |
-| Versión de la placa base | 0.4.6; se anuncia como `DC-0.4.6` |
+| Versión de la placa base | 0.4.7; se anuncia como `DC-0.4.7` |
 | Versión de la pantalla | 0.3.2 |
 | Hardware | Placa base V19 (ESP32-S3-WROOM-1-N8R2) y pantalla CrowPanel 7.0 (ESP32-S3) |
 | Tamaño de la imagen de la placa base | 0x180000 bytes (1,5 MB), el 57 % de su partición de 0x2a0000 bytes |

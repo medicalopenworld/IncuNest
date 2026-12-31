@@ -26,8 +26,12 @@ enum class TbRpcMethod {
   CapturePpg, // start a snapshot of the waveform
 };
 
-// setWifi parameters: the same limits as HMI,WIFI and the current firmware
-// (1 to 63 characters each). Never logged.
+// setWifi parameters. Both are needed, as in the current firmware, and they
+// must pass wifiCredentialsCheck() like those of HMI,WIFI: an SSID of 1 to 32
+// bytes and a password of 8 to 63 printable characters. The current firmware
+// takes any 1 to 63 characters each (PRB-149). No open network and no 64-digit
+// raw key by this order: the current firmware does not take them either.
+// Never logged.
 struct TbRpcWifi {
   char ssid[64];
   char password[64];

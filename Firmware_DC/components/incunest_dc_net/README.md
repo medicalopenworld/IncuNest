@@ -53,7 +53,9 @@ task that owns the WiFi driver is `motherBoard/main/system/wifi_manager`.
   through a queue.
 - **Credentials are checked** (802.11: SSID 1..32 bytes; password empty, 8..63
   printable characters or 64 hexadecimal digits). The current firmware takes
-  anything and tries it.
+  anything and tries it. The RPC `setWifi` passes the same check (PRB-149);
+  it still needs both an SSID and a password, as in the current firmware,
+  so neither an open network nor a raw key can be set by that order.
 - **The password is the rest of the line**, commas and spaces included. The
   current firmware reads it with `%63s` and cuts it at the first space.
 - **Credentials that never join give way to the stored ones** after three

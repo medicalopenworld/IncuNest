@@ -740,6 +740,7 @@ cambia conserva el suyo: los dos números no tienen por qué coincidir.
 | 0.4.4 | 0.3.2 | El sensor de aire deja de quedarse sin lecturas en rachas de 10 s, que hacían saltar su alarma sin que le pasara nada: en marcha ya no se usa el sondeo del controlador I2C de ESP-IDF, los sensores que faltan se buscan con una medida, y una lectura de aire fallida se repite una vez tras reiniciar el bus. El barrido de diagnóstico del banco se hace una sola vez, al arrancar (PRB-147). La pantalla no cambia |
 | 0.4.5 | 0.3.2 | `espressif/mqtt` 1.2.0 en lugar de la 1.1.0: el cliente MQTT de la conexión con ThingsBoard pasa a su versión más nueva, que arregla una parada del cliente que podía quedarse esperando. El código propio no cambia. La pantalla no cambia |
 | 0.4.6 | 0.3.2 | Arreglo de PRB-148: la alarma «fallo del cargador» (id 24) salta también cuando el cargador BQ25730 lleva 30 s sin contestar. Hasta ahora sólo saltaba si no había ninguna lectura de la red, y con el cargador mudo su patilla CHRG_OK seguía dando una, así que la alarma no salía nunca por esa causa. La pantalla no cambia |
+| 0.4.7 | 0.3.2 | Arreglo de PRB-149: la orden remota de cambiar la red WiFi (`setWifi`) pasa la misma comprobación que las credenciales que llegan por el enlace (nombre de 1 a 32 bytes, contraseña de 8 a 63 caracteres imprimibles). Antes aceptaba cualquier cadena de 1 a 63 caracteres y recortaba un nombre demasiado largo (DIF-232). La pantalla no cambia |
 ## Estructura
 
 | Carpeta | Contenido |
