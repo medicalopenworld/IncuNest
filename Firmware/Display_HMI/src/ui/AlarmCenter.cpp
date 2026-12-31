@@ -23,7 +23,6 @@ namespace {
 
 enum class Step {
   Closed,
-  Loading,   // esperando CTRL,ALM_HISTORY
   Showing,
   Detail,        // pop-up abierto con la descripcion ya puesta
   LoadingDetail, // pop-up abierto esperando CTRL,ALM_DESC
@@ -34,6 +33,7 @@ constexpr uint32_t RESP_TIMEOUT_MS = 2000;
 Step     s_step = Step::Closed;
 uint32_t s_deadlineMs = 0;
 int      s_retries = 0;
+bool s_histPending = false; // registro pedido al abrir, sin respuesta aun
 uint8_t  s_detailId = 0;
 uint32_t s_activeSig = 0;  // conjunto de alarmas activas
 uint32_t s_viewSig = 0;    // todo lo que se pinta
@@ -295,18 +295,9 @@ void onMuteClicked(lv_event_t *) {
   // en la siguiente pasada, ya fuera del despacho del evento.
 }
 
-void showLoading() {
-  clearContent();
-  makeTitle(TR(STR_LOADING));
-  lv_obj_t *close =
-      makeBtn(s_content, "X", onCloseClicked, lv_color_hex(0xAA3333));
-  lv_obj_set_size(close, 44, 44);
-  lv_obj_align(close, LV_ALIGN_TOP_RIGHT, 0, 0);
-}
-
 void requestHistory() {
   Communication_SendAlarmHistoryReq();
-  s_step = Step::Loading;
+  s_histPending = true;
   s_deadlineMs = millis() + RESP_TIMEOUT_MS;
 }
 
@@ -552,15 +543,18 @@ void showList() {
   // --- Registro (IEC 60601-1-8 6.12.2) ---
   lv_obj_t *secH = lv_label_create(body);
   char hdr[64];
-  snprintf(hdr, sizeof(hdr), "%s (%d)",
-           TR(STR_LOG), s_hist.count);
+  if (s_histPending)
+    snprintf(hdr, sizeof(hdr), "%s", TR(STR_LOG));
+  else
+    snprintf(hdr, sizeof(hdr), "%s (%d)", TR(STR_LOG), s_hist.count);
   lv_label_set_text(secH, hdr);
   lv_obj_set_style_text_font(secH, &lv_font_montserrat_16, 0);
   lv_obj_set_style_text_color(secH, lv_color_hex(0x0B2E4F), 0);
 
   if (s_hist.count == 0) {
     lv_obj_t *none = lv_label_create(body);
-    lv_label_set_text(none, TR(STR_NO_ALARMS_RECORDED));
+    lv_label_set_text(none, s_histPending ? TR(STR_LOADING)
+                                          : TR(STR_NO_ALARMS_RECORDED));
     lv_obj_set_style_text_color(none, lv_color_hex(0x0B2E4F), 0);
   }
 
@@ -711,8 +705,11 @@ void AlarmCenter_Open(void) {
   s_hist.count = 0;
   s_retries = 0;
 
-  showLoading();
+  // Las alarmas activas ya estan en alarmList: se ensenan desde el primer
+  // momento y solo el registro espera a la placa (~0,5 s). Antes se pintaba
+  // una tarjeta vacia y luego todo otra vez, y se veia como un parpadeo.
   requestHistory();
+  showList();
 
   lv_obj_clear_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(s_overlay);
@@ -726,27 +723,6 @@ void AlarmCenter_Poll(void) {
   if (s_step == Step::Closed) return;
 
   switch (s_step) {
-    case Step::Loading:
-      if (g_pendingAlarmHistory) {
-        g_pendingAlarmHistory = false;
-        s_hist = g_alarmHistory;
-        s_retries = 0;
-        showList();
-      } else if (millis() > s_deadlineMs) {
-        if (s_retries == 0) {
-          s_retries++;
-          requestHistory();
-        } else {
-          // Sin registro no se bloquea la pantalla: las alarmas activas son lo
-          // urgente y esas ya estan en alarmList, sin depender de la placa.
-          UI_ShowToast(TR(STR_COULD_NOT_READ_LOG), 3000);
-          s_hist.count = 0;
-          s_retries = 0;
-          showList();
-        }
-      }
-      break;
-
     case Step::LoadingDetail:
       if (g_pendingAlarmDesc) {
         g_pendingAlarmDesc = false;
@@ -775,8 +751,22 @@ void AlarmCenter_Poll(void) {
       if (g_pendingAlarmHistory) {
         g_pendingAlarmHistory = false;
         s_hist = g_alarmHistory;
+        s_histPending = false;
+        s_retries = 0;
         showList();
         break;
+      }
+      if (s_histPending && millis() > s_deadlineMs) {
+        if (s_retries == 0) {
+          s_retries++;
+          requestHistory();
+        } else {
+          UI_ShowToast(TR(STR_COULD_NOT_READ_LOG), 3000);
+          s_histPending = false;
+          s_retries = 0;
+          showList();
+          break;
+        }
       }
 
       // La lista se construye una sola vez, asi que sin esto una alarma que

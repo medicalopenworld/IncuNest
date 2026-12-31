@@ -49,6 +49,7 @@ void _ui_slider_set_property(lv_obj_t * target, int id, int val)
     if(id == _UI_SLIDER_PROPERTY_VALUE) lv_slider_set_value(target, val, LV_ANIM_OFF);
 }
 
+uint32_t ui_screen_changed_ms = 0;
 
 void _ui_screen_change(lv_obj_t ** target, lv_scr_load_anim_t fademode, int spd, int delay, void (*target_init)(void))
 {
@@ -58,6 +59,10 @@ void _ui_screen_change(lv_obj_t ** target, lv_scr_load_anim_t fademode, int spd,
         ESP_LOGE("UI", "_ui_screen_change: screen init failed, skipping load");
         return;
     }
+    // Sin animacion (spd = 0): un paso de fundido repinta las dos pantallas y
+    // tarda 150-600 ms, asi que en 500 ms solo se veia una mezcla de ambas
+    // (known_issues.md #36).
+    if (lv_scr_act() != *target) ui_screen_changed_ms = lv_tick_get();
     lv_scr_load_anim(*target, fademode, spd, delay, false);
 }
 

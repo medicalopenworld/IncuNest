@@ -48,10 +48,10 @@ void onBabies(lv_event_t *) {
   BabyHistory_Open();
 }
 
-// Ajustes es otra pantalla y entra con un fundido de 500 ms sobre la de
-// debajo. Cerrar el menu antes destapaba la pantalla principal durante el
-// fundido; se queda abierto y lo cierra MenuDialog_Poll() cuando termina.
-void onSettings(lv_event_t *) { Settings_cb(nullptr); }
+void onSettings(lv_event_t *) {
+  closeMenu();
+  Settings_cb(nullptr);
+}
 
 void onHelp(lv_event_t *) {
   closeMenu();
@@ -67,6 +67,7 @@ lv_obj_t *makeOption(lv_obj_t *parent, int idx, const char *symbol,
   lv_obj_align(btn, LV_ALIGN_TOP_LEFT, idx * (OPT_W + OPT_GAP), 56);
   lv_obj_set_style_bg_color(btn, lv_color_hex(0x0075EE), LV_PART_MAIN);
   lv_obj_set_style_radius(btn, 14, LV_PART_MAIN);
+  lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN);
   lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
 
   lv_obj_t *sym = lv_label_create(btn);
@@ -106,8 +107,11 @@ void MenuDialog_Init(lv_obj_t *parent) {
   lv_obj_remove_style_all(s_overlay);
   lv_obj_set_size(s_overlay, DISPLAY_WIDTH, DISPLAY_HEIGHT);
   lv_obj_set_pos(s_overlay, 0, 0);
-  lv_obj_set_style_bg_color(s_overlay, lv_color_hex(0x000000), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(s_overlay, LV_OPA_70, LV_PART_MAIN);
+  // Opaco: la tarjeta deja solo 10 px de borde y con transparencia LVGL
+  // repintaba toda la pantalla principal debajo. Es el gris que daba el negro
+  // al 70 % sobre el fondo claro.
+  lv_obj_set_style_bg_color(s_overlay, lv_color_hex(0x4A4A4A), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(s_overlay, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_overlay, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
 
@@ -169,10 +173,7 @@ void MenuDialog_Poll(void) {
   // Sin cesion ante alarmas, a diferencia de la ayuda: es un selector de un
   // toque y lo que abre (ajustes, bebes) tiene que seguir a mano durante un
   // corte de red, que es una alarma que puede durar horas.
-  // Al cambiar de pantalla, solo cuando el fundido ha terminado: mientras
-  // dura, LVGL sigue pintando la pantalla anterior debajo (scr_prev).
-  const bool leftMain =
-      lv_scr_act() != ui_ScreenMain && lv_disp_get_scr_prev(NULL) == NULL;
+  const bool leftMain = lv_scr_act() != ui_ScreenMain;
   if (leftMain || lv_disp_get_inactive_time(NULL) > MENU_IDLE_TIMEOUT_MS) {
     closeMenu();
   }

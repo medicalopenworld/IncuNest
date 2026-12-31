@@ -432,8 +432,8 @@ void ui_event_AlarmButton(lv_event_t *e) {
 void ui_event_SPO2Button(lv_event_t *e) {
   lv_event_code_t event_code = lv_event_get_code(e);
   if (event_code == LV_EVENT_CLICKED) {
-    _ui_screen_change(&ui_ScreenPulseOxi, LV_SCR_LOAD_ANIM_FADE_ON,
-                      ANIM_TIME_MS, 0, &ui_ScreenPulseOxi_screen_init);
+    _ui_screen_change(&ui_ScreenPulseOxi, LV_SCR_LOAD_ANIM_NONE, 0, 0,
+                      &ui_ScreenPulseOxi_screen_init);
     SPO2Button_cb(e);
   }
 }
@@ -441,8 +441,8 @@ void ui_event_SPO2Button(lv_event_t *e) {
 void ui_event_ChartButton(lv_event_t *e) {
   lv_event_code_t event_code = lv_event_get_code(e);
   if (event_code == LV_EVENT_CLICKED) {
-    _ui_screen_change(&ui_ScreenCharts, LV_SCR_LOAD_ANIM_FADE_ON, ANIM_TIME_MS,
-                      0, &ui_ScreenCharts_screen_init);
+    _ui_screen_change(&ui_ScreenCharts, LV_SCR_LOAD_ANIM_NONE, 0, 0,
+                      &ui_ScreenCharts_screen_init);
     ChartButton_cb(e);
   }
 }
@@ -450,7 +450,7 @@ void ui_event_ChartButton(lv_event_t *e) {
 void ui_event_ImgButton1(lv_event_t *e) {
   lv_event_code_t event_code = lv_event_get_code(e);
   if (event_code == LV_EVENT_CLICKED) {
-    _ui_screen_change(&ui_ScreenLock, LV_SCR_LOAD_ANIM_FADE_ON, ANIM_TIME_MS, 0,
+    _ui_screen_change(&ui_ScreenLock, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                       &ui_ScreenLock_screen_init);
     ImgButton1_Lock_cb(e);
   }
@@ -459,7 +459,7 @@ void ui_event_ImgButton1(lv_event_t *e) {
 void ui_event_ImgButton7(lv_event_t *e) {
   lv_event_code_t event_code = lv_event_get_code(e);
   if (event_code == LV_EVENT_CLICKED) {
-    _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_FADE_ON, ANIM_TIME_MS, 0,
+    _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                       &ui_ScreenMain_screen_init);
     // Sin envio de estado: volver atras no cambia nada de la trama.
   }
@@ -468,7 +468,7 @@ void ui_event_ImgButton7(lv_event_t *e) {
 void ui_event_ImgButton8(lv_event_t *e) {
   lv_event_code_t event_code = lv_event_get_code(e);
   if (event_code == LV_EVENT_CLICKED) {
-    _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_FADE_ON, ANIM_TIME_MS, 0,
+    _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                       &ui_ScreenMain_screen_init);
   }
 }
@@ -476,7 +476,7 @@ void ui_event_ImgButton8(lv_event_t *e) {
 void ui_event_ImgButton9(lv_event_t *e) {
   lv_event_code_t event_code = lv_event_get_code(e);
   if (event_code == LV_EVENT_CLICKED) {
-    _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_FADE_ON, ANIM_TIME_MS, 0,
+    _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                       &ui_ScreenMain_screen_init);
   }
 }
@@ -484,7 +484,7 @@ void ui_event_ImgButton9(lv_event_t *e) {
 void ui_event_ImgButton2(lv_event_t *e) {
   lv_event_code_t event_code = lv_event_get_code(e);
   if (event_code == LV_EVENT_CLICKED) {
-    _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_FADE_ON, ANIM_TIME_MS, 0,
+    _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                       &ui_ScreenMain_screen_init);
     // Sin envio de estado: volver atras no cambia nada de la trama.
   }
