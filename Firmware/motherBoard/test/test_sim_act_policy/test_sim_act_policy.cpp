@@ -205,6 +205,50 @@ static void test_gsm_net_sin_wifi_no_cambia(void) {
                     gsm_net_decide(true, true, false, 0, kNetTimeout));
 }
 
+// --- Aviso del servidor (atributo compartido sim_state) ---------------------
+
+static const char *const kSim = "89457300000000000015";
+
+static void test_el_servidor_dice_que_esta_activa(void) {
+  TEST_ASSERT_EQUAL(SIM_NOTICE_ACTIVE,
+                    sim_notice_decide("active:89457300000000000015", kSim));
+}
+
+static void test_el_servidor_dice_que_se_dio_de_baja(void) {
+  TEST_ASSERT_EQUAL(SIM_NOTICE_INACTIVE,
+                    sim_notice_decide("inactive:89457300000000000015", kSim));
+}
+
+// Se cambio la SIM: el atributo sigue siendo el de la anterior.
+static void test_un_aviso_de_otra_sim_no_vale(void) {
+  TEST_ASSERT_EQUAL(SIM_NOTICE_IGNORE,
+                    sim_notice_decide("active:89457300000000000023", kSim));
+  TEST_ASSERT_EQUAL(SIM_NOTICE_IGNORE,
+                    sim_notice_decide("inactive:89457300000000000023", kSim));
+}
+
+// El aviso puede llegar antes de que el modem lea la SIM.
+static void test_sin_iccid_el_aviso_espera(void) {
+  TEST_ASSERT_EQUAL(SIM_NOTICE_WAIT,
+                    sim_notice_decide("active:89457300000000000015", ""));
+  TEST_ASSERT_EQUAL(SIM_NOTICE_WAIT,
+                    sim_notice_decide("active:89457300000000000015", nullptr));
+}
+
+static void test_un_aviso_mal_formado_se_ignora(void) {
+  const char *const malos[] = {"",
+                               "active",
+                               "active:",
+                               "89457300000000000015",
+                               "activa:89457300000000000015",
+                               "active:8945730000000000001",
+                               "active:894573000000000000150"};
+  for (const char *m : malos) {
+    TEST_ASSERT_EQUAL_MESSAGE(SIM_NOTICE_IGNORE, sim_notice_decide(m, kSim), m);
+  }
+  TEST_ASSERT_EQUAL(SIM_NOTICE_IGNORE, sim_notice_decide(nullptr, kSim));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_sin_clave_y_ya_activada_es_pass);
@@ -224,5 +268,10 @@ int main(void) {
   RUN_TEST(test_gsm_net_con_wifi_se_omite);
   RUN_TEST(test_gsm_net_la_wifi_entra_a_mitad_del_plazo);
   RUN_TEST(test_gsm_net_sin_wifi_no_cambia);
+  RUN_TEST(test_el_servidor_dice_que_esta_activa);
+  RUN_TEST(test_el_servidor_dice_que_se_dio_de_baja);
+  RUN_TEST(test_un_aviso_de_otra_sim_no_vale);
+  RUN_TEST(test_sin_iccid_el_aviso_espera);
+  RUN_TEST(test_un_aviso_mal_formado_se_ignora);
   return UNITY_END();
 }

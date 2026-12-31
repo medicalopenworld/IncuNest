@@ -63,6 +63,19 @@ SimActDecision sim_act_decide(const SimActInputs *in);
 // coincide: sin ICCID no se sabe que SIM es.
 bool sim_iccid_matches(const char *stored, const char *current);
 
+// Aviso del servidor: atributo compartido de ThingsBoard SIM_STATE_KEY, con el
+// valor "active:<ICCID>" o "inactive:<ICCID>". Lo escribe el activador de SIM
+// de la infraestructura de MOW, que es quien tiene la clave de Onomondo. Lleva
+// el ICCID para que el aviso de una SIM no valga para otra.
+typedef enum {
+  SIM_NOTICE_WAIT = 0, // el modem aun no ha leido la SIM: guardarlo
+  SIM_NOTICE_ACTIVE,   // la SIM puesta esta activada
+  SIM_NOTICE_INACTIVE, // la SIM puesta se ha dado de baja
+  SIM_NOTICE_IGNORE,   // otra SIM o valor que no se entiende
+} SimNotice;
+
+SimNotice sim_notice_decide(const char *value, const char *current);
+
 typedef enum {
   GSM_NET_WAIT = 0,
   GSM_NET_SKIP_NO_SIM,

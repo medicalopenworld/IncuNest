@@ -42,6 +42,26 @@ bool sim_iccid_matches(const char *stored, const char *current) {
   return strcmp(stored, current) == 0;
 }
 
+SimNotice sim_notice_decide(const char *value, const char *current) {
+  static const char kActive[] = "active:";
+  static const char kInactive[] = "inactive:";
+  if (value == nullptr) return SIM_NOTICE_IGNORE;
+
+  SimNotice notice;
+  const char *iccid;
+  if (strncmp(value, kActive, sizeof(kActive) - 1) == 0) {
+    notice = SIM_NOTICE_ACTIVE;
+    iccid = value + sizeof(kActive) - 1;
+  } else if (strncmp(value, kInactive, sizeof(kInactive) - 1) == 0) {
+    notice = SIM_NOTICE_INACTIVE;
+    iccid = value + sizeof(kInactive) - 1;
+  } else {
+    return SIM_NOTICE_IGNORE;
+  }
+  if (current == nullptr || current[0] == '\0') return SIM_NOTICE_WAIT;
+  return sim_iccid_matches(iccid, current) ? notice : SIM_NOTICE_IGNORE;
+}
+
 GsmNetDecision gsm_net_decide(bool sim_failed, bool wifi, bool attached,
                               uint32_t elapsed_ms, uint32_t timeout_ms) {
   if (sim_failed) return GSM_NET_SKIP_NO_SIM;

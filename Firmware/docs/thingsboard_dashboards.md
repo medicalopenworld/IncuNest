@@ -375,11 +375,31 @@ es el entorno sin sufijo. En un build de campo `sim_act` no activa la SIM: da
 PASS si ya consta activada en la placa y WARN `activacion sin confirmar (sin
 2G)` si no.
 
-Pendiente aparte: el binario de fábrica sigue llevando la clave y llega al
-portátil de quien monte. Con una tirada de 200 unidades eso son varias
-máquinas con una credencial de flota. Las salidas son mover la activación al
-flasher del PC, provisionar la clave en NVS al flashear, o aceptarlo y acotar
-por proceso quién tiene ese binario.
+### La activación la hace el servidor (desde la 18.73.0)
+
+Para que la clave no tenga que ir en **ningún** binario, tampoco en el de
+fábrica:
+
+1. La placa publica su `CCID` por WiFi en cuanto el módem lo lee.
+2. El activador de SIM de la infraestructura de MOW (`apps/sim-activador` del
+   repo del servidor) lo ve, activa la SIM si es nueva y escribe en el
+   dispositivo el atributo compartido `sim_state` = `active:<ICCID>`.
+3. La placa lo recibe, o lo pide al conectar si estaba apagada, y guarda el
+   ICCID en NVS. `sim_act` da PASS.
+
+El servidor mira una vez por minuto y `sim_act` espera 30 s, así que en un
+equipo recién encendido el primer test puede dar WARN: se repite y sale en
+verde. Mientras el activador esté en modo prueba no escribe nada, y hace falta
+el binario de fábrica o una sesión 2G.
+
+`sim_state` llega por MQTT en claro, como el resto de atributos (§11). Lo peor
+que puede hacer quien lo falsifique es cambiar el resultado de `sim_act`: ni
+activa ni da de baja la SIM.
+
+**Quien construya la baja automática de esta sección** tiene que escribir
+`inactive:<ICCID>` al dar de baja y `active:<ICCID>` al reactivar. El activador
+enciende cada SIM una sola vez, así que no deshace una baja, pero tampoco se
+encarga de la reactivación a las 72 h.
 
 ### Riesgo aceptado
 

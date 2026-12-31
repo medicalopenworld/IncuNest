@@ -402,10 +402,14 @@ esa misma SIM ya consta activada, y si no **WARN** con el motivo (`sin iccid`,
 se conoce el estado de la SIM y no es un fallo de la placa.
 
 La motherBoard SHALL guardar en NVS (`mb_ftest/sim_ok`) el ICCID de Onomondo
-que consta activado, y SHALL hacerlo solo cuando la API lo confirma o cuando el
-módem abre una sesión de datos con esa SIM (`gprsConnect()` correcto); estar
-registrado en la red no basta. SHALL borrarlo cuando la API contesta que la SIM
-no está activada o rechaza la petición. El recuerdo vale solo para ese ICCID.
+que consta activado, y SHALL hacerlo solo cuando la API lo confirma, cuando el
+módem abre una sesión de datos con esa SIM (`gprsConnect()` correcto) o cuando
+el servidor escribe el atributo compartido `sim_state` = `active:<ICCID>` con
+ese mismo ICCID; estar registrado en la red no basta. SHALL borrarlo cuando la
+API contesta que la SIM no está activada o rechaza la petición, y cuando
+`sim_state` es `inactive:<ICCID>`. El recuerdo vale solo para ese ICCID. Por
+WiFi, la motherBoard SHALL publicar el `CCID` en cada conexión en cuanto el
+módem lo haya leído, y nunca vacío.
 Un build sin clave SHALL esperar esa prueba 30 s antes de dar WARN, y un build
 con clave SHALL preguntar a la API siempre que haya WiFi, aunque la SIM ya
 conste activada.
@@ -419,6 +423,19 @@ conste activada.
 - **WHEN** el build no lleva la clave, el ICCID puesto no consta activado y el
   módem no abre una sesión de datos en 30 s
 - **THEN** `SIM_ACT` da WARN `activacion sin confirmar (sin 2G)`, nunca PASS
+- *(Test nativo `test_sim_act_policy`.)*
+
+#### Scenario: El servidor activa la SIM
+- **WHEN** el build no lleva la clave, la placa ha publicado su `CCID` por WiFi y
+  llega `sim_state` = `active:<ese ICCID>`, aunque llegue antes de que el módem
+  lea la SIM
+- **THEN** el ICCID se guarda en NVS y `SIM_ACT` da PASS `ya activada (comprobada
+  antes)` en esa pasada, si llega dentro de los 30 s, o en la siguiente
+- *(Decisión: test nativo `test_sim_act_policy`; recepción: manual en banco.)*
+
+#### Scenario: Aviso del servidor de otra SIM
+- **WHEN** `sim_state` lleva un ICCID distinto del de la SIM puesta
+- **THEN** se ignora
 - *(Test nativo `test_sim_act_policy`.)*
 
 #### Scenario: La API manda sobre el recuerdo
