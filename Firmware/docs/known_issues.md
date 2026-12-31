@@ -1561,3 +1561,48 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
 
 *   **Not verified on hardware**: V17 and V18, and a real WiFi update. The
     bench used `ESP.restart()`, the same call the update handler makes.
+
+## 35. Display tearing on every screen change — FIXED (Display_HMI 4.16.1, benched); flash writes still disturb the panel
+
+Two different faults were reported as "tear / flicker". Both were measured on
+the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
+`env:lcd_probe`.
+
+### Tearing — fixed
+
+*   **Symptom**: opening or leaving Settings, the menu, the alarm centre or the
+    lock screen shows the new picture wiping over the old one.
+*   **Cause**: the panel had one framebuffer (`num_fbs = 1`) and LVGL copied
+    each 30-line strip into it while the panel was reading it. A full repaint
+    takes 200-700 ms, and up to 31 consecutive frames mixed old and new rows.
+*   **`LCD_DIAG` cannot see it**: it counts frames and late refills, and those
+    were normal. It logged `ok` throughout.
+*   **Fix**: two framebuffers. LVGL paints the back one, the panel switches at
+    the end of a frame, and `lcd_render_start()` waits for that switch and then
+    copies over what the previous repaint changed (`drivers/lcd_fb_sync`).
+*   **Cost**: 768 KB of PSRAM (6.5 MB stay free) and up to one frame (~21 ms)
+    of waiting per repaint.
+*   **Before and after**, same script. The pattern alternates a white and a
+    black screen, and the interrupt reads what is actually sent to the panel:
+
+    | | One framebuffer | Two |
+    |---|---|---|
+    | Pattern frames with both colours | 281 of 374 | 0 of 371 |
+    | Writes into the framebuffer being read | 1039 | 0 |
+
+*   **Not verified**: with treatment running, with alarms on screen, with the
+    PPG trace, and with `DISPLAY_ROTATE_180 = 1` (it only compiles).
+
+### Flash writes — open
+
+*   A flash operation suspends the PSRAM cache, the bounce buffers are not
+    refilled and the DMA repeats old lines. `lcd_recover.h` puts the picture
+    back in place afterwards but does not prevent the disturbed frame.
+*   **Measured during a WiFi update**: 9.4 ms without data for each 4 KB write
+    (almost half a frame) and ~150 ms for each 64 KB erase.
+*   **Small writes caused no gap**: NVS values and appends to the trend
+    journal. The full trend snapshot was not measured.
+*   **What would remove it**: running the code from PSRAM
+    (`CONFIG_SPIRAM_FETCH_INSTRUCTIONS` and `CONFIG_SPIRAM_RODATA`), so the
+    cache stays on. It needs the ESP-IDF libraries rebuilt; see the note in
+    `Display_HMI/platformio.ini`.
