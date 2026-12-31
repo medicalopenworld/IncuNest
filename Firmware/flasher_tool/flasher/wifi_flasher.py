@@ -1,5 +1,7 @@
+import json
 import os
 import socket
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -43,6 +45,9 @@ _BOARD_HEADER = 'X-IncuNest-Board'
 #   set INCUNEST_WEB_USER=...
 #   set INCUNEST_WEB_PASS=...
 #
+# O de un web_credentials.json, junto al .exe o empaquetado dentro (solo en el
+# .exe INTERNO, ver build_interno.py). Nunca se versiona ni se publica.
+#
 # Por entorno y no por argumento de linea de comandos a proposito: un argumento
 # se ve en el listado de procesos de la maquina.
 #
@@ -55,14 +60,58 @@ _WEB_PASS = os.environ.get('INCUNEST_WEB_PASS')
 _WEB_USER_LEGACY = os.environ.get('INCUNEST_WEB_USER_LEGACY')
 _WEB_PASS_LEGACY = os.environ.get('INCUNEST_WEB_PASS_LEGACY')
 
+# Credencial que lleva un equipo compilado SIN Credentials.h real, como los
+# binarios de la release de CI. No es un secreto: esta en claro en
+# include/protocol/Credentials_public.h. Se prueba siempre, para poder rescatar
+# por WiFi un equipo grabado asi.
+_PUBLIC_DEFAULT = ('incunest', 'changeme')
+
+CREDENTIALS_FILE = 'web_credentials.json'
+
+# Intentos de subida cuando falla la RED (no la contrasena ni el binario), y
+# cuanto se espera a que el equipo vuelva a responder entre uno y otro.
+_UPLOAD_ATTEMPTS = 3
+_RECOVERY_TIMEOUT_S = 45.0
+
+
+def _load_file_credentials() -> list[tuple[str, str]]:
+    """Pares (usuario, contrasena) de web_credentials.json, o [] si no hay.
+
+    Formato: [{"user": "...", "password": "..."}, ...], en orden de prueba.
+    Un fichero junto al ejecutable gana al que va empaquetado dentro.
+    """
+    if getattr(sys, 'frozen', False):
+        folders = [Path(sys.executable).parent, Path(getattr(sys, '_MEIPASS', ''))]
+    else:
+        folders = [Path(__file__).parent.parent]
+    for folder in folders:
+        path = folder / CREDENTIALS_FILE
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+            return [(str(c['user']), str(c['password'])) for c in data]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # fichero roto: se prueba el siguiente
+    return []
+
+
+_FILE_CREDENTIALS = _load_file_credentials()
+
 
 def _auth_sequence(board: Board) -> list:
-    """Credenciales a probar, en orden. Vacia si no hay ninguna configurada."""
-    seq = []
-    if _WEB_USER and _WEB_PASS:
-        seq.append(HTTPBasicAuth(_WEB_USER, _WEB_PASS))
-    if _WEB_USER_LEGACY and _WEB_PASS_LEGACY:
-        seq.append(HTTPBasicAuth(_WEB_USER_LEGACY, _WEB_PASS_LEGACY))
+    """Credenciales a probar, en orden y sin repetir.
+
+    Entorno, fichero y, al final, la publica por defecto.
+    """
+    pairs = [
+        (_WEB_USER, _WEB_PASS),
+        (_WEB_USER_LEGACY, _WEB_PASS_LEGACY),
+        *_FILE_CREDENTIALS,
+        _PUBLIC_DEFAULT,
+    ]
+    unique = dict.fromkeys(p for p in pairs if p[0] and p[1])
+    seq: list = [HTTPBasicAuth(user, password) for user, password in unique]
     # La motherBoard admite ademas un intento sin autenticacion: hay revisiones
     # de firmware antiguas en las que /update no la pedia.
     if board is Board.MOTHERBOARD:
@@ -70,15 +119,44 @@ def _auth_sequence(board: Board) -> list:
     return seq
 
 
-class MissingCredentials(RuntimeError):
-    """No hay credenciales en el entorno y sin ellas no se puede subir nada."""
+def _has_private_credentials() -> bool:
+    """True si hay alguna credencial ademas de la publica por defecto."""
+    return bool((_WEB_USER and _WEB_PASS)
+                or (_WEB_USER_LEGACY and _WEB_PASS_LEGACY)
+                or _FILE_CREDENTIALS)
 
-    def __init__(self) -> None:
-        super().__init__(
-            'Faltan credenciales del servidor web. Define INCUNEST_WEB_USER e '
-            'INCUNEST_WEB_PASS en el entorno antes de usar la subida por WiFi. '
-            'Ya no van dentro del codigo: el repositorio es publico.'
-        )
+
+def _accepted_auth_first(ip: str, sequence: list) -> list:
+    """Pone delante la credencial que el equipo acepta, sin subir nada.
+
+    /update solo contesta 401 despues de recibir el binario entero, asi que
+    probar contrasenas ahi cuesta una subida completa por cada una.
+    /serverIndex pide la misma credencial y es una pagina pequena. Si no
+    distingue (la sirve sin pedirla, o no responde) se deja el orden que habia.
+    """
+    def status(auth) -> Optional[int]:
+        try:
+            return requests.get(f'http://{ip}/serverIndex', auth=auth,
+                                timeout=4.0).status_code
+        except requests.RequestException:
+            return None
+
+    if status(None) != 401:
+        return sequence
+    for auth in sequence:
+        if auth is not None and status(auth) == 200:
+            return [auth] + [a for a in sequence if a is not auth]
+    return sequence
+
+
+def _wait_until_back(ip: str) -> str:
+    """Espera a que el equipo vuelva a responder; su version, o '?' si no vuelve."""
+    deadline = time.monotonic() + _RECOVERY_TIMEOUT_S
+    while True:
+        version = _get_fw_version(ip)
+        if version != '?' or time.monotonic() >= deadline:
+            return version
+        time.sleep(2.0)
 
 _MDNS_SERVICE = '_http._tcp.local.'
 
@@ -152,8 +230,8 @@ def flash_board_wifi(
     """Flash firmware.bin to an ESP32 via HTTP OTA POST /update.
 
     Uses MultipartEncoderMonitor for real network-level progress (0–98%).
-    Las credenciales salen del entorno (ver _auth_sequence); si no hay ninguna
-    configurada lanza MissingCredentials en vez de intentar la subida.
+    Prueba todas las credenciales de _auth_sequence, y si se corta la red
+    repite la subida hasta _UPLOAD_ATTEMPTS veces.
     Raises RuntimeError on auth failure, FAIL response, or unexpected response.
     """
     # motherBoard: el binario de SU revision (hw declarado por la placa). Sin
@@ -170,9 +248,31 @@ def flash_board_wifi(
 
     progress_cb('Conectando…', None)
 
-    sequence = _auth_sequence(board)
-    if not sequence:
-        raise MissingCredentials()
+    sequence = _accepted_auth_first(ip, _auth_sequence(board))
+    version_before = _get_fw_version(ip)
+    for attempt in range(1, _UPLOAD_ATTEMPTS + 1):
+        try:
+            _upload(ip, board, fw_path, sequence, progress_cb, timeout_s)
+            return
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            progress_cb(f'Conexión cortada con {ip} (intento {attempt} de '
+                        f'{_UPLOAD_ATTEMPTS}). Esperando al equipo…', 0)
+            version_now = _wait_until_back(ip)
+            if '?' not in (version_before, version_now) and version_now != version_before:
+                # Se corto la respuesta, no la subida: ya arranco con lo nuevo.
+                progress_cb('', 99)
+                return
+            if attempt == _UPLOAD_ATTEMPTS:
+                raise RuntimeError(
+                    f'Se cortó la conexión con {ip} en {_UPLOAD_ATTEMPTS} intentos. '
+                    'Acerca el equipo al router o usa el cable USB.'
+                ) from exc
+
+
+def _upload(ip: str, board: Board, fw_path: Path, sequence: list,
+            progress_cb: Callable[[str, Optional[int]], None],
+            timeout_s: float) -> None:
+    """Una subida a /update, probando las credenciales de `sequence` en orden."""
     for auth in sequence:
         with open(fw_path, 'rb') as fw_file:
             encoder = MultipartEncoder(
@@ -212,7 +312,11 @@ def flash_board_wifi(
         progress_cb('', 99)
         return
 
-    raise RuntimeError(f'Autenticación fallida en {ip} — ninguna credencial funcionó')
+    hint = '' if _has_private_credentials() else (
+        '. Este flasher no lleva la contraseña de los equipos: usa el .exe '
+        'INTERNO o abre ACTUALIZAR_POR_WIFI.cmd')
+    raise RuntimeError(
+        f'Autenticación fallida en {ip} — ninguna credencial funcionó{hint}')
 
 
 def _get_fw_version(ip: str, timeout: float = 2.0) -> str:

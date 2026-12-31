@@ -113,7 +113,11 @@ def pick_pio_env_dir(pio_dir: Path, pinned_env: Optional[str] = None,
 
 def get_firmware_base() -> Path:
     if getattr(sys, 'frozen', False):
-        return Path(sys.executable).parent / 'data' / 'firmware'
+        beside = Path(sys.executable).parent / 'data' / 'firmware'
+        bundled = get_asset_path('data', 'firmware')
+        # El .exe INTERNO lleva el firmware dentro (build_interno.py); una
+        # carpeta data/ junto al ejecutable sigue mandando.
+        return bundled if bundled.is_dir() and not beside.is_dir() else beside
     return Path(__file__).parent.parent / 'data' / 'firmware'
 
 
@@ -169,6 +173,8 @@ def apply_window_icon(root: tk.Tk) -> None:
 def load_config() -> dict:
     if getattr(sys, 'frozen', False):
         path = Path(sys.executable).parent / 'flasher_config.json'
+        if not path.exists():
+            path = get_asset_path('flasher_config.json')
     else:
         path = Path(__file__).parent.parent / 'flasher_config.json'
     if not path.exists():
@@ -805,6 +811,7 @@ class FlasherApp:
         # Tanda solo de motherBoards: no se distingue de la SensorBoard por el
         # tamano de flash (ver detector.identify_native_usb).
         self._solo_motherboard: bool = bool(cfg.get('solo_motherboard', False))
+        self._start_on_wifi: bool = cfg.get('start_tab') == 'wifi'
         self._downloading: bool = False
 
         self._build_ui()
@@ -938,6 +945,8 @@ class FlasherApp:
         wifi_frame = tk.Frame(notebook)
         notebook.add(wifi_frame, text='  WiFi  ')
         self._wifi_tab = _WifiTab(wifi_frame, self.root, self._log_line, get_firmware_base())
+        if self._start_on_wifi:
+            notebook.select(wifi_frame)
 
     # ------------------------------------------------------------------ #
     # Hotplug monitor

@@ -36,6 +36,8 @@ Firmware/flasher_tool/data/firmware/*/NO_SOBRESCRIBIR.txt
 # clangd cache (all subprojects)
 **/.cache/
 # Credentials (nunca versionar)
+web_credentials.json
+IncuNest_Flasher_INTERNO*
 **/Credentials.h
 Firmware/tools/.gemini_key
 
