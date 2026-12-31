@@ -52,6 +52,7 @@
 #include "system/power_rails.h"
 #include "system/remote_restart.h"
 #include "modules/comm/gprs_boot_policy.h"
+#include "modules/comm/tb_credentials.h"
 #include "modules/control/modem_power_cycle.h"
 #include "modules/factory_test/sim_active_store.h"
 
@@ -923,6 +924,7 @@ void GPRSProvisionResponse(const JsonObjectConst &data) {
   serializeJson(data, buffer, jsonSize);
   // logModemData("[GPRS] -> " + String(buffer));
   if (strncmp(data["status"], "SUCCESS", strlen("SUCCESS")) != 0) {
+    tb_credentials_release(TB_LINK_GPRS);
     GPRS.provision_retry_count++;
     if (GPRS.provision_retry_count <= PROVISION_MAX_RETRIES) {
       logModemData("[GPRS] -> Provision failed: " + data["errorMsg"].as<String>() +
@@ -945,30 +947,23 @@ void GPRSProvisionResponse(const JsonObjectConst &data) {
     credentials.client_id = "";
     credentials.username = data[CREDENTIALS_VALUE].as<std::string>();
     credentials.password = "";
-    GPRS.provisioned = true;
-    GPRS.device_token = credentials.username.c_str();
-    { Preferences p; p.begin(NS_GPRS, false);
-      p.putString(KEY_TOKEN,       GPRS.device_token);
-      p.putUChar (KEY_PROVISIONED, GPRS.provisioned);
-      p.end(); }
-    logModemData("[GPRS] -> Device provisioned successfully");
   } else if (strncmp(data[CREDENTIALS_TYPE], MQTT_BASIC_CRED_TYPE,
                      strlen(MQTT_BASIC_CRED_TYPE)) == 0) {
     auto credentials_value = data[CREDENTIALS_VALUE].as<JsonObjectConst>();
     credentials.client_id = credentials_value[CLIENT_ID].as<std::string>();
     credentials.username = credentials_value[CLIENT_USERNAME].as<std::string>();
     credentials.password = credentials_value[CLIENT_PASSWORD].as<std::string>();
-    GPRS.provisioned = true;
-    GPRS.device_token = credentials.username.c_str();
-    { Preferences p; p.begin(NS_GPRS, false);
-      p.putString(KEY_TOKEN,       GPRS.device_token);
-      p.putUChar (KEY_PROVISIONED, GPRS.provisioned);
-      p.end(); }
-    logModemData("[GPRS] -> Device provisioned successfully");
   } else {
     logModemData("[GPRS] -> Unexpected provision credentialsType");
+    tb_credentials_release(TB_LINK_GPRS);
     return;
   }
+  if (!tb_credentials_store(credentials.username.c_str(), GPRS.device_token)) {
+    tb_credentials_release(TB_LINK_GPRS);
+    return;
+  }
+  GPRS.provisioned = true;
+  logModemData("[GPRS] -> Device provisioned successfully");
   if (tb.connected()) {
     tb.disconnect();
   }
@@ -983,6 +978,11 @@ void TBProvision() {
       logModemData("Failed to connect");
       return;
     }
+  }
+  // Conectar por 2G puede tardar decenas de segundos: si entre tanto la WiFi ha
+  // conseguido el token o el turno, esta peticion ya no debe salir.
+  if (!tb_credentials_claim(TB_LINK_GPRS)) {
+    return;
   }
   // Connect to the ThingsBoard
   logModemData("[GPRS] -> Sending provision request to: " +
@@ -1441,6 +1441,17 @@ void GPRSPost() {
   GPRSEnsureTimeSynced();
   GPRSEnsureTimeZoneSynced();
 
+  // Alta conseguida por la WiFi con el equipo en marcha: se usa ese token en
+  // vez de pedir otro, que acabaria en IncuNest-<sn>_1.
+  if (!GPRS.provisioned && tb_credentials_adopt(GPRS.device_token)) {
+    GPRS.provisioned = true;
+    logModemData("[GPRS] -> Using the token the board already has");
+    // Una sesion "provision" abierta no sirve para publicar.
+    if (tb.connected()) {
+      tb.disconnect();
+    }
+  }
+
   if (!GPRS.provisioned) {
     if (in3.serialNumber == 0) {
       // GPRSPost() se llama cada pocos ms: sin limitar la cadencia, esta traza
@@ -1454,8 +1465,11 @@ void GPRSPost() {
       }
       return;
     }
-    if (!GPRS.provision_request_sent) {
+    if (!GPRS.provision_request_sent && tb_credentials_claim(TB_LINK_GPRS)) {
       TBProvision();
+      if (!GPRS.provision_request_sent) {
+        tb_credentials_release(TB_LINK_GPRS);
+      }
     }
     tb.loop();
   } else {
@@ -1583,12 +1597,7 @@ void GPRSPost() {
 }
 
 void GPRS_TB_Init() {
-  { Preferences p; p.begin(NS_GPRS, true);
-    GPRS.provisioned   = p.getUChar (KEY_PROVISIONED, 0);
-    if (GPRS.provisioned) {
-      GPRS.device_token = p.getString(KEY_TOKEN, "").c_str();
-    }
-    p.end(); }
+  GPRS.provisioned = tb_credentials_load(GPRS.device_token);
 }
 
 void GPRS_Handler() {
@@ -1613,6 +1622,12 @@ void GPRS_Handler() {
     // Los fallos de ThingsBoard por GPRS anteriores a la WiFi no cuentan para
     // cuando se vuelva a GPRS.
     GPRS.tbConnectFailures = 0;
+    // Un alta pedida por GPRS justo antes de volver la WiFi: hay que leer la
+    // respuesta. Si se pierde, el servidor ya tiene el nombre y la WiFi, que
+    // espera el turno, acabaria dada de alta como _1.
+    if (GPRS.post && tb_credentials_in_flight(TB_LINK_GPRS)) {
+      tb.loop();
+    }
     GPRSUpdateLocationIfDue();
     GPRSEnsureTimeSynced();
     GPRSEnsureTimeZoneSynced();

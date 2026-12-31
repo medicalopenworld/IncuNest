@@ -50,6 +50,7 @@
 #include "modules/util/retry_backoff.h"
 #include "modules/baby_profile/baby_cloud.h"
 #include "modules/baby_profile/baby_profile_store.h"
+#include "modules/comm/tb_credentials.h"
 #include "civil_time.h"
 #include "modules/util/system_clock.h"
 #include "modules/factory_test/sim_act_policy.h"
@@ -1140,12 +1141,7 @@ void WIFICheckOTA() {
 }
 
 void WIFI_TB_Init() {
-  { Preferences p; p.begin(NS_GPRS, true);
-    Wifi_TB.provisioned   = p.getUChar (KEY_PROVISIONED, 0);
-    if (Wifi_TB.provisioned) {
-      Wifi_TB.device_token = p.getString(KEY_TOKEN, "").c_str();
-    }
-    p.end(); }
+  Wifi_TB.provisioned = tb_credentials_load(Wifi_TB.device_token);
   logI("[WIFI] -> WIFI_TB_Init check provisioning: " +
        String(Wifi_TB.provisioned));
   if (Wifi_TB.provisioned) {
@@ -1162,6 +1158,7 @@ void WIFIProvisionResponse(const JsonObjectConst &data) {
   serializeJson(data, buffer, jsonSize);
 
   if (strncmp(data["status"], "SUCCESS", strlen("SUCCESS")) != 0) {
+    tb_credentials_release(TB_LINK_WIFI);
     Wifi_TB.provision_retry_count++;
     if (Wifi_TB.provision_retry_count <= PROVISION_MAX_RETRIES) {
       ESP_LOGW(TAG, "provisioning RECHAZADO (%s) - reintento %u como IncuNest-%d_%u",
@@ -1187,13 +1184,6 @@ void WIFIProvisionResponse(const JsonObjectConst &data) {
     wifi_credentials.client_id = "";
     wifi_credentials.username = data[CREDENTIALS_VALUE].as<std::string>();
     wifi_credentials.password = "";
-    Wifi_TB.provisioned = true;
-    Wifi_TB.device_token = wifi_credentials.username.c_str();
-    { Preferences p; p.begin(NS_GPRS, false);
-      p.putString(KEY_TOKEN,       Wifi_TB.device_token);
-      p.putUChar (KEY_PROVISIONED, Wifi_TB.provisioned);
-      p.end(); }
-    ESP_LOGI(TAG, "provisionado correctamente");
   } else if (strncmp(data[CREDENTIALS_TYPE], MQTT_BASIC_CRED_TYPE,
                      strlen(MQTT_BASIC_CRED_TYPE)) == 0) {
     auto credentials_value = data[CREDENTIALS_VALUE].as<JsonObjectConst>();
@@ -1202,17 +1192,18 @@ void WIFIProvisionResponse(const JsonObjectConst &data) {
         credentials_value[CLIENT_USERNAME].as<std::string>();
     wifi_credentials.password =
         credentials_value[CLIENT_PASSWORD].as<std::string>();
-    Wifi_TB.provisioned = true;
-    Wifi_TB.device_token = wifi_credentials.username.c_str();
-    { Preferences p; p.begin(NS_GPRS, false);
-      p.putString(KEY_TOKEN,       Wifi_TB.device_token);
-      p.putUChar (KEY_PROVISIONED, Wifi_TB.provisioned);
-      p.end(); }
-    logI("[WIFI] -> Device provisioned successfully");
   } else {
     logI("[WIFI] -> Unexpected provision credentialsType");
+    tb_credentials_release(TB_LINK_WIFI);
     return;
   }
+  if (!tb_credentials_store(wifi_credentials.username.c_str(),
+                            Wifi_TB.device_token)) {
+    tb_credentials_release(TB_LINK_WIFI);
+    return;
+  }
+  Wifi_TB.provisioned = true;
+  ESP_LOGI(TAG, "provisionado correctamente");
   if (tb_wifi.connected()) {
     tb_wifi.disconnect();
   }
@@ -1227,6 +1218,11 @@ void WIFITBProvision() {
       ESP_LOGW(TAG, "no se pudo abrir la conexion de provisioning");
       return;
     }
+  }
+  // Si mientras se conectaba la GPRS ha conseguido el token o el turno, esta
+  // peticion ya no debe salir.
+  if (!tb_credentials_claim(TB_LINK_WIFI)) {
+    return;
   }
   // Connect to the ThingsBoard
   logI("[WIFI] -> Sending provision request to: " + String(THINGSBOARD_SERVER));
@@ -2078,15 +2074,26 @@ void WIFI_TB_OTA() {
 #endif
 
     if (!Wifi_TB.provisioned) {
-      if (in3.serialNumber == 0) {
+      if (tb_credentials_adopt(Wifi_TB.device_token)) {
+        // Alta conseguida por GPRS con el equipo en marcha: se usa ese token en
+        // vez de pedir otro, que acabaria en IncuNest-<sn>_1.
+        Wifi_TB.provisioned = true;
+        ESP_LOGI(TAG, "la placa ya tiene token: no se pide otra alta");
+        // Una sesion "provision" abierta no sirve para publicar.
+        if (tb_wifi.connected()) {
+          tb_wifi.disconnect();
+        }
+      } else if (in3.serialNumber == 0) {
         ESP_LOGW(TAG, "SIN NUMERO DE SERIE (0): no se puede provisionar. El "
                     "flasher lo escribe en NVS (mb_cfg/serial).");
       } else if (!Wifi_TB.provision_request_sent &&
-                 backoff_due(&s_provisionBackoff, millis())) {
+                 backoff_due(&s_provisionBackoff, millis()) &&
+                 tb_credentials_claim(TB_LINK_WIFI)) {
         WIFITBProvision();
         if (Wifi_TB.provision_request_sent) {
           backoff_ok(&s_provisionBackoff);
         } else {
+          tb_credentials_release(TB_LINK_WIFI);
           backoff_failed(&s_provisionBackoff, millis());
           ESP_LOGW(TAG, "provisioning: siguiente intento en %u s",
                    (unsigned)(s_provisionBackoff.delay_ms / 1000u));
