@@ -1612,7 +1612,7 @@ manual power cycle on 2026-11-30 (`boot_count` 270 -> 271) it reported
     `WIFI_EN,0` on the console without restarting, and confirm that data over
     GPRS reaches the same device and that no `_1` is created.
 
-## 36. Display tearing on every screen change — FIXED (Display_HMI 4.16.1, benched); flash writes still disturb the panel
+## 36. Display tearing and flicker on every screen change — FIXED (Display_HMI 4.16.1 and 4.16.2, benched); network bursts and flash writes still disturb the panel
 
 Two different faults were reported as "tear / flicker". Both were measured on
 the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
@@ -1642,6 +1642,57 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
 
 *   **Not verified**: with treatment running, with alarms on screen, with the
     PPG trace, and with `DISPLAY_ROTATE_180 = 1` (it only compiles).
+
+### Slow response and flash of both screens — fixed in 4.16.2
+
+*   **Symptom** (4.16.1, seen on the bench unit): the display felt slower than
+    4.16.0, and a screen change still flickered once and recovered.
+*   **Cause of the slowness**: with two framebuffers nothing is shown until the
+    repaint is complete. The repaint takes the same time, but the first visible
+    change went from 20-60 ms after the touch to 170-470 ms.
+*   **Cause of the flicker**: screens changed with a 500 ms fade, and each step
+    of the fade repaints both screens in 150-690 ms. Only three steps fitted:
+    the old screen again, one mixture of the two, and the new one. It was the
+    same in 4.16.0. The alarm centre also opened as an empty card for ~0.7 s,
+    until the board sent the log.
+*   **Fix**:
+    *   screens change with no animation, in one repaint. Touches are ignored
+        for 400 ms after a change, which LVGL did during the fade, so a double
+        tap does not press the new screen;
+    *   the alarm centre opens with the active alarms, and only the log section
+        waits for the board;
+    *   the menu background is opaque and its tiles have no shadow, so the main
+        screen is not drawn underneath.
+*   **Touch to first visible change / to finished screen**, in ms, same tour of
+    the screens:
+
+    | | 4.16.0 | 4.16.1 | 4.16.2 |
+    |---|---|---|---|
+    | Open menu | 45 / 465 | 470 / 470 | 230 / 230 |
+    | Menu to Settings | 20 / 975 | 60 / 980 | 200 / 200 |
+    | Settings to main | 40 / 840 | 245 / 860 | 195 / 195 |
+    | Open alarms | 55 / 1000 | 335 / 1115 | 415 / 1195 |
+    | Close alarms | 35 / 180 | 195 / 195 | 190 / 190 |
+    | Lock | 55 / 800 | 250-410 / 840-1000 | 195 / 195 |
+
+    For the alarm centre, 4.16.2 shows the active alarms at 415 ms; the two
+    earlier versions showed them only at the end.
+*   **Same with one or two framebuffers**: scrolling the alarm log (3.4 steps/s,
+    slow in both) and the unlock ring (14-15 steps/s).
+*   **Tried and dropped**: LVGL with `-O2` (the menu went from 460 to 590 ms)
+    and LVGL's drawing code in internal RAM (free internal RAM fell to 9 KB).
+
+### Network bursts — open
+
+*   While the WiFi and TCP/IP tasks are busy, copying from PSRAM becomes about
+    three times slower for 3-5 ms. Refilling a bounce buffer then takes 1.6 ms
+    out of the 0.98 available, the driver loses one DMA interrupt and the rest
+    of that frame is wrong. The next VSYNC repairs it.
+*   It happened with one and with two framebuffers, and only when the bench
+    script sent an HTTP request. There were none in 4 minutes at rest and none
+    in 15 tours of the screens (over 5 minutes) without requests.
+*   **When measuring**: drive the display with `POST /debug/ui?auto=<rounds>`.
+    One HTTP request per touch produced 27-70 bad refills per run by itself.
 
 ### Flash writes — open
 

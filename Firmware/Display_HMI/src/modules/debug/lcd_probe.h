@@ -8,6 +8,7 @@
 //           viejo y nuevo. Solo cuentan las filas cuyos pixeles CAMBIAN.
 //  - STALE: la ISR que rellena los bounce buffers llega tarde y el DMA repite
 //           lo que ya habia enviado. Se cruza con las operaciones de flash.
+#include <stddef.h>
 #include <stdint.h>
 
 #if LCD_PROBE
@@ -28,4 +29,23 @@ void lcd_probe_swap(int fb);
 void lcd_probe_pattern_start(uint32_t ms);
 void lcd_probe_pattern_tick(void); // con LVGL_Lock
 void lcd_probe_log(void);
+void lcd_probe_auto_start(int rounds);
+void lcd_probe_scroll_start(uint32_t ms);
+int lcd_probe_auto_left(void);
+bool lcd_probe_auto_tick(int *x, int *y, uint32_t *ms);
+
+// Traza ligera (modo por defecto): tiempos de cada repintado, toques, rearmes
+// del panel, flash y margen del relleno, en RAM y por HTTP (GET /debug/lcd).
+// La comparacion pixel a pixel de TEAR frena el pintado: va aparte (full=1).
+extern volatile bool g_lcdProbeFull;
+extern volatile bool g_lcdProbeThumbs;
+void lcd_probe_t_begin(void);
+void lcd_probe_t_waited(void);
+void lcd_probe_t_synced(uint32_t px);
+void lcd_probe_t_flush_in(void);
+void lcd_probe_t_flush_out(uint32_t px, bool last, const uint16_t *fb);
+void lcd_probe_t_event(char kind, int a, int b); // T toque, X rearme, G glitch
+size_t lcd_probe_trace_text(char *out, size_t cap); // y vacia la traza
+const uint8_t *lcd_probe_thumbs(size_t *len);
+void lcd_probe_thumbs_reset(void);
 #endif

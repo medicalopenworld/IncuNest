@@ -514,6 +514,38 @@ void configWifiServer() {
     free(px);
   });
 
+#if LCD_PROBE
+  // GET /debug/lcd -> traza de texto; ?thumbs=1 -> miniaturas en binario.
+  wifiServer.on("/debug/lcd", HTTP_GET, []() {
+    if (!wifiServer.authenticate(WEB_SERVER_USERNAME, WEB_SERVER_PASSWORD)) {
+      return wifiServer.requestAuthentication();
+    }
+    wifiServer.sendHeader("Connection", "close");
+    const char *p;
+    size_t len = 0;
+    char *txt = nullptr;
+    if (wifiServer.hasArg("thumbs")) {
+      p = (const char *)lcd_probe_thumbs(&len);
+    } else {
+      const size_t cap = 128 * 1024;
+      txt = (char *)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+      if (!txt) {
+        wifiServer.send(503, "text/plain", "sin PSRAM");
+        return;
+      }
+      len = lcd_probe_trace_text(txt, cap);
+      p = txt;
+    }
+    wifiServer.setContentLength(len);
+    wifiServer.send(200, "application/octet-stream", "");
+    for (size_t off = 0; off < len; off += 8192) {
+      wifiServer.sendContent(p + off, len - off < 8192 ? len - off : 8192);
+      if (!wifiServer.client().connected()) break;
+    }
+    free(txt);
+  });
+#endif
+
 #if HMI_DEBUG_UI_AUTOMATION
   // ---- Remote UI driving, for the user manual's screenshots ----
   // Only in the hmi_screenshots build (platformio.ini): a simulated touch
@@ -595,6 +627,16 @@ void configWifiServer() {
 #if LCD_PROBE
     if (wifiServer.hasArg("pattern"))
       lcd_probe_pattern_start((uint32_t)wifiServer.arg("pattern").toInt());
+    if (wifiServer.hasArg("scroll"))
+      lcd_probe_scroll_start((uint32_t)wifiServer.arg("scroll").toInt());
+    if (wifiServer.hasArg("auto"))
+      lcd_probe_auto_start(wifiServer.arg("auto").toInt());
+    if (wifiServer.hasArg("full"))
+      g_lcdProbeFull = wifiServer.arg("full").toInt() != 0;
+    if (wifiServer.hasArg("thumbs")) {
+      lcd_probe_thumbs_reset();
+      g_lcdProbeThumbs = wifiServer.arg("thumbs").toInt() != 0;
+    }
 #endif
     const int cur = (int)g_lang;
     const char *code =

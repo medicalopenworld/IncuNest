@@ -41,6 +41,7 @@
 #include "alarm_audio_pattern.h"
 #include "main.h"
 #include "ui.h"
+#include "ui_helpers.h"
 #include <PCA9557.h>
 #include <SPI.h>
 #include <TAMC_GT911.h>
@@ -311,6 +312,9 @@ void lcd_diagnostics_log() {
     // Red de seguridad: un ciclo perdido puede dejar la imagen desplazada
     // para siempre; se rearma la transmision (lcd_recover.h).
     LCD_RequestRestart();
+#if LCD_PROBE
+    lcd_probe_t_event('G', slow_frames, frame_mismatch);
+#endif
     ESP_LOGW("LCD_DIAG",
              "GLITCH DETECTED — underruns=%lu  slow_frames=%lu/%lu  "
              "frame_finish=%lu (mismatch=%ld)  worst_frame=%.1fms (%.1f fps)",
@@ -374,6 +378,10 @@ static void lcd_fb_copy(uint16_t *dst, const uint16_t *src, const LcdRect &a) {
 // Antes de pintar: esperar a que el panel haya soltado el framebuffer de atras
 // y ponerlo al dia con lo que cambio en el repintado anterior.
 static void lcd_render_start(lv_disp_drv_t *drv) {
+#if LCD_PROBE
+  lcd_probe_t_begin();
+  uint32_t probePx = 0;
+#endif
   if (s_fbSwapPending) {
     const uint32_t t0 = millis();
     // El tope solo se alcanza si el panel deja de leer (escritura de flash
@@ -382,6 +390,9 @@ static void lcd_render_start(lv_disp_drv_t *drv) {
       xSemaphoreTake(s_fbFrameSem, pdMS_TO_TICKS(25));
     s_fbSwapPending = false;
   }
+#if LCD_PROBE
+  lcd_probe_t_waited();
+#endif
   lv_disp_t *d = _lv_refr_get_disp_refreshing();
   for (int i = 0; i < s_fbPrevDirty.n; i++) {
     const LcdRect &p = s_fbPrevDirty.r[i];
@@ -394,11 +405,13 @@ static void lcd_render_start(lv_disp_drv_t *drv) {
     if (covered) continue;
 #if LCD_PROBE
     lcd_probe_write(s_fbBack);
+    probePx += (uint32_t)(p.x2 - p.x1 + 1) * (p.y2 - p.y1 + 1);
 #endif
     lcd_fb_copy(s_fb[s_fbBack], s_fb[s_fbBack ^ 1], p);
   }
   lcd_dirty_clear(&s_fbPrevDirty);
 #if LCD_PROBE
+  lcd_probe_t_synced(probePx);
   lcd_probe_refresh_begin();
 #endif
 }
@@ -414,7 +427,7 @@ void my_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area,
   int py1 = 480, py2 = -1;
   uint32_t pchg = 0;
   const int pw = offsetx2 - offsetx1 + 1;
-  {
+  if (g_lcdProbeFull) {
     const uint16_t *src = (const uint16_t *)color_p;
     for (int y = offsety1; y <= offsety2; y++, src += pw) {
       const uint16_t *d = s_fb[s_fbBack] + y * DISPLAY_WIDTH + offsetx1;
@@ -425,6 +438,7 @@ void my_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area,
     }
   }
   lcd_probe_write(s_fbBack);
+  lcd_probe_t_flush_in();
 #endif
 #if LCD_NUM_FBS > 1
   {
@@ -450,8 +464,11 @@ void my_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area,
                             offsety2 + 1, color_p);
 #endif
 #if LCD_PROBE
-  lcd_probe_strip(s_fbBack, py1, py2, pchg,
-                  (uint32_t)pw * (offsety2 - offsety1 + 1));
+  if (g_lcdProbeFull)
+    lcd_probe_strip(s_fbBack, py1, py2, pchg,
+                    (uint32_t)pw * (offsety2 - offsety1 + 1));
+  lcd_probe_t_flush_out((uint32_t)pw * (offsety2 - offsety1 + 1),
+                        lv_disp_flush_is_last(disp), s_fb[s_fbBack]);
 #endif
 #if LCD_NUM_FBS > 1
   if (lv_disp_flush_is_last(disp)) {
@@ -503,11 +520,31 @@ void my_touchpad_read(lv_indev_drv_t *indev_driver, lv_indev_data_t *data) {
   // "not touched" frames (~30ms at 10ms/frame) before reporting RELEASED.
   const uint8_t DEBOUNCE_FRAMES = 3;
 
+  // Un doble toque no debe pulsar la pantalla que acaba de aparecer. Antes lo
+  // evitaba LVGL, que no lee el tactil mientras dura un fundido.
+  constexpr uint32_t SCREEN_CHANGE_GUARD_MS = 400;
+  if (ui_screen_changed_ms &&
+      lv_tick_elaps(ui_screen_changed_ms) < SCREEN_CHANGE_GUARD_MS) {
+#if HMI_DEBUG_UI_AUTOMATION
+    touch_sim_poll(millis()); // el dedo simulado tambien corre
+#endif
+    releaseCount = DEBOUNCE_FRAMES;
+    data->state = LV_INDEV_STATE_REL;
+    return;
+  }
+
 #if HMI_DEBUG_UI_AUTOMATION
   // Simulated finger from POST /debug/touch: it wins over the panel while it
   // is down, and LVGL treats it as a real touch (click feedback, inactivity
   // reset, long press). Its release is reported at once, without debounce.
   const TouchSimPoint sim = touch_sim_poll(millis());
+#if LCD_PROBE
+  static bool simWas = false;
+  if (sim.pressed != simWas) {
+    simWas = sim.pressed;
+    lcd_probe_t_event(simWas ? 'T' : 'L', sim.x, sim.y);
+  }
+#endif
   if (sim.pressed) {
     releaseCount = DEBOUNCE_FRAMES;
     lastX = sim.x;
@@ -3933,7 +3970,7 @@ void update_alarm_panels() {
 // Event handler for Heater Error Click
 static void HeaterError_event_handler(lv_event_t *e) {
   // Go to Alarms Screen
-  _ui_screen_change(&ui_ScreenAlarms, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0,
+  _ui_screen_change(&ui_ScreenAlarms, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                     &ui_ScreenAlarms_screen_init);
   lv_tabview_set_act(ui_AlarmsTabview, 1,
                      LV_ANIM_OFF); // Go to Description Tab (Page 1)
@@ -4534,19 +4571,19 @@ void UI_RaiseAlarmIndicators(void) {
 
 void Settings_cb(lv_event_t *e) {
   reset_alarm_detail_state();
-  _ui_screen_change(&ui_ScreenSettings, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0,
+  _ui_screen_change(&ui_ScreenSettings, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                     &ui_ScreenSettings_screen_init);
 }
 
 void SPO2Button_cb(lv_event_t *e) {
   reset_alarm_detail_state();
-  _ui_screen_change(&ui_ScreenPulseOxi, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0,
+  _ui_screen_change(&ui_ScreenPulseOxi, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                     &ui_ScreenPulseOxi_screen_init);
 }
 
 void ChartButton_cb(lv_event_t *e) {
   reset_alarm_detail_state();
-  _ui_screen_change(&ui_ScreenCharts, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0,
+  _ui_screen_change(&ui_ScreenCharts, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                     &ui_ScreenCharts_screen_init);
 
   if (g_ui_initialized) {
@@ -4593,23 +4630,23 @@ void AlarmLockCont_cb(lv_event_t *e) {
 }
 
 void ImgButton2_cb(lv_event_t *e) {
-  _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0,
+  _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                     &ui_ScreenMain_screen_init);
 }
 
 void ImgButton7_cb(lv_event_t *e) {
   reset_alarm_detail_state();
-  _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0,
+  _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                     &ui_ScreenMain_screen_init);
 }
 
 void ImgButton8_cb(lv_event_t *e) {
-  _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0,
+  _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                     &ui_ScreenMain_screen_init);
 }
 
 void ImgButton9_cb(lv_event_t *e) {
-  _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_FADE_ON, 500, 0,
+  _ui_screen_change(&ui_ScreenMain, LV_SCR_LOAD_ANIM_NONE, 0, 0,
                     &ui_ScreenMain_screen_init);
 }
 
@@ -4969,7 +5006,10 @@ void UI_Task(void *pvParameters) {
 #if LCD_NUM_FBS > 1
   disp_drv.render_start_cb = lcd_render_start;
 #elif LCD_PROBE
-  disp_drv.render_start_cb = [](lv_disp_drv_t *) { lcd_probe_refresh_begin(); };
+  disp_drv.render_start_cb = [](lv_disp_drv_t *) {
+    lcd_probe_t_begin();
+    lcd_probe_refresh_begin();
+  };
 #endif
 #if LCD_PROBE
   lcd_probe_init(g_lcd_bounce_lines);
@@ -5357,6 +5397,12 @@ void UI_Task(void *pvParameters) {
     pwroff_update();
 #if LCD_PROBE
     lcd_probe_pattern_tick();
+    {
+      int x, y;
+      uint32_t ms;
+      if (lcd_probe_auto_tick(&x, &y, &ms))
+        touch_sim_push(x, y, ms, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    }
 #endif
 
     // Gestión de estado de botones de Audio — deshabilitada (UI oculta
