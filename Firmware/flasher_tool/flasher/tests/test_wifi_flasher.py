@@ -8,6 +8,15 @@ from detector import Board
 from wifi_flasher import WifiBoard, flash_board_wifi, _board_from_hostname, _sn_from_hostname
 
 
+@pytest.fixture(autouse=True)
+def _sin_red(monkeypatch):
+    # flash_board_wifi pregunta al equipo antes de subir (que credencial acepta
+    # y que version lleva). Aqui no hay equipo: el orden se queda como estaba.
+    monkeypatch.setattr(wifi_flasher, '_accepted_auth_first', lambda ip, seq: seq)
+    monkeypatch.setattr(wifi_flasher, '_wait_until_back', lambda ip: '?')
+    monkeypatch.setattr(wifi_flasher, '_FILE_CREDENTIALS', [])
+
+
 @pytest.fixture
 def firmware_base(tmp_path):
     for folder in ('motherboard', 'display_hmi'):
@@ -67,6 +76,7 @@ class TestFlashBoardWifi:
         monkeypatch.setattr(wifi_flasher, '_WEB_PASS', 'no-es-real-1')
         monkeypatch.setattr(wifi_flasher, '_WEB_USER_LEGACY', 'in3admin')
         monkeypatch.setattr(wifi_flasher, '_WEB_PASS_LEGACY', 'no-es-real-2')
+        monkeypatch.setattr(wifi_flasher, '_get_fw_version', lambda ip: '?')
 
     def _ok_response(self):
         r = MagicMock()
@@ -104,16 +114,17 @@ class TestFlashBoardWifi:
     def test_motherboard_falls_back_to_no_auth(self, firmware_base):
         with patch('wifi_flasher.requests.post',
                    side_effect=[self._401_response(), self._401_response(),
-                                 self._ok_response()]) as mp:
+                                 self._401_response(), self._ok_response()]) as mp:
             flash_board_wifi('192.168.1.1', Board.MOTHERBOARD, firmware_base,
                              lambda m, p: None)
 
-        assert mp.call_count == 3
-        assert mp.call_args_list[2].kwargs['auth'] is None
+        assert mp.call_count == 4
+        assert mp.call_args_list[2].kwargs['auth'].username == 'incunest'
+        assert mp.call_args_list[3].kwargs['auth'] is None
 
     def test_display_hmi_does_not_fall_back_to_no_auth(self, firmware_base):
         with patch('wifi_flasher.requests.post',
-                   side_effect=[self._401_response(), self._401_response()]):
+                   side_effect=[self._401_response()] * 3):
             with pytest.raises(RuntimeError, match='utenticaci'):
                 flash_board_wifi('192.168.1.1', Board.DISPLAY_HMI, firmware_base,
                                  lambda m, p: None)
@@ -369,6 +380,7 @@ class TestMotherboardRevisionOverWifi:
         monkeypatch.setattr(wifi_flasher, '_WEB_PASS', 'no-es-real-1')
         monkeypatch.setattr(wifi_flasher, '_WEB_USER_LEGACY', None)
         monkeypatch.setattr(wifi_flasher, '_WEB_PASS_LEGACY', None)
+        monkeypatch.setattr(wifi_flasher, '_get_fw_version', lambda ip: '?')
 
     @pytest.fixture
     def base(self, tmp_path):
@@ -417,3 +429,136 @@ class TestMotherboardRevisionOverWifi:
         with patch('wifi_flasher.requests.get', return_value=r):
             wb = _probe_ip('192.168.1.5')
         assert wb.board == Board.MOTHERBOARD and wb.hw == 19
+
+
+# ── Credenciales, reintentos y equipo simulado ────────────────────────────
+
+import base64
+import json
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import requests
+
+_ACCEPTED_AUTH_FIRST = wifi_flasher._accepted_auth_first
+
+
+class _Equipo:
+    """Servidor local que contesta como un equipo con una credencial concreta."""
+
+    def __init__(self, user, password, cortes=0, open_index=False):
+        good = 'Basic ' + base64.b64encode(f'{user}:{password}'.encode()).decode()
+        self.subidas = []
+        self.version = '1.0.0'
+        equipo = self
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def log_message(self, *a):
+                pass
+
+            def _send(self, code, body=b''):
+                self.send_response(code)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path == '/get_fw_version':
+                    self._send(200, json.dumps({'version': equipo.version}).encode())
+                elif open_index or self.headers.get('Authorization') == good:
+                    self._send(200, b'pagina')
+                else:
+                    self._send(401)
+
+            def do_POST(self):
+                left = int(self.headers['Content-Length'])
+                while left > 0:
+                    left -= len(self.rfile.read(min(left, 65536)))
+                ok = self.headers.get('Authorization') == good
+                equipo.subidas.append(ok)
+                if len(equipo.subidas) <= cortes:
+                    self.close_connection = True
+                    self.connection.close()
+                    return
+                self._send(200 if ok else 401, b'OK' if ok else b'')
+
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.srv.handle_error = lambda *a: None
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.ip = f'127.0.0.1:{self.srv.server_port}'
+
+
+class TestCredencialesYReintentos:
+    @pytest.fixture(autouse=True)
+    def _setup(self, monkeypatch):
+        for name in ('_WEB_USER', '_WEB_PASS', '_WEB_USER_LEGACY', '_WEB_PASS_LEGACY'):
+            monkeypatch.setattr(wifi_flasher, name, None)
+        monkeypatch.setattr(wifi_flasher, '_accepted_auth_first', _ACCEPTED_AUTH_FIRST)
+        monkeypatch.setattr(wifi_flasher, '_FILE_CREDENTIALS', [('a', 'no-es-real')])
+
+    @pytest.mark.parametrize('board', [Board.MOTHERBOARD, Board.DISPLAY_HMI])
+    @pytest.mark.parametrize('cred', [('a', 'no-es-real'), ('incunest', 'changeme')])
+    def test_encuentra_la_credencial_con_una_sola_subida(self, firmware_base, board, cred):
+        eq = _Equipo(*cred)
+        flash_board_wifi(eq.ip, board, firmware_base, lambda m, p: None)
+        assert eq.subidas == [True]
+
+    def test_si_la_pagina_no_pide_credencial_prueba_todas_en_update(self, firmware_base):
+        eq = _Equipo('incunest', 'changeme', open_index=True)
+        flash_board_wifi(eq.ip, Board.DISPLAY_HMI, firmware_base, lambda m, p: None)
+        assert eq.subidas == [False, True]
+
+    def test_reintenta_si_se_corta_la_red(self, firmware_base):
+        eq = _Equipo('a', 'no-es-real', cortes=2)
+        msgs = []
+        flash_board_wifi(eq.ip, Board.DISPLAY_HMI, firmware_base, lambda m, p: msgs.append(m))
+        assert len(eq.subidas) == 3
+        assert any('intento 2 de 3' in m for m in msgs)
+
+    def test_se_rinde_tras_los_intentos(self, firmware_base):
+        eq = _Equipo('a', 'no-es-real', cortes=99)
+        with pytest.raises(RuntimeError, match='3 intentos'):
+            flash_board_wifi(eq.ip, Board.DISPLAY_HMI, firmware_base, lambda m, p: None)
+        assert len(eq.subidas) == 3
+
+    def test_corte_con_version_nueva_es_exito(self, firmware_base, monkeypatch):
+        eq = _Equipo('a', 'no-es-real', cortes=99)
+        monkeypatch.setattr(wifi_flasher, '_wait_until_back', lambda ip: '2.0.0')
+        flash_board_wifi(eq.ip, Board.DISPLAY_HMI, firmware_base, lambda m, p: None)
+        assert len(eq.subidas) == 1
+
+    def test_contrasena_desconocida_no_se_reintenta(self, firmware_base):
+        eq = _Equipo('otro', 'otra')
+        with pytest.raises(RuntimeError, match='ninguna credencial') as e:
+            flash_board_wifi(eq.ip, Board.DISPLAY_HMI, firmware_base, lambda m, p: None)
+        assert eq.subidas == [False, False]
+        assert 'INTERNO' not in str(e.value)
+
+    def test_sin_credenciales_privadas_dice_que_usar(self, firmware_base, monkeypatch):
+        monkeypatch.setattr(wifi_flasher, '_FILE_CREDENTIALS', [])
+        eq = _Equipo('otro', 'otra')
+        with pytest.raises(RuntimeError, match='INTERNO'):
+            flash_board_wifi(eq.ip, Board.DISPLAY_HMI, firmware_base, lambda m, p: None)
+
+    def test_no_repite_credenciales(self, monkeypatch):
+        monkeypatch.setattr(wifi_flasher, '_WEB_USER_LEGACY', 'incunest')
+        monkeypatch.setattr(wifi_flasher, '_WEB_PASS_LEGACY', 'changeme')
+        seq = wifi_flasher._auth_sequence(Board.DISPLAY_HMI)
+        assert [a.username for a in seq] == ['incunest', 'a']
+
+    def test_lee_el_fichero_empaquetado_y_gana_el_de_al_lado(self, tmp_path, monkeypatch):
+        dentro, fuera = tmp_path / 'mei', tmp_path / 'exe'
+        dentro.mkdir(); fuera.mkdir()
+        monkeypatch.setattr(sys, 'frozen', True, raising=False)
+        monkeypatch.setattr(sys, '_MEIPASS', str(dentro), raising=False)
+        monkeypatch.setattr(sys, 'executable', str(fuera / 'f.exe'))
+        assert wifi_flasher._load_file_credentials() == []
+        (dentro / 'web_credentials.json').write_text('[{"user":"d","password":"1"}]')
+        assert wifi_flasher._load_file_credentials() == [('d', '1')]
+        (fuera / 'web_credentials.json').write_text('roto')
+        assert wifi_flasher._load_file_credentials() == [('d', '1')]
+        (fuera / 'web_credentials.json').write_text('[{"user":"f","password":"2"}]')
+        assert wifi_flasher._load_file_credentials() == [('f', '2')]
