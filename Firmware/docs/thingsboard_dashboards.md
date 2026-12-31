@@ -371,9 +371,9 @@ binario. Verificado sobre los binarios reales:
 
 **Regla operativa:** el binario de fábrica nunca va a
 `flasher_tool/data/firmware/` ni como asset de release. Lo que se distribuye
-es el entorno sin sufijo. En un build de campo `sim_act` da WARN
-`solo fabrica`, que es lo correcto: ese firmware no tiene por qué activar
-SIMs.
+es el entorno sin sufijo. En un build de campo `sim_act` no activa la SIM: da
+PASS si ya consta activada en la placa y WARN `activacion sin confirmar (sin
+2G)` si no.
 
 Pendiente aparte: el binario de fábrica sigue llevando la clave y llega al
 portátil de quien monte. Con una tirada de 200 unidades eso son varias

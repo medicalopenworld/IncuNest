@@ -59,6 +59,8 @@
 
 #include "factory_test_hw.h"
 #include "ftest_sim_activation.h"
+#include "sim_act_policy.h"
+#include "sim_active_store.h"
 #include "main.h"
 #include "modules/sensorboard_comm/sensorboard_comm.h"
 #include "modules/sensors/sensor_source.h"
@@ -819,21 +821,27 @@ static FtestStatus ftest_gsm_signal(char *detail, FtestCascade *cascade,
 // gsm_net SKIP en cascada si no hay SIM (no tiene sentido esperar adjunto de
 // red sin SIM); si hay SIM pero se agota el plazo, es un AVISO -- fabrica
 // puede no tener cobertura celular en la nave, y eso no es un fallo de la
-// placa (shared-factory-test-bench, "Estado nuevo WARN"). Depende de gsm_sim,
-// igual que gsm_signal.
+// placa (shared-factory-test-bench, "Estado nuevo WARN"). Con WiFi se omite,
+// igual que gsm_signal. Depende de gsm_sim, igual que gsm_signal.
 static FtestStatus ftest_gsm_net(char *detail, FtestCascade *cascade,
                                   uint32_t elapsed_ms) {
-  if (cascade->gsm_sim == FTEST_DEP_FAILED) {
+  switch (gsm_net_decide(cascade->gsm_sim == FTEST_DEP_FAILED,
+                         WIFIIsConnected(), GPRS.post, elapsed_ms,
+                         FTEST_CONN_TIMEOUT_MS)) {
+  case GSM_NET_SKIP_NO_SIM:
     D("sin sim");
     return FTEST_SKIP;
-  }
-  if (GPRS.post) {
+  case GSM_NET_SKIP_WIFI:
+    D("con wifi");
+    return FTEST_SKIP;
+  case GSM_NET_PASS:
     D("ok");
     return FTEST_PASS;
-  }
-  if (elapsed_ms >= FTEST_CONN_TIMEOUT_MS) {
+  case GSM_NET_WARN_NO_NET:
     D("sin red");
     return FTEST_WARN;
+  case GSM_NET_WAIT:
+    break;
   }
   return FTEST_RUNNING;
 }
@@ -947,6 +955,10 @@ static FtestStatus ftest_littlefs(char *detail, FtestCascade *, uint32_t) {
 //    motivo. No sabemos el estado de la SIM y no es un fallo de la placa;
 //    se repite con red.
 //
+// Fabrica 2026-12-29: si no se puede preguntar pero esa misma SIM ya consta
+// activada (sim_active_store.h), es PASS. La decision esta en
+// sim_act_policy.h.
+//
 // El trabajo real (TLS + dos peticiones) lo hace una tarea aparte
 // (ftest_sim_activation.cpp): este cuerpo la arranca UNA vez, cuando ya tiene
 // las dos cosas que necesita -- ICCID leido del modem y WiFi levantada -- y a
@@ -956,48 +968,74 @@ static bool sim_is_onomondo(void) {
   return GPRS.CCID.startsWith(ONOMONDO_ICCID_PREFIX);
 }
 
+static SimActApi sim_act_api_state(void) {
+  switch (ftest_sim_activation_state()) {
+  case FTEST_SIM_RUNNING:
+    return SIM_ACT_API_RUNNING;
+  case FTEST_SIM_ALREADY_ACTIVE:
+  case FTEST_SIM_ACTIVATED:
+    return SIM_ACT_API_ACTIVE;
+  case FTEST_SIM_ERROR:
+    return SIM_ACT_API_REJECTED;
+  case FTEST_SIM_UNREACHABLE:
+    return SIM_ACT_API_UNREACHABLE;
+  case FTEST_SIM_IDLE:
+    break;
+  }
+  return SIM_ACT_API_IDLE;
+}
+
 static FtestStatus ftest_sim_act(char *detail, FtestCascade *cascade,
                                   uint32_t elapsed_ms) {
-  if (cascade->gsm_sim == FTEST_DEP_FAILED) {
+  SimActInputs in = {};
+  in.sim_failed = cascade->gsm_sim == FTEST_DEP_FAILED;
+  in.iccid_known = GPRS.CCID.length() > 0;
+  in.is_onomondo = sim_is_onomondo();
+  in.api_available = ftest_sim_activation_available();
+  in.api = sim_act_api_state();
+  in.known_active = in.is_onomondo && sim_active_is(GPRS.CCID.c_str());
+  in.wifi = WIFIIsConnected();
+  in.elapsed_ms = elapsed_ms;
+  in.timeout_ms = FTEST_SIM_ACT_TIMEOUT_MS;
+
+  // El motivo importa en banco: "sin wifi" es de la nave, "sin respuesta" es de
+  // la API o de la clave.
+  switch (sim_act_decide(&in)) {
+  case SIM_ACT_SKIP_NO_SIM:
     D("sin sim");
     return FTEST_SKIP;
-  }
-  if (GPRS.CCID.length() > 0 && !sim_is_onomondo()) {
+  case SIM_ACT_SKIP_OTHER_SIM:
     D("sim no onomondo");
     return FTEST_SKIP;
-  }
-
-  switch (ftest_sim_activation_state()) {
-    case FTEST_SIM_ALREADY_ACTIVE:
-    case FTEST_SIM_ACTIVATED:
-      D("%s", ftest_sim_activation_detail());
-      return FTEST_PASS;
-    case FTEST_SIM_ERROR:
-      D("%s", ftest_sim_activation_detail());
-      return FTEST_FAIL;
-    case FTEST_SIM_UNREACHABLE:
-      D("%s", ftest_sim_activation_detail());
-      return FTEST_WARN;
-    case FTEST_SIM_RUNNING:
-      break; // peticion en vuelo: seguimos esperando
-    case FTEST_SIM_IDLE:
-      if (GPRS.CCID.length() > 0 && WIFIIsConnected()) {
-        ftest_sim_activation_start(GPRS.CCID.c_str());
-      }
-      break;
-  }
-
-  if (elapsed_ms >= FTEST_SIM_ACT_TIMEOUT_MS) {
-    // Distinguir el motivo importa en banco: "sin wifi" es un problema de la
-    // nave, "sin respuesta" es de la API o de la clave.
-    if (GPRS.CCID.length() == 0) {
-      D("sin iccid");
-    } else if (!WIFIIsConnected()) {
-      D("sin wifi");
-    } else {
-      D("sin respuesta");
-    }
+  case SIM_ACT_PASS_API:
+    D("%s", ftest_sim_activation_detail());
+    return FTEST_PASS;
+  case SIM_ACT_PASS_KNOWN:
+    D("ya activada (comprobada antes)");
+    return FTEST_PASS;
+  case SIM_ACT_FAIL_API:
+    D("%s", ftest_sim_activation_detail());
+    return FTEST_FAIL;
+  case SIM_ACT_WARN_API:
+    D("%s", ftest_sim_activation_detail());
     return FTEST_WARN;
+  case SIM_ACT_WARN_UNCONFIRMED:
+    D("activacion sin confirmar (sin 2G)");
+    return FTEST_WARN;
+  case SIM_ACT_WARN_NO_ICCID:
+    D("sin iccid");
+    return FTEST_WARN;
+  case SIM_ACT_WARN_NO_WIFI:
+    D("sin wifi");
+    return FTEST_WARN;
+  case SIM_ACT_WARN_NO_ANSWER:
+    D("sin respuesta");
+    return FTEST_WARN;
+  case SIM_ACT_ASK_API:
+    ftest_sim_activation_start(GPRS.CCID.c_str());
+    break;
+  case SIM_ACT_WAIT:
+    break;
   }
   return FTEST_RUNNING;
 }

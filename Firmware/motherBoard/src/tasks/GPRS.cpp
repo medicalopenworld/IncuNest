@@ -54,6 +54,7 @@
 #include "modules/comm/gprs_boot_policy.h"
 #include "modules/comm/tb_credentials.h"
 #include "modules/control/modem_power_cycle.h"
+#include "modules/factory_test/sim_active_store.h"
 
 // Initialize GSM modem
 TinyGsm modem(modemSerial);
@@ -893,6 +894,9 @@ void GPRSStablishConnection() {
     GPRS.process = false;
     GPRS.post = true;
     gsmNoteConnected(); // vacia la racha de reinicios fallidos y el backoff (HW19)
+    // La red ha aceptado la sesion de datos: esta SIM esta activada. Lo usa el
+    // test SIM_ACT cuando no puede preguntar a la API.
+    sim_active_remember(GPRS.CCID.c_str());
     break;
   }
 }
