@@ -42,8 +42,9 @@
 //
 // Poner esto a 0 (-DFTEST_SIM_ACT_ENABLED=0) deja un binario en el que la clave
 // no se nombra y por tanto no existe: es la salida si alguna vez hace falta un
-// firmware publicable de verdad. Con 0 el cuerpo del test devuelve UNREACHABLE
-// (WARN) con el motivo, nunca un PASS silencioso.
+// firmware publicable de verdad. Con 0 el test no puede activar la SIM ni
+// preguntar por ella: da PASS solo si ya consta activada (sim_active_store.h) y
+// WARN con el motivo si no.
 #ifndef FTEST_SIM_ACT_ENABLED
 #define FTEST_SIM_ACT_ENABLED 1
 #endif
@@ -66,6 +67,9 @@ typedef enum {
   // fallo de la placa -> el test es WARN con el motivo, para repetirlo con red.
   FTEST_SIM_UNREACHABLE,
 } FtestSimState;
+
+// true si este build puede preguntar a la API (lleva la clave de Onomondo).
+bool ftest_sim_activation_available(void);
 
 // Arranca la tarea de activacion para `iccid`. Idempotente: si ya hay una en
 // marcha o ya termino, no hace nada y devuelve false. `iccid` se copia.

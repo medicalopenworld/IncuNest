@@ -266,3 +266,7 @@
 #define WIFI_DWELL_DAYS_KEY "wifi_dwell_days"
 #define WIFI_DWELL_SINCE_KEY "wifi_dwell_since"
 #define WIFI_DWELL_SPAN_KEY "wifi_dwell_span_d"
+
+// Atributo COMPARTIDO que escribe el servidor tras activar la SIM en Onomondo:
+// "active:<ICCID>" o "inactive:<ICCID>" (sim_notice_decide(), sim_act_policy.h).
+#define SIM_STATE_KEY "sim_state"

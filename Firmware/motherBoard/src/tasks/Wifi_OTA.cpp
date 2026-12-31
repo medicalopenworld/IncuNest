@@ -50,8 +50,11 @@
 #include "modules/util/retry_backoff.h"
 #include "modules/baby_profile/baby_cloud.h"
 #include "modules/baby_profile/baby_profile_store.h"
+#include "modules/comm/tb_credentials.h"
 #include "civil_time.h"
 #include "modules/util/system_clock.h"
+#include "modules/factory_test/sim_act_policy.h"
+#include "modules/factory_test/sim_active_store.h"
 #include "modules/sensorboard_comm/sensorboard_comm.h"
 #include "alarm_policy.h"
 #include "fw_guarded_updater.h"
@@ -1138,12 +1141,7 @@ void WIFICheckOTA() {
 }
 
 void WIFI_TB_Init() {
-  { Preferences p; p.begin(NS_GPRS, true);
-    Wifi_TB.provisioned   = p.getUChar (KEY_PROVISIONED, 0);
-    if (Wifi_TB.provisioned) {
-      Wifi_TB.device_token = p.getString(KEY_TOKEN, "").c_str();
-    }
-    p.end(); }
+  Wifi_TB.provisioned = tb_credentials_load(Wifi_TB.device_token);
   logI("[WIFI] -> WIFI_TB_Init check provisioning: " +
        String(Wifi_TB.provisioned));
   if (Wifi_TB.provisioned) {
@@ -1160,6 +1158,7 @@ void WIFIProvisionResponse(const JsonObjectConst &data) {
   serializeJson(data, buffer, jsonSize);
 
   if (strncmp(data["status"], "SUCCESS", strlen("SUCCESS")) != 0) {
+    tb_credentials_release(TB_LINK_WIFI);
     Wifi_TB.provision_retry_count++;
     if (Wifi_TB.provision_retry_count <= PROVISION_MAX_RETRIES) {
       ESP_LOGW(TAG, "provisioning RECHAZADO (%s) - reintento %u como IncuNest-%d_%u",
@@ -1185,13 +1184,6 @@ void WIFIProvisionResponse(const JsonObjectConst &data) {
     wifi_credentials.client_id = "";
     wifi_credentials.username = data[CREDENTIALS_VALUE].as<std::string>();
     wifi_credentials.password = "";
-    Wifi_TB.provisioned = true;
-    Wifi_TB.device_token = wifi_credentials.username.c_str();
-    { Preferences p; p.begin(NS_GPRS, false);
-      p.putString(KEY_TOKEN,       Wifi_TB.device_token);
-      p.putUChar (KEY_PROVISIONED, Wifi_TB.provisioned);
-      p.end(); }
-    ESP_LOGI(TAG, "provisionado correctamente");
   } else if (strncmp(data[CREDENTIALS_TYPE], MQTT_BASIC_CRED_TYPE,
                      strlen(MQTT_BASIC_CRED_TYPE)) == 0) {
     auto credentials_value = data[CREDENTIALS_VALUE].as<JsonObjectConst>();
@@ -1200,17 +1192,18 @@ void WIFIProvisionResponse(const JsonObjectConst &data) {
         credentials_value[CLIENT_USERNAME].as<std::string>();
     wifi_credentials.password =
         credentials_value[CLIENT_PASSWORD].as<std::string>();
-    Wifi_TB.provisioned = true;
-    Wifi_TB.device_token = wifi_credentials.username.c_str();
-    { Preferences p; p.begin(NS_GPRS, false);
-      p.putString(KEY_TOKEN,       Wifi_TB.device_token);
-      p.putUChar (KEY_PROVISIONED, Wifi_TB.provisioned);
-      p.end(); }
-    logI("[WIFI] -> Device provisioned successfully");
   } else {
     logI("[WIFI] -> Unexpected provision credentialsType");
+    tb_credentials_release(TB_LINK_WIFI);
     return;
   }
+  if (!tb_credentials_store(wifi_credentials.username.c_str(),
+                            Wifi_TB.device_token)) {
+    tb_credentials_release(TB_LINK_WIFI);
+    return;
+  }
+  Wifi_TB.provisioned = true;
+  ESP_LOGI(TAG, "provisionado correctamente");
   if (tb_wifi.connected()) {
     tb_wifi.disconnect();
   }
@@ -1225,6 +1218,11 @@ void WIFITBProvision() {
       ESP_LOGW(TAG, "no se pudo abrir la conexion de provisioning");
       return;
     }
+  }
+  // Si mientras se conectaba la GPRS ha conseguido el token o el turno, esta
+  // peticion ya no debe salir.
+  if (!tb_credentials_claim(TB_LINK_WIFI)) {
+    return;
   }
   // Connect to the ThingsBoard
   logI("[WIFI] -> Sending provision request to: " + String(THINGSBOARD_SERVER));
@@ -1343,7 +1341,8 @@ void addConfigTelemetriesToWIFIJSON() {
   addVariableToTelemetryWIFIJSON[HW_NUM_KEY] = HW_NUM;
   addVariableToTelemetryWIFIJSON[HW_REV_KEY] = String(HW_REVISION);
   addVariableToTelemetryWIFIJSON[FW_VERSION_KEY] = FWversion;
-  addVariableToTelemetryWIFIJSON[CCID_KEY] = GPRS.CCID.c_str();
+  // El CCID no va aqui: al conectar, el modem casi nunca lo ha leido todavia, y
+  // se publicaba vacio encima del bueno. Lo manda simServerService().
 
   // Causa de la ultima caida. Solo cuando la hubo: en un arranque limpio no se
   // manda nada. Cuesta ~220 B una unica vez, y es la diferencia entre ver "se
@@ -1990,6 +1989,65 @@ static void family_on_request_wifi(JsonObjectConst const &data) {
   family_state_apply_json(data, true);
 }
 
+// ── Activacion de la SIM desde el servidor ───────────────────────────────────
+// La placa manda su CCID; el servidor, que es quien tiene la clave de Onomondo,
+// activa la SIM si es nueva y contesta con el atributo compartido SIM_STATE_KEY.
+// Solo por WiFi: por 2G la SIM ya esta activa por definicion.
+// Todo corre en la tarea WiFi, callbacks incluidos (tb_wifi.loop()).
+static bool s_simStateSubscribed = false;
+static char s_simNotice[40] = ""; // aviso pendiente de aplicar; vacio = ninguno
+static char s_ccidSent[24] = "";  // CCID ya publicado en esta conexion
+
+static void sim_state_on_attributes(JsonObjectConst const &data) {
+  const char *const value = data[SIM_STATE_KEY] | "";
+  if (value[0] == '\0' || strlen(value) >= sizeof(s_simNotice)) return;
+  // Solo se guarda: el modem puede no haber leido aun la SIM con la que hay que
+  // compararlo, y un callback no publica ni se entretiene.
+  strcpy(s_simNotice, value);
+}
+
+static void simServerConnected() {
+  s_ccidSent[0] = '\0';
+  static const char *const keys[] = {SIM_STATE_KEY};
+  // Mismas reglas que family_tb.h: suscripcion una vez por cliente, peticion en
+  // cada conexion (el aviso pudo escribirse con la placa apagada).
+  if (!s_simStateSubscribed) {
+    const Shared_Attribute_Callback cb(sim_state_on_attributes, keys, keys + 1);
+    s_simStateSubscribed = tb_wifi.Shared_Attributes_Subscribe(cb);
+  }
+  const Attribute_Request_Callback req(sim_state_on_attributes, keys, keys + 1);
+  if (!s_simStateSubscribed || !tb_wifi.Shared_Attributes_Request(req)) {
+    ESP_LOGW(TAG, "sim_state: no se pudo suscribir o pedir");
+  }
+}
+
+static void simServerService() {
+  char ccid[sizeof(s_ccidSent)];
+  strlcpy(ccid, GPRS.CCID.c_str(), sizeof(ccid));
+
+  if (ccid[0] != '\0' && strcmp(ccid, s_ccidSent) != 0 &&
+      tb_wifi.sendTelemetryData(CCID_KEY, static_cast<const char *>(ccid))) {
+    strlcpy(s_ccidSent, ccid, sizeof(s_ccidSent));
+  }
+
+  if (s_simNotice[0] == '\0') return;
+  switch (sim_notice_decide(s_simNotice, ccid)) {
+  case SIM_NOTICE_WAIT:
+    return;
+  case SIM_NOTICE_ACTIVE:
+    sim_active_remember(ccid);
+    ESP_LOGI(TAG, "el servidor confirma la SIM activada");
+    break;
+  case SIM_NOTICE_INACTIVE:
+    sim_active_forget();
+    ESP_LOGI(TAG, "el servidor avisa de que la SIM esta de baja");
+    break;
+  case SIM_NOTICE_IGNORE:
+    break;
+  }
+  s_simNotice[0] = '\0';
+}
+
 // Growing wait between provisioning attempts that fail before the request is
 // out (5 s, 10 s ... 5 min, modules/util/retry_backoff). Until 18.63.0 there
 // was none: with a ThingsBoard host that does not resolve, WIFITBProvision()
@@ -2016,15 +2074,26 @@ void WIFI_TB_OTA() {
 #endif
 
     if (!Wifi_TB.provisioned) {
-      if (in3.serialNumber == 0) {
+      if (tb_credentials_adopt(Wifi_TB.device_token)) {
+        // Alta conseguida por GPRS con el equipo en marcha: se usa ese token en
+        // vez de pedir otro, que acabaria en IncuNest-<sn>_1.
+        Wifi_TB.provisioned = true;
+        ESP_LOGI(TAG, "la placa ya tiene token: no se pide otra alta");
+        // Una sesion "provision" abierta no sirve para publicar.
+        if (tb_wifi.connected()) {
+          tb_wifi.disconnect();
+        }
+      } else if (in3.serialNumber == 0) {
         ESP_LOGW(TAG, "SIN NUMERO DE SERIE (0): no se puede provisionar. El "
                     "flasher lo escribe en NVS (mb_cfg/serial).");
       } else if (!Wifi_TB.provision_request_sent &&
-                 backoff_due(&s_provisionBackoff, millis())) {
+                 backoff_due(&s_provisionBackoff, millis()) &&
+                 tb_credentials_claim(TB_LINK_WIFI)) {
         WIFITBProvision();
         if (Wifi_TB.provision_request_sent) {
           backoff_ok(&s_provisionBackoff);
         } else {
+          tb_credentials_release(TB_LINK_WIFI);
           backoff_failed(&s_provisionBackoff, millis());
           ESP_LOGW(TAG, "provisioning: siguiente intento en %u s",
                    (unsigned)(s_provisionBackoff.delay_ms / 1000u));
@@ -2082,6 +2151,7 @@ void WIFI_TB_OTA() {
                                   "WIFI");
           family_tb_connected(tb_wifi, family_on_update_wifi,
                               family_on_request_wifi, &s_familySubscribed);
+          simServerConnected();
           if (ENABLE_WIFI_OTA && !Wifi_TB.OTA_requested) {
             Wifi_TB.OTA_requested = true;
           }
@@ -2103,6 +2173,7 @@ void WIFI_TB_OTA() {
             logI("[WIFI] -> WIFI MQTT PUBLISH TELEMETRIES FAIL");
           }
           WIFI_JSON.clear();
+          simServerService();
           publishBabyCloudDataWIFI();
 #if TX_FEATURE_WIFI_DWELL_WIFI
           publishWifiDwellAttributes();

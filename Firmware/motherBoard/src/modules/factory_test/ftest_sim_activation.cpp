@@ -6,6 +6,7 @@
 
 #include "factory_test.h" // FTEST_DETAIL_MAX (shared/)
 #include "main.h"         // logI / logE
+#include "modules/factory_test/sim_active_store.h"
 #include "protocol/Credentials_public.h"
 
 // Trazas de banco (-DFTEST_BENCH_DEBUG): logI/logE no salen por el serie
@@ -304,20 +305,33 @@ static void runActivation(void) {
       finish(FTEST_SIM_ERROR, "resp sin activated");
     } else if (activated) {
       finish(FTEST_SIM_ALREADY_ACTIVE, "ya activada");
-    } else if (!requestWithRetry("PATCH", path, "{\"activated\":true}", &status,
-                                 &body)) {
-      if (status == 0) {
-        finish(FTEST_SIM_UNREACHABLE, "sin respuesta");
-      } else {
-        snprintf(msg, sizeof(msg), "api %d", status);
-        finish(FTEST_SIM_UNREACHABLE, msg);
-      }
-    } else if (status < 200 || status > 299) {
-      snprintf(msg, sizeof(msg), "patch %d", status);
-      finish(FTEST_SIM_ERROR, msg);
     } else {
-      finish(FTEST_SIM_ACTIVATED, "activada");
+      // La API acaba de decir que NO esta activada: lo que constara de antes ya
+      // no vale. Se borra antes del PATCH, para que un PATCH sin respuesta no
+      // acabe en PASS por el recuerdo.
+      sim_active_forget();
+      if (!requestWithRetry("PATCH", path, "{\"activated\":true}", &status,
+                            &body)) {
+        if (status == 0) {
+          finish(FTEST_SIM_UNREACHABLE, "sin respuesta");
+        } else {
+          snprintf(msg, sizeof(msg), "api %d", status);
+          finish(FTEST_SIM_UNREACHABLE, msg);
+        }
+      } else if (status < 200 || status > 299) {
+        snprintf(msg, sizeof(msg), "patch %d", status);
+        finish(FTEST_SIM_ERROR, msg);
+      } else {
+        finish(FTEST_SIM_ACTIVATED, "activada");
+      }
     }
+  }
+
+  // UNREACHABLE no toca el recuerdo: no dice nada de la SIM.
+  if (s_state == FTEST_SIM_ALREADY_ACTIVE || s_state == FTEST_SIM_ACTIVATED) {
+    sim_active_remember(s_iccid);
+  } else if (s_state == FTEST_SIM_ERROR) {
+    sim_active_forget();
   }
 
   // Traza por unidad (requisito de fabrica): ICCID, resultado y marca de
@@ -347,6 +361,10 @@ static void simActivationTask(void *) {
 
 // ---------------------------------------------------------------------------
 
+bool ftest_sim_activation_available(void) {
+  return strcmp(ONOMONDO_API_KEY, ONOMONDO_API_KEY_DUMMY) != 0;
+}
+
 bool ftest_sim_activation_start(const char *iccid) {
   if (s_state != FTEST_SIM_IDLE || s_task != nullptr) return false;
   if (iccid == nullptr || iccid[0] == '\0') return false;
@@ -355,7 +373,7 @@ bool ftest_sim_activation_start(const char *iccid) {
   // API, asi que UNREACHABLE (WARN) con un motivo legible. Es lo que pasa en
   // cualquier build hecho fuera de fabrica, donde Credentials.h no existe y
   // Credentials_public.h da el valor dummy.
-  if (strcmp(ONOMONDO_API_KEY, ONOMONDO_API_KEY_DUMMY) == 0) {
+  if (!ftest_sim_activation_available()) {
     finish(FTEST_SIM_UNREACHABLE, "sin key");
     logE("[FTEST] sim_act: ONOMONDO_API_KEY sin definir en Credentials.h");
     return false;
@@ -394,12 +412,15 @@ void ftest_sim_activation_reset(void) {
 // bloque, asi que no existe en el binario: es lo que impide que un firmware
 // distribuido lleve dentro la credencial de toda la flota (ver la cabecera).
 //
-// El estado es UNREACHABLE y no ERROR a proposito, con el mismo criterio que
-// el caso "sin key": no sabemos si la SIM esta activada, y no saberlo no es un
-// fallo de la placa. El runner lo pinta como WARN.
+// SIM_ACT no llega a arrancar la consulta (ftest_sim_activation_available() es
+// false): da PASS si la SIM consta activada en sim_active_store y WARN si no.
+// Si aun asi alguien llama a start(), el estado es UNREACHABLE y no ERROR: no
+// saber si la SIM esta activada no es un fallo de la placa.
 // ---------------------------------------------------------------------------
 
 static volatile FtestSimState s_state = FTEST_SIM_IDLE;
+
+bool ftest_sim_activation_available(void) { return false; }
 
 bool ftest_sim_activation_start(const char * /*iccid*/) {
   s_state = FTEST_SIM_UNREACHABLE;

@@ -20,7 +20,9 @@
 #include "modules/service/service_state.h"
 #include "ui/BabyWizard.h"
 #include "modules/maintenance/maintenance.h"
+#include "drivers/lcd_fb_sync.h"
 #include "drivers/lcd_recover.h"
+#include "modules/debug/lcd_probe.h"
 #include "modules/debug/bmp565.h"
 #if HMI_DEBUG_UI_AUTOMATION
 #include "modules/debug/touch_sim.h"
@@ -196,12 +198,43 @@ static int g_lcd_bounce_lines = 0;
 // fragmentar; ver UI_IsLcdPanelReady() y main.cpp.
 static volatile bool s_lcdPanelReady = false;
 
-static volatile uint32_t g_lcd_bounce_empty_count = 0; // underruns DMA (solo aplica con num_fbs=0; con num_fbs=1 este callback no se invoca — ver g_lcd_bounce_frame_finish_count)
+static volatile uint32_t g_lcd_bounce_empty_count =
+    0; // underruns DMA (solo aplica con num_fbs=0; con num_fbs>0 este callback no se invoca — ver g_lcd_bounce_frame_finish_count)
 static volatile uint32_t g_lcd_vsync_slow_count = 0;   // frames lentos
 static volatile uint32_t g_lcd_vsync_total = 0;        // frames totales
 static volatile uint32_t g_lcd_bounce_frame_finish_count = 0; // ciclos de bounce buffer completados
 static volatile int64_t g_lcd_last_vsync_us = 0;
 static volatile int64_t g_lcd_worst_frame_us = 0; // peor intervalo visto
+
+// ==========================================
+// Doble framebuffer (sin tearing)
+// ==========================================
+// Con uno solo LVGL copiaba en el mismo framebuffer que el panel estaba
+// leyendo: un repintado completo dura 200-700 ms y cada fotograma de ese rato
+// mezclaba imagen vieja y nueva (known_issues.md #36). Con dos se pinta en el
+// de atras y el panel cambia de uno a otro entre fotogramas. Cuesta 768 KB de
+// PSRAM. LCD_NUM_FBS=1 solo existe para comparar en el banco
+// (env:lcd_probe_1fb).
+#ifndef LCD_NUM_FBS
+#define LCD_NUM_FBS 2
+#endif
+static uint16_t *s_fb[2] = {NULL, NULL};
+static uint8_t s_fbBack = LCD_NUM_FBS - 1; // donde pinta LVGL
+static volatile uint32_t s_fbFrames =
+    0; // fotogramas que el panel ha terminado de leer
+static uint32_t s_fbSwapAt = 0;
+static bool s_fbSwapPending = false;
+static SemaphoreHandle_t s_fbFrameSem = NULL;
+static LcdDirtyList s_fbPrevDirty = {}, s_fbCurDirty = {};
+
+// El panel ha terminado de leer un framebuffer: si habia un cambio pedido, el de
+// atras ya esta libre.
+static bool IRAM_ATTR lcd_fb_frame_done(void) {
+  s_fbFrames++;
+  BaseType_t woken = pdFALSE;
+  if (s_fbFrameSem) xSemaphoreGiveFromISR(s_fbFrameSem, &woken);
+  return woken == pdTRUE;
+}
 
 static bool IRAM_ATTR lcd_on_bounce_empty(esp_lcd_panel_handle_t panel,
                                           void *bounce_buf, int pos_px,
@@ -210,7 +243,7 @@ static bool IRAM_ATTR lcd_on_bounce_empty(esp_lcd_panel_handle_t panel,
   return false;
 }
 
-// Con num_fbs=1 el driver rellena el bounce buffer por memcpy (no llama a
+// Con num_fbs>0 el driver rellena el bounce buffer por memcpy (no llama a
 // on_bounce_empty). Este callback SÍ se invoca una vez por cada ciclo
 // completo de bounce buffer (~1 por frame). Si el DMA se reinicia por un
 // underrun (desync de un frame, ver esp_lcd_panel_rgb.c:
@@ -221,12 +254,18 @@ static bool IRAM_ATTR lcd_on_bounce_frame_finish(esp_lcd_panel_handle_t panel,
                                                  const esp_lcd_rgb_panel_event_data_t *edata,
                                                  void *user_ctx) {
   g_lcd_bounce_frame_finish_count++;
-  return false;
+#if LCD_PROBE
+  lcd_probe_on_frame_finish();
+#endif
+  return lcd_fb_frame_done();
 }
 
 static bool IRAM_ATTR lcd_on_vsync(esp_lcd_panel_handle_t panel,
                                    const esp_lcd_rgb_panel_event_data_t *edata,
                                    void *user_ctx) {
+#if LCD_PROBE
+  lcd_probe_on_vsync();
+#endif
   int64_t now = esp_timer_get_time();
   if (g_lcd_last_vsync_us > 0) {
     int64_t delta = now - g_lcd_last_vsync_us;
@@ -237,6 +276,8 @@ static bool IRAM_ATTR lcd_on_vsync(esp_lcd_panel_handle_t panel,
   }
   g_lcd_last_vsync_us = now;
   g_lcd_vsync_total++;
+  // Arranque degradado sin bounce buffers: no hay on_bounce_frame_finish.
+  if (g_lcd_bounce_lines == 0) return lcd_fb_frame_done();
   return false;
 }
 
@@ -260,7 +301,7 @@ void lcd_diagnostics_log() {
   // frame_finish debería igualar total (±1-2 por skew de lectura no atómica
   // entre ISR y esta función) en régimen normal. Una desviación mayor indica
   // ciclos de bounce buffer re-arrancados por underrun — el modo de fallo
-  // que "underruns"/"slow_frames" NO detectan con num_fbs=1. Tolerancia=2
+  // que "underruns"/"slow_frames" NO detectan con num_fbs>0. Tolerancia=2
   // es una calibración inicial: si en campo aparecen falsos positivos
   // frecuentes con mismatch=2 y sin glitch visible reportado, subirla a 3.
   int32_t frame_mismatch = (int32_t)total - (int32_t)frame_finish;
@@ -312,14 +353,124 @@ static uint32_t intro_start_ms = 0;
 // ==========================================
 // Definitions
 // ==========================================
+#if LCD_NUM_FBS > 1
+// `a` en coordenadas de LVGL.
+static void lcd_fb_copy(uint16_t *dst, const uint16_t *src, const LcdRect &a) {
+#if DISPLAY_ROTATE_180
+  const LcdRect r = {(int16_t)(DISPLAY_WIDTH - 1 - a.x2),
+                     (int16_t)(DISPLAY_HEIGHT - 1 - a.y2),
+                     (int16_t)(DISPLAY_WIDTH - 1 - a.x1),
+                     (int16_t)(DISPLAY_HEIGHT - 1 - a.y1)};
+#else
+  const LcdRect &r = a;
+#endif
+  const size_t bytes = (size_t)(r.x2 - r.x1 + 1) * sizeof(uint16_t);
+  for (int y = r.y1; y <= r.y2; y++) {
+    const size_t o = (size_t)y * DISPLAY_WIDTH + r.x1;
+    memcpy(dst + o, src + o, bytes);
+  }
+}
+
+// Antes de pintar: esperar a que el panel haya soltado el framebuffer de atras
+// y ponerlo al dia con lo que cambio en el repintado anterior.
+static void lcd_render_start(lv_disp_drv_t *drv) {
+  if (s_fbSwapPending) {
+    const uint32_t t0 = millis();
+    // El tope solo se alcanza si el panel deja de leer (escritura de flash
+    // larga): mejor un fotograma roto que la UI parada.
+    while (s_fbFrames == s_fbSwapAt && millis() - t0 < 60)
+      xSemaphoreTake(s_fbFrameSem, pdMS_TO_TICKS(25));
+    s_fbSwapPending = false;
+  }
+  lv_disp_t *d = _lv_refr_get_disp_refreshing();
+  for (int i = 0; i < s_fbPrevDirty.n; i++) {
+    const LcdRect &p = s_fbPrevDirty.r[i];
+    bool covered = false;
+    for (uint32_t k = 0; k < d->inv_p && !covered; k++) {
+      if (d->inv_area_joined[k]) continue;
+      const lv_area_t &a = d->inv_areas[k];
+      covered = lcd_rect_contains({a.x1, a.y1, a.x2, a.y2}, p);
+    }
+    if (covered) continue;
+#if LCD_PROBE
+    lcd_probe_write(s_fbBack);
+#endif
+    lcd_fb_copy(s_fb[s_fbBack], s_fb[s_fbBack ^ 1], p);
+  }
+  lcd_dirty_clear(&s_fbPrevDirty);
+#if LCD_PROBE
+  lcd_probe_refresh_begin();
+#endif
+}
+#endif
+
 void my_disp_flush(lv_disp_drv_t *disp, const lv_area_t *area,
                    lv_color_t *color_p) {
   int offsetx1 = area->x1;
   int offsetx2 = area->x2;
   int offsety1 = area->y1;
   int offsety2 = area->y2;
+#if LCD_PROBE
+  int py1 = 480, py2 = -1;
+  uint32_t pchg = 0;
+  const int pw = offsetx2 - offsetx1 + 1;
+  {
+    const uint16_t *src = (const uint16_t *)color_p;
+    for (int y = offsety1; y <= offsety2; y++, src += pw) {
+      const uint16_t *d = s_fb[s_fbBack] + y * DISPLAY_WIDTH + offsetx1;
+      if (memcmp(d, src, pw * 2) == 0) continue;
+      if (y < py1) py1 = y;
+      py2 = y;
+      for (int x = 0; x < pw; x++) pchg += d[x] != src[x];
+    }
+  }
+  lcd_probe_write(s_fbBack);
+#endif
+#if LCD_NUM_FBS > 1
+  {
+    // Copia a mano: esp_lcd_panel_draw_bitmap() copiaria en el framebuffer que
+    // se esta mostrando, y su mirror() solo actua sobre esa copia.
+    const int w = offsetx2 - offsetx1 + 1;
+    const uint16_t *src = (const uint16_t *)color_p;
+    for (int y = offsety1; y <= offsety2; y++, src += w) {
+#if DISPLAY_ROTATE_180
+      uint16_t *dst = s_fb[s_fbBack] +
+                      (size_t)(DISPLAY_HEIGHT - 1 - y) * DISPLAY_WIDTH +
+                      (DISPLAY_WIDTH - 1 - offsetx1);
+      for (int x = 0; x < w; x++) *dst-- = src[x];
+#else
+      memcpy(s_fb[s_fbBack] + (size_t)y * DISPLAY_WIDTH + offsetx1, src,
+             w * sizeof(uint16_t));
+#endif
+    }
+    lcd_dirty_add(&s_fbCurDirty, {area->x1, area->y1, area->x2, area->y2});
+  }
+#else
   esp_lcd_panel_draw_bitmap(lcd_panel, offsetx1, offsety1, offsetx2 + 1,
                             offsety2 + 1, color_p);
+#endif
+#if LCD_PROBE
+  lcd_probe_strip(s_fbBack, py1, py2, pchg,
+                  (uint32_t)pw * (offsety2 - offsety1 + 1));
+#endif
+#if LCD_NUM_FBS > 1
+  if (lv_disp_flush_is_last(disp)) {
+    // Pasarle uno de sus framebuffers no copia: el driver empieza a leerlo
+    // cuando termina el fotograma en curso.
+#if LCD_PROBE
+    lcd_probe_swap(s_fbBack);
+#endif
+    esp_lcd_panel_draw_bitmap(lcd_panel, 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+                              s_fb[s_fbBack]);
+    // Despues de draw_bitmap, no antes: si el fotograma acaba entre medias se
+    // espera uno de mas, nunca uno de menos.
+    s_fbSwapAt = s_fbFrames;
+    s_fbSwapPending = true;
+    s_fbBack ^= 1;
+    s_fbPrevDirty = s_fbCurDirty;
+    lcd_dirty_clear(&s_fbCurDirty);
+  }
+#endif
   lv_disp_flush_ready(disp);
 }
 
@@ -4669,7 +4820,7 @@ void UI_Task(void *pvParameters) {
     panel_cfg.timings.flags.de_idle_high = DISPLAY_DE_IDLE_HIGH;
 
     panel_cfg.data_width = 16; // RGB565
-    panel_cfg.num_fbs = 1;
+    panel_cfg.num_fbs = LCD_NUM_FBS;
     panel_cfg.bounce_buffer_size_px = BOUNCE_BUF_SIZE_PX;
     panel_cfg.psram_trans_align = 64;
     panel_cfg.flags.fb_in_psram = 1;         // Framebuffer en PSRAM
@@ -4739,6 +4890,18 @@ void UI_Task(void *pvParameters) {
                kBounceLadder[i], esp_err_to_name(panel_err));
     }
     ESP_ERROR_CHECK(panel_err);
+    {
+      void *fb0 = NULL, *fb1 = NULL;
+#if LCD_NUM_FBS > 1
+      ESP_ERROR_CHECK(
+          esp_lcd_rgb_panel_get_frame_buffer(lcd_panel, 2, &fb0, &fb1));
+      s_fbFrameSem = xSemaphoreCreateBinary();
+#else
+      ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(lcd_panel, 1, &fb0));
+#endif
+      s_fb[0] = (uint16_t *)fb0;
+      s_fb[1] = (uint16_t *)fb1;
+    }
     ESP_ERROR_CHECK(esp_lcd_panel_reset(lcd_panel));
     ESP_ERROR_CHECK(esp_lcd_panel_init(lcd_panel));
 
@@ -4803,6 +4966,17 @@ void UI_Task(void *pvParameters) {
   disp_drv.ver_res = screenHeight;
   disp_drv.flush_cb = my_disp_flush;
   disp_drv.draw_buf = &draw_buf;
+#if LCD_NUM_FBS > 1
+  disp_drv.render_start_cb = lcd_render_start;
+#elif LCD_PROBE
+  disp_drv.render_start_cb = [](lv_disp_drv_t *) { lcd_probe_refresh_begin(); };
+#endif
+#if LCD_PROBE
+  lcd_probe_init(g_lcd_bounce_lines);
+  disp_drv.monitor_cb = [](lv_disp_drv_t *, uint32_t, uint32_t) {
+    lcd_probe_refresh_end();
+  };
+#endif
   lv_disp_drv_register(&disp_drv);
 
   static lv_indev_drv_t indev_drv;
@@ -5181,6 +5355,9 @@ void UI_Task(void *pvParameters) {
     LVGL_Lock();
     lv_timer_handler();
     pwroff_update();
+#if LCD_PROBE
+    lcd_probe_pattern_tick();
+#endif
 
     // Gestión de estado de botones de Audio — deshabilitada (UI oculta
     // permanentemente) Si se quiere reactivar, descomentar el bloque siguiente
@@ -5233,6 +5410,9 @@ void UI_Task(void *pvParameters) {
       if (now_ms - lcd_diag_last_ms >= 3000) { // 3s: bench-debug, más resolución temporal
         lcd_diag_last_ms = now_ms;
         lcd_diagnostics_log();
+#if LCD_PROBE
+        lcd_probe_log();
+#endif
       }
     }
 
@@ -5240,6 +5420,9 @@ void UI_Task(void *pvParameters) {
     // fuera de LVGL_Lock, se aplica en el siguiente VSYNC.
     if (s_lcdRestartPending && lcd_panel) {
       s_lcdRestartPending = false;
+#if LCD_PROBE
+      lcd_probe_on_restart();
+#endif
       esp_lcd_rgb_panel_restart(lcd_panel);
     }
 
@@ -5659,8 +5842,8 @@ void UI_Task(void *pvParameters) {
 
 bool UI_IsLcdPanelReady() { return s_lcdPanelReady; }
 
-// Copy of what the panel shows, for /debug/screenshot. The single RGB
-// framebuffer (num_fbs = 1) already holds every layer composited, including
+// Copy of what the panel shows, for /debug/screenshot. The RGB
+// framebuffer last handed to the panel holds every layer composited, including
 // lv_layer_top() (menu, dialogs, wizard, toasts), which lv_snapshot would miss.
 // The copy is taken under LVGL_Lock so no flush is half written; it costs a
 // 768 KB PSRAM-to-PSRAM memcpy, a few ms of UI. The 180-degree mirror is
@@ -5669,12 +5852,10 @@ bool UI_CopyScreen(uint16_t *dst, size_t cap_px) {
   const size_t n = (size_t)DISPLAY_WIDTH * DISPLAY_HEIGHT;
   if (dst == nullptr || cap_px < n || !s_lcdPanelReady || lcd_panel == NULL)
     return false;
-  void *fb = nullptr;
   LVGL_Lock();
-  const esp_err_t err = esp_lcd_rgb_panel_get_frame_buffer(lcd_panel, 1, &fb);
-  if (err == ESP_OK && fb != nullptr) memcpy(dst, fb, n * sizeof(uint16_t));
+  // El ultimo presentado: con doble framebuffer, el que no es el de atras.
+  memcpy(dst, s_fb[LCD_NUM_FBS > 1 ? s_fbBack ^ 1 : 0], n * sizeof(uint16_t));
   LVGL_Unlock();
-  if (err != ESP_OK || fb == nullptr) return false;
 #if DISPLAY_ROTATE_180
   bmp565_rotate180(dst, n);
 #endif
