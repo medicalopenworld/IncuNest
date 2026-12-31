@@ -1707,3 +1707,16 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
     (`CONFIG_SPIRAM_FETCH_INSTRUCTIONS` and `CONFIG_SPIRAM_RODATA`), so the
     cache stays on. It needs the ESP-IDF libraries rebuilt; see the note in
     `Display_HMI/platformio.ini`.
+
+## 37. The alarm centre says no alarm was ever recorded when it could not read the log — FIXED (Display_HMI 4.16.3, benched)
+
+*   **Symptom**: if the board does not answer the log request, a notice shows
+    for 3 s and then the log section reads "Log (0) / No alarms recorded yet".
+*   **Cause**: after the failed retry the code painted the same state as a log
+    that was read and is empty.
+*   **Fix**: `AlarmCenter.cpp` tells three states apart: requested, failed and
+    read. After a failure the section keeps "Could not read the log", with no
+    count, until an answer arrives or the alarm centre is opened again.
+*   **Bench (2026-12-31)**: with a temporary build that did not send the first
+    two requests, the message was still there 10 s after opening, and opening
+    again showed the 10 entries of the log.

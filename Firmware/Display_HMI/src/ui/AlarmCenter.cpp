@@ -33,7 +33,10 @@ constexpr uint32_t RESP_TIMEOUT_MS = 2000;
 Step     s_step = Step::Closed;
 uint32_t s_deadlineMs = 0;
 int      s_retries = 0;
-bool s_histPending = false; // registro pedido al abrir, sin respuesta aun
+// Un registro que no se ha podido leer no es un registro vacio: decir "todavia
+// no ha saltado ninguna alarma" sin saberlo seria falso.
+enum class LogState { Requested, Failed, Read };
+LogState s_logState = LogState::Requested;
 uint8_t  s_detailId = 0;
 uint32_t s_activeSig = 0;  // conjunto de alarmas activas
 uint32_t s_viewSig = 0;    // todo lo que se pinta
@@ -297,7 +300,7 @@ void onMuteClicked(lv_event_t *) {
 
 void requestHistory() {
   Communication_SendAlarmHistoryReq();
-  s_histPending = true;
+  s_logState = LogState::Requested;
   s_deadlineMs = millis() + RESP_TIMEOUT_MS;
 }
 
@@ -543,18 +546,20 @@ void showList() {
   // --- Registro (IEC 60601-1-8 6.12.2) ---
   lv_obj_t *secH = lv_label_create(body);
   char hdr[64];
-  if (s_histPending)
-    snprintf(hdr, sizeof(hdr), "%s", TR(STR_LOG));
-  else
+  if (s_logState == LogState::Read)
     snprintf(hdr, sizeof(hdr), "%s (%d)", TR(STR_LOG), s_hist.count);
+  else
+    snprintf(hdr, sizeof(hdr), "%s", TR(STR_LOG));
   lv_label_set_text(secH, hdr);
   lv_obj_set_style_text_font(secH, &lv_font_montserrat_16, 0);
   lv_obj_set_style_text_color(secH, lv_color_hex(0x0B2E4F), 0);
 
   if (s_hist.count == 0) {
     lv_obj_t *none = lv_label_create(body);
-    lv_label_set_text(none, s_histPending ? TR(STR_LOADING)
-                                          : TR(STR_NO_ALARMS_RECORDED));
+    lv_label_set_text(none, s_logState == LogState::Requested ? TR(STR_LOADING)
+                            : s_logState == LogState::Failed
+                                ? TR(STR_COULD_NOT_READ_LOG)
+                                : TR(STR_NO_ALARMS_RECORDED));
     lv_obj_set_style_text_color(none, lv_color_hex(0x0B2E4F), 0);
   }
 
@@ -751,18 +756,18 @@ void AlarmCenter_Poll(void) {
       if (g_pendingAlarmHistory) {
         g_pendingAlarmHistory = false;
         s_hist = g_alarmHistory;
-        s_histPending = false;
+        s_logState = LogState::Read;
         s_retries = 0;
         showList();
         break;
       }
-      if (s_histPending && millis() > s_deadlineMs) {
+      if (s_logState == LogState::Requested && millis() > s_deadlineMs) {
         if (s_retries == 0) {
           s_retries++;
           requestHistory();
         } else {
           UI_ShowToast(TR(STR_COULD_NOT_READ_LOG), 3000);
-          s_histPending = false;
+          s_logState = LogState::Failed;
           s_retries = 0;
           showList();
           break;
