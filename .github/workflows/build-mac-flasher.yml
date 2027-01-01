@@ -5,6 +5,15 @@ on:
     branches: [dev, master]
     paths:
       - 'Firmware/flasher_tool/flasher/**'
+      - '.github/workflows/build-mac-flasher.yml'
+  # Tambien en los PR: solo en push, el fallo se ve cuando ya esta en dev.
+  pull_request:
+    paths:
+      - 'Firmware/flasher_tool/flasher/**'
+      - '.github/workflows/build-mac-flasher.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -15,6 +24,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Los .png van en Git LFS y checkout solo baja el puntero de texto:
+      # PyInstaller no puede convertirlo en icono. Se bajan solo los del flasher,
+      # no todo el LFS del repo (PCB, 3D, manuales).
+      - name: Fetch flasher images from LFS
+        run: |
+          git lfs pull --include "Firmware/flasher_tool/flasher/logo/*"
+          file Firmware/flasher_tool/flasher/logo/*.png
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -37,18 +54,13 @@ jobs:
       - name: Zip .app
         run: |
           cd Firmware/flasher_tool/flasher/dist
-          zip -r IncuNest_Flasher.app.zip IncuNest_Flasher.app
+          zip -ry IncuNest_Flasher.app.zip IncuNest_Flasher.app
 
-      - name: Copy to MAC folder
-        run: |
-          mkdir -p Firmware/flasher_tool/MAC
-          cp Firmware/flasher_tool/flasher/dist/IncuNest_Flasher.app.zip \
-             Firmware/flasher_tool/MAC/IncuNest_Flasher.app.zip
-
-      - name: Commit and push
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Firmware/flasher_tool/MAC/IncuNest_Flasher.app.zip
-          git diff --staged --quiet && echo "No changes" || \
-            (git commit -m "chore(flasher): rebuild Mac .app [skip ci]" && git push)
+      # La app sale como artefacto de la ejecucion. Antes se intentaba subir el
+      # .zip a la rama, y el token del workflow es de solo lectura.
+      - name: Upload .app
+        uses: actions/upload-artifact@v4
+        with:
+          name: IncuNest_Flasher-mac
+          path: Firmware/flasher_tool/flasher/dist/IncuNest_Flasher.app.zip
+          if-no-files-found: error
