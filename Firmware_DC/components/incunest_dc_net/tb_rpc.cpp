@@ -1,5 +1,7 @@
 #include "tb_rpc.h"
 
+#include "wifi_policy.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -118,7 +120,11 @@ TbRpcMethod tbParseRpc(const char *json, TbRpcWifi *wifi, char *method_out, size
       wifi->valid = params != nullptr && *params == '{' &&
                     readString(valueOf(params, "ssid"), wifi->ssid, sizeof(wifi->ssid)) &&
                     readString(valueOf(params, "password"), wifi->password, sizeof(wifi->password)) &&
-                    wifi->ssid[0] != '\0' && wifi->password[0] != '\0';
+                    wifi->ssid[0] != '\0' && wifi->password[0] != '\0' &&
+                    // The same rules as the credentials of HMI,WIFI (PRB-149):
+                    // an order the board could never join with is refused
+                    // here, instead of being cut to fit and tried.
+                    wifiCredentialsCheck(wifi->ssid, wifi->password) == WifiCredCheck::Ok;
       if (!wifi->valid) {
         memset(wifi->ssid, 0, sizeof(wifi->ssid));
         memset(wifi->password, 0, sizeof(wifi->password));

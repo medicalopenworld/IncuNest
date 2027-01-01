@@ -605,6 +605,11 @@ bool wifiManagerTakeTimeZone(int *quarters)
 
 bool wifiManagerSetCredentials(const char *ssid, const char *password)
 {
+  // Checked again here, whoever calls: snprintf below would cut a longer
+  // string to fit, and the board would try credentials nobody sent.
+  if (wifiCredentialsCheck(ssid, password) != WifiCredCheck::Ok) {
+    return false;
+  }
   Msg m  = {};
   m.kind = MsgKind::Credentials;
   snprintf(m.creds.ssid, sizeof(m.creds.ssid), "%s", ssid);
