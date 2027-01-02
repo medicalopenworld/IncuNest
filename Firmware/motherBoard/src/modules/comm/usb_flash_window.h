@@ -62,8 +62,7 @@ static inline bool usb_flash_window_wait(UsbFlashWindow *w, uint32_t nowMs,
       w->hostSinceMs = nowMs;
     }
   }
-  if (!w->host)
-    return nowMs < USB_FLASH_DETECT_UNTIL_MS;
+  if (!w->host) return nowMs < USB_FLASH_DETECT_UNTIL_MS;
   return (nowMs - w->hostSinceMs) < USB_FLASH_HOLD_MS &&
          (nowMs - w->lastChangeMs) < USB_FLASH_HOST_LOST_MS;
 }
