@@ -39,6 +39,17 @@ _ASSET_MAP = {
     "sensorboard_ota_data_initial.bin": "sensorboard/ota_data_initial.bin",
 }
 
+# Board folders whose absence from the release is expected, so it is logged as
+# info and not as an error.
+#
+# The SensorBoard is not fitted in any incubator yet (decision 2026-12-18) and
+# release.yml does not build it: every download printed a red "La release no
+# trae sensorboard_*", a false alarm that teaches people to ignore the log. It
+# is still downloaded if a release ever carries it, and "Actualizar binarios
+# locales" still copies it from SensorBoard_v2/build. When the SensorBoard
+# arrives, add it to release.yml and remove it from here.
+OPTIONAL_RELEASE_FOLDERS = ("sensorboard",)
+
 
 # Marcador de "los binarios de esta carpeta estan puestos a mano, no los pises".
 #
@@ -127,6 +138,19 @@ def get_local_release(firmware_base: Path) -> Optional[str]:
         return None
 
 
+def release_has_binaries(info: dict) -> bool:
+    """True if the release carries manifest.json; without it nothing is downloaded."""
+    return any(a.get("name") == "manifest.json" for a in info.get("assets", []))
+
+
+def fetch_latest_release() -> tuple[Optional[str], bool]:
+    """(latest GitHub release tag, whether it carries binaries); (None, False) offline."""
+    info = _fetch_json(_API_URL)
+    if not info:
+        return None, False
+    return info.get("tag_name"), release_has_binaries(info)
+
+
 def check_update_available(firmware_base: Path) -> tuple[bool, Optional[str]]:
     """Returns (update_available, latest_tag). latest_tag is None on network error."""
     info = _fetch_json(_API_URL)
@@ -154,19 +178,28 @@ def download_latest(firmware_base: Path,
 
     info = _fetch_json(_API_URL)
     if not info:
+        _log("No se ha podido consultar GitHub (sin red o sin respuesta).", 'error')
         return False
+    tag = info.get("tag_name") or "?"
 
     assets_by_name = {a["name"]: a["browser_download_url"] for a in info.get("assets", [])}
 
     manifest_url = assets_by_name.get("manifest.json")
     if not manifest_url:
+        # Happens when the latest release was not published by release.yml
+        # (the April 2026 one has no files) or the ones that had files were
+        # deleted.
+        _log(f"La última release de GitHub ({tag}) no trae binarios "
+             "(falta manifest.json).", 'error')
         return False
     manifest_data = _fetch_bytes(manifest_url)
     if not manifest_data:
+        _log("Error al descargar manifest.json.", 'error')
         return False
     try:
         manifest = json.loads(manifest_data.decode("utf-8"))
     except Exception:
+        _log("El manifest.json de la release no se puede leer.", 'error')
         return False
 
     checksums: dict[str, str] = manifest.get("files", {})
@@ -180,6 +213,12 @@ def download_latest(firmware_base: Path,
             'info',
         )
 
+    # All or nothing: download and verify EVERYTHING in memory first, and only
+    # then write to disk. Each file used to be written as it arrived, so a
+    # network drop or a bad checksum halfway left data/firmware/ with a new
+    # partitions.bin next to an old firmware.bin (or the reverse) and an
+    # unchanged manifest: a version mix that flashes without any error.
+    downloaded: dict[Path, bytes] = {}
     for asset_name, local_rel in _ASSET_MAP.items():
         if Path(local_rel).parts[0] in pinned:
             continue
@@ -189,21 +228,35 @@ def download_latest(firmware_base: Path,
             continue
         data = _fetch_bytes(url, progress_cb, asset_name)
         if data is None:
-            _log(f"Error al descargar {asset_name}.", 'error')
+            _log(f"Error al descargar {asset_name}. No se ha cambiado ningún fichero.",
+                 'error')
             return False
         expected = checksums.get(asset_name)
         if expected and _sha256(data) != expected:
-            _log(f"Checksum incorrecto en {asset_name}.", 'error')
+            _log(f"Checksum incorrecto en {asset_name}. No se ha cambiado ningún fichero.",
+                 'error')
             return False
-        dest = firmware_base / Path(local_rel)
+        downloaded[firmware_base / Path(local_rel)] = data
+
+    for dest, data in downloaded.items():
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
 
-    if skipped:
+    optional = [n for n in skipped
+                if Path(_ASSET_MAP[n]).parts[0] in OPTIONAL_RELEASE_FOLDERS]
+    required = [n for n in skipped if n not in optional]
+    if required:
         _log(
-            "La release no trae " + ", ".join(skipped)
+            "La release no trae " + ", ".join(required)
             + " — se mantiene la copia local de esos ficheros.",
             'error',
+        )
+    if optional:
+        folders = sorted({Path(_ASSET_MAP[n]).parts[0] for n in optional})
+        _log(
+            "La release no trae " + ", ".join(folders)
+            + " (todavía no se publica) — se mantiene la copia local.",
+            'info',
         )
 
     # El manifiesto guarda el sha256 de lo que hay en disco, no el de la
