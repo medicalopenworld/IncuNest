@@ -633,6 +633,9 @@ void configWifiServer() {
       lcd_probe_auto_start(wifiServer.arg("auto").toInt());
     if (wifiServer.hasArg("alarms"))
       lcd_probe_alarms_start(wifiServer.arg("alarms").toInt());
+    // Conserva las alarmas de /debug/inject: la placa las borraria en 1 s.
+    if (wifiServer.hasArg("hold"))
+      g_lcdProbeHoldAlarms = wifiServer.arg("hold").toInt() != 0;
     // Umbral de aviso de la FIFO de RX del enlace: comparar sin regrabar.
     if (wifiServer.hasArg("fifo"))
       Serial.setRxFIFOFull((uint8_t)wifiServer.arg("fifo").toInt());

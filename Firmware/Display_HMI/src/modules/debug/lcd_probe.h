@@ -32,6 +32,7 @@ void lcd_probe_log(void);
 void lcd_probe_auto_start(int rounds);
 // Abre y cierra el centro de alarmas n veces (lectura del registro).
 void lcd_probe_alarms_start(int rounds);
+extern volatile bool g_lcdProbeHoldAlarms; // POST /debug/ui?hold=1
 // Enlace con la placa: bytes esperando en el anillo de RX y desbordes.
 void lcd_probe_rx_pending(int bytes);
 void lcd_probe_rx_overflow(bool fifo); // FIFO del puerto (si no, el anillo)

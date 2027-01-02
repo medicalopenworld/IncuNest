@@ -1632,6 +1632,9 @@ static void applyCtrlStateInfoAndAlarms(const ControlBoard_Message_State &st) {
       for (int id = 1; id < MAX_ALARMS; id++) {
           // El bit del ID corresponde a la posición 'id' en el bitmask
           bool boardActive = (st.alarmBitmask >> id) & 1;
+#if LCD_PROBE
+          if (g_lcdProbeHoldAlarms) continue; // simuladas con /debug/inject
+#endif
           if (alarmList[id].state && !boardActive) {
               // La alarma está pintada en el HMI pero la Board dice que ya no está activa
               COMM_LOG("[COMM] Bitmask sync: limpiando alarma ID %d (%s)\n", id, alarmList[id].type);

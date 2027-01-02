@@ -1643,7 +1643,11 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
 *   **With treatment running** (heater and phototherapy on, lock screen with
     changing readings, 2027-01-02): no stale line in 4.5 minutes, apart from
     the script's own requests.
-*   **Not verified**: with alarms on screen, with the PPG trace, and with `DISPLAY_ROTATE_180 = 1` (it only compiles).
+*   **With three alarms active** (simulated on the display, one per priority):
+    no stale line in 3 tours of the screens (2027-01-02). To repeat it, send
+    `POST /debug/ui?hold=1` before `/debug/inject`, or the board clears them
+    within a second.
+*   **Not verified**: with the PPG trace, and with `DISPLAY_ROTATE_180 = 1` (it only compiles).
 
 ### Slow response and flash of both screens — fixed in 4.16.2
 

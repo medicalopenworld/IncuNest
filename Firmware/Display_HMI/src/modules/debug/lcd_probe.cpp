@@ -512,6 +512,7 @@ void lcd_probe_write(int fb) {
 static int s_autoLeft = 0;
 static uint32_t s_autoNext = 0;
 static bool s_autoAlarms = false;
+volatile bool g_lcdProbeHoldAlarms = false;
 void lcd_probe_rx_pending(int bytes) {
   if (bytes > (int)s_rxMax) s_rxMax = bytes;
 }
