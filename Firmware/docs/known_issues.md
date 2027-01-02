@@ -1640,8 +1640,10 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
     | Pattern frames with both colours | 281 of 374 | 0 of 371 |
     | Writes into the framebuffer being read | 1039 | 0 |
 
-*   **Not verified**: with treatment running, with alarms on screen, with the
-    PPG trace, and with `DISPLAY_ROTATE_180 = 1` (it only compiles).
+*   **With treatment running** (heater and phototherapy on, lock screen with
+    changing readings, 2027-01-02): no stale line in 4.5 minutes, apart from
+    the script's own requests.
+*   **Not verified**: with alarms on screen, with the PPG trace, and with `DISPLAY_ROTATE_180 = 1` (it only compiles).
 
 ### Slow response and flash of both screens — fixed in 4.16.2
 
@@ -1690,7 +1692,8 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
     of that frame is wrong. The next VSYNC repairs it.
 *   It happened with one and with two framebuffers, and only when the bench
     script sent an HTTP request. There were none in 4 minutes at rest and none
-    in 15 tours of the screens (over 5 minutes) without requests.
+    in 15 tours of the screens (over 5 minutes) without requests. Again none in
+    4.5 minutes with treatment running (2027-01-02).
 *   **When measuring**: drive the display with `POST /debug/ui?auto=<rounds>`.
     One HTTP request per touch produced 27-70 bad refills per run by itself.
 
@@ -1702,13 +1705,17 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
 *   **Measured during a WiFi update**: 9.4 ms without data for each 4 KB write
     (almost half a frame) and ~150 ms for each 64 KB erase.
 *   **Small writes caused no gap**: NVS values and appends to the trend
-    journal. The full trend snapshot was not measured.
+    journal.
+*   **The full trend snapshot does** (every 30 min, or on locking the screen if
+    20 min have passed): at least 26 erases of 34-38 ms in 2.4 s, and 16
+    slow frames (2027-01-02). It can also lose a line of the link; see
+    #37.
 *   **What would remove it**: running the code from PSRAM
     (`CONFIG_SPIRAM_FETCH_INSTRUCTIONS` and `CONFIG_SPIRAM_RODATA`), so the
     cache stays on. It needs the ESP-IDF libraries rebuilt; see the note in
     `Display_HMI/platformio.ini`.
 
-## 37. The display loses whole lines from the motherBoard; the alarm log sometimes stays "not read" — FIXED (Display_HMI 4.16.4, benched)
+## 37. The display loses whole lines from the motherBoard; the alarm log sometimes stays "not read" — FIXED (Display_HMI 4.16.4, benched); flash erases can still lose one
 
 *   **Symptom**: opening the alarm centre, the log sometimes needs the second
     request (2 s later) or ends in "not read". Any other line of the link can be
@@ -1734,6 +1741,13 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
 
     In the run with 4 overflows the probe did not yet tell the FIFO from the
     ring; the ring peaked at 592 bytes.
+*   **What is left**: a flash erase stops the CPU for ~35 ms, more than any
+    threshold can cover. There was 1 FIFO overflow in 20 minutes at 32 bytes,
+    and that run included a trend snapshot (#36), the likely cause. The link
+    repeats its state and the alarm log is requested twice.
+*   **Not explained**: one "LINK LOST" on the bench at 00:57 (2027-01-02), at the
+    old threshold, while screenshots were being downloaded. It cleared by
+    itself and did not come back.
 *   **To repeat it**: `POST /debug/ui?alarms=<n>` opens the alarm centre n
-    times, `?fifo=<bytes>` changes the threshold, and the last `U` line and the `C` line of
-    `GET /debug/lcd` have the overflows and the log reads.
+    times and `?fifo=<bytes>` changes the threshold. The last `U` line of
+    `GET /debug/lcd` has the overflows and the `C` line the log reads.
