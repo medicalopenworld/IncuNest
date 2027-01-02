@@ -12,6 +12,9 @@
 #include "ui.h"
 #include "ui/TelemetryHistory.h"
 #include "ui/alarm_log_fetch.h"
+#if LCD_PROBE
+#include "modules/debug/lcd_probe.h"
+#endif
 
 extern ui_lang_t g_lang;
 extern Alarm     alarmList[MAX_ALARMS];
@@ -298,6 +301,9 @@ void onMuteClicked(lv_event_t *) {
 void requestHistory() {
   Communication_SendAlarmHistoryReq();
   alarm_log_asked(&s_log, millis());
+#if LCD_PROBE
+  lcd_probe_t_event('Q', 0, 0);
+#endif
 }
 
 // ---- Payloads de las tarjetas (estaticos: LVGL exige que el user_data
@@ -756,10 +762,17 @@ void AlarmCenter_Poll(void) {
         g_pendingAlarmHistory = false;
         s_hist = g_alarmHistory;
         alarm_log_received(&s_log);
+#if LCD_PROBE
+        lcd_probe_t_event('A', s_hist.count, s_log.retried);
+#endif
         showList();
         break;
       }
       const AlarmLogAction act = alarm_log_tick(&s_log, millis());
+#if LCD_PROBE
+      if (act != AlarmLogAction::None)
+        lcd_probe_t_event(act == AlarmLogAction::GiveUp ? 'Z' : 'K', 0, 0);
+#endif
       if (act == AlarmLogAction::AskAgain) {
         Communication_SendAlarmHistoryReq();
       } else if (act == AlarmLogAction::GiveUp) {

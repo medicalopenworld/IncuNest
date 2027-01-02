@@ -14,6 +14,7 @@
 #include "hal/gdma_ll.h"
 #include "hal/lcd_hal.h"
 #include "lvgl.h"
+#include "soc/uart_struct.h"
 #include "xtensa/xtensa_context.h"
 #include "esp_timer.h"
 
@@ -422,10 +423,22 @@ void lcd_probe_t_flush_out(uint32_t px, bool last, const uint16_t *fb) {
     s_thumbN = s_thumbN + 1;
   }
 }
+// Registro de alarmas: pedidas, recibidas, reintentos, fallos y la espera mas
+// larga. Aparte de la traza, que con trafico HTTP solo guarda unos segundos.
+static volatile uint32_t s_logN[4] = {0}, s_logAskMs = 0, s_logMaxMs = 0;
 void lcd_probe_t_event(char kind, int a, int b) {
+  static const char kLog[] = "QAKZ";
+  const char *k = kind ? strchr(kLog, kind) : nullptr;
+  if (k) {
+    s_logN[k - kLog] = s_logN[k - kLog] + 1;
+    if (kind == 'Q') s_logAskMs = millis();
+    if (kind == 'A' && millis() - s_logAskMs > s_logMaxMs)
+      s_logMaxMs = millis() - s_logAskMs;
+  }
   const uint32_t v[2] = {(uint32_t)a, (uint32_t)b};
   traceAdd(kind, now32(), v, 2);
 }
+static volatile uint32_t s_rxMax = 0, s_rxOvf = 0, s_rxFifoOvf = 0;
 size_t lcd_probe_trace_text(char *out, size_t cap) {
   size_t n = 0;
   const uint32_t end = s_traceN;
@@ -469,6 +482,18 @@ size_t lcd_probe_trace_text(char *out, size_t cap) {
     s_entryHist[i] = 0;
   }
   out[n++] = '\n';
+  n += snprintf(out + n, cap - n, "U %lu %lu %lu %lu %lu\n",
+                (unsigned long)s_rxMax, (unsigned long)s_rxOvf,
+                (unsigned long)s_rxFifoOvf,
+                (unsigned long)UART0.conf1.rxfifo_full_thrhd,
+                (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  n += snprintf(out + n, cap - n, "C %lu %lu %lu %lu %lu\n",
+                (unsigned long)s_logN[0], (unsigned long)s_logN[1],
+                (unsigned long)s_logN[2], (unsigned long)s_logN[3],
+                (unsigned long)s_logMaxMs);
+  for (auto &v : s_logN) v = 0;
+  s_logMaxMs = 0;
+  s_rxMax = s_rxOvf = s_rxFifoOvf = 0;
   s_fillCnt = s_fillSum = s_fillMax = 0;
   s_shifted = 0;
   return n;
@@ -486,7 +511,25 @@ void lcd_probe_write(int fb) {
 // Recorrido por las pantallas sin trafico HTTP de por medio.
 static int s_autoLeft = 0;
 static uint32_t s_autoNext = 0;
+static bool s_autoAlarms = false;
+volatile bool g_lcdProbeHoldAlarms = false;
+void lcd_probe_rx_pending(int bytes) {
+  if (bytes > (int)s_rxMax) s_rxMax = bytes;
+}
+void lcd_probe_rx_overflow(bool fifo) {
+  if (fifo)
+    s_rxFifoOvf = s_rxFifoOvf + 1;
+  else
+    s_rxOvf = s_rxOvf + 1;
+  lcd_probe_t_event('V', s_rxOvf, s_rxFifoOvf);
+}
+void lcd_probe_alarms_start(int rounds) {
+  s_autoAlarms = true;
+  s_autoLeft = rounds * 2;
+  s_autoNext = millis() + 1500;
+}
 void lcd_probe_auto_start(int rounds) {
+  s_autoAlarms = false;
   s_autoLeft = rounds * 7;
   s_autoNext = millis() + 1500;
 }
@@ -500,11 +543,14 @@ bool lcd_probe_auto_tick(int *x, int *y, uint32_t *ms) { // con LVGL_Lock
                  {699, 57, 80, 1200},   {400, 27, 80, 1300},
                  {400, 240, 2000, 4200}};
   if (!s_autoLeft || (int32_t)(millis() - s_autoNext) < 0) return false;
-  const auto &k = kSteps[(7 - s_autoLeft % 7) % 7];
+  // Solo alarmas: pasos 3 (abrir) y 4 (cerrar), con 5 s para los dos intentos.
+  const int step =
+      s_autoAlarms ? 3 + (s_autoLeft & 1) : (7 - s_autoLeft % 7) % 7;
+  const auto &k = kSteps[step];
   *x = k.x;
   *y = k.y;
   *ms = k.ms;
-  s_autoNext = millis() + k.wait;
+  s_autoNext = millis() + (s_autoAlarms && step == 3 ? 5000 : k.wait);
   s_autoLeft = s_autoLeft - 1;
   return true;
 }
