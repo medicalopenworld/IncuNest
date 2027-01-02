@@ -246,7 +246,8 @@ constexpr int COMM_RX_RING_BYTES = 1024;
 constexpr int COMM_RX_FIFO_BYTES = 128;
 constexpr int COMM_RX_FIFO_FULL_BYTES = 32;
 static_assert((COMM_RX_FIFO_BYTES - COMM_RX_FIFO_FULL_BYTES) * 10000L /
-                      COMM_BAUD_RATE >= 5,
+                      COMM_BAUD_RATE >=
+                  5,
               "la FIFO de RX debe aguantar 5 ms sin que la CPU la atienda");
 constexpr int COMM_STATE_SYNC_MS = 500;
 constexpr double COMM_TEMP_VALID_THRESHOLD =

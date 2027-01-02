@@ -517,8 +517,10 @@ void lcd_probe_rx_pending(int bytes) {
   if (bytes > (int)s_rxMax) s_rxMax = bytes;
 }
 void lcd_probe_rx_overflow(bool fifo) {
-  if (fifo) s_rxFifoOvf = s_rxFifoOvf + 1;
-  else s_rxOvf = s_rxOvf + 1;
+  if (fifo)
+    s_rxFifoOvf = s_rxFifoOvf + 1;
+  else
+    s_rxOvf = s_rxOvf + 1;
   lcd_probe_t_event('V', s_rxOvf, s_rxFifoOvf);
 }
 void lcd_probe_alarms_start(int rounds) {
@@ -542,7 +544,8 @@ bool lcd_probe_auto_tick(int *x, int *y, uint32_t *ms) { // con LVGL_Lock
                  {400, 240, 2000, 4200}};
   if (!s_autoLeft || (int32_t)(millis() - s_autoNext) < 0) return false;
   // Solo alarmas: pasos 3 (abrir) y 4 (cerrar), con 5 s para los dos intentos.
-  const int step = s_autoAlarms ? 3 + (s_autoLeft & 1) : (7 - s_autoLeft % 7) % 7;
+  const int step =
+      s_autoAlarms ? 3 + (s_autoLeft & 1) : (7 - s_autoLeft % 7) % 7;
   const auto &k = kSteps[step];
   *x = k.x;
   *y = k.y;
