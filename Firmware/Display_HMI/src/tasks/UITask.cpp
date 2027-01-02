@@ -8,6 +8,7 @@
 #include "ui/FactoryTest.h"
 #include "ui/TelemetryHistory.h"
 #include "ui/BabyHistory.h"
+#include "modules/comm/air_set_warn.h"
 #include "ui/BabyExitDialog.h"
 #include "ui/TimeDialog.h"
 #include "ui/FamilyNotice.h"
@@ -1385,6 +1386,23 @@ void update_labels() {
     snprintf(buffer, sizeof(buffer), "%.1f°C", airTempValue);
     ui_set_label_text(ui_TempAirDesired, buffer);
     ui_set_label_text(ui_TargetAirTempNumLabel, buffer);
+  }
+
+  // Consigna de aire por encima de 37 C (solo V19): marca fija mientras dure y
+  // un aviso al cruzar. Va aqui y no en la flecha porque la consigna tambien la
+  // cambian el asistente del bebe y la resincronizacion con la placa, y todos
+  // acaban en update_labels().
+  {
+    static bool airSetWarn = false;
+    const bool warn = air_set_warn_active(
+        ctrl_state_msg.hwNum,
+        tempSwitched && selectedPanel == AIR_PANEL_SELECTED, airTempValue);
+    if (warn != airSetWarn) {
+      airSetWarn = warn;
+      ui_set_hidden(ui_AirSetWarnMain, !warn);
+      ui_set_hidden(ui_AirSetWarnLock, !warn);
+      if (warn) UI_ShowToast(TR(STR_AIR_SET_ABOVE_37), 6000);
+    }
   }
 
   if (abs(skinTempValue - l_skinDesired) > TEMP_LABEL_UPDATE_THRESHOLD) {

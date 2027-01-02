@@ -171,6 +171,32 @@ the SensorBoard never populate it (three readings are median-fused into one
 value instead), and if the STS35 fails the SHTC3 becomes the primary, at which
 point the redundancy is gone and any override must be refused.
 
+#### V19: setpoint kept at 39 °C, with mitigations (2026-12-31)
+
+Pablo Sánchez decided to keep the 39 °C air
+setpoint and the 40 °C cut-out on the V19 run. **The non-conformance above
+stands**: there is no hardware cut-out and no channel independent of the
+thermostat. What was added, on V19 units with a SensorBoard only:
+
+- The display shows a notice when the air setpoint goes above 37 °C and a
+  permanent mark while it stays there. It is not the override of aa).
+- The cut-out reads the **hottest** of the two air sensors instead of their
+  mean, and the control loop does the same when they differ by 2 °C or more
+  (between 1 and 2 °C it moves gradually from the mean to the hottest).
+  A sensor stuck low can no longer hide a real overtemperature from both. The
+  two sensors still share board, cable and firmware, so this is **not**
+  independence.
+- `ALARM_AIR_SENSORS_CHECK` (medium) when they disagree or only one is left.
+- Readings from 5 °C up are accepted (15 °C before), so the unit can heat from
+  cold in a room at 10 °C.
+
+The alarm trips above 1.5 °C for 30 s and clears below 1.2 °C for 30 s
+(decided 2027-01-02). On one V19 fed with 12 V at the battery connector (2027-01-01, air up to about 26 °C)
+the two healthy sensors differed by 0.5–1.2 °C at rest and 0.1–0.7 °C with the
+fan running. Heating from 23 to 37 °C with phototherapy on (2027-01-02, same
+12 V supply) they differed by at most 0.7 °C, and by 0.3–0.4 °C once steady at
+37 °C. The 24 V supply and a cold room have not been measured.
+
 ### 2.5 Power supply interruption needs a 10-minute alarm
 
 **201.12.3.103** — audible alarm and visible indication shall warn of

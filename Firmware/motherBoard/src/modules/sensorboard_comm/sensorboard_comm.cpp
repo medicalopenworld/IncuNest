@@ -12,6 +12,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "main.h"
+#include "modules/control/air_pair_check.h"
 #include "modules/control/alarm_machine.h"
 #include "modules/control/noise_detector.h"
 #include "sb_door_state.h"
@@ -660,8 +661,15 @@ bool sensorboard_apply_room_sensor(void) {
   // hara la motherboard mas adelante. Aqui solo se elige CUAL gobierna el
   // lazo, y se elige la mediana porque de esta variable comen el PID, el
   // corte termico y la alarma de desviacion -- ver sb_env_fusion.h.
+  //
+  // La V19 lleva solo DOS sensores y ahi no hay mediana: va por
+  // sb_fuse_air_pair(), que con dos en desacuerdo se acerca al mas caliente.
+#if (HW_NUM >= 19)
+  const SbAirFusion temp = sb_fuse_air_pair(s.temp.valid, s.temp.value);
+#else
   const SbFusion temp =
       sb_fuse(s.temp.valid, s.temp.value, SB_ENV_TEMP_MIN_C, SB_ENV_TEMP_MAX_C);
+#endif
   if (!temp.valid) {
     ESP_LOGW(TAG, "ninguna temperatura de aire plausible");
     return false;
@@ -672,6 +680,29 @@ bool sensorboard_apply_room_sensor(void) {
   // camino I2C: el enlace USB no introduce escrituras concurrentes sobre
   // variables clinicas.
   in3.temperature[ROOM_DIGITAL_TEMP_SENSOR] = temp.value;
+#if (HW_NUM >= 19)
+  in3.airTemperatureCutoutSensor = temp.cutout;
+  {
+    // ALARM_AIR_SENSORS_CHECK (security.cpp). Este es el unico hilo que
+    // alimenta la vigilancia de la pareja.
+    extern AirPairCheck g_air_pair_check;
+    air_pair_check_sample(&g_air_pair_check, temp.used, temp.spread, millis());
+#ifdef FTEST_BENCH_DEBUG
+    // Solo en el build de banco: cada sensor por separado, para medir cuanto
+    // difieren calentando y fijar AIR_PAIR_* y SB_AIR_PAIR_MAX_DIFF_C.
+    static uint32_t s_pair_log_ms = 0;
+    if ((uint32_t)(millis() - s_pair_log_ms) >= 2000u) {
+      s_pair_log_ms = millis();
+      ESP_LOGW("AIRPAIR",
+               "t0=%.2f t1=%.2f control=%.2f corte=%.2f dif=%.2f n=%u aviso=%d",
+               s.temp.valid[0] ? s.temp.value[0] : NAN,
+               s.temp.valid[1] ? s.temp.value[1] : NAN, temp.value, temp.cutout,
+               temp.spread, (unsigned)temp.used,
+               (int)air_pair_check_condition(&g_air_pair_check, millis()));
+    }
+#endif
+  }
+#endif
   if (hum.valid) {
     in3.humidity[ROOM_DIGITAL_HUM_SENSOR] = hum.value;
   }

@@ -1111,6 +1111,9 @@ void switchAlarmTelemetryGPRS(int alarm, bool value) {
   case ALARM_NOISE_HIGH:
     alarmKey = ALARM_NOISE_HIGH_KEY;
     break;
+  case ALARM_AIR_SENSORS_CHECK:
+    alarmKey = ALARM_AIR_SENSORS_CHECK_KEY;
+    break;
   default:
     return;
   }

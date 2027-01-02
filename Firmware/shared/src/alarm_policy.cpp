@@ -40,6 +40,11 @@ AlarmPriority alarm_priority(AlarmId id) {
     // aqui no vale: la fototerapia es terapia, no telemetria. No corta nada:
     // una lampara sin corriente no hace dano por si misma.
     case ALARM_PHOTO_LAMP_FAULT:
+    // PROVISIONAL hasta el expediente de riesgos. El equipo sigue controlando
+    // con el sensor mas caliente, asi que no hay dano inmediato; pero se ha
+    // perdido el contraste y puede enfriar al bebe si ese lee de mas. No corta
+    // el calefactor: dejaria sin calor por un sensor dudoso.
+    case ALARM_AIR_SENSORS_CHECK:
       return ALARM_PRIORITY_MEDIUM;
 
     case ALARM_SKIN_SENSOR_FAULT_AIR_MODE:

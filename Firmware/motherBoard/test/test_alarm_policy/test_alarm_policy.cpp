@@ -63,13 +63,25 @@ void test_photo_lamp_fault_is_notify_only(void) {
 void test_battery_low_and_noise_are_appended_notify_only(void) {
   TEST_ASSERT_EQUAL_INT(21, ALARM_BATTERY_LOW);
   TEST_ASSERT_EQUAL_INT(22, ALARM_NOISE_HIGH);
-  TEST_ASSERT_EQUAL_INT(ALARM_NOISE_HIGH + 1, ALARM_COUNT);
   const AlarmId ids[] = {ALARM_BATTERY_LOW, ALARM_NOISE_HIGH};
   for (unsigned i = 0; i < sizeof(ids) / sizeof(ids[0]); ++i) {
     TEST_ASSERT_FALSE(alarm_cuts_heater(ids[i]));
     TEST_ASSERT_FALSE(alarm_is_latching(ids[i]));
     TEST_ASSERT_FALSE(alarm_announces_immediately(ids[i]));
   }
+}
+
+// Sensores de aire de la V19 que no coinciden: MEDIA, y sin cortar. Cortar
+// dejaria al bebe sin calor por un sensor que puede ser el que lee de menos; el
+// equipo ya controla con el mas caliente. Al final del enum (indice de bit).
+void test_air_sensors_check_is_medium_notify_only(void) {
+  TEST_ASSERT_EQUAL_INT(23, ALARM_AIR_SENSORS_CHECK);
+  TEST_ASSERT_EQUAL_INT(ALARM_AIR_SENSORS_CHECK + 1, ALARM_COUNT);
+  TEST_ASSERT_EQUAL_INT(ALARM_PRIORITY_MEDIUM,
+                        alarm_priority(ALARM_AIR_SENSORS_CHECK));
+  TEST_ASSERT_FALSE(alarm_cuts_heater(ALARM_AIR_SENSORS_CHECK));
+  TEST_ASSERT_FALSE(alarm_is_latching(ALARM_AIR_SENSORS_CHECK));
+  TEST_ASSERT_FALSE(alarm_announces_immediately(ALARM_AIR_SENSORS_CHECK));
 }
 
 // El reparto declarado en la spec: 6 ALTA / 11 MEDIA / 3 BAJA.
@@ -92,7 +104,8 @@ void test_priority_distribution(void) {
   }
   // 2026-10-27: +1 ALTA (bateria baja) y +1 BAJA (ruido elevado).
   TEST_ASSERT_EQUAL_INT(4, counts[ALARM_PRIORITY_LOW]);
-  TEST_ASSERT_EQUAL_INT(11, counts[ALARM_PRIORITY_MEDIUM]);
+  // 2026-12-31: +1 MEDIA (sensores de aire de la V19).
+  TEST_ASSERT_EQUAL_INT(12, counts[ALARM_PRIORITY_MEDIUM]);
   TEST_ASSERT_EQUAL_INT(7, counts[ALARM_PRIORITY_HIGH]);
 }
 
@@ -263,6 +276,7 @@ int main(void) {
   RUN_TEST(test_low_priority_set);
   RUN_TEST(test_photo_lamp_fault_is_notify_only);
   RUN_TEST(test_battery_low_and_noise_are_appended_notify_only);
+  RUN_TEST(test_air_sensors_check_is_medium_notify_only);
   RUN_TEST(test_priority_distribution);
   RUN_TEST(test_heater_and_its_sensor_are_separate_conditions);
   RUN_TEST(test_out_of_range_defaults_to_high);

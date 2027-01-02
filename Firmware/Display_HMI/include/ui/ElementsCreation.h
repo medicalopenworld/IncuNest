@@ -192,6 +192,8 @@ extern lv_obj_t * ui_Image4;
 extern lv_obj_t * ui_AirTempBarCont;
 extern lv_obj_t * ui_TempAirDetectedRight;
 extern lv_obj_t * ui_TempAirDesired;
+extern lv_obj_t *ui_AirSetWarnMain;
+extern lv_obj_t *ui_AirSetWarnLock;
 extern lv_obj_t * ui_AirTempBar;
 extern lv_obj_t * ui_Image6;
 extern lv_obj_t * ui_SkinPanelCont;

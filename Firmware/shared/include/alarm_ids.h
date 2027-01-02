@@ -73,6 +73,10 @@ typedef enum {
   // encima de 65 dB durante 10 s (motherBoard, modules/control/noise_detector).
   // BAJA. Solo aviso.
   ALARM_NOISE_HIGH = 22,
+  // Los dos sensores de aire de la V19 no coinciden, o solo queda uno
+  // (motherBoard, modules/control/air_pair_check). MEDIA. NO corta el
+  // calefactor: se sigue controlando con el mas caliente.
+  ALARM_AIR_SENSORS_CHECK = 23,
   ALARM_COUNT
 } AlarmId;
 

@@ -131,6 +131,11 @@ const char *alarm_title_text(AlarmId id, Language lang) {
       FR("BRUIT ELEVE");
       PT("RUIDO ELEVADO");
       return "HIGH NOISE";
+    case ALARM_AIR_SENSORS_CHECK:
+      ES("REVISAR SENSORES AIRE");
+      FR("VERIFIER CAPTEURS AIR");
+      PT("VERIFICAR SENSORES AR");
+      return "CHECK AIR SENSORS";
     default:
       return "ALARM";
   }
@@ -264,6 +269,13 @@ const char *alarm_action_text(AlarmId id, Language lang) {
       FR("REDUIRE LE BRUIT PRES DE L INCUBATEUR");
       PT("REDUZIR O RUIDO PERTO DA INCUBADORA");
       return "REDUCE THE NOISE NEAR THE INCUBATOR";
+    // Cubre las dos causas: no coinciden, o solo queda uno. En ambas la
+    // temperatura mostrada puede no ser buena, y es lo que hay que comprobar.
+    case ALARM_AIR_SENSORS_CHECK:
+      ES("SENSORES NO COINCIDEN O FALTA UNO - VIGILAR AL BEBE Y AVISAR AL TECNICO");
+      FR("CAPTEURS EN DESACCORD OU ABSENT - SURVEILLER BEBE ET APPELER TECHNICIEN");
+      PT("SENSORES NAO COINCIDEM OU FALTA UM - VIGIAR BEBE E CHAMAR O TECNICO");
+      return "SENSORS DISAGREE OR ONE IS MISSING - WATCH THE BABY AND CALL SERVICE";
     default:
       return "alarm";
   }
