@@ -88,6 +88,9 @@ uint32_t s_staleLogged = 0;
 FlashOp s_flash[kFlashRing];
 volatile uint32_t s_flashN = 0;
 portMUX_TYPE s_flashMux = portMUX_INITIALIZER_UNLOCKED;
+// Acumulados desde la ultima lectura: el anillo de arriba se llena de lecturas.
+uint32_t s_eraseN = 0, s_eraseUs = 0, s_eraseMax = 0, s_writeN = 0,
+         s_writeUs = 0;
 
 Strip s_strip[kStrips];
 int s_stripN = 0;
@@ -285,6 +288,14 @@ void flashNote(char kind, uint32_t t0, uint32_t len) {
   f.kind = kind;
   strlcpy(f.task, pcTaskGetName(NULL), sizeof(f.task));
   s_flashN = s_flashN + 1;
+  if (kind == 'E') {
+    s_eraseN++;
+    s_eraseUs += t1 - t0;
+    if (t1 - t0 > s_eraseMax) s_eraseMax = t1 - t0;
+  } else if (kind == 'W') {
+    s_writeN++;
+    s_writeUs += t1 - t0;
+  }
   portEXIT_CRITICAL(&s_flashMux);
 }
 } // namespace
@@ -487,6 +498,16 @@ size_t lcd_probe_trace_text(char *out, size_t cap) {
                 (unsigned long)s_rxFifoOvf,
                 (unsigned long)UART0.conf1.rxfifo_full_thrhd,
                 (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  // Borrados (n, us, max us), escrituras (n, us), huecos del DMA y fotogramas
+  // desplazados.
+  static uint32_t staleSeen = 0;
+  n += snprintf(out + n, cap - n, "E %lu %lu %lu %lu %lu %lu %lu\n",
+                (unsigned long)s_eraseN, (unsigned long)s_eraseUs,
+                (unsigned long)s_eraseMax, (unsigned long)s_writeN,
+                (unsigned long)s_writeUs, (unsigned long)(s_staleN - staleSeen),
+                (unsigned long)s_shifted);
+  staleSeen = s_staleN;
+  s_eraseN = s_eraseUs = s_eraseMax = s_writeN = s_writeUs = 0;
   n += snprintf(out + n, cap - n, "C %lu %lu %lu %lu %lu\n",
                 (unsigned long)s_logN[0], (unsigned long)s_logN[1],
                 (unsigned long)s_logN[2], (unsigned long)s_logN[3],

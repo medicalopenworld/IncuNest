@@ -18,13 +18,15 @@
 //                  Merge* (instantanea + diario en un anillo temporal y de
 //                  vuelta a imagen de fichero, por tramos)] -> RestoreRun*
 //                  (CRC y escritura por tramos)
-//   anadido:       Idle -> Idle (una sola escritura de < 8 KB en /trend.jnl)
+//   anadido:       Idle -> Idle (una sola escritura de < 8 KB en /trend.jnl;
+//                  un atraso mayor, un trozo por minuto)
 //   volcado:       Idle -> DumpSerialize* (series y CRC por tramos) ->
 //                  DumpWrite* (4 KB por pasada, separados >= 50 ms) -> Idle
 //
 // Cada 30 min se ANADE al diario si lo que hay en disco sigue en sintonia con el
-// modelo; la instantanea completa (13 bloques: ~1 s de temblor del panel, ver
-// trend_journal.h) solo se reescribe al compactar o cuando no hay sintonia.
+// modelo; la instantanea completa (hasta 26 bloques: ~2 s de temblor del panel,
+// ver trend_journal.h) solo se reescribe cuando no hay sintonia. El diario lleno
+// se releva (/trend.jnl -> /trend.jn0) sin reescribir nada.
 //
 // Con ioAllowed = false: una restauracion se PAUSA donde esta; un volcado se
 // ABORTA limpio (el .tmp se descarta) y se reintenta cuando toque.
@@ -33,6 +35,7 @@ namespace {
 const char *TAG = "TrendPersist";
 const char *kPath = "/trend.bin";
 const char *kJnlPath = "/trend.jnl";
+const char *kOldJnlPath = "/trend.jn0"; // el diario anterior, ya lleno
 // Un diario mas grande que esto no lo ha escrito este firmware: se ignora y el
 // primer volcado lo sustituye.
 constexpr size_t kJnlMaxBytes =
@@ -93,10 +96,12 @@ uint32_t s_stageShifts = 0;
 // roto o no tener instantanea obligan a una instantanea completa.
 bool s_diskInSync = false;
 uint32_t s_shiftsAtSync = 0;
-int s_jnlRecords = 0;  // registros en el diario: al llegar al tope se compacta
-// restauracion: lectura del diario y fusion con la instantanea
+int s_jnlRecords = 0; // en el diario actual: al llegar al tope, relevo
+// restauracion: lectura de los diarios y fusion con la instantanea. Los dos van
+// seguidos en s_jbuf, el anterior primero: se aplican como uno solo.
 uint8_t *s_jbuf = nullptr;
 size_t s_jlen = 0;
+size_t s_joldLen = 0; // bytes del diario anterior dentro de s_jlen
 size_t s_joff = 0;
 bool s_jnlBroken = false;
 int s_mergeStage = 0;
@@ -127,6 +132,7 @@ void freeMerge() {
   s_mevents = nullptr;
   s_mimg = nullptr;
   s_jlen = 0;
+  s_joldLen = 0;
   s_joff = 0;
 }
 
@@ -189,7 +195,7 @@ void restoreFinished(TrendModel *m, uint32_t nowMs, bool *changed) {
   if (s_diskInSync) {
     trend_dump_done(&s_dump, nowMs, s_rjob.info.lastSlot);
     s_shiftsAtSync = m->clockShifts;
-    s_jnlRecords = (int)(s_jlen / TREND_JNL_REC_BYTES);
+    s_jnlRecords = (int)((s_jlen - s_joldLen) / TREND_JNL_REC_BYTES);
   }
   freeRestore();
   s_phase = Phase::Idle;
@@ -222,21 +228,19 @@ void dropJournal(TrendModel *m, int64_t monoMs, const char *why) {
 
 void startJnlRead(TrendModel *m, int64_t monoMs) {
   s_jnlBroken = false;
+  const int32_t oldSz = HmiFs_FileSize(kOldJnlPath);
   const int32_t sz = HmiFs_FileSize(kJnlPath);
-  if (sz <= 0) {
+  s_joldLen = oldSz > 0 ? (size_t)oldSz : 0;
+  const size_t curLen = sz > 0 ? (size_t)sz : 0;
+  if (s_joldLen + curLen == 0) {
     beginLiveRestore(m, monoMs);
     return;
   }
-  if ((size_t)sz > kJnlMaxBytes) {
+  if (s_joldLen > kJnlMaxBytes || curLen > kJnlMaxBytes) {
     dropJournal(m, monoMs, "demasiado grande");
     return;
   }
-  if (s_reader.open(kJnlPath) != sz) {
-    s_reader.close();
-    dropJournal(m, monoMs, "no se pudo abrir");
-    return;
-  }
-  s_jlen = (size_t)sz;
+  s_jlen = s_joldLen + curLen;
   s_joff = 0;
   s_phase = Phase::JnlRead;
 }
@@ -244,13 +248,18 @@ void startJnlRead(TrendModel *m, int64_t monoMs) {
 void stepJnlRead(TrendModel *m, int64_t monoMs) {
   if (!s_jbuf) {  // pasada propia para la reserva
     s_jbuf = (uint8_t *)heap_caps_malloc(s_jlen, MALLOC_CAP_SPIRAM);
-    if (!s_jbuf) {
-      s_reader.close();
-      dropJournal(m, monoMs, "sin PSRAM");
-    }
+    if (!s_jbuf) dropJournal(m, monoMs, "sin PSRAM");
     return;
   }
-  size_t n = s_jlen - s_joff;
+  const bool old = s_joff < s_joldLen;
+  const size_t end = old ? s_joldLen : s_jlen;
+  if (!s_reader.isOpen() &&
+      s_reader.open(old ? kOldJnlPath : kJnlPath) != (int32_t)(end - s_joff)) {
+    s_reader.close();
+    dropJournal(m, monoMs, "no se pudo abrir");
+    return;
+  }
+  size_t n = end - s_joff;
   if (n > TREND_CHUNK_BYTES) n = TREND_CHUNK_BYTES;
   if (s_reader.read(s_jbuf + s_joff, n) != n) {
     s_reader.close();
@@ -258,8 +267,9 @@ void stepJnlRead(TrendModel *m, int64_t monoMs) {
     return;
   }
   s_joff += n;
-  if (s_joff < s_jlen) return;
+  if (s_joff < end) return;
   s_reader.close();
+  if (s_joff < s_jlen) return; // queda el diario actual
   s_mergeStage = 0;
   s_phase = Phase::Merge;
 }
@@ -292,23 +302,37 @@ void stepMerge(TrendModel *m, int64_t monoMs) {
       s_mergeStage = 1;
       return;
     }
-    case 1:
+    case 1: {
       if (trend_restore_step(&s_mjob) == TREND_JOB_MORE) return;
-      if (s_mjob.result != TREND_RESTORE_OK) {
-        // La instantanea no vale: que la restauracion normal lo registre.
-        dropJournal(m, monoMs, "instantanea no valida");
+      int64_t base = -1;
+      switch (s_mjob.result) {
+      case TREND_RESTORE_OK:
+        base = s_mjob.info.lastSlot;
+        break;
+      case TREND_RESTORE_STALE:
+        // Lo normal tras un relevo o dias apagado: los diarios se bastan.
+        break;
+      case TREND_RESTORE_INVALID:
+        // Los diarios siguen valiendo; el primer volcado repone la instantanea.
+        ESP_LOGW(TAG, "instantanea no valida: se restaura solo el diario");
+        s_jnlBroken = true;
+        break;
+      default:
+        // Posterior al diario (corte antes de borrarlo): ya lo contiene.
+        dropJournal(m, monoMs, "anterior a la instantanea");
         return;
       }
       trend_jnl_apply_begin(&s_mapply, &s_mstore, s_mevents, s_jbuf, s_jlen,
-                            s_mjob.info.lastSlot);
+                            base);
       s_mergeStage = 2;
       return;
+    }
     case 2: {
       if (trend_jnl_apply_step(&s_mapply, kJnlApplyPerStep) == TREND_JOB_MORE) return;
       if (s_mapply.broken)
         ESP_LOGW(TAG, "diario cortado en el registro %d: lo posterior se ignora",
                  s_mapply.applied);
-      s_jnlBroken = s_mapply.broken;
+      if (s_mapply.broken) s_jnlBroken = true;
       const size_t cap = trend_file_max_bytes(s_mstore.capacity);
       s_mimg = (uint8_t *)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
       if (!s_mimg || !trend_ser_begin(&s_mser, &s_mstore, s_mevents, s_mimg, cap)) {
@@ -328,7 +352,7 @@ void stepMerge(TrendModel *m, int64_t monoMs) {
       ESP_LOGI(TAG, "instantanea %u B + diario %d registros fusionados",
                (unsigned)s_rlen, s_mapply.applied);
       // La imagen fusionada sustituye a la instantanea leida. s_jlen se
-      // conserva: cuenta los registros del diario para la compactacion.
+      // conserva: cuenta los registros del diario para el relevo.
       heap_caps_free(s_rbuf);
       s_rbuf = s_mimg;
       s_rlen = trend_ser_size(&s_mser);
@@ -465,11 +489,12 @@ void stepWrite(uint32_t nowMs) {
   freeStage();
   s_phase = Phase::Idle;
   trend_dump_done(&s_dump, nowMs, s_stageNewest);
-  // La instantanea nueva ya lo contiene todo: el diario sobra. Si el borrado
+  // La instantanea nueva ya lo contiene todo: los diarios sobran. Si el borrado
   // falla (o un corte cae justo antes), sus registros son anteriores a la
   // instantanea y la restauracion los ignora (trend_jnl_apply_*).
-  if (HmiFs_FileSize(kJnlPath) >= 0 && !HmiFs_Remove(kJnlPath))
-    ESP_LOGW(TAG, "no se pudo borrar %s", kJnlPath);
+  for (const char *path : {kOldJnlPath, kJnlPath})
+    if (HmiFs_FileSize(path) >= 0 && !HmiFs_Remove(path))
+      ESP_LOGW(TAG, "no se pudo borrar %s", path);
   s_diskInSync = true;
   s_shiftsAtSync = s_stageShifts;
   s_jnlRecords = 0;
@@ -479,23 +504,33 @@ void stepWrite(uint32_t nowMs) {
 }
 
 // Anadido al diario en una sola escritura de < 8 KB: lo normal cada 30 min. Si
-// no se puede (sin sintonia con el disco, hora re-etiquetada, diario lleno o
-// demasiadas ranuras pendientes) devuelve false y toca instantanea completa.
+// no se puede (sin sintonia con el disco u hora re-etiquetada) devuelve false y
+// toca instantanea completa.
 bool tryAppendJournal(TrendModel *m, uint32_t nowMs) {
   if (!s_diskInSync || !s_dump.haveDumped || m->clockShifts != s_shiftsAtSync) return false;
-  const int n = trend_jnl_pending_records(&m->store, &m->events, s_dump.lastDumpedSlot);
-  if (n <= 0 || n > TREND_JNL_APPEND_MAX_RECORDS ||
-      s_jnlRecords + n > TREND_JNL_MAX_RECORDS)
-    return false;
   if (!HmiFs_Begin()) return true;  // sin FS: se reintenta en la pasada siguiente
-  const size_t cap = (size_t)n * TREND_JNL_REC_BYTES;
+  const size_t cap = (size_t)TREND_JNL_APPEND_MAX_RECORDS * TREND_JNL_REC_BYTES;
   uint8_t *buf = (uint8_t *)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
   if (!buf) return false;
-  const size_t len =
-      trend_jnl_build(&m->store, &m->events, s_dump.lastDumpedSlot, buf, cap);
-  const int64_t newest = m->store.lastSlot;
+  int64_t upTo = 0;
+  const size_t len = trend_jnl_build(&m->store, &m->events,
+                                     s_dump.lastDumpedSlot, buf, cap, &upTo);
+  if (len == 0) {
+    heap_caps_free(buf);
+    return false;
+  }
   const int64_t t0 = esp_timer_get_time();
-  const bool ok = len == cap && HmiFs_Append(kJnlPath, buf, len);
+  if (s_jnlRecords >= TREND_JNL_MAX_RECORDS) {
+    // Lleno (~24 h): pasa a ser el anterior y el que hubiera se descarta.
+    if (!HmiFs_Rename(kJnlPath, kOldJnlPath)) {
+      ESP_LOGW(TAG, "no se pudo relevar %s", kJnlPath);
+      heap_caps_free(buf);
+      return false;
+    }
+    ESP_LOGI(TAG, "diario relevado (%d registros)", s_jnlRecords);
+    s_jnlRecords = 0;
+  }
+  const bool ok = HmiFs_Append(kJnlPath, buf, len);
   heap_caps_free(buf);
   s_lockRequest = false;
   if (!ok) {
@@ -505,10 +540,17 @@ bool tryAppendJournal(TrendModel *m, uint32_t nowMs) {
     failDump(nowMs, "anadido al diario");
     return true;
   }
-  trend_dump_done(&s_dump, nowMs, newest);
+  const bool more = upTo < m->store.lastSlot;
+  if (more)
+    trend_dump_partial(&s_dump, nowMs, upTo);
+  else
+    trend_dump_done(&s_dump, nowMs, upTo);
+  const int n = (int)(len / TREND_JNL_REC_BYTES);
   s_jnlRecords += n;
-  ESP_LOGI(TAG, "diario +%d registros (%u B, %d en total) en %u ms", n, (unsigned)len,
-           s_jnlRecords, (unsigned)((esp_timer_get_time() - t0) / 1000));
+  ESP_LOGI(TAG, "diario +%d registros (%u B, %d en total) en %u ms%s", n,
+           (unsigned)len, s_jnlRecords,
+           (unsigned)((esp_timer_get_time() - t0) / 1000),
+           more ? "; quedan atrasados" : "");
   return true;
 }
 
@@ -519,7 +561,26 @@ void abortDump() {
   ESP_LOGI(TAG, "volcado abortado: alarma activa o enlace caido; se reintenta despues");
 }
 
+#if LCD_PROBE
+volatile int s_debugSave = 0;
+
+// Adelanta un guardado para medirlo en banco sin esperar 30 min ni 24 h.
+void applyDebugSave(uint32_t nowMs) {
+  const int what = s_debugSave;
+  if (!what || s_phase != Phase::Idle || !s_restoreDone) return;
+  s_debugSave = 0;
+  if (what == 2) s_diskInSync = false;                 // instantanea
+  if (what == 3) s_jnlRecords = TREND_JNL_MAX_RECORDS; // relevo
+  if (what == 4) s_dump.lastDumpedSlot -= 1000;        // atraso de ~3 h
+  s_dump.lastDumpMs = nowMs - TREND_DUMP_PERIOD_MS;
+}
+#endif
+
 }  // namespace
+
+#if LCD_PROBE
+void TrendPersist_DebugSave(int what) { s_debugSave = what; }
+#endif
 
 bool TrendPersist_Service(TrendModel *m, int64_t monoMs, uint32_t nowMs, bool ioAllowed) {
   if (!m || !m->store.data) return false;
@@ -547,6 +608,9 @@ bool TrendPersist_Service(TrendModel *m, int64_t monoMs, uint32_t nowMs, bool io
     return false;
   }
 
+#if LCD_PROBE
+  applyDebugSave(nowMs);
+#endif
   bool changed = false;
   switch (s_phase) {
     case Phase::Idle:

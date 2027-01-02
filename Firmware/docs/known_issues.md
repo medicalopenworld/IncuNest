@@ -1710,10 +1710,24 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
     (almost half a frame) and ~150 ms for each 64 KB erase.
 *   **Small writes caused no gap**: NVS values and appends to the trend
     journal.
-*   **The full trend snapshot does** (every 30 min, or on locking the screen if
-    20 min have passed): at least 26 erases of 34-38 ms in 2.4 s, and 16
-    slow frames (2027-01-02). It can also lose a line of the link; see
-    #37.
+*   **The full trend snapshot does**: 26 erases of 34-48 ms in ~3 s. It can
+    also lose a line of the link; see #37.
+*   **Since 4.16.5 it is no longer part of normal use** (`hmi.md`, trend
+    storage). Before, it came back 20-30 min after switching on a unit that had
+    been off for about an hour, after about an hour in alarm, and every 24 h.
+    Measured on the bench (COM62, 2027-01-02) with `env:lcd_probe` and
+    `POST /debug/ui?save=<n>`:
+
+    | Save | Erases | DMA gaps of 30 ms or more |
+    |---|---|---|
+    | Full snapshot (before; now only on a time correction or a fault) | 26 | 20 or more |
+    | Journal rotation (every 24 h) | 2 | 2 |
+    | One chunk of 340 records (backlog, one per minute) | 2-3 | 2-3 |
+    | A few records | 0-1 | 0-1 |
+    | Nothing (control) | 0 | 0 |
+
+    The usual 30 min save (180 records) should cost about two (not measured): an
+    isolated jump.
 *   **What would remove it**: running the code from PSRAM
     (`CONFIG_SPIRAM_FETCH_INSTRUCTIONS` and `CONFIG_SPIRAM_RODATA`), so the
     cache stays on. It needs the ESP-IDF libraries rebuilt; see the note in

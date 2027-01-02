@@ -33,6 +33,12 @@ int64_t firstNewSlot(const TrendStore *s, int64_t afterSlot) {
   return afterSlot + 1 > first ? afterSlot + 1 : first;
 }
 
+bool hasData(const TrendSample &x) {
+  for (int i = 0; i < TREND_SERIES; i++)
+    if (x.v[i] != TREND_NO_DATA) return true;
+  return false;
+}
+
 void seal(uint8_t *r) { wr32(r + CRC_OFF, trend_crc32(r, CRC_OFF)); }
 
 // Registro valido: CRC correcto y tipo conocido.
@@ -45,44 +51,40 @@ int64_t slotOf(const uint8_t *r) { return (int64_t)rd32(r + 4) / TREND_SLOT_SECO
 
 }  // namespace
 
-int trend_jnl_pending_records(const TrendStore *s, const TrendEvents *e,
-                              int64_t afterSlot) {
-  if (!s || s->count <= 0) return 0;
-  int n = 0;
+size_t trend_jnl_build(const TrendStore *s, const TrendEvents *e,
+                       int64_t afterSlot, uint8_t *out, size_t cap,
+                       int64_t *upTo) {
+  if (!s || !out || !upTo || s->count <= 0) return 0;
   const int64_t from = firstNewSlot(s, afterSlot);
-  if (s->lastSlot >= from) n += (int)(s->lastSlot - from + 1);
-  if (e) {
-    for (int i = 0; i < e->count; i++) {
-      TrendEvent ev;
-      if (trend_events_get(e, i, &ev) && ev.slot > afterSlot) n++;
-    }
-  }
-  return n;
-}
+  if (s->lastSlot < from || !epochOk(from) || !epochOk(s->lastSlot)) return 0;
 
-size_t trend_jnl_build(const TrendStore *s, const TrendEvents *e, int64_t afterSlot,
-                       uint8_t *out, size_t cap) {
-  if (!s || !out) return 0;
-  const int n = trend_jnl_pending_records(s, e, afterSlot);
-  if (n <= 0 || (size_t)n * TREND_JNL_REC_BYTES > cap) return 0;
-  const int64_t from = firstNewSlot(s, afterSlot);
-  if (s->lastSlot >= from && (!epochOk(from) || !epochOk(s->lastSlot))) return 0;
+  const int nEv = e ? e->count : 0;
+  TrendEvent ev;
+  int k = 0; // siguiente flanco (van en orden cronologico)
+  while (k < nEv && trend_events_get(e, k, &ev) && ev.slot <= afterSlot) k++;
 
   uint8_t *r = out;
-  for (int64_t slot = from; slot <= s->lastSlot; slot++, r += TREND_JNL_REC_BYTES) {
+  for (int64_t slot = from; slot <= s->lastSlot; slot++) {
     TrendSample x;
     if (!trend_store_get(s, slot, &x)) return 0;
-    memset(r, 0, TREND_JNL_REC_BYTES);
-    r[0] = KIND_SAMPLE;
-    wr32(r + 4, (uint32_t)(slot * TREND_SLOT_SECONDS));
-    for (int i = 0; i < TREND_SERIES; i++) wr16(r + 8 + 2 * i, (uint16_t)x.v[i]);
-    seal(r);
-  }
-  if (e) {
-    for (int i = 0; i < e->count; i++) {
-      TrendEvent ev;
-      if (!trend_events_get(e, i, &ev) || ev.slot <= afterSlot) continue;
-      if (!epochOk(ev.slot)) return 0;
+    const bool write = slot == s->lastSlot || hasData(x);
+    int end = k;
+    while (end < nEv && trend_events_get(e, end, &ev) && ev.slot <= slot) end++;
+    const size_t need =
+        (size_t)((write ? 1 : 0) + end - k) * TREND_JNL_REC_BYTES;
+    if (need > cap - (size_t)(r - out)) break; // la ranura va entera o no va
+
+    if (write) {
+      memset(r, 0, TREND_JNL_REC_BYTES);
+      r[0] = KIND_SAMPLE;
+      wr32(r + 4, (uint32_t)(slot * TREND_SLOT_SECONDS));
+      for (int i = 0; i < TREND_SERIES; i++)
+        wr16(r + 8 + 2 * i, (uint16_t)x.v[i]);
+      seal(r);
+      r += TREND_JNL_REC_BYTES;
+    }
+    for (; k < end; k++) {
+      if (!trend_events_get(e, k, &ev) || !epochOk(ev.slot)) return 0;
       memset(r, 0, TREND_JNL_REC_BYTES);
       r[0] = KIND_EVENT;
       r[1] = ev.id;
@@ -92,6 +94,7 @@ size_t trend_jnl_build(const TrendStore *s, const TrendEvents *e, int64_t afterS
       seal(r);
       r += TREND_JNL_REC_BYTES;
     }
+    *upTo = slot;
   }
   return (size_t)(r - out);
 }

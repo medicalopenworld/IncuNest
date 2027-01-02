@@ -183,6 +183,25 @@ void test_failed_waits_a_full_period_and_keeps_the_slot_unsaved(void) {
 }
 
 // millis() da la vuelta a los 49 dias: la resta sin signo lo absorbe.
+// Un atraso se guarda por trozos, uno por minuto; al acabar, vuelve el periodo.
+void test_backlog_chunks_are_one_minute_apart(void) {
+  TrendDumpState d;
+  trend_dump_init(&d, 0);
+  trend_dump_partial(&d, 400000, SLOT_A);
+  TEST_ASSERT_FALSE(trend_dump_due(&d, true, true, SLOT_A + 500,
+                                   400000 + TREND_CATCHUP_GAP_MS - 1, false));
+  TEST_ASSERT_TRUE(trend_dump_due(&d, true, true, SLOT_A + 500,
+                                  400000 + TREND_CATCHUP_GAP_MS, false));
+  trend_dump_done(&d, 500000, SLOT_A + 500);
+  TEST_ASSERT_FALSE(trend_dump_due(&d, true, true, SLOT_A + 510,
+                                   500000 + TREND_CATCHUP_GAP_MS, false));
+  // Un fallo a mitad espera el periodo entero: nunca en bucle.
+  trend_dump_partial(&d, 600000, SLOT_A + 600);
+  trend_dump_failed(&d, 700000);
+  TEST_ASSERT_FALSE(trend_dump_due(&d, true, true, SLOT_A + 900,
+                                   700000 + TREND_CATCHUP_GAP_MS, false));
+}
+
 void test_dump_timing_survives_the_millis_wraparound(void) {
   TrendDumpState d;
   const uint32_t start = 0xFFFFFF00u;
@@ -247,6 +266,7 @@ int main(int, char **) {
   RUN_TEST(test_nothing_new_since_the_last_dump_means_no_dump);
   RUN_TEST(test_done_restarts_the_period);
   RUN_TEST(test_failed_waits_a_full_period_and_keeps_the_slot_unsaved);
+  RUN_TEST(test_backlog_chunks_are_one_minute_apart);
   RUN_TEST(test_dump_timing_survives_the_millis_wraparound);
   RUN_TEST(test_chunks_are_paced_at_least_50_ms_apart);
   RUN_TEST(test_off_validates_no_setpoint);

@@ -32,6 +32,7 @@
 #include "main.h"
 #include "modules/debug/debug_mode.h"
 #include "modules/debug/lcd_probe.h"
+#include "modules/trend/trend_persist.h"
 #include "modules/debug/bmp565.h"
 #include "display_config.h"
 #if HMI_DEBUG_UI_AUTOMATION
@@ -639,6 +640,9 @@ void configWifiServer() {
     // Umbral de aviso de la FIFO de RX del enlace: comparar sin regrabar.
     if (wifiServer.hasArg("fifo"))
       Serial.setRxFIFOFull((uint8_t)wifiServer.arg("fifo").toInt());
+    // Guarda ya la tendencia (1 anadido, 2 entera, 3 relevo, 4 atraso).
+    if (wifiServer.hasArg("save"))
+      TrendPersist_DebugSave(wifiServer.arg("save").toInt());
     if (wifiServer.hasArg("full"))
       g_lcdProbeFull = wifiServer.arg("full").toInt() != 0;
     if (wifiServer.hasArg("thumbs")) {

@@ -177,6 +177,13 @@ bool HmiFs_Remove(const char *path) {
   return ok;
 }
 
+bool HmiFs_Rename(const char *from, const char *to) {
+  if (!s_mounted || !from || !to) return false;
+  const bool ok = LittleFS.rename(from, to);
+  LCD_RequestRestart();
+  return ok;
+}
+
 int32_t HmiFsReader::open(const char *path) {
   close();
   if (!s_mounted || !path || !LittleFS.exists(path)) return -1;
