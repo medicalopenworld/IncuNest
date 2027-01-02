@@ -12,7 +12,8 @@ hardware: "V19"
 firmware: "Display firmware 4.11 · Motherboard firmware 18.65"   # checked on the V19 bench, 2026-11-26; PENDING: release version (question 37)
 
 doc_ref: "IFU-INC-001"                            # agreed with Pablo (question 18)
-revision: "DRAFT"
+revision: "DRAFT 2"                               # raise it every time a version is shared
+revision_date: "2026-12-17"                       # date of issue of this revision (cover, footer, back cover)
 draft: true                                       # prints "DRAFT — not for clinical use"
 
 manufacturer:
