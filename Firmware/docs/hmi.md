@@ -782,6 +782,7 @@ Arduino, host-tested in `[env:native]`):
 | `trend_clock` | slot = `esp_timer`/10 s + offset; with time, slot = `epoch/10` |
 | `trend_decimate` | window plan and min/max decimation |
 | `trend_file` | `/trend.bin` format, CRC-32, restore |
+| `trend_journal` | `/trend.jnl` and `/trend.jn0` records: build in chunks, apply |
 | `trend_model` | store + events + clock |
 | `trend_policy` | dump policy, setpoint validity, marker classification |
 | `trend_persist` | glue with real I/O (`hmi_fs` + PSRAM): restore and chunked dump |
@@ -903,12 +904,29 @@ the last save (up to the alarm's length + 30 min).
 
 **Journal and period (2026-10-26).** The periodic save normally *appends* only the new
 slots to `/trend.jnl` (24-byte records with CRC, one write of < 8 KB) instead of
-rewriting the full snapshot; the snapshot is rewritten (and the journal dropped)
-about once a day or when the journal can't be trusted. Every flash write still stalls
+rewriting the full snapshot. Every flash write still stalls
 the PSRAM cache and shifts the panel image for a frame or two until the RGB restart
 puts it back, so the period is **30 min** (lock entry: at least 20 min since the last
 save), not 5. **Maximum loss on a power cut (no alarm): 30 min of samples and the
 edges in them** (product decision).
+
+**No full rewrite in normal use (4.16.5, 2027-01-02).** A full snapshot is 26
+erases in a row (~2 s of trembling image). Up to 4.16.4 it also happened after
+~1 h switched off or in alarm (more than 340 pending records) and every 24 h
+(journal full). Now:
+
+- slots with no data are not written: applying the next sample fills the gap;
+- a backlog is appended in chunks of up to 340 records, one per minute
+  (`TREND_CATCHUP_GAP_MS`);
+- a full journal (8640 records) is renamed to `/trend.jn0`, replacing the
+  previous one, and a new `/trend.jnl` starts. The two together hold the last
+  24 h (slightly less with many alarm edges), so `/trend.bin` is allowed to grow old. At boot the order is
+  snapshot (if it still falls in the ring), `/trend.jn0`, `/trend.jnl`.
+
+The snapshot is still rewritten, and both journals dropped, when the time is
+corrected by more than one slot, a journal is broken, an append fails or there
+is no valid snapshot. Measured on the bench: `known_issues.md` #36. An older
+firmware ignores `/trend.jn0` and shows those hours as "no data".
 
 **Known risk — UART without an IRAM-safe ISR during erases (A1/A2).** A flash
 erase suspends the instruction cache; the UART driver's ISR is not placed in IRAM
