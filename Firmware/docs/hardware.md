@@ -78,6 +78,12 @@ Most real-time buses are operated discretely:
 *   **General I2C Bus**: Routes typical addresses for TCA9555 expanders, Backlight at 0x30, INA3221 Voltage Sensors (0x40 and 0x41), and capacitive interface.
 *   **CH34x Chip**: This special controller manages a key USB-to-Serial transition acting as an umbilical cord from the Motherboard to the HMI Display on the 115200 8N1 interface. To deal with intrinsic communication hangs, DTR/RTS pins are used precisely.
 *   **Flash and OTA:** Physical firmware update is enabled as well as via GPRS or WiFi, partitioning the hardware to host full banks of fail-safe copies.
+*   **Flashing over the native USB without BOOT (motherBoard 18.74.0, not yet tested on a board):** IO19/IO20 are the chip's USB and also the I2C2 / SensorBoard bus, so the firmware used to take them at boot and the PC lost the board. After a power-on, `initGPIO()` now looks for USB SOF frames (only a PC sends them) before `initI2C()`:
+    *   with a PC, it leaves the port free for up to 30 s, with the actuators off, so the flasher can reset the chip into download mode;
+    *   without a PC, it boots at most 1 s after the firmware starts;
+    *   after any other reset it does not wait, so a board that has just been flashed does not come back as a new one.
+
+    The flasher must be open before the cable goes in. A board with older firmware still needs BOOT the first time. See `src/modules/comm/usb_flash_window.h`.
 
 ## 5. Factory Test Coverage (motherBoard)
 

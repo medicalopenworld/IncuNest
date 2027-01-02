@@ -886,7 +886,9 @@ class FlasherApp:
         tk.Label(
             left,
             text="Para motherBoard y SensorBoard, conecta la placa mientras "
-                 "mantienes pulsado el botón de programación (BOOT / IO0).",
+                 "mantienes pulsado el botón de programación (BOOT / IO0). "
+                 "Una motherBoard con firmware 18.74.0 o posterior no lo necesita: "
+                 "con el flasher abierto, conéctala apagada y sin más.",
             anchor='w', justify='left', wraplength=wrap,
             font=('', 9), fg='#9E9E9E',
         ).pack(fill='x', pady=(0, 8))
