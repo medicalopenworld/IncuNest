@@ -40,11 +40,15 @@ constexpr uint32_t TREND_DUMP_LOCK_MIN_MS = 20u * 60u * 1000u;
 // con la cache de flash parada): troceado, el refresco respira entre trozos.
 constexpr size_t TREND_CHUNK_BYTES = 4096;
 constexpr uint32_t TREND_CHUNK_GAP_MS = 50;
+// Un atraso que no cabe en un anadido del diario se reparte: un trozo por
+// minuto, para que cada uno sea un tiron suelto y no un temblor seguido.
+constexpr uint32_t TREND_CATCHUP_GAP_MS = 60u * 1000u;
 
 struct TrendDumpState {
   uint32_t lastDumpMs;      // ultimo volcado (o el arranque, o el ultimo fallo)
   int64_t lastDumpedSlot;   // ultima ranura incluida en el ultimo volcado bueno
   bool haveDumped;          // false hasta el primer volcado bueno
+  bool catchUp;             // quedan ranuras atrasadas por anadir al diario
 };
 
 // `nowMs` es el instante de arranque del servicio: el primer volcado llega a
@@ -60,6 +64,10 @@ bool trend_dump_due(const TrendDumpState *d, bool clockSynced, bool haveSamples,
 
 // Volcado terminado bien: anota ranura y hora.
 void trend_dump_done(TrendDumpState *d, uint32_t nowMs, int64_t newestSlot);
+
+// Guardado solo hasta `upToSlot`: el trozo siguiente toca en
+// TREND_CATCHUP_GAP_MS en vez de esperar un periodo.
+void trend_dump_partial(TrendDumpState *d, uint32_t nowMs, int64_t upToSlot);
 
 // Volcado fallido: se reintenta tras un periodo COMPLETO, nunca en bucle, y no
 // se da por guardada ninguna ranura.

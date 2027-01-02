@@ -36,13 +36,19 @@ void fill(Ring &r, int64_t from, int64_t to) {
   }
 }
 
-std::vector<uint8_t> build(const Ring &r, int64_t after) {
-  std::vector<uint8_t> buf((size_t)trend_jnl_pending_records(&r.st, &r.ev, after) *
-                           TREND_JNL_REC_BYTES);
-  if (buf.empty()) return buf;
-  const size_t n = trend_jnl_build(&r.st, &r.ev, after, buf.data(), buf.size());
-  TEST_ASSERT_EQUAL_UINT32(buf.size(), n);
+// Un anadido de como mucho `maxRecords`; `upTo` recibe hasta donde llega.
+std::vector<uint8_t> build(const Ring &r, int64_t after, int maxRecords = 20000,
+                           int64_t *upTo = nullptr) {
+  std::vector<uint8_t> buf((size_t)maxRecords * TREND_JNL_REC_BYTES);
+  int64_t last = 0;
+  buf.resize(
+      trend_jnl_build(&r.st, &r.ev, after, buf.data(), buf.size(), &last));
+  if (upTo) *upTo = last;
   return buf;
+}
+
+int records(const std::vector<uint8_t> &j) {
+  return (int)(j.size() / TREND_JNL_REC_BYTES);
 }
 
 // Aplica de una vez (pasadas de 7 registros, para ejercitar el troceo).
@@ -98,23 +104,107 @@ void test_snapshot_plus_journal_rebuilds_live_ring(void) {
   assertSameRing(live, disk);
 }
 
-void test_pending_counts_samples_and_events_after_slot(void) {
+void test_build_takes_samples_and_events_after_slot(void) {
   Ring r(100);
   fill(r, BASE, BASE + 9);
   trend_events_add(&r.ev, BASE + 2, 1, 1, true);
   trend_events_add(&r.ev, BASE + 8, 1, 1, false);
-  TEST_ASSERT_EQUAL_INT(4 + 1, trend_jnl_pending_records(&r.st, &r.ev, BASE + 5));
-  TEST_ASSERT_EQUAL_INT(0, trend_jnl_pending_records(&r.st, &r.ev, BASE + 9));
+  int64_t upTo = 0;
+  TEST_ASSERT_EQUAL_INT(4 + 1, records(build(r, BASE + 5, 100, &upTo)));
+  TEST_ASSERT_EQUAL_INT64(BASE + 9, upTo);
   // Sin nada nuevo no se escribe nada.
-  uint8_t buf[TREND_JNL_REC_BYTES * 4];
-  TEST_ASSERT_EQUAL_UINT32(0, trend_jnl_build(&r.st, &r.ev, BASE + 9, buf, sizeof buf));
+  TEST_ASSERT_EQUAL_INT(0, records(build(r, BASE + 9)));
 }
 
-void test_build_refuses_when_it_does_not_fit(void) {
-  Ring r(100);
-  fill(r, BASE, BASE + 9);
-  uint8_t buf[TREND_JNL_REC_BYTES * 3];
-  TEST_ASSERT_EQUAL_UINT32(0, trend_jnl_build(&r.st, &r.ev, BASE + 5, buf, sizeof buf));
+// Un flanco posterior a la ultima muestra espera a la suya: escrito ahora, el
+// anadido siguiente (slot > lastSlot) lo repetiria.
+void test_event_ahead_of_last_sample_is_written_once(void) {
+  Ring live(100);
+  fill(live, BASE, BASE + 9);
+  Ring disk(100);
+  fill(disk, BASE, BASE + 4);
+  trend_events_add(&live.ev, BASE + 10, 4, 1, false);
+  int64_t upTo = 0;
+  std::vector<uint8_t> j = build(live, BASE + 4, 100, &upTo);
+  TEST_ASSERT_EQUAL_INT64(BASE + 9, upTo);
+  fill(live, BASE + 10, BASE + 12);
+  const std::vector<uint8_t> j2 = build(live, upTo);
+  j.insert(j.end(), j2.begin(), j2.end());
+  TEST_ASSERT_FALSE(applyAll(disk, j, BASE + 4).broken);
+  assertSameRing(live, disk);
+}
+
+// Horas apagado (o sin enlace) no cuestan registros: aplicar la muestra
+// siguiente ya rellena el hueco con "sin dato".
+void test_gap_costs_no_records(void) {
+  Ring live(5000), disk(5000);
+  fill(live, BASE, BASE + 9);
+  fill(disk, BASE, BASE + 9);
+  fill(live, BASE + 4000, BASE + 4009);
+  const std::vector<uint8_t> j = build(live, BASE + 9);
+  TEST_ASSERT_EQUAL_INT(10, records(j));
+  TEST_ASSERT_FALSE(applyAll(disk, j, BASE + 9).broken);
+  assertSameRing(live, disk);
+}
+
+// Si lo ultimo es "sin dato" se escribe igual: marca hasta donde se guardo.
+void test_trailing_gap_keeps_the_last_slot(void) {
+  Ring live(100), disk(100);
+  fill(live, BASE, BASE + 9);
+  fill(disk, BASE, BASE + 9);
+  const TrendSample none = trend_empty_sample();
+  for (int64_t s = BASE + 10; s <= BASE + 20; s++)
+    trend_store_record(&live.st, s, &none);
+  int64_t upTo = 0;
+  const std::vector<uint8_t> j = build(live, BASE + 9, 100, &upTo);
+  TEST_ASSERT_EQUAL_INT(1, records(j));
+  TEST_ASSERT_EQUAL_INT64(BASE + 20, upTo);
+  applyAll(disk, j, BASE + 9);
+  assertSameRing(live, disk);
+}
+
+// Atraso de horas (alarma larga): se anade en varios trozos que, juntos, son
+// lo mismo que un solo anadido.
+void test_backlog_is_split_in_chunks(void) {
+  Ring live(2000), disk(2000);
+  fill(live, BASE, BASE + 9);
+  fill(disk, BASE, BASE + 9);
+  fill(live, BASE + 10, BASE + 1009);
+  trend_events_add(&live.ev, BASE + 300, 3, 2, true);
+  trend_events_add(&live.ev, BASE + 349, 3, 2, false);
+  trend_events_add(&live.ev, BASE + 349, 5, 1, true);
+  trend_events_add(&live.ev, BASE + 900, 5, 1, false);
+  int64_t after = BASE + 9;
+  int chunks = 0;
+  while (after < live.st.lastSlot) {
+    TEST_ASSERT_TRUE(++chunks < 10);
+    int64_t upTo = 0;
+    const std::vector<uint8_t> j =
+        build(live, after, TREND_JNL_APPEND_MAX_RECORDS, &upTo);
+    TEST_ASSERT_TRUE(records(j) > 0 &&
+                     records(j) <= TREND_JNL_APPEND_MAX_RECORDS);
+    TEST_ASSERT_TRUE(upTo > after);
+    TEST_ASSERT_FALSE(applyAll(disk, j, BASE + 9).broken);
+    after = upTo;
+  }
+  TEST_ASSERT_EQUAL_INT(3, chunks);
+  assertSameRing(live, disk);
+}
+
+// Relevo del diario: el anterior y el actual, seguidos y sobre un anillo VACIO
+// (la instantanea ya es de hace mas de 24 h), dan las ultimas 24 h enteras.
+void test_two_journals_without_snapshot_rebuild_the_ring(void) {
+  const int cap = 500;
+  Ring live(cap), disk(cap);
+  fill(live, BASE, BASE + 499);
+  std::vector<uint8_t> j = build(live, BASE - 1); // diario anterior, lleno
+  fill(live, BASE + 500, BASE + 599);
+  trend_events_add(&live.ev, BASE + 550, 2, 1, true);
+  const std::vector<uint8_t> j2 = build(live, BASE + 499);
+  j.insert(j.end(), j2.begin(), j2.end());
+  TEST_ASSERT_FALSE(applyAll(disk, j, -1).broken);
+  TEST_ASSERT_EQUAL_INT(cap, disk.st.count);
+  assertSameRing(live, disk);
 }
 
 // Un registro roto corta el diario: lo anterior entra, lo posterior no.
@@ -180,8 +270,7 @@ void test_last_sample_slot_skips_broken_tail_and_events(void) {
 void test_build_rejects_non_epoch_slots(void) {
   Ring r(100);
   fill(r, -5, 4);
-  uint8_t buf[TREND_JNL_REC_BYTES * 16];
-  TEST_ASSERT_EQUAL_UINT32(0, trend_jnl_build(&r.st, &r.ev, -6, buf, sizeof buf));
+  TEST_ASSERT_EQUAL_INT(0, records(build(r, -6)));
 }
 
 // El limite de un anadido cabe en dos bloques de LittleFS y admite un periodo
@@ -215,8 +304,12 @@ void test_merged_image_restores_like_live(void) {
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(test_snapshot_plus_journal_rebuilds_live_ring);
-  RUN_TEST(test_pending_counts_samples_and_events_after_slot);
-  RUN_TEST(test_build_refuses_when_it_does_not_fit);
+  RUN_TEST(test_build_takes_samples_and_events_after_slot);
+  RUN_TEST(test_event_ahead_of_last_sample_is_written_once);
+  RUN_TEST(test_gap_costs_no_records);
+  RUN_TEST(test_trailing_gap_keeps_the_last_slot);
+  RUN_TEST(test_backlog_is_split_in_chunks);
+  RUN_TEST(test_two_journals_without_snapshot_rebuild_the_ring);
   RUN_TEST(test_corrupt_record_truncates_the_journal);
   RUN_TEST(test_partial_tail_is_ignored);
   RUN_TEST(test_stale_journal_after_compaction_changes_nothing);

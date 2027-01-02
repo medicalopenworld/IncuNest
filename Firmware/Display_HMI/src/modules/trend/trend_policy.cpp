@@ -26,6 +26,7 @@ void trend_dump_init(TrendDumpState *d, uint32_t nowMs) {
   d->lastDumpMs = nowMs;
   d->lastDumpedSlot = 0;
   d->haveDumped = false;
+  d->catchUp = false;
 }
 
 bool trend_dump_due(const TrendDumpState *d, bool clockSynced, bool haveSamples,
@@ -35,6 +36,7 @@ bool trend_dump_due(const TrendDumpState *d, bool clockSynced, bool haveSamples,
   // Resta sin signo: correcta aunque millis() haya dado la vuelta (49 dias).
   const uint32_t elapsed = nowMs - d->lastDumpMs;
   return elapsed >= TREND_DUMP_PERIOD_MS ||
+         (d->catchUp && elapsed >= TREND_CATCHUP_GAP_MS) ||
          (lockEntered && elapsed >= TREND_DUMP_LOCK_MIN_MS);
 }
 
@@ -43,11 +45,19 @@ void trend_dump_done(TrendDumpState *d, uint32_t nowMs, int64_t newestSlot) {
   d->lastDumpMs = nowMs;
   d->lastDumpedSlot = newestSlot;
   d->haveDumped = true;
+  d->catchUp = false;
+}
+
+void trend_dump_partial(TrendDumpState *d, uint32_t nowMs, int64_t upToSlot) {
+  if (!d) return;
+  trend_dump_done(d, nowMs, upToSlot);
+  d->catchUp = true;
 }
 
 void trend_dump_failed(TrendDumpState *d, uint32_t nowMs) {
   if (!d) return;
   d->lastDumpMs = nowMs;  // reintento tras un periodo completo; la ranura NO se da por guardada
+  d->catchUp = false;
 }
 
 bool trend_chunk_due(uint32_t nowMs, uint32_t lastChunkMs) {

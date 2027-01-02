@@ -74,6 +74,10 @@ bool HmiFs_ReadAll(const char *path, uint8_t *buf, size_t cap, size_t *outLen);
 
 bool HmiFs_Remove(const char *path);
 
+// Renombra sustituyendo el destino si existe, de forma atomica. Solo escribe
+// metadata: no reescribe el contenido.
+bool HmiFs_Rename(const char *from, const char *to);
+
 // Lectura INCREMENTAL de un fichero (para no leer 100 KB de una vez): open()
 // devuelve el tamano (-1 si no existe), read() lee hasta n bytes y devuelve los
 // leidos (0 al final o en error). close() es idempotente y lo llama el
