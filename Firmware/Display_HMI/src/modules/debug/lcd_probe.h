@@ -30,6 +30,11 @@ void lcd_probe_pattern_start(uint32_t ms);
 void lcd_probe_pattern_tick(void); // con LVGL_Lock
 void lcd_probe_log(void);
 void lcd_probe_auto_start(int rounds);
+// Abre y cierra el centro de alarmas n veces (lectura del registro).
+void lcd_probe_alarms_start(int rounds);
+// Enlace con la placa: bytes esperando en el anillo de RX y desbordes.
+void lcd_probe_rx_pending(int bytes);
+void lcd_probe_rx_overflow(bool fifo); // FIFO del puerto (si no, el anillo)
 void lcd_probe_scroll_start(uint32_t ms);
 int lcd_probe_auto_left(void);
 bool lcd_probe_auto_tick(int *x, int *y, uint32_t *ms);

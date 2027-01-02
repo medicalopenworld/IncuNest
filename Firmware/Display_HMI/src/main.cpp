@@ -106,6 +106,8 @@ void setup() {
   // sobre este mismo puerto reutilizando ya este tamano.
   Serial.setRxBufferSize(COMM_RX_RING_BYTES);
   Serial.begin(SERIAL_BAUD);
+  // Despues de begin(); Comm_Task() repite las dos llamadas.
+  Serial.setRxFIFOFull(COMM_RX_FIFO_FULL_BYTES);
 
   // Suppress ESP-IDF gpio error logs (caused by GT911 using pin -1)
   esp_log_level_set("gpio", ESP_LOG_NONE);

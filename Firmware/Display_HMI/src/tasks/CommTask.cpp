@@ -4,6 +4,9 @@
 #include "esp_log.h"
 #include "main.h"
 #include "modules/debug/debug_mode.h"
+#if LCD_PROBE
+#include "modules/debug/lcd_probe.h"
+#endif
 #include "modules/maintenance/weigh_tracker.h"
 #include "state/training_mode.h"
 #include "ui.h"
@@ -1517,6 +1520,9 @@ static bool ReceiveMessageFromOtherESP() {
   // realimentar el problema con el propio log.
   {
     const int pending = COMM_SERIAL.available();
+#if LCD_PROBE
+    lcd_probe_rx_pending(pending);
+#endif
     if (pending > (COMM_RX_RING_BYTES * 3) / 4) {
       static uint32_t lastRingWarnMs = 0;
       const uint32_t nowRing = millis();
@@ -1901,6 +1907,13 @@ void Comm_Task(void *pvParameters) {
   // PRIMER begin(). Cambiarlo aqui no serviria de nada (el driver ya esta
   // instalado y setRxBufferSize() lo rechaza); ver el comentario en setup().
   COMM_SERIAL.begin(COMM_BAUD_RATE);
+  COMM_SERIAL.setRxFIFOFull(COMM_RX_FIFO_FULL_BYTES);
+#if LCD_PROBE
+  COMM_SERIAL.onReceiveError([](hardwareSerial_error_t e) {
+    if (e == UART_BUFFER_FULL_ERROR || e == UART_FIFO_OVF_ERROR)
+      lcd_probe_rx_overflow(e == UART_FIFO_OVF_ERROR);
+  });
+#endif
 
   Communication_SendBootInfo();
   // Antes de pedir el estado: si la placa arranca sin red, cuanto antes tenga

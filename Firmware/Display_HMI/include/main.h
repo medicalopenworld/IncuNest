@@ -23,7 +23,7 @@
 #include "alarm_policy.h"
 #include "ui/i18n.h"
 
-#define FWversion "4.16.3"
+#define FWversion "4.16.4"
 #define ENABLE_WIFI_OTA true // enable wifi OTA
 extern bool OTA_inprogress;
 
@@ -239,6 +239,15 @@ constexpr int COMM_RX_TIMEOUT_MS = 500;
 // Se aplica en setup() ANTES del primer Serial.begin(); ver el comentario
 // largo alli. El defecto de Arduino son 256 B = ~22 ms de linea a 115200.
 constexpr int COMM_RX_RING_BYTES = 1024;
+// Bytes en la FIFO del puerto (128 en total) con los que se avisa a la CPU.
+// Arduino pone 120 a 115200: quedan 8 B, 0,7 ms. El relleno del panel ocupa la
+// CPU 0,7 ms de media y hasta 1,7 ms; si coincide, la FIFO se desborda, el
+// driver la vacia y se pierde la linea entera (known_issues.md #37).
+constexpr int COMM_RX_FIFO_BYTES = 128;
+constexpr int COMM_RX_FIFO_FULL_BYTES = 32;
+static_assert((COMM_RX_FIFO_BYTES - COMM_RX_FIFO_FULL_BYTES) * 10000L /
+                      COMM_BAUD_RATE >= 5,
+              "la FIFO de RX debe aguantar 5 ms sin que la CPU la atienda");
 constexpr int COMM_STATE_SYNC_MS = 500;
 constexpr double COMM_TEMP_VALID_THRESHOLD =
     0.1; // received temp > this = valid

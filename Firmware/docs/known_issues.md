@@ -1707,3 +1707,33 @@ the bench display (COM62, panel at 48.6 fps) on 2026-12-31 with
     (`CONFIG_SPIRAM_FETCH_INSTRUCTIONS` and `CONFIG_SPIRAM_RODATA`), so the
     cache stays on. It needs the ESP-IDF libraries rebuilt; see the note in
     `Display_HMI/platformio.ini`.
+
+## 37. The display loses whole lines from the motherBoard; the alarm log sometimes stays "not read" — FIXED (Display_HMI 4.16.4, benched)
+
+*   **Symptom**: opening the alarm centre, the log sometimes needs the second
+    request (2 s later) or ends in "not read". Any other line of the link can be
+    lost the same way, silently.
+*   **Cause**: the UART has a 128-byte hardware FIFO and Arduino asks the CPU to
+    empty it at 120 bytes, which leaves 8 bytes: 0.7 ms at 115200 baud.
+    Refilling the panel's bounce buffer takes 0.7 ms on average and up to
+    1.7 ms. When both meet, the FIFO overflows, the driver clears it and the
+    line is gone.
+*   **It was not the 1024-byte receive ring**, the first suspect: it never held
+    more than 741 bytes and never overflowed.
+*   **Fix**: the CPU is called at 32 bytes (`COMM_RX_FIFO_FULL_BYTES`), which
+    leaves 8 ms. No extra RAM.
+*   **Measured** on the bench (COM62, 2027-01-02) with `env:lcd_probe`, opening
+    the alarm centre 8 to 10 times per run while the PC downloads screenshots:
+
+    | Threshold (bytes) | Margin | FIFO overflows per run | Log read at the first try |
+    |---|---|---|---|
+    | 127 | 0.1 ms | 21 | 3 of 9 |
+    | 124 | 0.35 ms | 3 | 7 of 9 |
+    | 120 (Arduino) | 0.7 ms | 0, 0 and 4 | 22 of 25 |
+    | 32 | 8 ms | 0, 0 and 0 | 28 of 28 |
+
+    In the run with 4 overflows the probe did not yet tell the FIFO from the
+    ring; the ring peaked at 592 bytes.
+*   **To repeat it**: `POST /debug/ui?alarms=<n>` opens the alarm centre n
+    times, `?fifo=<bytes>` changes the threshold, and the last `U` line and the `C` line of
+    `GET /debug/lcd` have the overflows and the log reads.
