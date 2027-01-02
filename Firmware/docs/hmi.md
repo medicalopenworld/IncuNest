@@ -24,6 +24,7 @@ It continuously witnesses key and constant states on whichever screen the doctor
 
 ### General Sensors HUD: Cabin and Skin
 *   Massive font display area for interior air vs target (AIR Temp and SET Temp).
+*   On V19 units, an air setpoint above 37 °C shows a 6 s notice and a fixed "> 37°C" mark next to the setpoint, on the main and lock screens, for as long as it lasts. It is a notice, not a limit: the setpoint still goes up to 39 °C. Decided by `air_set_warn_active()` (host-tested in `Display_HMI/test/test_air_set_warn`).
 *   Enablable parallel second group for actual/target dermis meter (SKIN Temp).
 *   Relative Humidity module (Actual Hum. and Set).
 

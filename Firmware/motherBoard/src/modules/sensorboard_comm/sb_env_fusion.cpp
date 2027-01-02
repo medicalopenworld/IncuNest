@@ -36,3 +36,35 @@ SbFusion sb_fuse(const bool valid[3], const float value[3], float lo,
   }
   return out;
 }
+
+SbAirFusion sb_fuse_air_pair(const bool valid[3], const float value[3]) {
+  const SbFusion f =
+      sb_fuse(valid, value, SB_ENV_TEMP_MIN_COLD_C, SB_ENV_TEMP_MAX_C);
+  SbAirFusion out = {f.valid, f.value, f.value, f.used, 0.0f};
+  if (!f.valid) return out;
+
+  float hottest = SB_ENV_TEMP_MIN_COLD_C;
+  float coldest = SB_ENV_TEMP_MAX_C;
+  for (int i = 0; i < 3; i++) {
+    if (!valid[i]) continue;
+    const float v = value[i];
+    if (v < SB_ENV_TEMP_MIN_COLD_C || v > SB_ENV_TEMP_MAX_C) continue;
+    if (v > hottest) hottest = v;
+    if (v < coldest) coldest = v;
+  }
+  out.spread = hottest - coldest;
+
+  if (f.used == 2) {
+    out.cutout = hottest;
+    if (out.spread >= SB_AIR_PAIR_HOTTEST_DIFF_C) {
+      out.value = hottest;
+    } else if (out.spread > SB_AIR_PAIR_MAX_DIFF_C) {
+      // Lo que le falta a la media para llegar a la mas caliente (medio limite)
+      // se reduce en linea recta hasta cero: continuo en los dos extremos.
+      const float k = (SB_AIR_PAIR_HOTTEST_DIFF_C - out.spread) /
+                      (SB_AIR_PAIR_HOTTEST_DIFF_C - SB_AIR_PAIR_MAX_DIFF_C);
+      out.value = hottest - k * SB_AIR_PAIR_MAX_DIFF_C / 2.0f;
+    }
+  }
+  return out;
+}

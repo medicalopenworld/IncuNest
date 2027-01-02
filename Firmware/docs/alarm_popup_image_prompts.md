@@ -271,6 +271,7 @@ equipo, o está sin definir:
 | 16 `HUMIDITY_DEVIATION` | no hay depósito de agua todavía |
 | 19 `SENSORBOARD_DOOR_FAULT` | aplazada por decisión de producto |
 | 20 `PHOTO_LAMP_FAULT` | aplazada por decisión de producto (añadida 2026-10-25; sin imagen todavía) |
+| 23 `AIR_SENSORS_CHECK` | añadida 2026-12-31 (solo V19); sin imagen todavía |
 
 **Dos de ellas no son solo un problema de imagen.** La 6 y la 16 tienen textos
 de acción que mandan al operador a un componente inexistente:

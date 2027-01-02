@@ -34,6 +34,7 @@
 #include "modules/control/fan_guard.h"
 #include "modules/control/mains_detector.h"
 #include "modules/control/battery_gauge.h"
+#include "modules/control/air_pair_check.h"
 #include "modules/control/noise_detector.h"
 #include "system/hw_selftest.h"
 #include "modules/debug/debug_mode.h"
@@ -382,6 +383,16 @@ void initAlarms()
   alarmHistoryLoad();
 }
 
+// Lo que mira el corte termico del aire. En la V19 es la lectura mas caliente
+// de la pareja; en los demas equipos airTemperatureCutoutSensor vale 0 y manda
+// la de siempre. Es un maximo y no una sustitucion para que nunca corte mas
+// tarde que antes, tampoco con una temperatura forzada desde el modo debug.
+static double airCutoutReading() {
+  const double control = in3.temperature[ROOM_DIGITAL_TEMP_SENSOR];
+  const double hottest = in3.airTemperatureCutoutSensor;
+  return (hottest > control) ? hottest : control;
+}
+
 void checkThermalCutOuts()
 {
   // Los limites ya llegan acotados a 38/40 C (alarm_clamp_*_cutout() se
@@ -391,8 +402,8 @@ void checkThermalCutOuts()
   const uint32_t now = millis();
 
   airCutoutPresent = thresholdWithHysteresis(
-      airCutoutPresent, in3.temperature[ROOM_DIGITAL_TEMP_SENSOR],
-      in3.airTemperatureSetMax, AIR_THERMAL_CUTOUT_HYSTERESIS);
+      airCutoutPresent, airCutoutReading(), in3.airTemperatureSetMax,
+      AIR_THERMAL_CUTOUT_HYSTERESIS);
   skinCutoutPresent = thresholdWithHysteresis(
       skinCutoutPresent, in3.temperature[SKIN_SENSOR],
       in3.skinTemperatureSetMax, SKIN_THERMAL_CUTOUT_HYSTERESIS);
@@ -1113,7 +1124,7 @@ static void alarmMagnitudes(int id, int16_t *limitCenti, int16_t *valueCenti)
   {
   case ALARM_AIR_THERMAL_CUTOUT:
     limit = in3.airTemperatureSetMax;
-    value = in3.temperature[ROOM_DIGITAL_TEMP_SENSOR];
+    value = airCutoutReading();
     break;
   case ALARM_SKIN_THERMAL_CUTOUT:
     limit = in3.skinTemperatureSetMax;
@@ -1261,6 +1272,17 @@ static void checkNoise()
   alarm_machine_condition(ALARM_NOISE_HIGH, present, millis());
 }
 
+// ALARM_AIR_SENSORS_CHECK: solo V19. La muestra la pone
+// sensorboard_apply_room_sensor(); en los demas equipos nadie la alimenta y la
+// condicion es siempre false.
+AirPairCheck g_air_pair_check = AIR_PAIR_CHECK_INITIALIZER;
+
+static void checkAirSensorPair() {
+  const bool present = !ftestSuppressesAlarms() &&
+                       air_pair_check_condition(&g_air_pair_check, millis());
+  alarm_machine_condition(ALARM_AIR_SENSORS_CHECK, present, millis());
+}
+
 static void publishAlarmChanges()
 {
   const uint32_t mask = alarm_machine_bitmask();
@@ -1362,6 +1384,7 @@ void securityCheck()
   checkMainsInterruption();
   checkBatteryLow();
   checkNoise();
+  checkAirSensorPair();
   // Las alarmas forzadas del modo depuracion se declaran despues de TODOS los
   // detectores y antes del tick: asi lo forzado gana a lo medido, pero el
   // retardo de anuncio, la prioridad, el enclavamiento y el corte de

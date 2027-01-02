@@ -253,6 +253,13 @@ UI_STR(STR_PHOTO_SAFETY_BODY,
        "Coloque protecao ocular no paciente\nantes de ativar a fototerapia.")
 UI_STR(STR_PHOTO_SAFETY_TURN_ON, "ACTIVAR",    "TURN ON",     "ACTIVER",     "LIGAR")
 
+// Consigna de aire por encima de 37 C (solo V19, ver air_set_warn.h).
+UI_STR(STR_AIR_SET_ABOVE_37,
+       "Consigna por encima de 37 C:\nvigile la temperatura del bebe",
+       "Setpoint above 37 C:\nwatch the baby's temperature",
+       "Consigne au-dessus de 37 C:\nsurveillez la temperature du bebe",
+       "Valor acima de 37 C:\nvigie a temperatura do bebe")
+
 // ------------------------------------------------------- modo piel
 UI_STR(STR_SKIN_MODE_UNAVAILABLE,
        "Modo piel no disponible:\nConecte la sonda de temperatura",

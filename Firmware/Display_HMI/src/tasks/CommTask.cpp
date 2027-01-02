@@ -916,6 +916,8 @@ static void parse_message(const char *line) {
       // se ofrece para una alarma cuya condicion sigue viva.
       ctrl_state_msg.latchedBitmask = (result >= 23) ? latchedBitmask : 0u;
       ctrl_state_msg.serialNumber = sn;
+      // Lo miran air_set_warn (solo V19) y el informe de soporte.
+      ctrl_state_msg.hwNum = hwNum;
 
       // Lo que la placa dice del bebe al mando, publicado ENTERO y de una vez:
       // quien lo lee (state/patient_state, en UI_Task) decide borrar una

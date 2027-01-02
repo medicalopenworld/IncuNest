@@ -59,6 +59,9 @@ lv_obj_t *ui_Image4 = NULL;
 lv_obj_t *ui_AirTempBarCont = NULL;
 lv_obj_t *ui_TempAirDetectedRight = NULL;
 lv_obj_t *ui_TempAirDesired = NULL;
+// Consigna de aire por encima de 37 C: fijo mientras dure (air_set_warn.h).
+lv_obj_t *ui_AirSetWarnMain = NULL;
+lv_obj_t *ui_AirSetWarnLock = NULL;
 lv_obj_t *ui_AirTempBar = NULL;
 lv_obj_t *ui_Image6 = NULL;
 lv_obj_t *ui_SkinPanelCont = NULL;
@@ -1368,6 +1371,18 @@ void ui_ScreenMain_screen_init(void) {
   lv_label_set_text(ui_TempAirDesired, "25.1");
   lv_obj_set_style_text_font(ui_TempAirDesired, &lv_font_montserrat_30,
                              LV_PART_MAIN | LV_STATE_DEFAULT);
+
+  // Debajo de la consigna. Con texto, no solo color.
+  ui_AirSetWarnMain = lv_label_create(ui_AirTempBarCont);
+  lv_obj_set_align(ui_AirSetWarnMain, LV_ALIGN_CENTER);
+  lv_obj_set_y(ui_AirSetWarnMain, 43);
+  lv_label_set_text(ui_AirSetWarnMain, LV_SYMBOL_WARNING " > 37°C");
+  lv_obj_set_style_text_font(ui_AirSetWarnMain, &lv_font_montserrat_16,
+                             LV_PART_MAIN | LV_STATE_DEFAULT);
+  lv_obj_set_style_text_color(ui_AirSetWarnMain, lv_color_hex(0xE06000),
+                              LV_PART_MAIN | LV_STATE_DEFAULT);
+  lv_obj_add_flag(ui_AirSetWarnMain, (lv_obj_flag_t)(LV_OBJ_FLAG_HIDDEN |
+                                                     UI_FLAG_KEEP_TEXT_COLOR));
 
   ui_AirTempBar = lv_bar_create(ui_AirTempBarCont);
   lv_bar_set_range(ui_AirTempBar, HUM_BAR_MIN, (int)TEMP_BAR_DISPLAY_MAX);
@@ -4112,6 +4127,19 @@ void ui_ScreenLock_screen_init(void) {
                               LV_PART_MAIN | LV_STATE_DEFAULT);
   lv_obj_set_style_text_font(ui_TargetAirTempNumLabel, &lv_font_montserrat_48,
                              LV_PART_MAIN | LV_STATE_DEFAULT);
+
+  // Entre el titulo y la cifra, en la franja libre.
+  ui_AirSetWarnLock = lv_label_create(ui_TargetAirTempCont);
+  lv_obj_set_align(ui_AirSetWarnLock, LV_ALIGN_LEFT_MID);
+  lv_obj_set_x(ui_AirSetWarnLock, 20);
+  lv_obj_set_y(ui_AirSetWarnLock, -9);
+  lv_label_set_text(ui_AirSetWarnLock, LV_SYMBOL_WARNING " > 37°C");
+  lv_obj_set_style_text_font(ui_AirSetWarnLock, &lv_font_montserrat_18,
+                             LV_PART_MAIN | LV_STATE_DEFAULT);
+  lv_obj_set_style_text_color(ui_AirSetWarnLock, lv_color_hex(0xFFD400),
+                              LV_PART_MAIN | LV_STATE_DEFAULT);
+  lv_obj_add_flag(ui_AirSetWarnLock, (lv_obj_flag_t)(LV_OBJ_FLAG_HIDDEN |
+                                                     UI_FLAG_KEEP_TEXT_COLOR));
 
   ui_AirPowerBar = lv_bar_create(ui_TargetAirTempCont);
   lv_bar_set_range(ui_AirPowerBar, 0, POWER_BAR_PWM_MAX);

@@ -73,7 +73,7 @@
 // Con tres componentes deja de parecer un numero y se queda como texto.
 // Nada del firmware ni del flash tool ordena versiones: ThingsBoard compara
 // por igualdad y el flash tool elige por la revision de HW del entorno.
-#define FWversion "18.73.0"
+#define FWversion "18.74.0"
 #define WIFI_NAME "IncuNest"
 // Titulo del firmware en ThingsBoard (OTA por MQTT). ThingsBoard solo ofrece un
 // paquete cuyo titulo coincide con el que declara la unidad, asi que una V19
@@ -432,6 +432,10 @@ typedef struct
   int skinSensorCapacitance;
   double temperature[SENSOR_TEMP_QTY];
   double airTemperatureRedundantSensor = 0;
+  // Solo V19 con SensorBoard: la lectura que mira el corte termico, la mas
+  // caliente de la pareja (sb_env_fusion.h). 0 en los demas equipos, donde el
+  // corte mira temperature[ROOM_DIGITAL_TEMP_SENSOR]. Ver airCutoutReading().
+  double airTemperatureCutoutSensor = 0;
   double humidity[SENSOR_HUM_QTY];
   double desiredControlTemperature = false;
   double desiredControlHumidity = false;

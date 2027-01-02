@@ -22,9 +22,9 @@ El sistema tiene tres capas, cada una en su propio fichero:
   está presente, llama a la máquina de estados y aplica los cortes de
   actuador.
 
-## 1. Las 22 condiciones
+## 1. Las 23 condiciones
 
-El enum `AlarmId` (`shared/include/alarm_ids.h`) define 22 condiciones más el
+El enum `AlarmId` (`shared/include/alarm_ids.h`) define 23 condiciones más el
 centinela `ALARM_NONE = 0`. El valor numérico es el índice de bit del
 protocolo serie, así que el orden es significativo y las condiciones nuevas
 se añaden al final.
@@ -53,6 +53,7 @@ se añaden al final.
 | 20 | `ALARM_PHOTO_LAMP_FAULT` | con la fototerapia ordenada ON, pasado `PHOTO_SETTLE_MS` = 3000 ms, con el INA principal contestando y sin test de fábrica (`g_factoryTestActive`), `in3.phototherapy_current < PHOTO_FAULT_MIN_A` (0,05 A) durante `PHOTO_FAULT_CYCLES` = 5 ciclos consecutivos del lazo de 1 s. Se retira al alcanzar `PHOTO_FAULT_CLEAR_A` (0,08 A) o cuando la fototerapia deja de estar ON o arranca el test de fábrica. **También se declara sin medida**: con la fototerapia ON y asentada, si el INA principal no contesta (o está ausente desde el arranque) o no avanza `systemCurrentSampleSeq` durante `PHOTO_FAULT_BLIND_CYCLES` = 5 ciclos consecutivos; una lectura fallida aislada NO la retira (mantiene el estado). El texto cubre las dos causas ("sin corriente o medida"). Falso positivo a vigilar: HW17 con el shunt del canal sin poblar.  Lógica en `modules/control/photo_fault.{h,cpp}` (test de host `test_photo_fault`), cableado en `sensors_module.cpp`. El umbral es bajo a propósito: el objetivo del lazo es 0,45 A y `PHOTO_MIN_PWM` = 10 ya da corriente medible, así que por debajo de 0,05 A la lámpara **no responde** (no está degradada). Es una terapia indicada que no se está dando (kernicterus posible, aparición diferida) | MEDIA (provisional) | no |
 | 21 | `ALARM_BATTERY_LOW` | sin red y con la carga estimada de la batería en `BATT_GAUGE_LOW_PCT` (10 %) o menos, del orden de 10–15 min de autonomía con una 12 V 9 Ah (`battery_gauge_report_low()`, `modules/control/battery_gauge.{h,cpp}`, test de host `test_battery_gauge`; cableado en `checkBatteryLow()`, `security.cpp`). La estimación es por tensión corregida por la caída resistiva (ver `CTRL,BATT` en `PROTOCOL.md`). El porcentaje solo baja durante una descarga, así que no necesita antirrebote; se retira en la misma lectura en que vuelve la red. No se declara durante el test de fábrica ni en placas sin cargador | ALTA (provisional) | **no** (única ALTA que no corta: cortar adelantaría el enfriamiento) |
 | 22 | `ALARM_NOISE_HIGH` | micrófono de la SensorBoard (`sound_level`) a 65 dB o más en todas las lecturas de los últimos 10 s; se retira con 10 s por debajo de 63 dB (histéresis de nivel). Las lecturas tomadas mientras suena **otra** alarma no silenciada se ignoran (el pitido propio no es ruido ambiental); sin lecturas durante 15 s se retira. Escala de la SensorBoard sin corrección: en banco (2026-10-27) quedó a −1..+2 dB de un sonómetro en dB(A) entre 55 y 80 dB. Lógica en `modules/control/noise_detector.{h,cpp}` (test `test_noise_detector`), alimentada desde `sensorboard_comm.cpp` y declarada en `checkNoise()` | BAJA | no |
+| 23 | `ALARM_AIR_SENSORS_CHECK` | **solo V19 con SensorBoard** (dos sensores de aire). Las dos lecturas difieren más de `AIR_PAIR_TRIP_DIFF_C` (1,5 °C) o solo queda una, durante `AIR_PAIR_ON_HOLD_MS` = 30 s; se retira tras 30 s por debajo de 1,2 °C. Sin muestras durante 15 s se retira (lo avisa la 3). Medido en una V19 alimentada a 12 V por el conector de batería (2027-01-01, hasta unos 26 °C de aire): los sensores sanos difieren 0,5–1,2 °C en reposo y 0,1–0,7 °C con ventilador; calentando de 23 a 37 °C con la fototerapia encendida (2027-01-02, también a 12 V) difieren 0,7 °C como máximo, y 0,3–0,4 °C ya estables en 37 °C; **falta medir con los 24 V y en sala fría**. Lógica en `modules/control/air_pair_check.{h,cpp}` (test `test_air_pair_check`), alimentada desde `sensorboard_apply_room_sensor()` y declarada en `checkAirSensorPair()` | MEDIA (provisional) | no (se sigue controlando con el sensor más caliente) |
 
 Que el autotest de arranque declare las condiciones 5 y 6 importa: son
 declaraciones vivas que sobreviven al arranque y que ningún detector de marcha
@@ -74,12 +75,12 @@ código es:
 - **ALTA (7)**: `AIR_THERMAL_CUTOUT`, `SKIN_THERMAL_CUTOUT`, `AIR_SENSOR_FAULT`,
   `SKIN_SENSOR_FAULT_SKIN_MODE`, `FAN_FAILURE`, `AIR_OUTLET_BLOCKED`,
   `BATTERY_LOW` (provisional, ver abajo).
-- **MEDIA (11)**: `AIR_TEMP_DEVIATION_HIGH`, `AIR_TEMP_DEVIATION_LOW`,
+- **MEDIA (12)**: `AIR_TEMP_DEVIATION_HIGH`, `AIR_TEMP_DEVIATION_LOW`,
   `SKIN_TEMP_DEVIATION_HIGH`, `SKIN_TEMP_DEVIATION_LOW`, `HEATER_FAULT`,
   `HEATER_SENSOR_FAULT`, `SUPPLY_UNDERVOLTAGE`, `HMI_LINK_LOST`,
   `SENSORBOARD_LINK_LOST`, `PHOTO_LAMP_FAULT` (provisional, ver abajo),
   `MAINS_INTERRUPTION` (bajó de ALTA el 2026-10-26: en batería el equipo sigue
-  calentando, aparición diferida).
+  calentando, aparición diferida), `AIR_SENSORS_CHECK` (provisional, solo V19).
 - **BAJA (4)**: `SKIN_SENSOR_FAULT_AIR_MODE`, `HUMIDITY_DEVIATION`,
   `SENSORBOARD_DOOR_FAULT`, `NOISE_HIGH`.
 
@@ -97,8 +98,18 @@ adelantaría ese enfriamiento); `test_alarm_policy` lo recoge como excepción
 explícita. **La 22 (`NOISE_HIGH`)** es BAJA: estrés y alteración del sueño, sin
 lesión inmediata.
 
-> **Nota de despliegue (ids 21 y 22)**: igual que con el 20, un display
+> **Nota de despliegue (ids 21, 22 y 23)**: igual que con el 20, un display
 > anterior descarta su `CTRL,ALM`. Flashear el HMI **antes** que la motherBoard.
+
+**La 23 (`AIR_SENSORS_CHECK`, 2026-12-31) va a MEDIA, provisional hasta el
+expediente de riesgos.** La V19 tiene dos sensores de aire y nadie que arbitre.
+Hasta ahora controlaba la media de los dos: con uno pegado a 25 °C y consigna de
+36 °C, la cabina tendría que llegar a 47 °C para que la media diera 36, y el
+corte térmico leía la misma media. Ahora, a partir de 1 °C de diferencia el
+control se va acercando al más caliente, con 2 °C o más controla solo el más
+caliente, y el corte mira siempre el más caliente. La alarma espera a 1,5 °C
+porque en reposo los dos sensores sanos llegan a diferir 1,2 °C. El fallo contrario —un
+sensor que lee de más— enfría la cabina: por eso avisa.
 
 El reparto de las 17 primeras (7/8/2) coincide con el que propone
 `alarms_normative_analysis.md` §5 a partir de la Tabla 1 (resultado de no
@@ -478,6 +489,10 @@ suelo común `ALARM_CUTOUT_MIN_C` = 34.0 °C. `alarm_clamp_air_cutout()` y
 > es el override con un segundo corte en canal independiente, no mover este
 > número— está en el comentario sobre el `#define` en
 > `shared/include/alarm_policy.h` y en §2.4 de `alarms_normative_analysis.md`.
+>
+> En la V19 la pantalla avisa mientras la consigna de aire está por encima de
+> 37 °C (`Display_HMI/src/modules/comm/air_set_warn.h`). Es un aviso, no el
+> override de la norma, y no cambia lo anterior.
 
 Importante no confundir el acotado con el valor por defecto. Y no confundir
 tampoco **consigna** con **corte**, que hasta el 2026-09-14 eran la misma
