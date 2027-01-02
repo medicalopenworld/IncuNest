@@ -22,6 +22,8 @@
   SOFTWARE.
 
 */
+#include "modules/comm/usb_flash_window.h"
+#include "soc/usb_serial_jtag_struct.h"
 #include <Arduino.h>
 #include "driver/gpio.h"
 #include "soc/gpio_struct.h"
@@ -272,8 +274,25 @@ void initPWMGPIO() {
   logI("[HW] -> PWM GPIOs initialized");
 }
 
+#if CONFIG_IDF_TARGET_ESP32S3
+// Con un PC en el USB nativo, deja el puerto libre un rato para que el flasher
+// grabe sin pulsar BOOT. Ver modules/comm/usb_flash_window.h.
+static void waitForUsbFlasher() {
+  if (esp_reset_reason() != ESP_RST_POWERON) return;
+  UsbFlashWindow window;
+  usb_flash_window_init(&window, millis(),
+                        USB_SERIAL_JTAG.fram_num.sof_frame_index);
+  while (usb_flash_window_wait(&window, millis(),
+                               USB_SERIAL_JTAG.fram_num.sof_frame_index)) {
+    delay(5);
+  }
+  if (window.host) {
+    logI("[HW] -> PC on the native USB: no flasher took the board, booting");
+  }
+}
+#endif
+
 void initGPIO() {
-  initI2C();
   logI("[HW] -> Initializing GPIOs");
   pinMode(FAN_SPEED_FEEDBACK, INPUT_PULLUP);
 #if GPRS_PWRKEY_PRESENT
@@ -296,6 +315,12 @@ void initGPIO() {
   digitalWrite(USB_EN, LOW); // humidifier OFF by default
   pinMode(USB_FAULT, INPUT_PULLUP); // open-drain activo bajo: pull-up necesario
   initPWMGPIO();
+  // Despues de dejar apagados los actuadores (la espera puede durar 30 s) y
+  // antes de initI2C(), que se queda con los pines del USB.
+#if CONFIG_IDF_TARGET_ESP32S3
+  waitForUsbFlasher();
+#endif
+  initI2C();
   logI("[HW] -> GPIOs initilialized");
 }
 
